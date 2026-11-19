@@ -13,7 +13,7 @@ import {
 	Button,
 } from '../../fast';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
-import { useHuntSession } from './huntRoute';
+import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
 	AddModal,
 	DeleteModal,
@@ -21,26 +21,134 @@ import {
 	EditSheetIdModal,
 	EditUrlModal,
 } from './modals';
+import { useHuntSession } from './huntRoute';
+import { errorMessage } from './usePuzzlehunt';
+import { MutationSettlementContext } from './modals/useMutationSubmission';
 import TimeAgo from './timeAgo';
 import loadingPuzzlehuntUrl from './assets/loading-puzzlehunt.svg';
 import libraLogoUrl from './assets/libralogo.png';
 import { SolveModal } from './modals/solveModal';
 
 export const Puzzles: React.FC = () => {
-	const { guildId } = useParams();
-	const { puzzlehunt, loadError, googleFolderId, name } = useHuntSession();
+	const { guildId } = useParams() as { guildId: string };
+	const {
+		puzzlehunt,
+		name,
+		googleFolderId,
+		loadError,
+		local: hunt,
+	} = useHuntSession();
+	const http = hunt?.loaded?.backend === 'postgres' ? hunt.loaded : undefined;
+	const uncertain = http?.model.pendingChanges.some(
+		(change) => change.status === 'uncertain'
+	);
+	const failure = http?.model.failures.at(-1);
+	const settlement = hunt &&
+		http && {
+			model: http.model,
+			isCurrent: () => hunt.isCurrent() && http.isActive(),
+			canEdit: () =>
+				hunt.isCurrent() &&
+				http.isActive() &&
+				hunt.metadataVerified &&
+				!http.model.isPending &&
+				!hunt.busy &&
+				!hunt.selected &&
+				!hunt.error,
+		};
+
 	const [sortByStatus, setSortByStatus] = React.useState(false);
 
 	const rounds = Array.from(puzzlehunt?.rounds ?? []);
 	rounds.sort((a, b) => a.name.localeCompare(b.name));
-	const { onContextMenu, ui } = useEditingUI(puzzlehunt);
+	const { onContextMenu, ui } = useEditingUI(puzzlehunt, http?.model);
 	return (
-		<>
+		<MutationSettlementContext.Provider value={settlement}>
 			<div id="puzzles" className="page-body">
 				<Card>
 					<img id="libralogo" src={libraLogoUrl} />
 					{!puzzlehunt && !loadError && <LoadingSkeleton />}
-					{loadError && <div role="alert">{loadError}</div>}
+					{loadError && (
+						<div role="alert">
+							{loadError}
+							{hunt && (
+								<Button
+									disabled={
+										hunt.busy || http?.model.isPending
+									}
+									onClick={hunt.refresh}
+								>
+									Refresh
+								</Button>
+							)}
+						</div>
+					)}
+					{hunt?.navigationBlocked && (
+						<p role="alert">
+							Settle pending edits before leaving this hunt or
+							logging out. Retry uncertain edits below, then
+							navigate again.
+						</p>
+					)}
+					{hunt?.selected && (
+						<p role="alert">
+							The active hunt has changed. This view still shows
+							the original hunt; pending edits stay with it.
+							<Button
+								disabled={hunt.busy || http?.model.isPending}
+								onClick={hunt.reopen}
+							>
+								Open selected hunt
+							</Button>
+						</p>
+					)}
+					{hunt && http && (
+						<>
+							<p>
+								This is a non-live view. Refresh to see other
+								edits and newly provisioned Discord or Google
+								resources.
+							</p>
+							{!hunt.metadataVerified &&
+								!hunt.busy &&
+								!hunt.selected && (
+									<p>
+										After settling pending edits, refresh to
+										verify the selected hunt before making
+										further edits.
+									</p>
+								)}
+							<Button
+								disabled={hunt.busy || http.model.isPending}
+								onClick={hunt.refresh}
+							>
+								Refresh hunt
+							</Button>
+							{http.model.isPending && (
+								<p role={uncertain ? 'alert' : 'status'}>
+									{uncertain
+										? 'Save outcome uncertain. Keep this tab open and retry the retained edits; do not submit them again.'
+										: 'Saving edits...'}
+								</p>
+							)}
+							{uncertain && !ui && (
+								<Button
+									disabled={hunt.busy}
+									onClick={hunt.retry}
+								>
+									Retry pending edits
+								</Button>
+							)}
+							{failure && (
+								<p role="alert">
+									{failure.request
+										? 'Save rejected: '
+										: 'Refresh failed: '}
+									{errorMessage(failure.error)}
+								</p>
+							)}
+						</>
+					)}
 					{puzzlehunt && (
 						<>
 							<h1>{name}</h1>
@@ -77,7 +185,11 @@ export const Puzzles: React.FC = () => {
 							{rounds.length === 0 && <div>No puzzles yet!</div>}
 							<TreeView
 								className="puzzle-view"
-								onContextMenu={onContextMenu}
+								onContextMenu={
+									settlement && !settlement.canEdit()
+										? undefined
+										: onContextMenu
+								}
 							>
 								{!sortByStatus &&
 									rounds.map((round) => (
@@ -100,11 +212,14 @@ export const Puzzles: React.FC = () => {
 				</Card>
 			</div>
 			{ui}
-		</>
+		</MutationSettlementContext.Provider>
 	);
 };
 
-function useEditingUI(puzzlehunt: IPuzzlehunt): {
+function useEditingUI(
+	puzzlehunt: IPuzzlehunt,
+	httpModel?: PuzzlehuntModel
+): {
 	onContextMenu: React.MouseEventHandler<HTMLElement>;
 	ui: JSX.Element | undefined;
 } {
@@ -117,6 +232,11 @@ function useEditingUI(puzzlehunt: IPuzzlehunt): {
 	const [modalArgs, setModalArgs] = React.useState<ModalSpec | undefined>(
 		undefined
 	);
+	React.useEffect(() => {
+		setShowMenu(false);
+		setShowModal(false);
+		setModalArgs(undefined);
+	}, [puzzlehunt]);
 
 	const onContextMenu: React.MouseEventHandler<HTMLElement> =
 		React.useCallback(
@@ -163,24 +283,24 @@ function useEditingUI(puzzlehunt: IPuzzlehunt): {
 		const onClick = (event: MouseEvent) => {
 			if (showMenu) {
 				setShowMenu(false);
-			} else if (showModal) {
+			} else if (showModal && !httpModel?.isPending) {
 				setShowModal(false);
 			}
 		};
 		const onKeyUp = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
 				setShowMenu(false);
-				setShowModal(false);
+				if (!httpModel?.isPending) setShowModal(false);
 			}
 		};
 
 		window.document.addEventListener('keyup', onKeyUp);
 		window.document.addEventListener('click', onClick);
 		return () => {
-			window.document.addEventListener('keyup', onKeyUp);
+			window.document.removeEventListener('keyup', onKeyUp);
 			window.document.removeEventListener('click', onClick);
 		};
-	}, [showMenu, showModal]);
+	}, [showMenu, showModal, httpModel]);
 
 	const openModal = React.useCallback(
 		(event: React.MouseEvent, args: ModalSpec) => {
@@ -193,9 +313,10 @@ function useEditingUI(puzzlehunt: IPuzzlehunt): {
 	);
 
 	const closeModal = React.useCallback(() => {
+		if (httpModel?.isPending) return;
 		setShowModal(false);
 		setModalArgs(undefined);
-	}, []);
+	}, [httpModel]);
 	let ui: JSX.Element | undefined;
 	if (showMenu) {
 		ui = (
@@ -385,6 +506,11 @@ const PuzzleObjCommonListItems: React.FC<{
 	guildId: string;
 }> = ({ puzzleObj, guildId }) => {
 	const { name, url, type, discord: discordInfo } = puzzleObj;
+	const settlement = React.useContext(MutationSettlementContext);
+	const channelId =
+		type === 'puzzle'
+			? discordInfo?.channelId
+			: discordInfo?.indexChannelId;
 	return (
 		<>
 			<div className="puzzle-or-round-info" />
@@ -392,18 +518,15 @@ const PuzzleObjCommonListItems: React.FC<{
 			<Anchor href={url} target="_blank">
 				{type === 'puzzle' ? 'Puzzle' : 'Round'} Link
 			</Anchor>
-			{discordInfo && (
+			{channelId && (
 				<Anchor
-					href={`discord://discord.com/channels/${guildId}/${
-						type === 'puzzle'
-							? discordInfo.channelId
-							: discordInfo.indexChannelId
-					}`}
+					href={`discord://discord.com/channels/${guildId}/${channelId}`}
 					target="_blank"
 				>
 					Discord
 				</Anchor>
 			)}
+			{settlement && !channelId && <span>Discord pending</span>}
 		</>
 	);
 };
@@ -412,6 +535,7 @@ const PuzzleListItems: React.FC<{
 	puzzleObj: Puzzle;
 	guildId: string;
 }> = ({ puzzleObj, guildId }) => {
+	const settlement = React.useContext(MutationSettlementContext);
 	return (
 		<>
 			<PuzzleObjCommonListItems puzzleObj={puzzleObj} guildId={guildId} />
@@ -429,6 +553,9 @@ const PuzzleListItems: React.FC<{
 				>
 					Spreadsheet
 				</Anchor>
+			)}
+			{settlement && !puzzleObj.sheetId && (
+				<span>Spreadsheet pending</span>
 			)}
 			{puzzleObj.answer && (
 				<p className="unselectable">Answer: {puzzleObj.answer}</p>
