@@ -6,8 +6,10 @@ import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import { useGetPuzzlehuntContextQuery } from '../../services/belleBotApi';
 import type { AppStore } from '../../store/store';
 import { createClient } from './connection';
+import { usePuzzlehunt } from './usePuzzlehunt';
 
 interface HuntData {
+	local?: ReturnType<typeof usePuzzlehunt>;
 	puzzlehunt?: IPuzzlehunt;
 	loadError?: string;
 	googleFolderId?: string;
@@ -23,6 +25,37 @@ export function useHuntSession() {
 }
 
 export function HuntRoute() {
+	return import.meta.env.MODE === 'local-postgres' &&
+		!import.meta.env.PROD ? (
+		<LocalHuntRoute />
+	) : (
+		<FluidHuntRoute />
+	);
+}
+
+function LocalHuntRoute() {
+	const { guildId } = useParams();
+	const hunt = usePuzzlehunt(guildId);
+	const descriptor = hunt.loaded?.descriptor;
+	return (
+		<HuntContext.Provider
+			value={{
+				local: hunt,
+				puzzlehunt: hunt.loaded?.model,
+				loadError: hunt.error,
+				name: descriptor?.name,
+				googleFolderId:
+					descriptor?.backend === 'postgres'
+						? descriptor.configuration.googleFolderId
+						: descriptor?.googleFolderId,
+			}}
+		>
+			<Outlet />
+		</HuntContext.Provider>
+	);
+}
+
+function FluidHuntRoute() {
 	const { guildId } = useParams();
 	const { currentData, isError, error } = useGetPuzzlehuntContextQuery(
 		{ guildId },
@@ -41,6 +74,11 @@ export function HuntRoute() {
 						: JSON.stringify(error)
 			  }`
 		: undefined;
+	if (currentData?.backend === 'postgres') {
+		return (
+			<HuntSessionProvider loadError="HTTP puzzlehunts require local-postgres development mode." />
+		);
+	}
 	return (
 		<HuntSessionProvider
 			key={currentData?.fluidFileId}
