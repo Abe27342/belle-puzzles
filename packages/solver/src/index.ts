@@ -26,3 +26,4 @@ export * from './puzzles/shakashaka.js';
 export * from './puzzles/gokigen-naname.js';
 export * from './puzzles/heyawake.js';
 export * from './puzzles/hitori.js';
+export * from './puzzles/inshi-no-heya.js';
