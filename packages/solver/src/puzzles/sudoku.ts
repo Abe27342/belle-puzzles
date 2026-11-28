@@ -58,12 +58,8 @@ const sudokuOutput: CreateOutput = (grid) => {
 export class SudokuPuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<SudokuDigit>
 > {
-	static {
-		registerPuzzle({
-			name: 'Sudoku',
-			instructions:
-				'Enter nine rows of nine cells. Use digits 1-9 for givens.',
-			example: `
+	// https://en.wikipedia.org/wiki/Sudoku
+	static readonly example = `
 53..7....
 6..195...
 .98....6.
@@ -72,7 +68,14 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 7...2...6
 .6....28.
 ...419..5
-....8..79`.trim(),
+....8..79
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Sudoku',
+			instructions:
+				'Enter nine rows of nine cells. Use digits 1-9 for givens.',
 			parser: SudokuPuzzle,
 		});
 	}

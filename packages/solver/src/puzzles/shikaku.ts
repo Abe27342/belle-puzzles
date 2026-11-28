@@ -44,11 +44,8 @@ type ShikakuModel = EdgeIndicatorModel;
 type ShikakuSolution = EdgeIndicatorSolution;
 
 export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
-	static {
-		registerPuzzle({
-			name: 'Shikaku',
-			instructions: 'Enter a rectangular grid of numeric cell clues.',
-			example: `
+	// https://en.wikipedia.org/wiki/Shikaku
+	static readonly example = `
 .4.........
 24..3......
 .......[16]...
@@ -60,7 +57,12 @@ export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
 ....[12].6....
 2........9.
 ...........
-            `.trim(),
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Shikaku',
+			instructions: 'Enter a rectangular grid of numeric cell clues.',
 			parser: ShikakuPuzzle,
 		});
 	}

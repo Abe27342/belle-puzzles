@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`SpiralGalaxiesPuzzle solver > should solve for input: complex 1`] = `
+exports[`SpiralGalaxiesPuzzle solver > should solve for input: example 1`] = `
 "
 ·-·-·-·-·-·-·-·-·-·-·
 |#o#|#|#|#|#|o|#|#|#|
@@ -26,7 +26,7 @@ exports[`SpiralGalaxiesPuzzle solver > should solve for input: complex 1`] = `
 "
 `;
 
-exports[`SpiralGalaxiesPuzzle solver > should solve for input: complex 2`] = `
+exports[`SpiralGalaxiesPuzzle solver > should solve for input: example 2`] = `
 "
 ·-·-·-·-·-·-·-·-·-·-·
 | o | |     |o|     |

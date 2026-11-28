@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-	CartesianGridPuzzle,
-	renderCartesianGrid,
-} from '../lib/cartesian-grid-puzzle.js';
+import type { PuzzleParser } from '../catalog.js';
+import { renderCartesianGrid } from '../lib/cartesian-grid-puzzle.js';
 import { solve } from '../runtime/index.js';
-
-interface PuzzleClass {
-	name: string;
-	fromText(input: string): CartesianGridPuzzle<unknown>;
-}
 
 function expectGridSnapshot(text: string) {
 	const content = text.replace(/\r\n?/g, '\n').replace(/^\s*\n|\n\s*$/g, '');
@@ -16,10 +9,11 @@ function expectGridSnapshot(text: string) {
 }
 
 export function describeSuiteFromTestData(
-	puzzleClass: PuzzleClass,
-	testCases: [name: string, input: string][]
+	puzzleClass: PuzzleParser & { name: string },
+	additionalCases: [name: string, input: string][] = []
 ) {
 	describe(`${puzzleClass.name} solver`, () => {
+		const testCases = [['example', puzzleClass.example], ...additionalCases];
 		for (const [name, input] of testCases) {
 			it(
 				`should solve for input: ${name}`,

@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`SudokuPuzzle solver > should solve for input: simple 1`] = `
+exports[`SudokuPuzzle solver > should solve for input: example 1`] = `
 "
 53..7....
 6..195...
@@ -14,7 +14,7 @@ exports[`SudokuPuzzle solver > should solve for input: simple 1`] = `
 "
 `;
 
-exports[`SudokuPuzzle solver > should solve for input: simple 2`] = `
+exports[`SudokuPuzzle solver > should solve for input: example 2`] = `
 "
 534|678|912
 672|195|348

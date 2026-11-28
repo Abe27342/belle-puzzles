@@ -43,13 +43,28 @@ interface ConstructionPearl {
 }
 
 export class ShingokiPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+	// https://puzzling.stackexchange.com/questions/104044/a-shingoki-puzzle
+	static readonly example = `
+.W....
+..B...
+......
+B....W
+WB..B.
+......
+
+.3....
+..2...
+......
+6....5
+22..2.
+......
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Shingoki',
 			instructions:
 				'Enter two equally sized grids separated by a blank line: B/W pearl colors, then numeric lengths at the same positions.',
-			example:
-				'.W....\n..B...\n......\nB....W\nWB..B.\n......\n\n.3....\n..2...\n......\n6....5\n22..2.\n......',
 			parser: ShingokiPuzzle,
 		});
 	}

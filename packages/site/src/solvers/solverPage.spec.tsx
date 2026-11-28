@@ -242,7 +242,7 @@ describe('solver page', () => {
 		start();
 		expect(createSolverClient).toHaveBeenCalledWith(
 			'Sudoku',
-			puzzleTypes.Sudoku.example,
+			puzzleTypes.Sudoku.parser.example,
 			expect.any(Function)
 		);
 		send({ type: 'solution', output: 'first' });
@@ -448,7 +448,7 @@ describe('solver page', () => {
 			expect(screen.getByLabelText('Puzzle text')).toBeInTheDocument();
 			expect(screen.getByLabelText('Puzzle text')).toHaveAttribute(
 				'placeholder',
-				`${puzzleTypes[type].example}\n\n(example)`
+				`${puzzleTypes[type].parser.example}\n\n(example)`
 			);
 			expect(screen.getByLabelText('Puzzle text')).toHaveValue('');
 			expect(
@@ -543,7 +543,7 @@ describe('solver page', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
 		fireEvent.click(screen.getByRole('link', { name: 'Sudoku' }));
 		expect(screen.getByLabelText('Puzzle text')).toHaveValue(
-			puzzleTypes.Hashi.example
+			puzzleTypes.Hashi.parser.example
 		);
 	});
 
@@ -797,7 +797,7 @@ describe('solver page', () => {
 			'still solving'
 		);
 		expect(screen.getByLabelText('Puzzle text')).toHaveValue(
-			puzzleTypes.Sudoku.example
+			puzzleTypes.Sudoku.parser.example
 		);
 	});
 });

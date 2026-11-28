@@ -7,30 +7,30 @@ describeSuiteFromTestData(FillominoPuzzle, [
 	[
 		'simple',
 		`
-	15.
-	.2.
-	...
-	        `,
+15.
+.2.
+...
+`.trim(),
 	],
 	[
 		// https://www.gmpuzzles.com/blog/category/regiondivision/fillomino/
 		'complex 1',
 		`
-	........
-	44.43.77
-	45.57.37
-	........
-	........
-	45.77.37
-	65.77.27
-	........
-	        `,
+........
+44.43.77
+45.57.37
+........
+........
+45.77.37
+65.77.27
+........
+`.trim(),
 	],
 	[
 		'multidigit cells',
 		`
 . [10] {10} (10) .
 .  .    .    .   .
-	`,
+`.trim(),
 	],
 ]);

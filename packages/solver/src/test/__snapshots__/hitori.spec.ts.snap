@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`HitoriPuzzle solver > should solve for input: simple 1`] = `
+exports[`HitoriPuzzle solver > should solve for input: example 1`] = `
 "
 48163257
 36721654
@@ -13,7 +13,7 @@ exports[`HitoriPuzzle solver > should solve for input: simple 1`] = `
 "
 `;
 
-exports[`HitoriPuzzle solver > should solve for input: simple 2`] = `
+exports[`HitoriPuzzle solver > should solve for input: example 2`] = `
 "
 #8#632#7
 36721#54

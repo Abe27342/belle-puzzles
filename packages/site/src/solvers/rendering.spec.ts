@@ -19,7 +19,8 @@ it.each(['Masyu', 'Shingoki'])(
 	'uses standard pearl and edge characters for %s without overrides',
 	async (type) => {
 		const definition = puzzleTypes[type];
-		const puzzle = definition.parser.fromText(definition.example);
+		const { example } = definition.parser;
+		const puzzle = definition.parser.fromText(example);
 		const result = await solve(puzzle);
 		if (result.status !== 'sat') {
 			throw new Error('Pearl fixture is not satisfiable');

@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`NurikabePuzzle solver > should solve for input: complex 1`] = `
+exports[`NurikabePuzzle solver > should solve for input: example 1`] = `
 "
 2........2
 ......2...
@@ -14,7 +14,7 @@ exports[`NurikabePuzzle solver > should solve for input: complex 1`] = `
 "
 `;
 
-exports[`NurikabePuzzle solver > should solve for input: complex 2`] = `
+exports[`NurikabePuzzle solver > should solve for input: example 2`] = `
 "
 2.#...##.2
 ###..#2###

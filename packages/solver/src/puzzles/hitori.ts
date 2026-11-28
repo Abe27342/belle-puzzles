@@ -30,12 +30,8 @@ enum Shade {
 export class HitoriPuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<Shade>
 > {
-	static {
-		registerPuzzle({
-			name: 'Hitori',
-			instructions:
-				'Enter a single grid with a number in every cell. Enclose multi-digit numbers in brackets.',
-			example: `
+	// https://en.wikipedia.org/wiki/Hitori
+	static readonly example = `
 48163257
 36721654
 23482861
@@ -44,7 +40,13 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 35673184
 64235478
 87142356
-			`.trim(),
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Hitori',
+			instructions:
+				'Enter a single grid with a number in every cell. Enclose multi-digit numbers in brackets.',
 			parser: HitoriPuzzle,
 		});
 	}

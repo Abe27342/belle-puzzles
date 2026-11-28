@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`GokigenNanamePuzzle solver > should solve for input: complex 1 1`] = `
+exports[`GokigenNanamePuzzle solver > should solve for input: example 1`] = `
 "
 .0...02....
 ..21.3.31.1
@@ -16,7 +16,7 @@ exports[`GokigenNanamePuzzle solver > should solve for input: complex 1 1`] = `
 "
 `;
 
-exports[`GokigenNanamePuzzle solver > should solve for input: complex 1 2`] = `
+exports[`GokigenNanamePuzzle solver > should solve for input: example 2`] = `
 "
 · 0 · · · 0 2 · · · ·
  ╲ ╱ ╲ ╲ ╲ ╱ ╲ ╱ ╲ ╱ 

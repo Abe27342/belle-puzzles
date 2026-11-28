@@ -351,6 +351,7 @@ export function SolverPage({
 	createClient?: typeof createSolverClient;
 }) {
 	const definition = puzzleTypes[puzzleType];
+	const { example } = definition.parser;
 	const [text, setText] = React.useState(initialText);
 	const [solutions, setSolutions] = React.useState<string[]>([]);
 	const [cachedSecond, setCachedSecond] = React.useState<string | null>(null);
@@ -497,7 +498,7 @@ export function SolverPage({
 					<textarea
 						id="puzzle-input"
 						value={text}
-						placeholder={`${definition.example}\n\n(example)`}
+						placeholder={`${example}\n\n(example)`}
 						onChange={(event) => changeInput(event.target.value)}
 						aria-describedby="input-help"
 						spellCheck={false}
@@ -505,10 +506,7 @@ export function SolverPage({
 						required
 					/>
 					<div className="solver-actions">
-						<button
-							type="button"
-							onClick={() => changeInput(definition.example)}
-						>
+						<button type="button" onClick={() => changeInput(example)}>
 							Load example
 						</button>
 						<button type="submit" disabled={busy || !text.trim()}>

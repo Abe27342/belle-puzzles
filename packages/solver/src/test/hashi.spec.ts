@@ -12,6 +12,6 @@ describeSuiteFromTestData(HashiPuzzle, [
 .3...1.
 .......
 .3....3
-`,
+`.trim(),
 	],
 ]);

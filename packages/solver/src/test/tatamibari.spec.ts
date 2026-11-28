@@ -16,6 +16,6 @@ describeSuiteFromTestData(TatamibariPuzzle, [
 ....|.....
 ....|.....
 |....+.+.-
-            `,
+`.trim(),
 	],
 ]);

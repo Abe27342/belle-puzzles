@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`ShikakuPuzzle solver > should solve for input: complex 1`] = `
+exports[`ShikakuPuzzle solver > should solve for input: example 1`] = `
 "
 .4.........
 24..3......
@@ -16,7 +16,7 @@ exports[`ShikakuPuzzle solver > should solve for input: complex 1`] = `
 "
 `;
 
-exports[`ShikakuPuzzle solver > should solve for input: complex 2`] = `
+exports[`ShikakuPuzzle solver > should solve for input: example 2`] = `
 "
 ·-·-·-·-·--·-·-·--·-·-·-·
 |  4    |  | | |        |

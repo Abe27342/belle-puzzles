@@ -46,12 +46,23 @@ type NurikabeModel = VertexValueModel<number>;
 type NurikabeSolution = VertexValueSolution<number>;
 
 export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
+	// https://en.wikipedia.org/wiki/Nurikabe_(puzzle)
+	static readonly example = `
+2........2
+......2...
+.2..7.....
+..........
+......3.3.
+..2....3..
+2..4......
+..........
+.1....2.4.
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Nurikabe',
 			instructions: 'Enter a rectangular grid of numeric cell clues.',
-			example:
-				'2........2\n......2...\n.2..7.....\n..........\n......3.3.\n..2....3..\n2..4......\n..........\n.1....2.4.',
 			parser: NurikabePuzzle,
 		});
 	}

@@ -17,7 +17,7 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 		expect(isPuzzleType(type)).toBe(true);
 		expect(definition.name).not.toBe('');
 		expect(definition.instructions).not.toBe('');
-		const puzzle = definition.parser.fromText(definition.example);
+		const puzzle = definition.parser.fromText(definition.parser.example);
 		expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
 		expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
 	}
@@ -37,7 +37,6 @@ it('accepts a new puzzle registration without a central catalog edit', () => {
 	registerPuzzle({
 		name: 'Catalog test',
 		instructions: 'Use Sudoku text.',
-		example: puzzleTypes.Sudoku.example,
 		parser: SudokuPuzzle,
 	});
 	expect(isPuzzleType('Catalog test')).toBe(true);

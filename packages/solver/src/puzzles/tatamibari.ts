@@ -46,11 +46,7 @@ type TatamibariModel = EdgeIndicatorModel;
 type TatamibariSolution = EdgeIndicatorSolution;
 
 export class TatamibariPuzzle extends CartesianGridPuzzle<TatamibariSolution> {
-	static {
-		registerPuzzle({
-			name: 'Tatamibari',
-			instructions: 'Enter a rectangular grid of +, -, and | clues.',
-			example: `
+	static readonly example = `
 ....-..
 ..-..|.
 .|.....
@@ -58,7 +54,12 @@ export class TatamibariPuzzle extends CartesianGridPuzzle<TatamibariSolution> {
 .......
 ..+.|..
 .....+.
-            `.trim(),
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Tatamibari',
+			instructions: 'Enter a rectangular grid of +, -, and | clues.',
 			parser: TatamibariPuzzle,
 		});
 	}
