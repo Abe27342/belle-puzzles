@@ -40,3 +40,35 @@ exports[`TatamibariPuzzle solver > should solve for input: complex 2`] = `
 ·-·-·-·-·-·-·-·-·-·-·
 "
 `;
+
+exports[`TatamibariPuzzle solver > should solve for input: example 1`] = `
+"
+....-..
+..-..|.
+.|.....
+....-..
+.......
+..+.|..
+.....+.
+"
+`;
+
+exports[`TatamibariPuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·-·-·
+|   |    H|   |
+· · ·-·-·-· · ·
+|   |H    |V  |
+· · · · · · · ·
+|  V|     |   |
+·-·-·-·-·-·-·-·
+|       |H    |
+· · · · · · · ·
+|       |     |
+· · · · ·-·-·-·
+|    +  |V|   |
+· · · · · · · ·
+|       | |+  |
+·-·-·-·-·-·-·-·
+"
+`;

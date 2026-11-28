@@ -45,13 +45,22 @@ interface ConstructionGivens {
 }
 
 export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+	// https://en.wikipedia.org/wiki/Slitherlink
+	static readonly example = `
+....0.
+33..1.
+..12..
+..20..
+.1..11
+.2....
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Slitherlink',
 			aliases: ['Fences', 'Takegaki'],
 			instructions:
 				'Enter a rectangular grid of single-digit cell clues (0-4).',
-			example: '....0.\n33..1.\n..12..\n..20..\n.1..11\n.2....',
 			parser: SlitherlinkPuzzle,
 		});
 	}

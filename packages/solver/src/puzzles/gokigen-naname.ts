@@ -30,12 +30,8 @@ interface GokigenNanamePuzzleProps extends VertexGridSizeProps {
 export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<Slash>
 > {
-	static {
-		registerPuzzle({
-			name: 'Gokigen Naname',
-			aliases: ['Slant'],
-			instructions: 'Enter a rectangular grid of numeric cell clues.',
-			example: `
+	// https://en.wikipedia.org/wiki/Gokigen_Naname
+	static readonly example = `
 .0...02....
 ..21.3.31.1
 0.1421..23.
@@ -47,7 +43,13 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 .3..4......
 0223..22320
 ....1..1...
-		`.trim(),
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Gokigen Naname',
+			aliases: ['Slant'],
+			instructions: 'Enter a rectangular grid of numeric cell clues.',
 			parser: GokigenNanamePuzzle,
 		});
 	}

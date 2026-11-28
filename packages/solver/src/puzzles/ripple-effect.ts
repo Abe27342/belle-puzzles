@@ -26,12 +26,8 @@ interface Given {
 export class RippleEffectPuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<number>
 > {
-	static {
-		registerPuzzle({
-			name: 'Ripple Effect',
-			instructions:
-				'Enter two equally sized grids separated by a blank line. The first grid should have arbitrary characters distinguishing polyomino tiles. The second grid should have any known values for tiles.',
-			example: `
+	// https://en.wikipedia.org/wiki/Ripple_Effect_(puzzle)
+	static readonly example = `
 AABBAAAAA
 ACDBBCBBA
 ACCCBCBBB
@@ -51,7 +47,13 @@ AAAABBBAA
 .........
 .........
 4........
-`.trim(),
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Ripple Effect',
+			instructions:
+				'Enter two equally sized grids separated by a blank line. The first grid should have arbitrary characters distinguishing polyomino tiles. The second grid should have any known values for tiles.',
 			parser: RippleEffectPuzzle,
 		});
 	}

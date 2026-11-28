@@ -139,18 +139,20 @@ type ShakashakaModel = FaceValueModel<number>;
 type ShakashakaSolution = FaceValueSolution<number>;
 
 export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
-	static {
-		registerPuzzle({
-			name: 'Shakashaka',
-			instructions:
-				'Enter a rectangular grid of numeric shakashaka clues, or "#" for black cells without a known number.',
-			example: `
+	// https://en.wikipedia.org/wiki/Shakashaka
+	static readonly example = `
 #....
 .....
 #1.#.
 .....
 .....
-            `.trim(),
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Shakashaka',
+			instructions:
+				'Enter a rectangular grid of numeric shakashaka clues, or "#" for black cells without a known number.',
 			parser: ShakashakaPuzzle,
 		});
 	}

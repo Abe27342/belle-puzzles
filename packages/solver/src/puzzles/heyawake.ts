@@ -25,12 +25,8 @@ enum Shade {
 export class HeyawakePuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<Shade>
 > {
-	static {
-		registerPuzzle({
-			name: 'Heyawake',
-			instructions:
-				'Enter two equally sized grids separated by a blank line: room labels first, then at most one shaded-cell count per room. Use dots for empty clues.',
-			example: `
+	// https://en.wikipedia.org/wiki/Heyawake
+	static readonly example = `
 AABBC
 AACCD
 BDCCD
@@ -42,7 +38,13 @@ BDCCD
 2....
 .....
 .....
-			`,
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Heyawake',
+			instructions:
+				'Enter two equally sized grids separated by a blank line: room labels first, then at most one shaded-cell count per room. Use dots for empty clues.',
 			parser: HeyawakePuzzle,
 		});
 	}

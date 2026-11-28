@@ -1,40 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Shingoki solver > should solve for input: complex 1 1`] = `
-"
-		.W....
-		..B...
-		......
-		B....W
-		WB..B.
-		......
-
-		.3....
-		..2...
-		......
-		6....5
-		22..2.
-		......
-"
-`;
-
-exports[`Shingoki solver > should solve for input: complex 1 2`] = `
-"
-·-W-·-· ·-·
-|     | | |
-· ·-B ·-· ·
-| | |     |
-·-· ·-·-· ·
-        | |
-B-·-·-·-· W
-|         |
-W B-· ·-B ·
-| | | | | |
-·-· ·-· ·-·
-"
-`;
-
-exports[`Shingoki solver > should solve for input: complex 2 1`] = `
+exports[`ShingokiPuzzle solver > should solve for input: complex 2 1`] = `
 "
 ..........B
 ...WBW.....
@@ -62,7 +28,7 @@ B..........
 "
 `;
 
-exports[`Shingoki solver > should solve for input: complex 2 2`] = `
+exports[`ShingokiPuzzle solver > should solve for input: complex 2 2`] = `
 "
 ·-·-· ·-· · · ·-·-·-B
 |   | | |     |     |
@@ -88,7 +54,41 @@ B-·-· · ·-·-·-·-· ·-·
 "
 `;
 
-exports[`Shingoki solver > should solve for input: simple 1`] = `
+exports[`ShingokiPuzzle solver > should solve for input: example 1`] = `
+"
+.W....
+..B...
+......
+B....W
+WB..B.
+......
+
+.3....
+..2...
+......
+6....5
+22..2.
+......
+"
+`;
+
+exports[`ShingokiPuzzle solver > should solve for input: example 2`] = `
+"
+·-W-·-· ·-·
+|     | | |
+· ·-B ·-· ·
+| | |     |
+·-· ·-·-· ·
+        | |
+B-·-·-·-· W
+|         |
+W B-· ·-B ·
+| | | | | |
+·-· ·-· ·-·
+"
+`;
+
+exports[`ShingokiPuzzle solver > should solve for input: simple 1`] = `
 "
 BB
 BB
@@ -98,7 +98,7 @@ BB
 "
 `;
 
-exports[`Shingoki solver > should solve for input: simple 2`] = `
+exports[`ShingokiPuzzle solver > should solve for input: simple 2`] = `
 "
 B-B
 | |

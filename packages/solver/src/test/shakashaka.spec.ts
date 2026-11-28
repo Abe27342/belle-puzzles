@@ -5,17 +5,6 @@ import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(ShakashakaPuzzle, [
 	[
-		// https://en.wikipedia.org/wiki/Shakashaka
-		'complex 1',
-		`
-#....
-.....
-#1.#.
-.....
-.....
-        `,
-	],
-	[
 		'complex 2',
 		`
 ....#.....
@@ -28,7 +17,7 @@ describeSuiteFromTestData(ShakashakaPuzzle, [
 .......4..
 ....2.....
 2........2
-        `,
+`.trim(),
 	],
 ]);
 

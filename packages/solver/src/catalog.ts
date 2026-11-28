@@ -1,13 +1,16 @@
 import type { CartesianGridPuzzle } from './lib/cartesian-grid-puzzle.js';
 
+export interface PuzzleParser {
+	/** Example input shared by the catalog and the parser's solver test suite. */
+	readonly example: string;
+	fromText(text: string): CartesianGridPuzzle<unknown>;
+}
+
 export interface PuzzleRegistration {
 	name: string;
 	instructions: string;
-	example: string;
 	gridFormat?: 'double-resolution';
-	parser: {
-		fromText(text: string): CartesianGridPuzzle<unknown>;
-	};
+	parser: PuzzleParser;
 }
 
 export interface AliasedPuzzleRegistration extends PuzzleRegistration {

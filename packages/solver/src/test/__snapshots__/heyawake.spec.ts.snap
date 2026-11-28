@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`HeyawakePuzzle solver > should solve for input: simple 1`] = `
+exports[`HeyawakePuzzle solver > should solve for input: example 1`] = `
 "
 AABBC
 AACCD
@@ -16,7 +16,7 @@ BDCCD
 "
 `;
 
-exports[`HeyawakePuzzle solver > should solve for input: simple 2`] = `
+exports[`HeyawakePuzzle solver > should solve for input: example 2`] = `
 "
 ·-·-·-·-·-·
 |# .|. .|#|

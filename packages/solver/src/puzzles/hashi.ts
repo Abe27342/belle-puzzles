@@ -62,14 +62,22 @@ export function createHashiEdgeModel(
 }
 
 export class HashiPuzzle extends CartesianGridPuzzle<HashiSolution> {
+	static readonly example = `
+23.4.2.
+......2
+11..133
+2..8.52
+3.3...1
+..2..34
+3..31.2
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Hashi',
 			aliases: ['Hashiwokakero'],
 			instructions:
 				'Enter a rectangular grid of islands, using digits 1-8 for their bridge counts.',
-			example:
-				'23.4.2.\n......2\n11..133\n2..8.52\n3.3...1\n..2..34\n3..31.2',
 			parser: HashiPuzzle,
 		});
 	}

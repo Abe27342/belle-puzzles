@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Masyu solver > should solve for input: black corners 1`] = `
+exports[`MasyuPuzzle solver > should solve for input: black corners 1`] = `
 "
 B..
 ...
@@ -8,7 +8,7 @@ B..
 "
 `;
 
-exports[`Masyu solver > should solve for input: black corners 2`] = `
+exports[`MasyuPuzzle solver > should solve for input: black corners 2`] = `
 "
 B-·-·
 |   |
@@ -18,7 +18,7 @@ B-·-·
 "
 `;
 
-exports[`Masyu solver > should solve for input: complex 1`] = `
+exports[`MasyuPuzzle solver > should solve for input: example 1`] = `
 "
 B.W...
 ..W..W
@@ -29,7 +29,7 @@ B.W...
 "
 `;
 
-exports[`Masyu solver > should solve for input: complex 2`] = `
+exports[`MasyuPuzzle solver > should solve for input: example 2`] = `
 "
 B-·-W-· ·-·
 |     | | |

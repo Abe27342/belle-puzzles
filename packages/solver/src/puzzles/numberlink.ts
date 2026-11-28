@@ -46,12 +46,21 @@ interface ConstructionGivens {
 }
 
 export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+	// https://en.wikipedia.org/wiki/Numberlink
+	static readonly example = `
+...4...
+.3..25.
+...31..
+...5...
+.......
+..1....
+2...4..
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Numberlink',
 			instructions: 'Enter a rectangular grid of paired cell clues.',
-			example:
-				'...4...\n.3..25.\n...31..\n...5...\n.......\n..1....\n2...4..',
 			parser: NumberlinkPuzzle,
 		});
 	}

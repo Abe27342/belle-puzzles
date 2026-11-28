@@ -44,12 +44,19 @@ interface ConstructionGivens {
 }
 
 export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+	// https://en.wikipedia.org/wiki/Bag_(puzzle)
+	static readonly example = `
+...3
+.4..
+5.6.
+...2
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Cave',
 			aliases: ['Corral', 'Bag'],
 			instructions: 'Enter a rectangular grid of numeric cell clues.',
-			example: '...3\n.4..\n5.6.\n...2',
 			parser: CavePuzzle,
 		});
 	}

@@ -46,12 +46,22 @@ type FillominoModel = VertexValueModel<number>;
 type FillominoSolution = VertexValueSolution<number>;
 
 export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
+	static readonly example = `
+...3 .   ...5
+..83[10] ..5.
+.3.. .   44..
+13.3 .   .2..
+.2.. 3   ..2.
+..2. .   3.13
+..44 .   ..3.
+.4.. 4   33..
+6... .   1...
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Fillomino',
 			instructions: 'Enter a rectangular grid of numeric cell clues.',
-			example:
-				'...3 .   ...5\n..83[10] ..5.\n.3.. .   44..\n13.3 .   .2..\n.2.. 3   ..2.\n..2. .   3.13\n..44 .   ..3.\n.4.. 4   33..\n6... .   1...',
 			parser: FillominoPuzzle,
 		});
 	}

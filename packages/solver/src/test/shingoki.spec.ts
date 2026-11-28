@@ -1,46 +1,21 @@
 import { ShingokiPuzzle } from '../puzzles/shingoki.js';
 import { describeSuiteFromTestData } from './utils.js';
 
-describeSuiteFromTestData(
-	{
-		name: 'Shingoki',
-		fromText: (text) => ShingokiPuzzle.fromText(text),
-	},
+describeSuiteFromTestData(ShingokiPuzzle, [
 	[
-		[
-			'simple',
-			`
+		'simple',
+		`
 BB
 BB
 
 22
 22
-			`,
-		],
-		[
-			// https://puzzling.stackexchange.com/questions/104044/a-shingoki-puzzle
-			'complex 1',
-			`
-		.W....
-		..B...
-		......
-		B....W
-		WB..B.
-		......
-
-		.3....
-		..2...
-		......
-		6....5
-		22..2.
-		......
-		`,
-		],
-		[
-			// https://puzzling.stackexchange.com/questions/104786/shingoki-an-exploration-of-unicode
-			'complex 2',
-
-			`
+`.trim(),
+	],
+	[
+		// https://puzzling.stackexchange.com/questions/104786/shingoki-an-exploration-of-unicode
+		'complex 2',
+		`
 ..........B
 ...WBW.....
 B....B.BB..
@@ -63,7 +38,7 @@ B..........
 ....223.2..
 ....5......
 ....3...222
-9..........`,
-		],
-	]
-);
+9..........
+`.trim(),
+	],
+]);

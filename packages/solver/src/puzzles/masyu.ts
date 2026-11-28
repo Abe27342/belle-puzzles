@@ -38,12 +38,20 @@ interface ConstructionPearl {
 }
 
 export class MasyuPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+	static readonly example = `
+B.W...
+..W..W
+....B.
+.B....
+......
+....B.
+`.trim();
+
 	static {
 		registerPuzzle({
 			name: 'Masyu',
 			instructions:
 				'Enter B for black pearls and W for white pearls, one cell per grid vertex.',
-			example: 'B.W...\n..W..W\n....B.\n.B....\n......\n....B.',
 			parser: MasyuPuzzle,
 		});
 	}

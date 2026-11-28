@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`NumberlinkPuzzle solver > should solve for input: complex 1`] = `
+exports[`NumberlinkPuzzle solver > should solve for input: example 1`] = `
 "
 ...4...
 .3..25.
@@ -12,7 +12,7 @@ exports[`NumberlinkPuzzle solver > should solve for input: complex 1`] = `
 "
 `;
 
-exports[`NumberlinkPuzzle solver > should solve for input: complex 2`] = `
+exports[`NumberlinkPuzzle solver > should solve for input: example 2`] = `
 "
 ·-·-· 4-·-·-·
 |   |       |

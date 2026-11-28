@@ -36,13 +36,8 @@ type SpiralGalaxiesModel = BuiltPuzzle<
 type SpiralGalaxiesSolution = EdgeValueSolution<number>;
 
 export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolution> {
-	static {
-		registerPuzzle({
-			name: 'Spiral Galaxies',
-			aliases: ['Tentai Show', 'Tentaisho', 'Galaxies', 'Sym-a-Pix'],
-			gridFormat: 'double-resolution',
-			instructions: 'Use "o" for givens.',
-			example: `
+	// https://en.wikipedia.org/wiki/Tentai_Show
+	static readonly example = `
 ·-·-·-·-·-·-·-·-·-·-·
 |#o#|#|#|#|#|o|#|#|#|
 ·-·-·-·-·-·-·-·-·-·-·
@@ -64,7 +59,14 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 ·-·-·-·-·-·-·-·-·-·-·
 |o|#|o|o|#|o|#|o|o|#|
 ·-·-·-·-·-·-·-·-·-·-·
-`.trim(),
+`.trim();
+
+	static {
+		registerPuzzle({
+			name: 'Spiral Galaxies',
+			aliases: ['Tentai Show', 'Tentaisho', 'Galaxies', 'Sym-a-Pix'],
+			gridFormat: 'double-resolution',
+			instructions: 'Use "o" for givens.',
 			parser: SpiralGalaxiesPuzzle,
 		});
 	}
