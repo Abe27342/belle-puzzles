@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`HitoriPuzzle solver > should solve for input: simple 1`] = `
+"
+48163257
+36721654
+23482861
+41657735
+72318512
+35673184
+64235478
+87142356
+"
+`;
+
+exports[`HitoriPuzzle solver > should solve for input: simple 2`] = `
+"
+#8#632#7
+36721#54
+#34#2861
+41#57#3#
+7#3#8512
+#567#18#
+6#235478
+8714#3#6
+"
+`;

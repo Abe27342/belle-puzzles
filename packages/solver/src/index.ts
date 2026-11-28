@@ -25,3 +25,4 @@ export * from './puzzles/spiral-galaxies.js';
 export * from './puzzles/shakashaka.js';
 export * from './puzzles/gokigen-naname.js';
 export * from './puzzles/heyawake.js';
+export * from './puzzles/hitori.js';
