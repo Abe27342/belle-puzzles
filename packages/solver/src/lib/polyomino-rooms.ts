@@ -55,8 +55,8 @@ export interface PolyominoRooms {
 
 /**
  * Resolve labels on the puzzle's own grid so room queries use its face identities.
- * @param output If supplied, render edges within a room as spaces. Room boundaries
- * and the outer border retain their existing bindings.
+ * @param output If supplied, render shared edges as spaces within a room and
+ * as "-" or "|" between rooms. Leave the outer border unchanged.
  */
 export function createPolyominoRooms(
 	grid: CartesianGridGraph,
@@ -89,10 +89,16 @@ export function createPolyominoRooms(
 	};
 	if (output) {
 		const blank = constant(' ');
+		const horizontal = constant('-');
+		const vertical = constant('|');
 		for (const edge of grid.edges()) {
 			const [a, b] = edge.incidentFaces();
-			if (a && b && partition.sameRoom(a, b)) {
-				output.edges.set(edge, blank);
+			if (a && b) {
+				const boundary = edge.isHorizontal ? horizontal : vertical;
+				output.edges.set(
+					edge,
+					partition.sameRoom(a, b) ? blank : boundary
+				);
 			}
 		}
 	}
