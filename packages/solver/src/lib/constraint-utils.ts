@@ -18,6 +18,7 @@ import {
 	GridEdge,
 	GridFace,
 	CartesianGraphTypes,
+	Vector,
 } from './graph/index.js';
 import type { ContextExtended, GraphConstraintExtensions } from './puzzle.js';
 
@@ -30,6 +31,9 @@ export function createConstraintExtensions<Name extends string>(
 		And(a.ge(b), a.le(c));
 
 	const All: (arr: Bool<Name>[]) => Bool<Name> = (arr) => And(...arr);
+
+	const Some: (arr: Bool<Name>[]) => Bool<Name> = (arr) =>
+		AtLeast(ensureNonEmpty(arr), 1);
 
 	const In: (a: Arith<Name>, arr: Iterable<number>) => Bool<Name> = (
 		a,
@@ -46,6 +50,8 @@ export function createConstraintExtensions<Name extends string>(
 	solver.add(zero.eq(0));
 	const falseVar = context.Bool.const('falseVar');
 	solver.add(falseVar.eq(false));
+	const trueVar = context.Bool.const('trueVar');
+	solver.add(trueVar.eq(true));
 
 	const ints = <TKey>(
 		keys: Iterable<TKey>,
@@ -82,6 +88,7 @@ export function createConstraintExtensions<Name extends string>(
 		...context,
 		solver,
 		All,
+		Some,
 		None,
 		Bound: bound,
 		Exactly,
@@ -90,6 +97,7 @@ export function createConstraintExtensions<Name extends string>(
 		In,
 		zero,
 		falseVar,
+		trueVar,
 		ints,
 		indicators,
 	};
@@ -595,4 +603,17 @@ function createGraphConstraintUtils<
 		outDegree,
 		treeStructureVariables,
 	};
+}
+
+export function* sightLine(
+	face: GridFace,
+	direction: Vector
+): Iterable<GridFace> {
+	for (
+		let currentFace = face;
+		currentFace.isInBounds();
+		currentFace = currentFace.translate(direction)
+	) {
+		yield currentFace;
+	}
 }
