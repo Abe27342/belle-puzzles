@@ -26,6 +26,12 @@ export interface ContextExtended<Name extends string> extends Context<Name> {
 	All: (arr: Bool<Name>[]) => Bool<Name>;
 
 	/**
+	 * Like `AtLeast(arr, 1)`, but works on arrays.
+	 * @returns
+	 */
+	Some: (arr: Bool<Name>[]) => Bool<Name>;
+
+	/**
 	 * Creates a constraint that enforces all elements in the array to be false.
 	 *
 	 * @returns A boolean expression representing the constraint.
@@ -62,6 +68,11 @@ export interface ContextExtended<Name extends string> extends Context<Name> {
 	 * Constant expression representing the boolean value false.
 	 */
 	falseVar: Bool<Name>;
+
+	/**
+	 * Constant expression representing the boolean value true.
+	 */
+	trueVar: Bool<Name>;
 
 	/**
 	 * Create an integer variable for each key in some iterable, and return a {@link ForceGetMap} for the result.
