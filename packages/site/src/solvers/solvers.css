@@ -364,6 +364,13 @@
 	}
 }
 
+@media (width > 640px) {
+	#solver-menu-content {
+		margin-right: -1rem;
+		padding-right: 1rem;
+	}
+}
+
 @media (max-width: 900px) {
 	.solver-area {
 		grid-template-columns: max-content minmax(0, 1fr);
@@ -444,11 +451,15 @@
 		box-sizing: border-box;
 		max-height: min(70vh, 28rem);
 		max-height: min(70dvh, 28rem);
-		padding: 1rem;
+		padding: 0 1rem 1rem;
 		border: 1px solid #b5c8b7;
 		border-radius: 0.75rem;
 		background: #eaf1e8;
 		box-shadow: 0 0.5rem 1.5rem rgb(24 59 50 / 18%);
+	}
+
+	.solver-menu-search {
+		padding-top: 1rem;
 	}
 
 	.solver-page-skeleton .solver-menu > .solver-skeleton-line,
