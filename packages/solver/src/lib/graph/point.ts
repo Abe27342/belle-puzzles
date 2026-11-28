@@ -40,6 +40,21 @@ export class Point extends Array<number> implements Iterable<number> {
 		return this.x === point.x && this.y === point.y;
 	}
 
+	public static center(...points: PointLike[]): Point {
+		const n = points.length;
+		if (n === 0) {
+			throw new Error('Cannot compute center of zero points');
+		}
+		let sumX = 0;
+		let sumY = 0;
+		for (const p of points) {
+			const point = Point.from(p);
+			sumX += point.x;
+			sumY += point.y;
+		}
+		return new Point(sumX / n, sumY / n);
+	}
+
 	public toString(): string {
 		return `${this.x},${this.y}`;
 	}
