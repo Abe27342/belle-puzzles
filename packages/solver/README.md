@@ -17,11 +17,6 @@ pnpm --filter @belle-puzzles/solver test
 The root build and test commands also include this package automatically.
 Other workspace packages can depend on it using `"@belle-puzzles/solver": "workspace:0.0.1"`.
 
-Each registered puzzle class must define `static readonly example`
-as a multiline template literal followed by `.trim()`.
-`describeSuiteFromTestData(PuzzleClass)` tests that example automatically. Pass a
-second argument of `[name, input]` pairs for additional cases.
-
 ## Usage
 
 The main entry point provides puzzle definitions and helpers without initializing
