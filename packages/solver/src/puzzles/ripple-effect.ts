@@ -6,50 +6,21 @@ import {
 } from '../lib/face-value-model.js';
 import {
 	CartesianGridPuzzle,
-	constant,
-	isEmptyGridCharacter,
-	parseNumber,
-	parseTextGrids,
-	Point,
-	type FaceGridSizeProps,
+	createPolyominoRooms,
+	parsePolyominoBoard,
+	type PolyominoBoardSpec,
+	type PolyominoRooms,
 	type Solver,
-	type TextGridVisitor,
 	ContextExtended,
-	createForceGetMap,
 	GridFace,
-	DefaultMap,
-	UnionFind,
 	Direction,
 } from '../lib/index.js';
 
-export interface RippleEffectPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGiven[];
-	polyominoGrid: Map<string, string>;
-}
+export type RippleEffectPuzzleProps = PolyominoBoardSpec;
 
 interface Given {
 	face: GridFace;
 	value: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link RippleEffectPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGiven {
-	coord: Point;
-	value: number;
-}
-
-function takeSingle<T>(set: Set<T>): T {
-	if (set.size !== 1) {
-		throw new Error(
-			`Expected set to have exactly one element, but got ${set.size}`
-		);
-	}
-	return set.values().next().value!;
 }
 
 export class RippleEffectPuzzle extends CartesianGridPuzzle<
@@ -87,13 +58,7 @@ AAAABBBAA
 
 	#givens: Given[];
 
-	#polyominos: UnionFind<GridFace>;
-	/**
-	 * Maps a polyomino's representative face to all faces that are part of that polyomino.
-	 */
-	#representatives: DefaultMap<GridFace, GridFace[]> = new DefaultMap(
-		() => []
-	);
+	#partition: PolyominoRooms;
 
 	constructor(props: RippleEffectPuzzleProps) {
 		super(props);
@@ -103,66 +68,15 @@ AAAABBBAA
 			value: p.value,
 		}));
 
-		const readCharacterGrid = (coord: Point) => {
-			return props.polyominoGrid.get(JSON.stringify(coord))!;
-		};
-
-		this.#polyominos = new UnionFind<GridFace>(this.grid.faces());
-		for (const face of this.grid.faces()) {
-			const faceCoord = face.coord('singleGrid');
-			const thisChar = readCharacterGrid(faceCoord);
-			for (const neighbor of face.neighbors()) {
-				const neighboringChar = readCharacterGrid(
-					neighbor.coord('singleGrid')
-				);
-				const neighboringEdges = new Set(
-					face.incidentEdges()
-				).intersection(new Set(neighbor.incidentEdges()));
-
-				if (thisChar === neighboringChar) {
-					// These squares are part of the same polyomino.
-					this.#polyominos.union(face, neighbor);
-					this.output.edges.set(
-						takeSingle(neighboringEdges),
-						constant(' ')
-					);
-				}
-			}
-		}
-
-		for (const face of this.grid.faces()) {
-			const rep = this.#polyominos.find(face);
-			this.#representatives.get(rep).push(face);
-		}
+		this.#partition = createPolyominoRooms(
+			this.grid,
+			props.polyominoGrid,
+			this.output
+		);
 	}
 
-	/**
-	 * @param text Text representation of the RippleEffect puzzle grid.
-	 * This should come in the form of two grids: first, the colors grid (B/W), then the lengths (digits) grid.
-	 * The grids should be separated by one or more blank lines.
-	 * Enclose multi-digit lengths in matching braces, brackets, or parentheses.
-	 */
 	public static fromText(text: string) {
-		const givens: ConstructionGiven[] = [];
-		const polyominoGrid = createForceGetMap<string, string>();
-		const visitor: TextGridVisitor = ([char, valueChar], coord) => {
-			if (!isEmptyGridCharacter(valueChar)) {
-				givens.push({
-					coord,
-					value: parseNumber(valueChar, coord),
-				});
-			}
-			polyominoGrid.set(JSON.stringify(coord), char);
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 2,
-		});
-		return new RippleEffectPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
-			polyominoGrid,
-		});
+		return new RippleEffectPuzzle(parsePolyominoBoard(text));
 	}
 
 	public override build(
@@ -186,7 +100,7 @@ AAAABBBAA
 		}
 
 		// Each tile must have unique numbers within its polyomino.
-		for (const faces of this.#representatives.values()) {
+		for (const faces of this.#partition.rooms) {
 			solver.add(
 				Distinct(...faces.map((face) => variables.forceGet(face)))
 			);
