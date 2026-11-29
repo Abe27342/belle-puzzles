@@ -1,4 +1,5 @@
 import type { PuzzleScene } from '@belle-puzzles/solver';
+import { PromiseQueue } from './promiseQueue';
 
 interface RenderedDiagram {
 	png: Blob;
@@ -21,66 +22,55 @@ type RendererWindow = Window & {
 	) => Promise<RenderedDiagram>;
 };
 
-function createHost() {
-	const frame = document.createElement('iframe');
-	frame.hidden = true;
-	frame.title = 'Penpa diagram renderer';
-	frame.src = '/solver-assets/penpa/host.html';
-	const controller = new AbortController();
-	const { signal } = controller;
-	function dispose(
-		reason: unknown = new DOMException('Solver page closed', 'AbortError')
-	) {
-		controller.abort(reason);
-		frame.onload = frame.onerror = null;
-		frame.remove();
-	}
+type DrawScene = NonNullable<RendererWindow['renderScene']>;
 
-	async function bounded<T>(work: Promise<T>): Promise<T> {
-		let abort!: () => void;
-		const interrupted = new Promise<never>((_, reject) => {
-			abort = () => reject(signal.reason);
-			signal.addEventListener('abort', abort);
-		});
-		const timer = window.setTimeout(
-			() => dispose(new Error('Penpa renderer timed out.')),
-			30_000
-		);
-		try {
-			return await Promise.race([work, interrupted]);
-		} finally {
-			window.clearTimeout(timer);
-			signal.removeEventListener('abort', abort);
-		}
-	}
-
-	const ready = bounded(
-		new Promise<NonNullable<RendererWindow['renderScene']>>(
-			(resolve, reject) => {
-				frame.onload = () => {
-					const render = (
-						frame.contentWindow as RendererWindow | null
-					)?.renderScene;
-					if (render) resolve(render);
-					else reject(new Error('Penpa renderer unavailable.'));
-				};
-				frame.onerror = () =>
-					reject(new Error('Cannot load Penpa renderer.'));
-				document.body.appendChild(frame);
-			}
-		)
-	).catch((error) => {
-		dispose(error);
-		throw error;
+function loadBridge(frame: HTMLIFrameElement): Promise<DrawScene> {
+	return new Promise((resolve, reject) => {
+		frame.onload = () => {
+			const draw = (frame.contentWindow as RendererWindow | null)
+				?.renderScene;
+			if (draw) resolve(draw);
+			else reject(new Error('Penpa renderer unavailable.'));
+		};
+		frame.onerror = () => reject(new Error('Cannot load Penpa renderer.'));
+		frame.hidden = true;
+		frame.title = 'Penpa diagram renderer';
+		frame.src = '/solver-assets/penpa/host.html';
+		document.body.appendChild(frame);
 	});
+}
 
-	// Penpa uses a global active board; do not start the next draw until toBlob finishes.
-	let tail = Promise.resolve();
-	function render(scene: PuzzleScene) {
-		const result = tail.then(async () => {
-			const draw = await ready;
-			signal.throwIfAborted();
-			const { png, width, height } = await bounded(
+class PenpaHost {
+	readonly #frame = document.createElement('iframe');
+	readonly #queue = new PromiseQueue();
+	// Loading completes before the queue draws, so at most one operation needs interrupting.
+	#interrupt?: (reason: Error) => void;
+	#closed?: Error;
+	readonly ready = this.#runWithDeadline(() => loadBridge(this.#frame)).catch(
+		(error) => {
+			this.dispose(error);
+			throw error;
+		}
+	);
+
+	get disposed() {
+		return this.#closed !== undefined;
+	}
+
+	dispose(
+		reason: Error = new DOMException('Solver page closed', 'AbortError')
+	) {
+		if (this.disposed) return;
+		this.#closed = reason;
+		this.#interrupt?.(reason);
+		this.#frame.onload = this.#frame.onerror = null;
+		this.#frame.remove();
+	}
+
+	render(scene: PuzzleScene) {
+		return this.#queue.enqueue(async () => {
+			const draw = await this.ready;
+			const { png, width, height } = await this.#runWithDeadline(() =>
 				draw(scene, window.devicePixelRatio)
 			);
 			return {
@@ -89,38 +79,56 @@ function createHost() {
 				height,
 			};
 		});
-		// The caller receives the original rejection; later scenes still get a turn.
-		tail = result.then(
-			() => undefined,
-			() => undefined
-		);
-		return result;
 	}
-	return { ready, render, dispose, signal };
+
+	// Both loading and drawing can stall. Retire the entire iframe on timeout:
+	// a timed-out draw may still be using Penpa's global board.
+	async #runWithDeadline<T>(start: () => Promise<T>): Promise<T> {
+		if (this.#closed) throw this.#closed;
+		const timer = window.setTimeout(
+			() => this.dispose(new Error('Penpa renderer timed out.')),
+			30_000
+		);
+		try {
+			return await new Promise<T>((resolve, reject) => {
+				this.#interrupt = reject;
+				start().then(resolve, reject);
+			});
+		} finally {
+			window.clearTimeout(timer);
+			this.#interrupt = undefined;
+		}
+	}
 }
 
-let host: ReturnType<typeof createHost> | undefined;
+let host: PenpaHost | undefined;
 function getHost() {
-	if (!host || host.signal.aborted) host = createHost();
+	if (!host || host.disposed) host = new PenpaHost();
 	return host;
 }
 
-/** Warm the renderer after the solver route mounts; release it when the route unmounts. */
+function scheduleIdle(work: () => void) {
+	if (typeof window.requestIdleCallback === 'function') {
+		const id = window.requestIdleCallback(work, { timeout: 2000 });
+		return () => window.cancelIdleCallback(id);
+	}
+	const id = window.setTimeout(work, 200);
+	return () => window.clearTimeout(id);
+}
+
+/**
+ * Prepares and warms up the Penpa renderer for use. This is a performance optimization: users can call
+ * {@link renderPenpaScene} without calling this, but doing so may result in longer latencies.
+ * @returns
+ * A function that cleans up resources (i.e. the iframe) associated with the Penpa renderer.
+ */
 export function preparePenpaRenderer() {
-	const warm = () => {
+	const cancel = scheduleIdle(() => {
 		getHost().ready.catch((error) => {
 			if (error?.name !== 'AbortError')
 				console.warn('Penpa prefetch failed:', error);
 		});
-	};
-	let cancel: () => void;
-	if (typeof window.requestIdleCallback === 'function') {
-		const id = window.requestIdleCallback(warm, { timeout: 2000 });
-		cancel = () => window.cancelIdleCallback(id);
-	} else {
-		const id = window.setTimeout(warm, 200);
-		cancel = () => window.clearTimeout(id);
-	}
+	});
 	return () => {
 		cancel();
 		host?.dispose();
