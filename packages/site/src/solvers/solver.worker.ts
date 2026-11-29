@@ -68,6 +68,7 @@ self.onmessage = async ({ data }: MessageEvent<SolverRequest>) => {
 								puzzle.grid,
 								result.output
 							),
+							...(result.scene && { scene: result.scene }),
 					  }
 					: { type: 'terminal', status: result.status }
 			);

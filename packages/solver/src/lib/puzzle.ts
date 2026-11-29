@@ -1,5 +1,6 @@
 import type { Solver, Context, Expr, Model, Arith, Bool } from 'z3-solver';
 import type { GraphOutput, GraphDisplay } from './graph-output.js';
+import type { PuzzleScene } from './scene.js';
 import { ForceGetMap } from './utils.js';
 import { ConcreteGraphTypes, PlanarGraph } from './graph/index.js';
 
@@ -171,6 +172,7 @@ export interface BuiltPuzzle<
 	 * Two solutions should be considered unique iff they differ in at least one of the key assignments.
 	 */
 	keyAssignments: readonly Expr<string>[];
+	renderScene?(solution: TSolution): PuzzleScene;
 	decodeSolution(
 		model: Model<string>,
 		output: GraphDisplay<TGraph>
@@ -190,5 +192,10 @@ export function createGraphModel<TGraph extends ConcreteGraphTypes<TGraph>>(
 }
 
 export type SolveResult<TGraph extends ConcreteGraphTypes<TGraph>, TSolution> =
-	| { status: 'sat'; solution: TSolution; output: GraphDisplay<TGraph> }
+	| {
+			status: 'sat';
+			solution: TSolution;
+			output: GraphDisplay<TGraph>;
+			scene?: PuzzleScene;
+	  }
 	| { status: 'unsat' | 'unknown' };

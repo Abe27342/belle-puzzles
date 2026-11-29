@@ -10,6 +10,8 @@ import {
 import { formatSolverError } from './errors';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
+import { SolutionView } from './solutionView';
+import type { SolverSolution } from './protocol';
 import { puzzleRouteName, puzzleTypeFromRouteParam } from './routes';
 import './solvers.css';
 
@@ -353,8 +355,9 @@ export function SolverPage({
 	const definition = puzzleTypes[puzzleType];
 	const { example } = definition.parser;
 	const [text, setText] = React.useState(initialText);
-	const [solutions, setSolutions] = React.useState<string[]>([]);
-	const [cachedSecond, setCachedSecond] = React.useState<string | null>(null);
+	const [solutions, setSolutions] = React.useState<SolverSolution[]>([]);
+	const [cachedSecond, setCachedSecond] =
+		React.useState<SolverSolution | null>(null);
 	const [phase, setPhase] = React.useState<Phase>('idle');
 	const [uniqueness, setUniqueness] = React.useState<Uniqueness>('unchecked');
 	const [exhausted, setExhausted] = React.useState(false);
@@ -421,20 +424,17 @@ export function SolverPage({
 					if (!receivedFirst) {
 						receivedFirst = true;
 						probing = true;
-						setSolutions([response.output]);
+						setSolutions([response]);
 						setPhase('uniqueness');
 						setUniqueness('checking');
 						client.current.next();
 					} else if (probing) {
 						probing = false;
-						setCachedSecond(response.output);
+						setCachedSecond(response);
 						setUniqueness('multiple');
 						setPhase('ready');
 					} else {
-						setSolutions((previous) => [
-							...previous,
-							response.output,
-						]);
+						setSolutions((previous) => [...previous, response]);
 						setPhase('ready');
 					}
 				} else if (response.type === 'terminal') {
@@ -550,13 +550,12 @@ export function SolverPage({
 			>
 				<h2 id="solutions-title">Solutions</h2>
 				<div>
-					{solutions.map((output, index) => (
-						<article key={index}>
-							<h3>Solution {index + 1}</h3>
-							<pre aria-label={`Solution ${index + 1} grid`}>
-								{output}
-							</pre>
-						</article>
+					{solutions.map((solution, index) => (
+						<SolutionView
+							key={index}
+							number={index + 1}
+							solution={solution}
+						/>
 					))}
 					{uniqueness === 'multiple' && !exhausted && (
 						<p className="solver-solution-more">

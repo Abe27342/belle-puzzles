@@ -67,7 +67,10 @@ export class SolverSession<
 			const output = resolveGraphOutput(this.#puzzle.output, model);
 			const solution = this.#puzzle.decodeSolution(model, output);
 			this.#previous = this.#keys.map((key) => model.eval(key, true));
-			return { status, solution, output };
+			const scene = this.#puzzle.renderScene?.(solution);
+			return scene
+				? { status, solution, output, scene }
+				: { status, solution, output };
 		} finally {
 			this.#running = false;
 		}

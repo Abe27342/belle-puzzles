@@ -2,6 +2,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { isolationHeaders, solverAssets } from './solver-assets';
+import { penpaAssets } from './penpa-assets';
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -17,7 +18,7 @@ export default defineConfig({
 			'@belle-puzzles/solver > z3-solver/build/kill-threads.js',
 		],
 	},
-	plugins: [!process.env.VITEST && react(), solverAssets()],
+	plugins: [!process.env.VITEST && react(), solverAssets(), penpaAssets()],
 	server: {
 		port: 5173,
 		strictPort: true,

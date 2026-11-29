@@ -285,6 +285,31 @@
 	overflow-wrap: normal;
 }
 
+.solver-solution-controls,
+.solver-solution-controls fieldset {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+
+.solver-solution-controls fieldset {
+	border: 0;
+	padding: 0;
+	margin: 0;
+}
+
+.solver-solution-controls label {
+	margin: 0;
+}
+
+.solver-diagram {
+	display: block;
+	margin-block: 1rem;
+	max-width: 100%;
+	height: auto;
+}
+
 .solver-output [role='alert'] {
 	color: #9d1616;
 }

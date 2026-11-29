@@ -12,7 +12,8 @@ puzzle solving with Z3.
 1. Install [node 20](https://nodejs.org/en/download/) or later. I recommend using [nvm](https://github.com/nvm-sh/nvm) ([windows link](https://github.com/coreybutler/nvm-windows)) to manage node versions.
 2. Enable corepack: `corepack enable`
 3. Install repo dependencies: `pnpm i`
-4. Build: `npm run build`
+4. Fetch the pinned Penpa renderer for the site: `git submodule update --init`
+5. Build: `npm run build`
 
 ## Bot Infrastructure
 

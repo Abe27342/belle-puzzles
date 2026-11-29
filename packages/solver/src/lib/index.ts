@@ -5,6 +5,7 @@ export * from './face-value-model.js';
 export * from './graph/index.js';
 export * from './graph-output.js';
 export * from './puzzle.js';
+export * from './scene.js';
 export * from './polyomino-rooms.js';
 export * from './text-grid.js';
 export * from './utils.js';

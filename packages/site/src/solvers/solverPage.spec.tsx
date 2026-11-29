@@ -1,5 +1,12 @@
 import * as React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createSolverClient, prepareSolverWorker } from './client';
@@ -13,6 +20,9 @@ vi.mock('./client', () => ({
 	createSolverClient: vi.fn(),
 	prepareSolverWorker: vi.fn(),
 }));
+
+const renderPenpaScene = vi.hoisted(() => vi.fn());
+vi.mock('./penpaRenderer', () => ({ renderPenpaScene }));
 
 let respond: (response: SolverResponse) => void;
 const next = vi.fn();
@@ -32,7 +42,10 @@ beforeEach(() => {
 	);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
 
 function start() {
 	const view = render(<SolverPage puzzleType="Sudoku" />);
@@ -46,6 +59,128 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
+	const scene = { width: 1, height: 1, marks: [] };
+	function setupDiagram() {
+		const createObjectURL = vi.fn(() => 'blob:diagram');
+		const revokeObjectURL = vi.fn();
+		vi.stubGlobal(
+			'URL',
+			class extends URL {
+				static createObjectURL = createObjectURL;
+				static revokeObjectURL = revokeObjectURL;
+			}
+		);
+		renderPenpaScene
+			.mockReset()
+			.mockResolvedValue(new Blob([], { type: 'image/png' }));
+		return { createObjectURL, revokeObjectURL };
+	}
+
+	it('shows text by default and renders and caches a diagram only on request', async () => {
+		const { createObjectURL, revokeObjectURL } = setupDiagram();
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal(
+			'navigator',
+			Object.create(navigator, {
+				clipboard: { value: { writeText } },
+			})
+		);
+		const page = start();
+		send({ type: 'solution', output: 'first\nline', scene });
+		const secondScene = { ...scene, width: 2 };
+		send({ type: 'solution', output: 'second', scene: secondScene });
+
+		const first = within(
+			screen.getByRole('article', { name: 'Solution 1' })
+		);
+		expect(first.getByRole('radio', { name: 'Text' })).toBeChecked();
+		expect(renderPenpaScene).not.toHaveBeenCalled();
+		fireEvent.click(first.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		expect(
+			await first.findByRole('img', { name: 'Solution 1 diagram' })
+		).toHaveAttribute('src', 'blob:diagram');
+		expect(renderPenpaScene).toHaveBeenCalledExactlyOnceWith(scene);
+		fireEvent.click(first.getByRole('button', { name: 'Copy text' }));
+		expect(await first.findByText('Solution text copied.')).toBeVisible();
+		expect(writeText).toHaveBeenCalledExactlyOnceWith('first\nline');
+		fireEvent.click(first.getByRole('radio', { name: 'Text' }));
+		expect(first.queryByRole('img')).not.toBeInTheDocument();
+		fireEvent.click(first.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		expect(first.getByRole('img')).toBeVisible();
+		expect(createObjectURL).toHaveBeenCalledTimes(1);
+		expect(revokeObjectURL).not.toHaveBeenCalled();
+
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Find next solution' })
+		);
+		const second = within(
+			screen.getByRole('article', { name: 'Solution 2' })
+		);
+		expect(second.getByRole('radio', { name: 'Text' })).toBeChecked();
+		expect(renderPenpaScene).toHaveBeenCalledTimes(1);
+		fireEvent.click(second.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		expect(await second.findByRole('img')).toBeVisible();
+		expect(renderPenpaScene).toHaveBeenLastCalledWith(secondScene);
+		expect(createSolverClient).toHaveBeenCalledTimes(1);
+		expect(next).toHaveBeenCalledTimes(1);
+		page.unmount();
+		expect(revokeObjectURL).toHaveBeenCalledTimes(2);
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:diagram');
+	});
+
+	it('discards an in-flight diagram when the input changes', async () => {
+		const { createObjectURL } = setupDiagram();
+		let resolve: (value: Blob) => void;
+		renderPenpaScene.mockReturnValue(
+			new Promise<Blob>((done) => {
+				resolve = done;
+			})
+		);
+		start();
+		send({ type: 'solution', output: 'first', scene });
+		const showDiagram = () =>
+			fireEvent.click(
+				screen.getByRole('radio', { name: 'Diagram (Penpa)' })
+			);
+		showDiagram();
+		await waitFor(() => expect(renderPenpaScene).toHaveBeenCalledTimes(1));
+		fireEvent.click(screen.getByRole('radio', { name: 'Text' }));
+		showDiagram();
+		expect(renderPenpaScene).toHaveBeenCalledTimes(1);
+		fireEvent.change(screen.getByLabelText('Puzzle text'), {
+			target: { value: '.' },
+		});
+		await act(async () => resolve(new Blob()));
+		expect(createObjectURL).not.toHaveBeenCalled();
+		expect(screen.queryByRole('img')).not.toBeInTheDocument();
+	});
+
+	it('keeps text accessible if a diagram fails, and does not offer diagrams for text-only results', async () => {
+		setupDiagram();
+		renderPenpaScene.mockRejectedValueOnce(
+			new Error('renderer unavailable')
+		);
+		start();
+		send({ type: 'solution', output: 'first', scene });
+		fireEvent.click(screen.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Diagram unavailable'
+		);
+		fireEvent.click(screen.getByRole('radio', { name: 'Text' }));
+		expect(screen.getByLabelText('Solution 1 grid')).toHaveTextContent(
+			'first'
+		);
+		send({ type: 'solution', output: 'second' });
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Find next solution' })
+		);
+		const second = within(
+			screen.getByRole('article', { name: 'Solution 2' })
+		);
+		expect(second.queryByRole('radio')).not.toBeInTheDocument();
+		expect(second.getByRole('button', { name: 'Copy text' })).toBeVisible();
+	});
+
 	it('does not show the empty-grid control for standard grid puzzles', () => {
 		render(<SolverPage puzzleType="Sudoku" />);
 		expect(

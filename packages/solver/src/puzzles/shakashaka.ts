@@ -13,6 +13,8 @@ import {
 	type FaceGridSizeProps,
 	type FaceValueModel,
 	type FaceValueSolution,
+	type FaceTile,
+	tileGlyph,
 	type GridFace,
 	type Context,
 	type CreateOutput,
@@ -41,7 +43,7 @@ interface ShakashakaFaceType {
 	 */
 	hasBlackEdge(direction: Vector): boolean;
 
-	asCharacter(): string;
+	readonly tile: FaceTile;
 }
 
 class WhiteFace implements ShakashakaFaceType {
@@ -57,9 +59,7 @@ class WhiteFace implements ShakashakaFaceType {
 	public toString() {
 		return `white_${this.name}`;
 	}
-	asCharacter(): string {
-		return '□'; // todo: maybe just want space here
-	}
+	readonly tile = { kind: 'blank' } as const;
 }
 
 class BlackFace implements ShakashakaFaceType {
@@ -76,9 +76,7 @@ class BlackFace implements ShakashakaFaceType {
 		return `black_${this.name}`;
 	}
 
-	asCharacter(): string {
-		return '■';
-	}
+	readonly tile = { kind: 'shade' } as const;
 }
 
 class CornerFace implements ShakashakaFaceType {
@@ -92,21 +90,21 @@ class CornerFace implements ShakashakaFaceType {
 	}
 
 	public toString() {
-		return `corner_${this.asCharacter()}`;
+		return `corner_${tileGlyph(this.tile)}`;
 	}
 
-	asCharacter(): string {
+	get tile(): FaceTile {
 		if (this.direction.equals(Direction.NE)) {
-			return '◣';
+			return { kind: 'triangle', corner: 'SW' };
 		}
 		if (this.direction.equals(Direction.NW)) {
-			return '◢';
+			return { kind: 'triangle', corner: 'SE' };
 		}
 		if (this.direction.equals(Direction.SE)) {
-			return '◤';
+			return { kind: 'triangle', corner: 'NW' };
 		}
 		if (this.direction.equals(Direction.SW)) {
-			return '◥';
+			return { kind: 'triangle', corner: 'NE' };
 		}
 
 		throw new Error(`Unexpected corner face direction: ${this.direction}`);
@@ -237,7 +235,10 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 
 		const model = createFaceValueModel(context, solver, this, {
 			values: shakashakaCellOptions.map((_, i) => i),
-			glyphs: shakashakaCellOptions.map((cell) => cell.asCharacter()),
+			scene: {
+				givens: this.#givens,
+				tile: (value) => shakashakaCellOptions[value].tile,
+			},
 		});
 
 		const faceAssignments = model.variables;
