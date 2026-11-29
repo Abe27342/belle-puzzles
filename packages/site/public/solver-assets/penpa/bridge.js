@@ -3,6 +3,7 @@
 const UserSettings = {
 	displaysize: 36, // Cell side length in CSS pixels.
 	show_solution: true, // Draw the answer layer even in question mode.
+	custom_colors_on: true,
 };
 const PenpaUI = { set_visible_modes_by_gridtype() {} };
 // Penpa uses a global "pu" representing the puzzle.
@@ -54,18 +55,22 @@ window.renderScene = async function (
 		const i = cell(mark);
 		// Penpa separates puzzle givens (question/pu_q) and deductions (answer/pu_a) into different layers.
 		const layer = mark.layer === 'given' ? pu.pu_q : pu.pu_a;
+		// Match Penpa's blue number style (8) for other kinds of answer marks.
+		const answer = mark.layer === 'answer';
 		switch (mark.kind) {
 			case 'shade':
 				layer.surface[i] = 4; // Penpa surface style: solid black.
+				if (answer) pu.pu_a_col.surface[i] = Color.BLUE_LIGHT;
 				break;
 			case 'number':
 				layer.number[i] = [
 					String(mark.value),
-					shades.has(i) ? 4 : 1, // font style: 4 = white, 1 = black
+					shades.has(i) ? 4 : answer ? 8 : 1, // White on a shade; otherwise blue answers, black givens.
 					'1', // number mode: '1' = normal
 				];
 				break;
 			case 'triangle':
+				if (answer) pu.pu_a_col.symbol[i] = Color.BLUE_LIGHT;
 				layer.symbol[i] = [
 					{ NW: 1, SW: 2, SE: 3, NE: 4 }[mark.corner],
 					'tri', // means "rotate triangles counterclockwise from NW"
@@ -75,7 +80,9 @@ window.renderScene = async function (
 			case 'border': {
 				const [, ne, se, sw] = pu.point[i].surround;
 				// Edge style 2 is a solid, 3-pixel black line, thicker than the grid.
-				layer.lineE[mark.side === 'right' ? [ne, se] : [sw, se]] = 2;
+				const edge = (mark.side === 'right' ? [ne, se] : [sw, se]).join(',');
+				layer.lineE[edge] = 2;
+				if (answer) pu.pu_a_col.lineE[edge] = Color.BLUE_LIGHT;
 				break;
 			}
 			default:
