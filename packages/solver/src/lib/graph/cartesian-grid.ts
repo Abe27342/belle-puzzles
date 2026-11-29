@@ -672,6 +672,8 @@ class GridEdgeImpl implements GridEdge {
 
 export interface GridDirectedEdge extends DirectedEdge<CartesianGraphTypes> {
 	translate(vector: Vector): GridDirectedEdge;
+
+	center: Point;
 }
 
 class GridDirectedEdgeImpl implements GridDirectedEdge {
@@ -699,6 +701,10 @@ class GridDirectedEdgeImpl implements GridDirectedEdge {
 
 	public get vertices(): [GridVertex, GridVertex] {
 		return [this.#from, this.#to];
+	}
+
+	public get center(): Point {
+		return Point.center(this.#from.center, this.#to.center);
 	}
 
 	public toString(): string {
@@ -730,5 +736,9 @@ class GridDirectedEdgeImpl implements GridDirectedEdge {
 
 	public invert(): GridDirectedEdge {
 		return this.#grid.getDirectedEdge(this.#to, this.#from);
+	}
+
+	public toUndirected(): GridEdge {
+		return this.#grid.getEdge(this.#from, this.#to);
 	}
 }

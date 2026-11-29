@@ -91,6 +91,8 @@ export interface DirectedEdge<TConcrete extends ConcreteGraphTypes<TConcrete>>
 	 * Returns the directed edge with the `from` and `to` vertices swapped (i.e., the edge in the opposite direction).
 	 */
 	invert(): TConcrete['directedEdge'];
+
+	toUndirected(): TConcrete['edge'];
 }
 
 export interface Face<TConcrete extends ConcreteGraphTypes<TConcrete>>
