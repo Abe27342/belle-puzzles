@@ -1,0 +1,2 @@
+# Match the line endings Vitest writes when updating external snapshots.
+*.snap text eol=lf
