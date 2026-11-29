@@ -25,3 +25,21 @@ exports[`HotaruBeamPuzzle solver > should solve for input: example 2`] = `
 · ·-· ·
 "
 `;
+
+exports[`HotaruBeamPuzzle solver > should solve for input: returning to the starting firefly does not count as a fourth turn 1`] = `
+"
+E.
+..
+
+3.
+..
+"
+`;
+
+exports[`HotaruBeamPuzzle solver > should solve for input: returning to the starting firefly does not count as a fourth turn 2`] = `
+"
+3-·
+| |
+·-·
+"
+`;

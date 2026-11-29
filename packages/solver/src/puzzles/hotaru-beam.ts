@@ -250,9 +250,17 @@ E..S
 				solver.add(
 					context
 						.SumArray(
-							Array.from(this.grid.vertices(), (v) =>
-								context.If(pathTurnsOn(v, assignmentNum), 1, 0)
-							)
+							Array.from(this.grid.vertices(), (v) => {
+								if (this.#fireflies.has(v)) {
+									// Paths can return to their own firefly, but doing so should not count as a turn.
+									return context.zero;
+								}
+								return context.If(
+									pathTurnsOn(v, assignmentNum),
+									1,
+									0
+								);
+							})
 						)
 						.eq(turns)
 				);
