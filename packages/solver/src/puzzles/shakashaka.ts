@@ -14,6 +14,7 @@ import {
 	type FaceValueModel,
 	type FaceValueSolution,
 	type FaceTile,
+	numericTile,
 	tileGlyph,
 	type GridFace,
 	type Context,
@@ -233,20 +234,24 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 
 		const black = assignmentSatisfying((cell) => cell instanceof BlackFace);
 
+		const givens = new Map<GridFace, FaceTile[]>();
+		for (const { face, value } of this.#givens) {
+			const tiles: FaceTile[] = [{ kind: 'shade' }];
+			if (value !== undefined) tiles.push(numericTile(value));
+			givens.set(face, tiles);
+		}
 		const model = createFaceValueModel(context, solver, this, {
 			values: shakashakaCellOptions.map((_, i) => i),
 			scene: {
-				givens: this.#givens,
+				givens,
 				tile: (value) => shakashakaCellOptions[value].tile,
 			},
 		});
 
 		const faceAssignments = model.variables;
 
-		const blackFaces = new Set<GridFace>();
 		for (const { face, value } of this.#givens) {
 			solver.add(faceAssignments.forceGet(face).eq(black));
-			blackFaces.add(face);
 
 			if (value !== undefined) {
 				const neighbors = [...face.neighbors()];
@@ -274,7 +279,7 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 		}
 
 		for (const face of this.grid.faces()) {
-			if (!blackFaces.has(face)) {
+			if (!givens.has(face)) {
 				solver.add(faceAssignments.forceGet(face).neq(black));
 			}
 		}

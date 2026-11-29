@@ -1,6 +1,26 @@
 import { expect, it } from 'vitest';
-import { ShakashakaPuzzle, SudokuPuzzle } from '../index.js';
+import {
+	CartesianGridGraph,
+	ShakashakaPuzzle,
+	SudokuPuzzle,
+} from '../index.js';
+import { createFaceSceneRenderer } from '../lib/face-value-model.js';
 import { solve } from '../runtime/index.js';
+
+it('draws the complete given instead of the solved tile for that face', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
+	const face = grid.getFace([0, 0]);
+	const render = createFaceSceneRenderer(grid, {
+		tile: () => ({ kind: 'triangle', corner: 'NW' }),
+		givens: new Map([
+			[face, [{ kind: 'shade' }, { kind: 'number', value: 0 }]],
+		]),
+	});
+	expect(render(new Map([[face, 1]])).marks).toEqual([
+		{ x: 0, y: 0, kind: 'shade', layer: 'given' },
+		{ x: 0, y: 0, kind: 'number', value: 0, layer: 'given' },
+	]);
+});
 
 it('draws Sudoku givens, answers and the shared edges separating its nine rooms', async () => {
 	const result = await solve(SudokuPuzzle.fromText(SudokuPuzzle.example));

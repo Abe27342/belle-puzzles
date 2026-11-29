@@ -36,11 +36,26 @@ export interface FaceValueOptions<T extends number> {
 	scene?: FaceSceneOptions<T>;
 }
 
+/** Controls how a solved face-value model is displayed. */
 export interface FaceSceneOptions<T extends number> {
-	/** By default each value is printed as a digit. */
+	/**
+	 * Maps a decoded face value to its tile. Blank tiles do not emit a mark in the {@link PuzzleScene}.
+	 * The tile also determines the text glyph unless `glyphs` is supplied.
+	 * @default {@link numericTile} renders the decoded value itself as a number.
+	 */
 	tile?(value: T): FaceTile;
-	/** Given tiles use the question layer. A numbered shaded cell also gets a clue label. */
-	givens?: Iterable<{ face: GridFace; value?: number }>;
+	/**
+	 * Supplies the complete diagram tiles for each given face. These replace the
+	 * solved tile and are drawn on the given layer; use multiple tiles for a
+	 * composite clue such as a number on a shaded cell.
+	 * @default No givens. Every face uses its solved tile on the answer layer.
+	 */
+	givens?: ReadonlyMap<GridFace, readonly FaceTile[]>;
+	/**
+	 * Partitions this grid's faces into rooms. Each shared edge between different
+	 * rooms gets one border mark on the given layer. The outer frame is implicit.
+	 * @default No room partition; no room-border marks are added.
+	 */
 	rooms?: PolyominoRooms;
 }
 
@@ -81,11 +96,8 @@ export function createFaceValueModel<const T extends number>(
 
 export function createFaceSceneRenderer<T extends number>(
 	grid: CartesianGridGraph,
-	{ tile = numericTile, givens = [], rooms }: FaceSceneOptions<T>
+	{ tile = numericTile, givens, rooms }: FaceSceneOptions<T>
 ) {
-	const clues = new Map(
-		Array.from(givens, ({ face, value }) => [face, value])
-	);
 	const borders: SceneMark[] = [];
 	if (rooms) {
 		for (const face of grid.faces()) {
@@ -108,18 +120,10 @@ export function createFaceSceneRenderer<T extends number>(
 		const marks = [...borders];
 		for (const [face, value] of solution) {
 			const [x, y] = face.coord();
-			const mark = tile(value);
-			const layer = clues.has(face) ? 'given' : 'answer';
-			if (mark.kind !== 'blank') marks.push({ ...mark, x, y, layer });
-			const clue = clues.get(face);
-			if (mark.kind === 'shade' && clue !== undefined) {
-				marks.push({
-					kind: 'number',
-					x,
-					y,
-					layer: 'given',
-					value: clue,
-				});
+			const given = givens?.get(face);
+			const layer = given === undefined ? 'answer' : 'given';
+			for (const mark of given ?? [tile(value)]) {
+				if (mark.kind !== 'blank') marks.push({ ...mark, x, y, layer });
 			}
 		}
 		return {
