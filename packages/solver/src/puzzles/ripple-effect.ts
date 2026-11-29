@@ -8,6 +8,7 @@ import {
 	CartesianGridPuzzle,
 	createPolyominoRooms,
 	parsePolyominoBoard,
+	numericTile,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
@@ -88,6 +89,15 @@ AAAABBBAA
 		const { Distinct, Implies, None } = context;
 		// Number assigned to each face in the grid.
 		const model = createFaceValueModel(context, solver, this, {
+			scene: {
+				rooms: this.#partition,
+				givens: new Map(
+					this.#givens.map(({ face, value }) => [
+						face,
+						[numericTile(value)],
+					])
+				),
+			},
 			values: Array.from(
 				{ length: this.grid.faceWidth * this.grid.faceHeight },
 				(_, i) => i + 1

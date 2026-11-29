@@ -51,6 +51,8 @@ export interface FaceSceneOptions<T extends number> {
 	 * @default No givens. Every face uses its solved tile on the answer layer.
 	 */
 	givens?: ReadonlyMap<GridFace, readonly FaceTile[]>;
+	/** Additional clues, such as room products, which do not replace the solved tile. */
+	clues?: readonly SceneMark[];
 	/**
 	 * Partitions this grid's faces into rooms. Each shared edge between different
 	 * rooms gets one border mark on the given layer. The outer frame is implicit.
@@ -96,7 +98,7 @@ export function createFaceValueModel<const T extends number>(
 
 export function createFaceSceneRenderer<T extends number>(
 	grid: CartesianGridGraph,
-	{ tile = numericTile, givens, rooms }: FaceSceneOptions<T>
+	{ tile = numericTile, givens, rooms, clues = [] }: FaceSceneOptions<T>
 ) {
 	const borders: SceneMark[] = [];
 	if (rooms) {
@@ -117,7 +119,7 @@ export function createFaceSceneRenderer<T extends number>(
 		}
 	}
 	return (solution: ReadonlyMap<GridFace, T>): PuzzleScene => {
-		const marks = [...borders];
+		const marks = [...borders, ...clues];
 		for (const [face, value] of solution) {
 			const [x, y] = face.coord();
 			const given = givens?.get(face);

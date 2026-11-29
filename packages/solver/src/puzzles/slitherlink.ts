@@ -4,8 +4,6 @@ import {
 	constant,
 	connectedLoopConstraints,
 	createEdgeIndicatorModel,
-	ensureNonEmpty,
-	oob,
 	parseNumber,
 	parseTextGrids,
 	Point,
@@ -13,6 +11,7 @@ import {
 	type EdgeIndicatorModel,
 	type EdgeIndicatorSolution,
 	type GridFace,
+	type SceneMark,
 	type Solver,
 	type TextGridVisitor,
 	ContextExtended,
@@ -106,6 +105,33 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 		solver: Solver<string>
 	): EdgeIndicatorModel {
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = (solution) => {
+			const marks: SceneMark[] = [];
+			for (const { face, count } of this.#givens) {
+				const [x, y] = face.coord();
+				marks.push({
+					kind: 'number',
+					x,
+					y,
+					layer: 'given',
+					value: count,
+				});
+			}
+			for (const [edge, enabled] of solution) {
+				if (!enabled) continue;
+				// Undirected grid edges list the left or top endpoint first.
+				const [x, y] = edge.vertices[0].coord();
+				marks.push({
+					kind: 'vertex-line',
+					x,
+					y,
+					layer: 'answer',
+					direction: edge.isHorizontal ? 'right' : 'down',
+				});
+			}
+			const { faceWidth, faceHeight } = this.grid;
+			return { faceWidth, faceHeight, marks };
+		};
 		const edgeVariables = model.variables;
 
 		for (const { count, face } of this.#givens) {

@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { createRegionSceneRenderer, givenAt } from '../lib/region-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
@@ -114,6 +115,12 @@ export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
 		const { And, Or, Bound, If, SumArray, Not, All, Iff, Sum } = context;
 
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = createRegionSceneRenderer(
+			grid,
+			this.#givens.map(({ face, value }) =>
+				givenAt(face.coord(), { kind: 'number', value })
+			)
+		);
 		const edgeIndicators = model.variables;
 		const faceAssignments = context.ints(this.grid.faces(), {
 			min: 0,

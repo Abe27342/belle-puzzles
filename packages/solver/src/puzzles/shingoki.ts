@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { createPathSceneRenderer } from '../lib/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
@@ -137,6 +138,13 @@ WB..B.
 		solver: Solver<string>
 	): EdgeIndicatorModel {
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = createPathSceneRenderer(
+			this.grid,
+			this.#pearls.map(({ vertex, color, length }) => [
+				vertex,
+				{ kind: 'circle', fill: color, value: length },
+			])
+		);
 		const edgeVariables = model.variables;
 
 		const gridUtils = createCartesianGridConstraintUtils(

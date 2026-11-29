@@ -12,6 +12,7 @@ import {
 	Vector,
 	type FaceGridSizeProps,
 	type GridVertex,
+	type SceneMark,
 	type Solver,
 	type TextGridVisitor,
 	type VertexValueModel,
@@ -131,6 +132,36 @@ export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
 			}
 		);
 		const { Implies, Iff } = context;
+		const givenVertices = new Set(this.#givens.map(({ vertex }) => vertex));
+		model.renderScene = (solution) => {
+			const marks: SceneMark[] = [];
+			for (const [vertex, value] of solution) {
+				const [x, y] = vertex.coord();
+				const layer = givenVertices.has(vertex) ? 'given' : 'answer';
+				marks.push({ kind: 'number', x, y, layer, value });
+				for (const side of ['right', 'bottom'] as const) {
+					const neighbor =
+						side === 'right' ? vertex.right : vertex.down;
+					if (
+						neighbor.isInBounds() &&
+						value !== solution.get(neighbor)
+					) {
+						marks.push({
+							kind: 'border',
+							side,
+							x,
+							y,
+							layer: 'answer',
+						});
+					}
+				}
+			}
+			return {
+				faceWidth: grid.vertexWidth,
+				faceHeight: grid.vertexHeight,
+				marks,
+			};
+		};
 
 		// Idea behind constraints:
 		// - Each region is given a spanning tree. WLOG, the minimum index vertex is chosen to be the root.

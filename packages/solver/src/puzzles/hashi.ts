@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { createPathSceneRenderer } from '../lib/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
@@ -128,6 +129,13 @@ export class HashiPuzzle extends CartesianGridPuzzle<HashiSolution> {
 		solver: Solver<string>
 	): HashiEdgeModel {
 		const model = createHashiEdgeModel(context, solver, this);
+		model.renderScene = createPathSceneRenderer(
+			this.grid,
+			this.#givens.map(({ vertex, count }) => [
+				vertex,
+				{ kind: 'circle', fill: 'white', value: count },
+			])
+		);
 
 		const edgeVariables = model.variables;
 

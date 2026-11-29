@@ -1,9 +1,11 @@
 import { registerPuzzle } from '../catalog.js';
+import { givenAt } from '../lib/region-scene.js';
 import {
 	CartesianGridPuzzle,
 	connectedConstraints,
 	createForceGetMap,
 	createValueModel,
+	createFaceSceneRenderer,
 	Direction,
 	outputFactories,
 	parseNumber,
@@ -100,6 +102,15 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 				[Shade.White]: String(this.#numbers.forceGet(face)),
 				[Shade.Black]: '#',
 			}),
+		});
+
+		model.renderScene = createFaceSceneRenderer<Shade>(this.grid, {
+			tile: (shade) => ({
+				kind: shade === Shade.Black ? 'shade' : 'blank',
+			}),
+			clues: Array.from(this.#numbers, ([face, value]) =>
+				givenAt(face.coord(), { kind: 'number', value })
+			),
 		});
 
 		for (const face of this.grid.faces()) {

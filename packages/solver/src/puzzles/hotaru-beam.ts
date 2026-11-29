@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { createPathSceneRenderer } from '../lib/path-scene.js';
 import {
 	Bool,
 	CartesianGridPuzzle,
@@ -15,11 +16,11 @@ import {
 	type GridVertex,
 	type Point,
 	type Solver,
-	type Vector,
 	type VertexGridSizeProps,
 } from '../lib/index.js';
 
 type Heading = 'N' | 'S' | 'E' | 'W';
+const sceneDirection = { N: 'up', S: 'down', E: 'right', W: 'left' } as const;
 
 export interface HotaruBeamPuzzleProps extends VertexGridSizeProps {
 	fireflies: { coord: Point; heading: Heading; turns?: number }[];
@@ -49,7 +50,7 @@ E..S
 
 	readonly #fireflies = new Map<
 		GridVertex,
-		{ direction: Vector; turns?: number }
+		{ heading: Heading; turns?: number }
 	>();
 
 	constructor(props: HotaruBeamPuzzleProps) {
@@ -59,10 +60,7 @@ E..S
 			if (!vertex.isInBounds()) {
 				throw new Error(`Firefly at ${coord} is out of bounds`);
 			}
-			this.#fireflies.set(vertex, {
-				direction: Direction[heading],
-				turns,
-			});
+			this.#fireflies.set(vertex, { heading, turns });
 			this.output.vertices.set(vertex, constant(`${turns ?? 'O'}`));
 		}
 	}
@@ -107,6 +105,18 @@ E..S
 		solver: Solver<string>
 	) {
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = createPathSceneRenderer(
+			this.grid,
+			Array.from(this.#fireflies, ([vertex, { heading, turns }]) => [
+				vertex,
+				{
+					kind: 'circle',
+					fill: 'white',
+					direction: sceneDirection[heading],
+					...(turns !== undefined && { value: turns }),
+				},
+			])
+		);
 		// The constraints represent firefly dots being the starting points of paths.
 		const directedEdges = context.indicators(this.grid.directedEdges());
 		const directedEdgeAssignments = context.ints(
@@ -217,13 +227,10 @@ E..S
 
 		const minimalConnected: GridDirectedEdge[] = [];
 
-		for (const [
-			vertex,
-			{ direction, turns },
-		] of this.#fireflies.entries()) {
+		for (const [vertex, { heading, turns }] of this.#fireflies.entries()) {
 			const startingEdge = this.grid.getDirectedEdge(
 				vertex,
-				vertex.translate(direction)
+				vertex.translate(Direction[heading])
 			);
 
 			if (minimalConnected.length === 0) {
