@@ -4,22 +4,26 @@ import type { SolverSolution } from './protocol';
 import type { SolutionFormat } from '../store/solutionFormat';
 
 function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
-	const [url, setUrl] = React.useState('');
+	const [image, setImage] = React.useState<{
+		src: string;
+		width: number;
+		height: number;
+	}>();
 	const [failed, setFailed] = React.useState(false);
 	const [attempt, setAttempt] = React.useState(0);
 	React.useEffect(() => {
 		let cancelled = false;
 		let objectUrl: string;
 		setFailed(false);
-		setUrl('');
+		setImage(undefined);
 		async function render() {
 			try {
 				const { renderPenpaScene } = await import('./penpaRenderer');
 				if (cancelled) return;
-				const png = await renderPenpaScene(scene);
+				const { png, width, height } = await renderPenpaScene(scene);
 				if (cancelled) return;
 				objectUrl = URL.createObjectURL(png);
-				setUrl(objectUrl);
+				setImage({ src: objectUrl, width, height });
 			} catch {
 				if (!cancelled) setFailed(true);
 			}
@@ -40,8 +44,8 @@ function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
 			</p>
 		);
 	}
-	return url ? (
-		<img className="solver-diagram" src={url} alt={`${label} diagram`} />
+	return image ? (
+		<img className="solver-diagram" {...image} alt={`${label} diagram`} />
 	) : (
 		<p role="status">Rendering diagram…</p>
 	);

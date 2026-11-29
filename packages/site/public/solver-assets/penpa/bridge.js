@@ -1,19 +1,30 @@
 // Globals expected by the pinned classic Penpa drawing scripts. The editor,
 // its settings/storage, interactive UI, and analytics are never initialized.
 const UserSettings = {
-	displaysize: 36, // Our diagram scale, in pixels per cell.
+	displaysize: 36, // Cell side length in CSS pixels.
 	show_solution: true, // Draw the answer layer even in question mode.
 };
 const PenpaUI = { set_visible_modes_by_gridtype() {} };
 // Penpa uses a global "pu" representing the puzzle.
 let pu;
 
-window.renderScene = async function ({ width, height, marks }) {
+/**
+ * @param {import('@belle-puzzles/solver').PuzzleScene} scene Width and height in cells;
+ * marks use zero-based column (x) and row (y) coordinates.
+ * @param {number} pixelRatio Device pixels per CSS pixel in the displaying window.
+ * @returns The PNG and its intended display width and height in CSS pixels.
+ */
+window.renderScene = async function ({ width, height, marks }, pixelRatio) {
 	// Match the editor's size limit for square grids (general.js).
 	if (![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 100))
 		throw new Error('Penpa supports square grids up to 100 × 100.');
 	pu = new Puzzle_square(width, height, UserSettings.displaysize);
-	pu.resol = 1; // (resolution): One PNG pixel per canvas unit
+	pu.canvasxy_update();
+	// Target at least one bitmap pixel per CSS pixel; cap the longer bitmap edge at 4096 pixels.
+	pu.resol = Math.min(
+		Math.max(1, pixelRatio),
+		4096 / Math.max(pu.canvasx, pu.canvasy)
+	);
 	pu.reset_frame();
 	const cell = ({ x, y }) => {
 		if (
@@ -73,7 +84,11 @@ window.renderScene = async function ({ width, height, marks }) {
 		pu.canvas.toBlob(
 			(blob) =>
 				blob
-					? resolve(blob)
+					? resolve({
+							png: blob,
+							width: pu.canvasx,
+							height: pu.canvasy,
+					  })
 					: reject(new Error('PNG encoding failed.')),
 			'image/png'
 		)

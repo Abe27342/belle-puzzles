@@ -84,7 +84,11 @@ describe('solver page', () => {
 		);
 		renderPenpaScene
 			.mockReset()
-			.mockResolvedValue(new Blob([], { type: 'image/png' }));
+			.mockResolvedValue({
+				png: new Blob([], { type: 'image/png' }),
+				width: 72,
+				height: 72,
+			});
 		return { createObjectURL, revokeObjectURL };
 	}
 
@@ -112,6 +116,7 @@ describe('solver page', () => {
 			await first.findByRole('img', { name: 'Solution 1 diagram' })
 		).toHaveAttribute('src', 'blob:diagram');
 		expect(renderPenpaScene).toHaveBeenCalledExactlyOnceWith(scene);
+		expect(first.getByRole('img')).toHaveAttribute('width', '72');
 		fireEvent.click(first.getByRole('button', { name: 'Copy text' }));
 		expect(await first.findByText('Solution text copied.')).toBeVisible();
 		expect(writeText).toHaveBeenCalledExactlyOnceWith('first\nline');

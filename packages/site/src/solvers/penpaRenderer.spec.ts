@@ -8,7 +8,11 @@ it('keeps concurrent Penpa exports isolated and disposes both success and failur
 	const failure = renderPenpaScene(blank);
 	const frames = document.querySelectorAll('iframe');
 	expect(frames).toHaveLength(2);
-	const renderScene = vi.fn(async () => new Blob(['png']));
+	const renderScene = vi.fn(async () => ({
+		png: new Blob(['png']),
+		width: 72,
+		height: 72,
+	}));
 	Object.assign(frames[0].contentWindow!, { renderScene });
 	frames[1].dispatchEvent(new Event('load'));
 	await expect(failure).rejects.toThrow('unavailable');
@@ -16,10 +20,11 @@ it('keeps concurrent Penpa exports isolated and disposes both success and failur
 	expect(frames[1].isConnected).toBe(false);
 	frames[0].dispatchEvent(new Event('load'));
 	await expect(success).resolves.toMatchObject({
-		type: 'image/png',
-		size: 3,
+		png: { type: 'image/png', size: 3 },
+		width: 72,
+		height: 72,
 	});
-	expect(renderScene).toHaveBeenCalledWith(blank);
+	expect(renderScene).toHaveBeenCalledWith(blank, window.devicePixelRatio);
 	expect(frames[0].isConnected).toBe(false);
 });
 
