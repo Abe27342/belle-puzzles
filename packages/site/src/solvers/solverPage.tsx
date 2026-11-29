@@ -11,6 +11,7 @@ import { formatSolverError } from './errors';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
 import { SolutionView } from './solutionView';
+import { preparePenpaRenderer } from './penpaRenderer';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setSolutionFormat, type SolutionFormat } from '../store/solutionFormat';
 import type { SolverSolution } from './protocol';
@@ -227,6 +228,7 @@ export function SolverNavigation() {
 }
 
 export function SolverRoute() {
+	React.useEffect(preparePenpaRenderer, []);
 	const { puzzleType: puzzleRouteParam } = useParams();
 	const puzzleType = puzzleRouteParam
 		? puzzleTypeFromRouteParam(puzzleRouteParam)

@@ -2,6 +2,7 @@ import * as React from 'react';
 import type { PuzzleScene } from '@belle-puzzles/solver';
 import type { SolverSolution } from './protocol';
 import type { SolutionFormat } from '../store/solutionFormat';
+import { renderPenpaScene } from './penpaRenderer';
 
 function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
 	const [image, setImage] = React.useState<{
@@ -18,8 +19,6 @@ function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
 		setImage(undefined);
 		async function render() {
 			try {
-				const { renderPenpaScene } = await import('./penpaRenderer');
-				if (cancelled) return;
 				const { png, width, height } = await renderPenpaScene(scene);
 				if (cancelled) return;
 				objectUrl = URL.createObjectURL(png);
