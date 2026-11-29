@@ -4,7 +4,11 @@ type RendererWindow = Window & {
 	renderScene?: (scene: PuzzleScene) => Promise<Blob>;
 };
 
-/** One classic-script realm per export: Penpa mutates globals and canvas prototypes. */
+/**
+ * Render a {@link PuzzleScene} using Penpa in a hidden iframe.
+ * @param scene The puzzle scene to render.
+ * @returns (asynchronously) a PNG blob of the rendered scene.
+ */
 export async function renderPenpaScene(scene: PuzzleScene): Promise<Blob> {
 	const frame = document.createElement('iframe');
 	frame.hidden = true;

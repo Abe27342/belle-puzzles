@@ -2,7 +2,7 @@ import * as React from 'react';
 import {
 	act,
 	fireEvent,
-	render,
+	render as renderComponent,
 	screen,
 	waitFor,
 	within,
@@ -15,6 +15,17 @@ import { puzzleTypes } from '@belle-puzzles/solver';
 import type { SolverResponse } from './protocol';
 import { SolverPageSkeleton } from './solverSkeleton';
 import { puzzleRouteName } from './routes';
+import { Provider } from 'react-redux';
+import { persistor, store } from '../store/store';
+import { setSolutionFormat } from '../store/solutionFormat';
+
+function render(element: React.ReactElement) {
+	return renderComponent(element, {
+		wrapper: ({ children }) => (
+			<Provider store={store}>{children}</Provider>
+		),
+	});
+}
 
 vi.mock('./client', () => ({
 	createSolverClient: vi.fn(),
@@ -29,6 +40,7 @@ const next = vi.fn();
 const dispose = vi.fn();
 
 beforeEach(() => {
+	store.dispatch(setSolutionFormat('text'));
 	vi.clearAllMocks();
 	vi.mocked(prepareSolverWorker).mockImplementation(() => ({
 		start: createSolverClient,
@@ -93,9 +105,9 @@ describe('solver page', () => {
 		const first = within(
 			screen.getByRole('article', { name: 'Solution 1' })
 		);
-		expect(first.getByRole('radio', { name: 'Text' })).toBeChecked();
+		expect(screen.getByRole('radio', { name: 'Text' })).toBeChecked();
 		expect(renderPenpaScene).not.toHaveBeenCalled();
-		fireEvent.click(first.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		fireEvent.click(screen.getByRole('radio', { name: 'Diagram (Penpa)' }));
 		expect(
 			await first.findByRole('img', { name: 'Solution 1 diagram' })
 		).toHaveAttribute('src', 'blob:diagram');
@@ -103,9 +115,9 @@ describe('solver page', () => {
 		fireEvent.click(first.getByRole('button', { name: 'Copy text' }));
 		expect(await first.findByText('Solution text copied.')).toBeVisible();
 		expect(writeText).toHaveBeenCalledExactlyOnceWith('first\nline');
-		fireEvent.click(first.getByRole('radio', { name: 'Text' }));
+		fireEvent.click(screen.getByRole('radio', { name: 'Text' }));
 		expect(first.queryByRole('img')).not.toBeInTheDocument();
-		fireEvent.click(first.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		fireEvent.click(screen.getByRole('radio', { name: 'Diagram (Penpa)' }));
 		expect(first.getByRole('img')).toBeVisible();
 		expect(createObjectURL).toHaveBeenCalledTimes(1);
 		expect(revokeObjectURL).not.toHaveBeenCalled();
@@ -116,16 +128,77 @@ describe('solver page', () => {
 		const second = within(
 			screen.getByRole('article', { name: 'Solution 2' })
 		);
-		expect(second.getByRole('radio', { name: 'Text' })).toBeChecked();
-		expect(renderPenpaScene).toHaveBeenCalledTimes(1);
-		fireEvent.click(second.getByRole('radio', { name: 'Diagram (Penpa)' }));
 		expect(await second.findByRole('img')).toBeVisible();
 		expect(renderPenpaScene).toHaveBeenLastCalledWith(secondScene);
+		expect(
+			screen.getAllByRole('group', { name: 'Solution format' })
+		).toHaveLength(1);
+		await persistor.flush();
+		expect(
+			JSON.parse(localStorage.getItem('persist:root')!).solutionFormat
+		).toBe(JSON.stringify('diagram'));
+		fireEvent.click(screen.getByRole('radio', { name: 'Text' }));
+		expect(first.getByLabelText('Solution 1 grid')).toBeVisible();
+		expect(second.getByLabelText('Solution 2 grid')).toBeVisible();
 		expect(createSolverClient).toHaveBeenCalledTimes(1);
 		expect(next).toHaveBeenCalledTimes(1);
 		page.unmount();
 		expect(revokeObjectURL).toHaveBeenCalledTimes(2);
 		expect(revokeObjectURL).toHaveBeenCalledWith('blob:diagram');
+	});
+
+	it('expires each solution’s copy confirmation independently', async () => {
+		vi.stubGlobal(
+			'navigator',
+			Object.create(navigator, {
+				clipboard: {
+					value: { writeText: vi.fn().mockResolvedValue(undefined) },
+				},
+			})
+		);
+		start();
+		send({ type: 'solution', output: 'first' });
+		send({ type: 'solution', output: 'second' });
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Find next solution' })
+		);
+		const [first, second] = screen.getAllByRole('button', {
+			name: 'Copy text',
+		});
+		const notice = 'Solution text copied.';
+		vi.useFakeTimers();
+		try {
+			await act(async () => {
+				fireEvent.click(first);
+			});
+			expect(
+				within(
+					screen.getByRole('article', { name: 'Solution 1' })
+				).getByText(notice)
+			).toBeVisible();
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			await act(async () => {
+				fireEvent.click(second);
+			});
+			expect(screen.getAllByText(notice)).toHaveLength(2);
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			expect(screen.getAllByText(notice)).toHaveLength(1);
+			expect(
+				within(
+					screen.getByRole('article', { name: 'Solution 2' })
+				).getByText(notice)
+			).toBeVisible();
+			act(() => {
+				vi.advanceTimersByTime(500);
+			});
+			expect(screen.queryByText(notice)).not.toBeInTheDocument();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('discards an in-flight diagram when the input changes', async () => {
@@ -178,6 +251,8 @@ describe('solver page', () => {
 			screen.getByRole('article', { name: 'Solution 2' })
 		);
 		expect(second.queryByRole('radio')).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		expect(second.getByLabelText('Solution 2 grid')).toBeVisible();
 		expect(second.getByRole('button', { name: 'Copy text' })).toBeVisible();
 	});
 

@@ -1,6 +1,9 @@
 // Globals expected by the pinned classic Penpa drawing scripts. The editor,
 // its settings/storage, interactive UI, and analytics are never initialized.
-const UserSettings = { displaysize: 36 }; // Our diagram scale, in pixels per cell.
+const UserSettings = {
+	displaysize: 36, // Our diagram scale, in pixels per cell.
+	show_solution: true, // Draw the answer layer even in question mode.
+};
 const PenpaUI = { set_visible_modes_by_gridtype() {} };
 // Penpa uses a global "pu" representing the puzzle.
 let pu;
@@ -12,10 +15,6 @@ window.renderScene = async function ({ width, height, marks }) {
 	pu = new Puzzle_square(width, height, UserSettings.displaysize);
 	pu.resol = 1; // (resolution): One PNG pixel per canvas unit
 	pu.reset_frame();
-	// Penpa separates marks built in to the puzzle and those added as deductions into two layers,
-	// question (q) and answer (a). This doesn't matter a ton for our purposes (only rendering solution,
-	// no interaction), but we still respect the layer distinction.
-	const layerKeys = ['pu_q', 'pu_a'];
 	const cell = ({ x, y }) => {
 		if (
 			!Number.isInteger(x) ||
@@ -34,6 +33,7 @@ window.renderScene = async function ({ width, height, marks }) {
 	);
 	for (const mark of marks) {
 		const i = cell(mark);
+		// Penpa separates puzzle givens (question/pu_q) and deductions (answer/pu_a) into different layers.
 		const layer = mark.layer === 'given' ? pu.pu_q : pu.pu_a;
 		switch (mark.kind) {
 			case 'shade':
@@ -64,15 +64,10 @@ window.renderScene = async function ({ width, height, marks }) {
 		}
 	}
 
-	// This uses similar rendering strategy to Penpa, omitting editor overlays (cursor, selection).
-	pu.ctx.fillStyle = '#fff';
-	pu.ctx.fillRect(0, 0, pu.canvasx, pu.canvasy);
-	for (const layer of layerKeys) pu.draw_surface(layer);
-	// Pass 1 matches the triangle tuple above: draw it beneath the grid frame.
-	for (const layer of layerKeys) pu.draw_symbol(layer, 1);
-	pu.draw_frame();
-	for (const layer of layerKeys) pu.draw_line(layer);
-	for (const layer of layerKeys) pu.draw_number(layer);
+	// A fresh board in surface mode has no editor overlays. Draw the board
+	// directly: redraw() also updates the editor's tool panel and undo buttons.
+	pu.flushcanvas(false);
+	pu.draw();
 
 	return new Promise((resolve, reject) =>
 		pu.canvas.toBlob(

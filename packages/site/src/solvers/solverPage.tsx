@@ -11,6 +11,8 @@ import { formatSolverError } from './errors';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
 import { SolutionView } from './solutionView';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { setSolutionFormat, type SolutionFormat } from '../store/solutionFormat';
 import type { SolverSolution } from './protocol';
 import { puzzleRouteName, puzzleTypeFromRouteParam } from './routes';
 import './solvers.css';
@@ -339,6 +341,28 @@ function ElapsedText() {
 	);
 }
 
+function PreferredFormatSelector({ format }: { format: SolutionFormat }) {
+	const dispatch = useAppDispatch();
+	return (
+		<div className="solver-solution-controls">
+			<fieldset>
+				<legend>Solution format</legend>
+				{(['text', 'diagram'] as const).map((value) => (
+					<label key={value}>
+						<input
+							type="radio"
+							name="solution-format"
+							checked={format === value}
+							onChange={() => dispatch(setSolutionFormat(value))}
+						/>{' '}
+						{value === 'text' ? 'Text' : 'Diagram (Penpa)'}
+					</label>
+				))}
+			</fieldset>
+		</div>
+	);
+}
+
 export function SolverPage({
 	puzzleType,
 	initialText = '',
@@ -354,6 +378,7 @@ export function SolverPage({
 }) {
 	const definition = puzzleTypes[puzzleType];
 	const { example } = definition.parser;
+	const preferredFormat = useAppSelector((state) => state.solutionFormat);
 	const [text, setText] = React.useState(initialText);
 	const [solutions, setSolutions] = React.useState<SolverSolution[]>([]);
 	const [cachedSecond, setCachedSecond] =
@@ -506,7 +531,10 @@ export function SolverPage({
 						required
 					/>
 					<div className="solver-actions">
-						<button type="button" onClick={() => changeInput(example)}>
+						<button
+							type="button"
+							onClick={() => changeInput(example)}
+						>
 							Load example
 						</button>
 						<button type="submit" disabled={busy || !text.trim()}>
@@ -550,11 +578,16 @@ export function SolverPage({
 			>
 				<h2 id="solutions-title">Solutions</h2>
 				<div>
+					{(solutions.length === 0 ||
+						solutions.some((s) => s.scene)) && (
+						<PreferredFormatSelector format={preferredFormat} />
+					)}
 					{solutions.map((solution, index) => (
 						<SolutionView
 							key={index}
 							number={index + 1}
 							solution={solution}
+							format={preferredFormat}
 						/>
 					))}
 					{uniqueness === 'multiple' && !exhausted && (
