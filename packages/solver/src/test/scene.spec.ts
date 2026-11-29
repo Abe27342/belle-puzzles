@@ -6,8 +6,8 @@ it('draws Sudoku givens, answers and the shared edges separating its nine rooms'
 	const result = await solve(SudokuPuzzle.fromText(SudokuPuzzle.example));
 	if (result.status !== 'sat' || !result.scene)
 		throw new Error('Expected Sudoku diagram');
-	const { width, height, marks } = structuredClone(result.scene);
-	expect([width, height]).toEqual([9, 9]);
+	const { faceWidth, faceHeight, marks } = structuredClone(result.scene);
+	expect([faceWidth, faceHeight]).toEqual([9, 9]);
 	expect(marks.filter((mark) => mark.kind === 'number')).toHaveLength(81);
 	expect(marks).toContainEqual({
 		kind: 'number',
