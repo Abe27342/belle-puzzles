@@ -33,7 +33,10 @@ vi.mock('./client', () => ({
 }));
 
 const renderPenpaScene = vi.hoisted(() => vi.fn());
-vi.mock('./penpaRenderer', () => ({ renderPenpaScene }));
+vi.mock('./penpaRenderer', () => ({
+	renderPenpaScene,
+	preparePenpaRenderer: vi.fn(),
+}));
 
 let respond: (response: SolverResponse) => void;
 const next = vi.fn();
@@ -82,13 +85,11 @@ describe('solver page', () => {
 				static revokeObjectURL = revokeObjectURL;
 			}
 		);
-		renderPenpaScene
-			.mockReset()
-			.mockResolvedValue({
-				png: new Blob([], { type: 'image/png' }),
-				width: 72,
-				height: 72,
-			});
+		renderPenpaScene.mockReset().mockResolvedValue({
+			png: new Blob([], { type: 'image/png' }),
+			width: 72,
+			height: 72,
+		});
 		return { createObjectURL, revokeObjectURL };
 	}
 
