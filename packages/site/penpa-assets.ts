@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { isolationHeaders } from './solver-assets';
 
-// Keep classic scripts intact and never publish the upstream editor, its
-// analytics bootstrap, or any of its external UI dependencies.
+// Bundle the necessary penpa assets to support puzzle rendering.
 export function penpaAssets(): Plugin {
 	const root = new URL('../../vendor/penpa-edit/', import.meta.url);
 	const base = '/solver-assets/penpa/';
@@ -13,9 +12,9 @@ export function penpaAssets(): Plugin {
 			['CREDITS.md', 'CREDITS.md'],
 			...[
 				'style.js',
-				'conflicts.js',
-				'class_p.js',
-				'class_square.js',
+				'conflicts.js', // Penpa implementation detail related to puzzle conflicts; not used directly, but necessary for other scripts to work
+				'class_p.js', // Base puzzle class
+				'class_square.js', // Square grid geometry and draw order
 				'libs/CanvasRenderingContext2D.ext.js',
 			].map((name) => [name, `docs/js/${name}`]),
 		].map(([name, path]) => {

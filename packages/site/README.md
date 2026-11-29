@@ -50,6 +50,7 @@ For additional debugging tips such as how to debug the API, [this doc may be use
 
 ## Penpa solution diagrams
 
+If you are testing logic puzzle diagrams, the penpa submodule must be cloned.
 Before running, testing, or building the site, run `git submodule update --init`
 from the repository root, or clone with `--recurse-submodules`.
 
