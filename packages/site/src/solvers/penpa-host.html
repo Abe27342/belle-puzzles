@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'"
+		/>
+		<title>Penpa diagram renderer</title>
+	</head>
+	<body>
+		<!-- Canvas to render content in. Penpa writes style information to a div with id "dvique" -->
+		<div id="dvique"><canvas id="canvas"></canvas></div>
+		<!-- Penpa uses these to determine the number of extra spaces around the grid -->
+		<input type="hidden" id="nb_space1" value="0" />
+		<input type="hidden" id="nb_space2" value="0" />
+		<input type="hidden" id="nb_space3" value="0" />
+		<input type="hidden" id="nb_space4" value="0" />
+		<script src="__PENPA_BUNDLE_URL__"></script>
+		<script src="bridge.js"></script>
+	</body>
+</html>

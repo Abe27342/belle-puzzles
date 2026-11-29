@@ -1,0 +1,136 @@
+import * as React from 'react';
+import type { PuzzleScene } from '@belle-puzzles/solver';
+import type { SolverSolution } from './protocol';
+import type { SolutionFormat } from '../store/solutionFormat';
+
+function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
+	const [image, setImage] = React.useState<{
+		src: string;
+		width: number;
+		height: number;
+	}>();
+	const [failed, setFailed] = React.useState(false);
+	const [attempt, setAttempt] = React.useState(0);
+	React.useEffect(() => {
+		let cancelled = false;
+		let objectUrl: string;
+		setFailed(false);
+		setImage(undefined);
+		async function render() {
+			try {
+				const { renderPenpaScene } = await import('./penpaRenderer');
+				if (cancelled) return;
+				const { png, width, height } = await renderPenpaScene(scene);
+				if (cancelled) return;
+				objectUrl = URL.createObjectURL(png);
+				setImage({ src: objectUrl, width, height });
+			} catch {
+				if (!cancelled) setFailed(true);
+			}
+		}
+		void render();
+		return () => {
+			cancelled = true;
+			if (objectUrl) URL.revokeObjectURL(objectUrl);
+		};
+	}, [scene, attempt]);
+	if (failed) {
+		return (
+			<p role="alert">
+				Diagram unavailable. The text solution is still available.{' '}
+				<button type="button" onClick={() => setAttempt(attempt + 1)}>
+					Retry diagram
+				</button>
+			</p>
+		);
+	}
+	return image ? (
+		<img className="solver-diagram" {...image} alt={`${label} diagram`} />
+	) : (
+		<p role="status">Rendering diagram…</p>
+	);
+}
+
+export function SolutionView({
+	number,
+	solution: { output, scene },
+	format,
+}: {
+	number: number;
+	solution: SolverSolution;
+	format: SolutionFormat;
+}) {
+	const label = `Solution ${number}`;
+	const id = React.useId();
+	// Mount on the first diagram request, then keep the cached image through toggles.
+	const diagram = !!scene && format === 'diagram';
+	const [requested, setRequested] = React.useState(diagram);
+	React.useEffect(() => {
+		if (diagram) setRequested(true);
+	}, [diagram]);
+	const [copyNotice, setCopyNotice] = React.useState<
+		'failed' | { sequence: number }
+	>();
+	React.useEffect(() => {
+		if (!copyNotice || copyNotice === 'failed') return;
+		const timer = window.setTimeout(() => setCopyNotice(undefined), 1000);
+		return () => window.clearTimeout(timer);
+	}, [copyNotice]);
+	return (
+		<article aria-labelledby={id}>
+			<div className="solver-solution-controls">
+				<h3 id={id}>{label}</h3>
+				<button
+					type="button"
+					className="solver-copy-icon"
+					aria-label="Copy text"
+					title={`Copy ${label.toLowerCase()} as text`}
+					onClick={async () => {
+						try {
+							await navigator.clipboard.writeText(output);
+							setCopyNotice((previous) => ({
+								sequence:
+									previous && previous !== 'failed'
+										? previous.sequence + 1
+										: 1,
+							}));
+						} catch {
+							setCopyNotice('failed');
+						}
+					}}
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="2"
+						aria-hidden="true"
+					>
+						<rect x="8" y="8" width="13" height="13" rx="2" />
+						<path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" />
+					</svg>
+				</button>
+				<span aria-live="polite">
+					{copyNotice === 'failed'
+						? 'Unable to copy. Select the solution text and copy it manually.'
+						: copyNotice && (
+								<span
+									className="solver-copy-confirmation"
+									key={copyNotice.sequence}
+								>
+									Solution text copied.
+								</span>
+						  )}
+				</span>
+			</div>
+			{!diagram && <pre aria-label={`${label} grid`}>{output}</pre>}
+			{scene && (diagram || requested) && (
+				<div hidden={!diagram}>
+					<Diagram scene={scene} label={label} />
+				</div>
+			)}
+		</article>
+	);
+}

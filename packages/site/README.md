@@ -48,6 +48,12 @@ The architecture generally follows [these lines](https://learn.microsoft.com/en-
 
 For additional debugging tips such as how to debug the API, [this doc may be useful](http://learn.microsoft.com/en-us/azure/static-web-apps/local-development).
 
+## Penpa solution diagrams
+
+If you are testing logic puzzle diagrams, the penpa submodule must be cloned.
+Before running, testing, or building the site, run `git submodule update --init`
+from the repository root, or clone with `--recurse-submodules`.
+
 ## TODO
 
 -   Improve puzzle page TreeView performance, right now rerendering behavior is quite egregious (and now that backing data format is tree-based, could actually get pretty efficient incremental inval without too much work)

@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { request, type IncomingHttpHeaders } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, createServer } from 'vite';
 import { expect, it, vi } from 'vitest';
+import { penpaAssets } from '../penpa-assets';
+import deploymentConfig from '../staticwebapp.config.json';
 import {
 	getZ3AssetBase,
 	isolationHeaders,
@@ -68,6 +71,59 @@ it('keeps asset URLs stable and changes the shared hash when either Z3 file chan
 				)
 			)
 		).not.toBe(base);
+	}
+});
+
+it('serves one immutable Penpa bundle and keeps the host and bridge independently replaceable', async () => {
+	const server = await createServer({
+		configFile: false,
+		root: fileURLToPath(new URL('..', import.meta.url)),
+		plugins: [penpaAssets()],
+		optimizeDeps: { noDiscovery: true, include: [] },
+		server: { host: '127.0.0.1', port: 0 },
+	});
+	try {
+		await server.listen();
+		const address = server.httpServer?.address();
+		if (!address || typeof address === 'string')
+			throw new Error('Expected TCP listener');
+		const base = '/solver-assets/penpa/';
+		const host = await readAsset(address.port, `${base}host.html`);
+		expect(host.headers['cache-control']).toBe('no-cache');
+		const scripts = Array.from(
+			host.body.matchAll(/<script src="([^"]+)"/g),
+			(match) => match[1]
+		);
+		expect(scripts).toEqual([
+			expect.stringMatching(
+				/^\/solver-assets\/penpa\/vendor\/[a-f0-9]{64}\.js$/
+			),
+			'bridge.js',
+		]);
+		const bundle = await readAsset(address.port, scripts[0]);
+		expect(scripts[0]).toBe(
+			`${base}vendor/${createHash('sha256')
+				.update(bundle.body)
+				.digest('hex')}.js`
+		);
+		expect(bundle.headers['cache-control']).toBe(
+			'public, max-age=31536000, immutable'
+		);
+		for (const [path, policy] of [
+			[`${base}vendor/*`, bundle.headers['cache-control']],
+			[`${base}host.html`, 'no-cache'],
+			[`${base}bridge.js`, 'no-cache'],
+		]) {
+			const rule = deploymentConfig.routes.find(
+				({ route }) => route === path
+			);
+			expect(rule?.headers?.['Cache-Control']).toBe(policy);
+		}
+		expect(
+			deploymentConfig.routes.some(({ route }) => route === `${base}*`)
+		).toBe(false);
+	} finally {
+		await server.close();
 	}
 });
 

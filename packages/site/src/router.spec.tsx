@@ -2,6 +2,8 @@ import * as React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Router } from './router';
+import { Provider } from 'react-redux';
+import { store } from './store/store';
 import { fetchLoginInfo } from './loaders';
 import { createSolverClient, prepareSolverWorker } from './solvers/client';
 
@@ -48,7 +50,11 @@ beforeEach(() => {
 });
 
 async function renderSolverRoute() {
-	const view = render(<Router />);
+	const view = render(
+		<Provider store={store}>
+			<Router />
+		</Provider>
+	);
 	await screen.findByRole('heading', { name: 'Sudoku' }, { timeout: 5000 });
 	// The lazy-loaded heading can appear before the preload effect runs.
 	await waitFor(() => {

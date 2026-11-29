@@ -1,4 +1,5 @@
 .git
+vendor/penpa-edit
 
 **/node_modules
 **/npm-debug.log

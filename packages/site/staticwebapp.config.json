@@ -21,6 +21,18 @@
 				"Cache-Control": "public, max-age=31536000, immutable"
 			}
 		},
+		{
+			"route": "/solver-assets/penpa/vendor/*",
+			"headers": { "Cache-Control": "public, max-age=31536000, immutable" }
+		},
+		{
+			"route": "/solver-assets/penpa/host.html",
+			"headers": { "Cache-Control": "no-cache" }
+		},
+		{
+			"route": "/solver-assets/penpa/bridge.js",
+			"headers": { "Cache-Control": "no-cache" }
+		},
 		{ "route": "/api/*", "allowedRoles": ["authenticated"] }
 	]
 }

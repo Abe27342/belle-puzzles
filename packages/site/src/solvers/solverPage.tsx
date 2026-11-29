@@ -10,6 +10,10 @@ import {
 import { formatSolverError } from './errors';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
+import { SolutionView } from './solutionView';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { setSolutionFormat, type SolutionFormat } from '../store/solutionFormat';
+import type { SolverSolution } from './protocol';
 import { puzzleRouteName, puzzleTypeFromRouteParam } from './routes';
 import './solvers.css';
 
@@ -337,6 +341,28 @@ function ElapsedText() {
 	);
 }
 
+function PreferredFormatSelector({ format }: { format: SolutionFormat }) {
+	const dispatch = useAppDispatch();
+	return (
+		<div className="solver-solution-controls">
+			<fieldset>
+				<legend>Solution format</legend>
+				{(['text', 'diagram'] as const).map((value) => (
+					<label key={value}>
+						<input
+							type="radio"
+							name="solution-format"
+							checked={format === value}
+							onChange={() => dispatch(setSolutionFormat(value))}
+						/>{' '}
+						{value === 'text' ? 'Text' : 'Diagram (Penpa)'}
+					</label>
+				))}
+			</fieldset>
+		</div>
+	);
+}
+
 export function SolverPage({
 	puzzleType,
 	initialText = '',
@@ -352,9 +378,11 @@ export function SolverPage({
 }) {
 	const definition = puzzleTypes[puzzleType];
 	const { example } = definition.parser;
+	const preferredFormat = useAppSelector((state) => state.solutionFormat);
 	const [text, setText] = React.useState(initialText);
-	const [solutions, setSolutions] = React.useState<string[]>([]);
-	const [cachedSecond, setCachedSecond] = React.useState<string | null>(null);
+	const [solutions, setSolutions] = React.useState<SolverSolution[]>([]);
+	const [cachedSecond, setCachedSecond] =
+		React.useState<SolverSolution | null>(null);
 	const [phase, setPhase] = React.useState<Phase>('idle');
 	const [uniqueness, setUniqueness] = React.useState<Uniqueness>('unchecked');
 	const [exhausted, setExhausted] = React.useState(false);
@@ -421,20 +449,17 @@ export function SolverPage({
 					if (!receivedFirst) {
 						receivedFirst = true;
 						probing = true;
-						setSolutions([response.output]);
+						setSolutions([response]);
 						setPhase('uniqueness');
 						setUniqueness('checking');
 						client.current.next();
 					} else if (probing) {
 						probing = false;
-						setCachedSecond(response.output);
+						setCachedSecond(response);
 						setUniqueness('multiple');
 						setPhase('ready');
 					} else {
-						setSolutions((previous) => [
-							...previous,
-							response.output,
-						]);
+						setSolutions((previous) => [...previous, response]);
 						setPhase('ready');
 					}
 				} else if (response.type === 'terminal') {
@@ -506,7 +531,10 @@ export function SolverPage({
 						required
 					/>
 					<div className="solver-actions">
-						<button type="button" onClick={() => changeInput(example)}>
+						<button
+							type="button"
+							onClick={() => changeInput(example)}
+						>
 							Load example
 						</button>
 						<button type="submit" disabled={busy || !text.trim()}>
@@ -550,13 +578,17 @@ export function SolverPage({
 			>
 				<h2 id="solutions-title">Solutions</h2>
 				<div>
-					{solutions.map((output, index) => (
-						<article key={index}>
-							<h3>Solution {index + 1}</h3>
-							<pre aria-label={`Solution ${index + 1} grid`}>
-								{output}
-							</pre>
-						</article>
+					{(solutions.length === 0 ||
+						solutions.some((s) => s.scene)) && (
+						<PreferredFormatSelector format={preferredFormat} />
+					)}
+					{solutions.map((solution, index) => (
+						<SolutionView
+							key={index}
+							number={index + 1}
+							solution={solution}
+							format={preferredFormat}
+						/>
 					))}
 					{uniqueness === 'multiple' && !exhausted && (
 						<p className="solver-solution-more">
