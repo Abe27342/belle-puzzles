@@ -71,7 +71,7 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
-	const scene = { width: 1, height: 1, marks: [] };
+	const scene = { faceWidth: 1, faceHeight: 1, marks: [] };
 	function setupDiagram() {
 		const createObjectURL = vi.fn(() => 'blob:diagram');
 		const revokeObjectURL = vi.fn();
@@ -103,7 +103,7 @@ describe('solver page', () => {
 		);
 		const page = start();
 		send({ type: 'solution', output: 'first\nline', scene });
-		const secondScene = { ...scene, width: 2 };
+		const secondScene = { ...scene, faceWidth: 2 };
 		send({ type: 'solution', output: 'second', scene: secondScene });
 
 		const first = within(

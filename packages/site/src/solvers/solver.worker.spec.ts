@@ -44,7 +44,7 @@ it('sends the original text output with an optional scene for each solution', as
 	} = { postMessage: vi.fn() };
 	vi.stubGlobal('self', scope);
 	await import('./solver.worker');
-	const scene = { width: 1, height: 1, marks: [] };
+	const scene = { faceWidth: 1, faceHeight: 1, marks: [] };
 	mocks.nextSolution.mockResolvedValueOnce({
 		status: 'sat',
 		output: {},

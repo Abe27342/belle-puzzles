@@ -15,11 +15,18 @@ let pu;
  * @param {number} pixelRatio Device pixels per CSS pixel in the displaying window.
  * @returns The PNG and its intended display width and height in CSS pixels.
  */
-window.renderScene = async function ({ width, height, marks }, pixelRatio) {
+window.renderScene = async function (
+	{ faceWidth, faceHeight, marks },
+	pixelRatio
+) {
 	// Match the editor's size limit for square grids (general.js).
-	if (![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 100))
+	if (
+		![faceWidth, faceHeight].every(
+			(n) => Number.isInteger(n) && n > 0 && n <= 100
+		)
+	)
 		throw new Error('Penpa supports square grids up to 100 × 100.');
-	pu = new Puzzle_square(width, height, UserSettings.displaysize);
+	pu = new Puzzle_square(faceWidth, faceHeight, UserSettings.displaysize);
 	pu.canvasxy_update();
 	// Target at least one bitmap pixel per CSS pixel; cap the longer bitmap edge at 4096 pixels.
 	pu.resol = Math.min(
@@ -33,8 +40,8 @@ window.renderScene = async function ({ width, height, marks }, pixelRatio) {
 			!Number.isInteger(y) ||
 			x < 0 ||
 			y < 0 ||
-			x >= width ||
-			y >= height
+			x >= faceWidth ||
+			y >= faceHeight
 		)
 			throw new Error('Mark outside Penpa grid.');
 		// Penpa indexes cell centers row by row, with two padding cells on every side.

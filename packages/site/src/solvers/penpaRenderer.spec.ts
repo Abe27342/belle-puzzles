@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { renderPenpaScene } from './penpaRenderer';
 
-const blank = { width: 1, height: 1, marks: [] };
+const blank = { faceWidth: 1, faceHeight: 1, marks: [] };
 
 it('keeps concurrent Penpa exports isolated and disposes both success and failure frames', async () => {
 	const success = renderPenpaScene(blank);
