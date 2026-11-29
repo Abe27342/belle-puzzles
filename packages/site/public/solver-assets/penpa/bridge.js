@@ -9,6 +9,7 @@ const PenpaUI = { set_visible_modes_by_gridtype() {} };
 let pu;
 
 /**
+ * Translates a {@import('@belle-puzzles/solver').PuzzleScene} into a Penpa diagram and renders it as a PNG.
  * @param {import('@belle-puzzles/solver').PuzzleScene} scene Width and height in cells;
  * marks use zero-based column (x) and row (y) coordinates.
  * @param {number} pixelRatio Device pixels per CSS pixel in the displaying window.
