@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { givenAt } from '../lib/region-scene.js';
+import { givenAt } from '../lib/scene/region-scene.js';
 import {
 	CartesianGridPuzzle,
 	connectedConstraints,
@@ -109,7 +109,7 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 				kind: shade === Shade.Black ? 'shade' : 'blank',
 			}),
 			clues: Array.from(this.#numbers, ([face, value]) =>
-				givenAt(face.coord(), { kind: 'number', value })
+				givenAt(face.center, { kind: 'number', value })
 			),
 		});
 

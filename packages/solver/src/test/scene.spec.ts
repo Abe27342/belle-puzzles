@@ -4,7 +4,7 @@ import {
 	ShakashakaPuzzle,
 	SudokuPuzzle,
 } from '../index.js';
-import { createFaceSceneRenderer } from '../lib/face-value-model.js';
+import { createFaceSceneRenderer } from '../lib/scene/face-scene.js';
 import { solve } from '../runtime/index.js';
 
 it('draws the complete given instead of the solved tile for that face', () => {
@@ -17,8 +17,8 @@ it('draws the complete given instead of the solved tile for that face', () => {
 		]),
 	});
 	expect(render(new Map([[face, 1]])).marks).toEqual([
-		{ x: 0, y: 0, kind: 'shade', layer: 'given' },
-		{ x: 0, y: 0, kind: 'number', value: 0, layer: 'given' },
+		{ x: 1, y: 1, kind: 'shade', layer: 'given' },
+		{ x: 1, y: 1, kind: 'number', value: 0, layer: 'given' },
 	]);
 });
 
@@ -31,22 +31,22 @@ it('draws Sudoku givens, answers and the shared edges separating its nine rooms'
 	expect(marks.filter((mark) => mark.kind === 'number')).toHaveLength(81);
 	expect(marks).toContainEqual({
 		kind: 'number',
-		x: 0,
-		y: 0,
+		x: 1,
+		y: 1,
 		layer: 'given',
 		value: 5,
 	});
 	expect(marks).toContainEqual({
 		kind: 'number',
-		x: 2,
-		y: 0,
+		x: 5,
+		y: 1,
 		layer: 'answer',
 		value: 4,
 	});
 	const borders = marks.filter((mark) => mark.kind === 'border');
 	expect(borders).toHaveLength(36);
 	expect(
-		borders.every((b) => [2, 5].includes(b.side === 'right' ? b.x : b.y))
+		borders.every((b) => [5, 11].includes(b.side === 'right' ? b.x : b.y))
 	).toBe(true);
 });
 
@@ -57,19 +57,19 @@ it('preserves Shakashaka clue overlays and all four shaded triangle corners', as
 	if (result.status !== 'sat' || !result.scene)
 		throw new Error('Expected Shakashaka diagram');
 	const { marks } = result.scene;
-	expect(marks).toContainEqual({ kind: 'shade', x: 1, y: 2, layer: 'given' });
+	expect(marks).toContainEqual({ kind: 'shade', x: 3, y: 5, layer: 'given' });
 	expect(marks).toContainEqual({
 		kind: 'number',
-		x: 1,
-		y: 2,
+		x: 3,
+		y: 5,
 		layer: 'given',
 		value: 1,
 	});
 	for (const [x, y, corner] of [
-		[1, 0, 'NW'],
-		[2, 0, 'NE'],
-		[1, 1, 'SW'],
-		[2, 1, 'SE'],
+		[3, 1, 'NW'],
+		[5, 1, 'NE'],
+		[3, 3, 'SW'],
+		[5, 3, 'SE'],
 	] as const) {
 		expect(marks).toContainEqual({
 			kind: 'triangle',

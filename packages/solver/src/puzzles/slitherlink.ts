@@ -108,7 +108,7 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 		model.renderScene = (solution) => {
 			const marks: SceneMark[] = [];
 			for (const { face, count } of this.#givens) {
-				const [x, y] = face.coord();
+				const [x, y] = face.center;
 				marks.push({
 					kind: 'number',
 					x,
@@ -120,7 +120,7 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 			for (const [edge, enabled] of solution) {
 				if (!enabled) continue;
 				// Undirected grid edges list the left or top endpoint first.
-				const [x, y] = edge.vertices[0].coord();
+				const [x, y] = edge.vertices[0].center;
 				marks.push({
 					kind: 'vertex-line',
 					x,

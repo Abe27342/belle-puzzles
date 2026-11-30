@@ -1,4 +1,4 @@
-import type { CartesianGridGraph, GridEdge, Point } from './graph/index.js';
+import type { CartesianGridGraph, GridEdge, Point } from '../graph/index.js';
 import type { FaceTile, PuzzleScene, SceneMark } from './scene.js';
 
 export function givenAt(
@@ -16,7 +16,7 @@ export function createRegionSceneRenderer(
 	return (solution: ReadonlyMap<GridEdge, number>): PuzzleScene => {
 		const marks = [...givens];
 		for (const face of grid.faces()) {
-			const [x, y] = face.coord();
+			const [x, y] = face.center;
 			const edges = face.namedEdges;
 			for (const side of ['right', 'bottom'] as const) {
 				const edge = edges[side];

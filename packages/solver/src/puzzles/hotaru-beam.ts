@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { createPathSceneRenderer } from '../lib/path-scene.js';
+import { createPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	Bool,
 	CartesianGridPuzzle,

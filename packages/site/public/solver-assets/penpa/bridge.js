@@ -135,7 +135,7 @@ const EdgeStyle = {
 /**
  * Translates a {@import('@belle-puzzles/solver').PuzzleScene} into a Penpa diagram and renders it as a PNG.
  * @param {import('@belle-puzzles/solver').PuzzleScene} scene Width and height in cells;
- * marks use zero-based column (x) and row (y) coordinates on faces or vertices.
+ * marks use doubled-grid coordinates with the top-left vertex at (0, 0).
  * @param {number} pixelRatio Device pixels per CSS pixel in the displaying window.
  * @returns The PNG and its intended display width and height in CSS pixels.
  */
@@ -158,7 +158,7 @@ window.renderScene = async function (
 		4096 / Math.max(pu.canvasx, pu.canvasy)
 	);
 	pu.reset_frame();
-	function checkPoint(x, y, width, height) {
+	function validatePoint(x, y, width, height) {
 		if (
 			!Number.isInteger(x) ||
 			!Number.isInteger(y) ||
@@ -169,28 +169,29 @@ window.renderScene = async function (
 		)
 			throw new Error('Mark outside Penpa grid.');
 	}
-	const cell = ({ x, y }) => {
-		checkPoint(x, y, faceWidth, faceHeight);
-		// Penpa indexes cell centers row by row, with two padding cells on every side.
-		return x + 2 + (y + 2) * pu.nx0;
-	};
-	const topLeftVertex = pu.point[cell({ x: 0, y: 0 })].surround[0];
-	function vertex(x, y) {
-		checkPoint(x, y, faceWidth + 1, faceHeight + 1);
-		return topLeftVertex + x + y * pu.nx0;
+	function penpaPoint(x, y) {
+		validatePoint(x, y, 2 * faceWidth + 1, 2 * faceHeight + 1);
+		// Anchor at the cell to the right/below when on a grid line. Penpa's
+		// two padding cells on each side let this work even on the outer frame.
+		const cell = Math.floor(x / 2) + 2 + (Math.floor(y / 2) + 2) * pu.nx0;
+		const onColumnLine = x % 2 === 0;
+		const onRowLine = y % 2 === 0;
+		if (onColumnLine && onRowLine) return pu.point[cell].surround[0]; // NW vertex
+		if (onColumnLine) return pu.point[cell].neighbor[2]; // left edge
+		if (onRowLine) return pu.point[cell].neighbor[0]; // top edge
+		return cell;
 	}
 	const shades = new Set(
-		marks.filter((mark) => mark.kind === 'shade').map(cell)
+		marks
+			.filter((mark) => mark.kind === 'shade')
+			.map(({ x, y }) => penpaPoint(x, y))
 	);
 	for (const mark of marks) {
 		// Penpa separates puzzle givens (question/pu_q) and deductions (answer/pu_a) into different layers.
 		const answer = mark.layer === 'answer';
 		const layer = answer ? pu.pu_a : pu.pu_q;
 		const { x, y } = mark;
-		const i =
-			mark.kind === 'vertex-number' || mark.kind === 'vertex-line'
-				? vertex(x, y)
-				: cell(mark);
+		const i = penpaPoint(x, y);
 		switch (mark.kind) {
 			case 'shade':
 				layer.surface[i] = SurfaceStyle.SolidBlack;
@@ -247,28 +248,18 @@ window.renderScene = async function (
 					];
 				}
 				break;
-			case 'dot': {
-				// neighbor lists the top, bottom, left and right edge midpoints.
-				const { surround, neighbor } = pu.point[i];
-				const point = mark.offsetX
-					? mark.offsetY
-						? surround[2]
-						: neighbor[3]
-					: mark.offsetY
-					? neighbor[1]
-					: i;
-				layer.symbol[point] = [
+			case 'dot':
+				layer.symbol[i] = [
 					CircleSymbol.White,
 					'circle_S',
 					SymbolPass.AboveGrid,
 				];
 				break;
-			}
 			case 'path': {
 				const next =
 					mark.side === 'right'
-						? cell({ x: x + 1, y })
-						: cell({ x, y: y + 1 });
+						? penpaPoint(x + 2, y)
+						: penpaPoint(x, y + 2);
 				const key = `${i},${next}`;
 				layer.line[key] = mark.double
 					? EdgeStyle.Double
@@ -278,7 +269,7 @@ window.renderScene = async function (
 			}
 			case 'vertex-line': {
 				const [dx, dy] = vertexStep[mark.direction];
-				const key = `${i},${vertex(x + dx, y + dy)}`;
+				const key = `${i},${penpaPoint(x + 2 * dx, y + 2 * dy)}`;
 				layer.lineE[key] = EdgeStyle.Thick;
 				if (answer) pu.pu_a_col.lineE[key] = Color.BLUE_LIGHT;
 				break;

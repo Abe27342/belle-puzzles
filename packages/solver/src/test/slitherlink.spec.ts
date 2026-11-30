@@ -14,16 +14,16 @@ it('draws only the active loop edges, including edges on the frame', async () =>
 	expect(marks).toHaveLength(5);
 	expect(marks).toContainEqual({
 		kind: 'number',
-		x: 1,
-		y: 0,
+		x: 3,
+		y: 1,
 		layer: 'given',
 		value: 4,
 	});
 	for (const [x, y, direction] of [
-		[1, 0, 'right'],
-		[1, 1, 'right'],
-		[1, 0, 'down'],
+		[2, 0, 'right'],
+		[2, 2, 'right'],
 		[2, 0, 'down'],
+		[4, 0, 'down'],
 	] as const) {
 		expect(marks).toContainEqual({
 			kind: 'vertex-line',

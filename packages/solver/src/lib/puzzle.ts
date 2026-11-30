@@ -1,6 +1,6 @@
 import type { Solver, Context, Expr, Model, Arith, Bool } from 'z3-solver';
 import type { GraphOutput, GraphDisplay } from './graph-output.js';
-import type { PuzzleScene } from './scene.js';
+import type { PuzzleScene } from './scene/scene.js';
 import { ForceGetMap } from './utils.js';
 import { ConcreteGraphTypes, PlanarGraph } from './graph/index.js';
 

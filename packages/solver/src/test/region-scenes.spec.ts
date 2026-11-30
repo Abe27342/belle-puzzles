@@ -22,9 +22,9 @@ async function scene(puzzle: Parameters<typeof solve>[0]) {
 
 it('shades only exterior cave cells, including outside a loop touching the frame', async () => {
 	expect((await scene(CavePuzzle.fromText('.1.'))).marks).toEqual([
-		{ kind: 'number', x: 1, y: 0, value: 1, layer: 'given' },
-		{ kind: 'shade', x: 0, y: 0, layer: 'answer' },
-		{ kind: 'shade', x: 2, y: 0, layer: 'answer' },
+		{ kind: 'number', x: 3, y: 1, value: 1, layer: 'given' },
+		{ kind: 'shade', x: 1, y: 1, layer: 'answer' },
+		{ kind: 'shade', x: 5, y: 1, layer: 'answer' },
 	]);
 });
 
@@ -34,12 +34,12 @@ it('renders Fillomino vertex assignments as cells, separated only at value chang
 	);
 	expect([faceWidth, faceHeight]).toEqual([3, 1]);
 	expect(marks.filter((m) => m.kind === 'border')).toEqual([
-		{ kind: 'border', side: 'right', x: 0, y: 0, layer: 'answer' },
+		{ kind: 'border', side: 'right', x: 1, y: 1, layer: 'answer' },
 	]);
 	expect(marks).toContainEqual({
 		kind: 'number',
-		x: 1,
-		y: 0,
+		x: 3,
+		y: 1,
 		value: 2,
 		layer: 'answer',
 	});
@@ -51,8 +51,8 @@ it('draws Nurikabe sea without leaking internal island IDs', async () => {
 	);
 	expect([faceWidth, faceHeight]).toEqual([3, 1]);
 	expect(marks).toEqual([
-		{ kind: 'number', x: 0, y: 0, value: 2, layer: 'given' },
-		{ kind: 'shade', x: 2, y: 0, layer: 'answer' },
+		{ kind: 'number', x: 1, y: 1, value: 2, layer: 'given' },
+		{ kind: 'shade', x: 5, y: 1, layer: 'answer' },
 	]);
 });
 
@@ -74,22 +74,22 @@ it('keeps Heyawake room clues and room borders independent of shading', async ()
 	const { marks } = await scene(HeyawakePuzzle.fromText('AB\n\n10'));
 	expect(marks).toContainEqual({
 		kind: 'corner-number',
-		x: 0,
-		y: 0,
+		x: 1,
+		y: 1,
 		value: 1,
 		layer: 'given',
 	});
 	expect(marks).toContainEqual({
 		kind: 'shade',
-		x: 0,
-		y: 0,
+		x: 1,
+		y: 1,
 		layer: 'answer',
 	});
 	expect(marks).toContainEqual({
 		kind: 'border',
 		side: 'right',
-		x: 0,
-		y: 0,
+		x: 1,
+		y: 1,
 		layer: 'given',
 	});
 });
@@ -100,8 +100,8 @@ it('draws room products at input coordinates without replacing Inshi no Heya dig
 	);
 	expect(marks).toContainEqual({
 		kind: 'corner-number',
-		x: 1,
-		y: 0,
+		x: 3,
+		y: 1,
 		value: 2,
 		layer: 'given',
 	});
@@ -118,31 +118,10 @@ it('places galaxy centers on faces, horizontal and vertical edges, and vertices'
 	);
 	expect(marks.filter((m) => m.kind === 'dot')).toEqual(
 		expect.arrayContaining([
-			{
-				kind: 'dot',
-				layer: 'given',
-				x: 3,
-				y: 0,
-				offsetX: 0.5,
-				offsetY: 0,
-			},
-			{
-				kind: 'dot',
-				layer: 'given',
-				x: 0,
-				y: 0,
-				offsetX: 0.5,
-				offsetY: 0.5,
-			},
-			{
-				kind: 'dot',
-				layer: 'given',
-				x: 2,
-				y: 0,
-				offsetX: 0,
-				offsetY: 0.5,
-			},
-			{ kind: 'dot', layer: 'given', x: 3, y: 1, offsetX: 0, offsetY: 0 },
+			{ kind: 'dot', layer: 'given', x: 8, y: 1 },
+			{ kind: 'dot', layer: 'given', x: 2, y: 2 },
+			{ kind: 'dot', layer: 'given', x: 5, y: 2 },
+			{ kind: 'dot', layer: 'given', x: 7, y: 3 },
 		])
 	);
 });
@@ -162,13 +141,13 @@ it.each([
 	async (_, puzzle, layer, kind, value) => {
 		const { marks } = await scene(puzzle);
 		expect(marks.filter((m) => m.kind === 'border')).toEqual([
-			{ kind: 'border', side: 'right', x: 0, y: 0, layer },
+			{ kind: 'border', side: 'right', x: 1, y: 1, layer },
 		]);
 		expect(marks).toContainEqual({
 			kind,
 			value,
-			x: 2,
-			y: 0,
+			x: 5,
+			y: 1,
 			layer: 'given',
 		});
 	}

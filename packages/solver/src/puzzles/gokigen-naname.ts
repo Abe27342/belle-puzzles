@@ -101,7 +101,7 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 		model.renderScene = (solution) => {
 			const marks: SceneMark[] = [];
 			for (const [vertex, value] of this.#clues) {
-				const [x, y] = vertex.coord();
+				const [x, y] = vertex.center;
 				marks.push({
 					kind: 'vertex-number',
 					x,
@@ -111,11 +111,11 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 				});
 			}
 			for (const [face, slash] of solution) {
-				const [x, y] = face.coord();
 				const forward = slash === Slash.Forward;
+				const [x, y] = face.center.add([forward ? 1 : -1, -1]);
 				marks.push({
 					kind: 'vertex-line',
-					x: forward ? x + 1 : x,
+					x,
 					y,
 					layer: 'answer',
 					direction: forward ? 'down-left' : 'down-right',

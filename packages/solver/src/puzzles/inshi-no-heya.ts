@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { givenAt } from '../lib/region-scene.js';
+import { givenAt } from '../lib/scene/region-scene.js';
 import {
 	CartesianGridPuzzle,
 	createFaceValueModel,
@@ -93,7 +93,7 @@ EGGF
 			scene: {
 				rooms: this.#partition,
 				clues: Array.from(this.#products.values(), ({ face, value }) =>
-					givenAt(face.coord(), { kind: 'corner-number', value })
+					givenAt(face.center, { kind: 'corner-number', value })
 				),
 			},
 		});

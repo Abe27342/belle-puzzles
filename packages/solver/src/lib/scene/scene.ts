@@ -27,21 +27,21 @@ export type FaceTile =
 	| { kind: 'triangle'; corner: 'NW' | 'NE' | 'SW' | 'SE' };
 
 /**
- * Unless prefixed with `vertex-`, marks refer to cells. In this 3-column, 2-row scene,
- * `(x, y)` counts columns from the left and rows from the top, both from zero:
+ * Marks use the displayed grid's doubled coordinates: x increases to the right,
+ * y increases downwards, and one cell spans two units on each axis.
  *
  * ```text
- * +-------+-------+-------+
- * | (0,0) | (1,0) | (2,0) |
- * +-------+-------+-------+
- * | (0,1) | (1,1) | (2,1) |
- * +-------+-------+-------+
+ * (0,0)---(1,0)---(2,0)
+ *   |               |
+ * (0,1)   (1,1)   (2,1)
+ *   |               |
+ * (0,2)---(1,2)---(2,2)
  * ```
  *
- * A border at `(1,0)` with `side: 'right'` separates `(1,0)` from `(2,0)`;
- * `side: 'bottom'` at the same coordinates separates `(1,0)` from `(1,1)`.
- * A path with the same side joins those two cell centers instead. Vertex marks
- * count grid intersections from the top left, including the outermost row and column.
+ * Odd/odd points are face centers, even/even points are vertices, and mixed
+ * parity points are edge midpoints. A dot can occupy any of these. Borders
+ * and paths are anchored at a face center: a right border at (1,1) passes
+ * through (2,1), while a right path joins (1,1) to (3,1).
  */
 export type SceneMark = {
 	x: number;
@@ -57,14 +57,13 @@ export type SceneMark = {
 			kind: 'vertex-line';
 			direction: 'right' | 'down' | 'down-right' | 'down-left';
 	  }
-	/** Offset from this cell's center, measured in cell widths and heights. */
-	| { kind: 'dot'; offsetX: 0 | 0.5; offsetY: 0 | 0.5 }
+	| { kind: 'dot' }
 );
 
 export interface PuzzleScene {
-	/** Number of cell columns. Cell coordinates run from `x = 0` on the left to `faceWidth - 1` on the right. */
+	/** Number of cell columns. Scene x coordinates range from 0 to `2 * faceWidth`, inclusive. */
 	faceWidth: number;
-	/** Number of cell rows. Cell coordinates run from `y = 0` at the top to `faceHeight - 1` at the bottom. */
+	/** Number of cell rows. Scene y coordinates range from 0 to `2 * faceHeight`, inclusive. */
 	faceHeight: number;
 	marks: SceneMark[];
 }

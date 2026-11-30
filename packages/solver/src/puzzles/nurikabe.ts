@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { givenAt } from '../lib/region-scene.js';
+import { givenAt } from '../lib/scene/region-scene.js';
 import {
 	Arith,
 	CartesianGridPuzzle,
@@ -125,11 +125,11 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 		});
 		model.renderScene = (solution) => {
 			const marks = this.#givens.map(({ vertex, value }) =>
-				givenAt(vertex.coord(), { kind: 'number', value })
+				givenAt(vertex.center.add([1, 1]), { kind: 'number', value })
 			);
 			for (const [vertex, island] of solution) {
 				if (island === this.#givens.length) {
-					const [x, y] = vertex.coord();
+					const [x, y] = vertex.center.add([1, 1]);
 					marks.push({ kind: 'shade', x, y, layer: 'answer' });
 				}
 			}

@@ -15,17 +15,17 @@ it('draws clues at vertices and both solved diagonals from their top endpoints',
 	expect(marks).toEqual(
 		expect.arrayContaining([
 			{ kind: 'vertex-number', x: 0, y: 0, layer: 'given', value: 0 },
-			{ kind: 'vertex-number', x: 2, y: 1, layer: 'given', value: 1 },
+			{ kind: 'vertex-number', x: 4, y: 2, layer: 'given', value: 1 },
 			{
 				kind: 'vertex-line',
-				x: 1,
+				x: 2,
 				y: 0,
 				layer: 'answer',
 				direction: 'down-left',
 			},
 			{
 				kind: 'vertex-line',
-				x: 1,
+				x: 2,
 				y: 0,
 				layer: 'answer',
 				direction: 'down-right',

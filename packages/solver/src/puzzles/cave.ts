@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { givenAt } from '../lib/region-scene.js';
+import { givenAt } from '../lib/scene/region-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
@@ -102,7 +102,7 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 		model.renderScene = (solution) => {
 			const { faceWidth, faceHeight } = this.grid;
 			const marks = this.#givens.map(({ face, count }) =>
-				givenAt(face.coord(), { kind: 'number', value: count })
+				givenAt(face.center, { kind: 'number', value: count })
 			);
 			// A horizontal ray alternates between cave and wall at each loop crossing.
 			for (let y = 0; y < faceHeight; y++) {
@@ -111,7 +111,12 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 					const { left } = this.grid.getFace([x, y]).namedEdges;
 					if (solution.get(left) === 1) inside = !inside;
 					if (!inside)
-						marks.push({ kind: 'shade', x, y, layer: 'answer' });
+						marks.push({
+							kind: 'shade',
+							x: 2 * x + 1,
+							y: 2 * y + 1,
+							layer: 'answer',
+						});
 				}
 			}
 			return { faceWidth, faceHeight, marks };

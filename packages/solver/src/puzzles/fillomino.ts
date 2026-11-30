@@ -136,7 +136,7 @@ export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
 		model.renderScene = (solution) => {
 			const marks: SceneMark[] = [];
 			for (const [vertex, value] of solution) {
-				const [x, y] = vertex.coord();
+				const [x, y] = vertex.center.add([1, 1]);
 				const layer = givenVertices.has(vertex) ? 'given' : 'answer';
 				marks.push({ kind: 'number', x, y, layer, value });
 				for (const side of ['right', 'bottom'] as const) {

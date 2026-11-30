@@ -18,12 +18,12 @@ it('draws numbered Hashi islands and only the occupied bridge segments', async (
 	expect(marks).toHaveLength(6);
 	expect(marks).toEqual(
 		expect.arrayContaining([
-			{ ...island, x: 0, y: 0, value: 2 },
-			{ ...island, x: 2, y: 0, value: 3 },
-			{ ...island, x: 2, y: 1, value: 1 },
-			{ ...path, x: 0, y: 0, side: 'right', double: true },
-			{ ...path, x: 1, y: 0, side: 'right', double: true },
-			{ ...path, x: 2, y: 0, side: 'bottom' },
+			{ ...island, x: 1, y: 1, value: 2 },
+			{ ...island, x: 5, y: 1, value: 3 },
+			{ ...island, x: 5, y: 3, value: 1 },
+			{ ...path, x: 1, y: 1, side: 'right', double: true },
+			{ ...path, x: 3, y: 1, side: 'right', double: true },
+			{ ...path, x: 5, y: 1, side: 'bottom' },
 		])
 	);
 });
@@ -34,10 +34,10 @@ it('draws each Hotaru heading and distinguishes zero turns from an unknown count
 	const firefly = { kind: 'circle', fill: 'white', layer: 'given' };
 	expect(result.scene.marks.filter((mark) => mark.layer === 'given')).toEqual(
 		[
-			{ ...firefly, x: 0, y: 0, direction: 'right', value: 0 },
-			{ ...firefly, x: 1, y: 0, direction: 'down' },
-			{ ...firefly, x: 0, y: 1, direction: 'up' },
-			{ ...firefly, x: 1, y: 1, direction: 'left', value: 0 },
+			{ ...firefly, x: 1, y: 1, direction: 'right', value: 0 },
+			{ ...firefly, x: 3, y: 1, direction: 'down' },
+			{ ...firefly, x: 1, y: 3, direction: 'up' },
+			{ ...firefly, x: 3, y: 3, direction: 'left', value: 0 },
 		]
 	);
 });
@@ -64,7 +64,7 @@ it.each([
 	expect(result.scene.marks).toContainEqual({
 		...clue,
 		layer: 'given',
-		x: 1,
-		y: 0,
+		x: 3,
+		y: 1,
 	});
 });
