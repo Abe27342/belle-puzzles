@@ -104,25 +104,20 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 		});
 
 		const faceIndicators = model.variables;
-		const { All, If, SumArray, Implies } = context;
+		const { All, And, Bool, If, SumArray, Implies } = context;
 		let knownWhiteFace: GridFace | undefined;
 		for (const [face, value] of this.#givens) {
 			const valuesToSum: Arith<string>[] = [];
 			for (const direction of Direction.cardinals) {
-				const sightLineVariables = [];
+				let visible = Bool.val(true);
 				for (const faceAlongSightLine of sightLine(face, direction)) {
-					sightLineVariables.push(
-						faceIndicators.forceGet(faceAlongSightLine)
+					visible = And(
+						visible,
+						faceIndicators
+							.forceGet(faceAlongSightLine)
+							.eq(Shade.White)
 					);
-					valuesToSum.push(
-						If(
-							All(
-								sightLineVariables.map((v) => v.eq(Shade.White))
-							),
-							1,
-							0
-						)
-					);
+					valuesToSum.push(If(visible, 1, 0));
 				}
 			}
 
@@ -160,7 +155,6 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 			model.output.faces.set(face, constant(value));
 		}
 
-		// TODO: Constrain numbered faces and their sight lines, black-cell adjacency, and white-cell connectivity.
 		return model;
 	}
 }
