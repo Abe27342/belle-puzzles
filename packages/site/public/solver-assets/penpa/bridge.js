@@ -72,6 +72,7 @@ const TriangleSymbol = {
 	GrayNW: 9,
 };
 const SymbolPass = { BelowGrid: 1, AboveGrid: 2 };
+const KakuroSymbol = { BlackWithDiagonal: 1 };
 // Penpa docs/js/class_square.js: circle symbols and draw_firefly.
 const CircleSymbol = {
 	DoubleRing: 0,
@@ -230,6 +231,25 @@ window.renderScene = async function (
 					String(mark.value),
 					shades.has(i) ? NumberStyle.White : NumberStyle.Black,
 				];
+				break;
+			}
+			case 'kakuro-clue': {
+				layer.symbol[i] = [
+					KakuroSymbol.BlackWithDiagonal,
+					'kakuro',
+					SymbolPass.AboveGrid,
+				];
+				const [, ne, , sw] = pu.point[i].surround;
+				if (mark.down !== undefined)
+					layer.numberS[pu.corner_table[i][sw]] = [
+						String(mark.down),
+						NumberStyle.White,
+					];
+				if (mark.across !== undefined)
+					layer.numberS[pu.corner_table[i][ne]] = [
+						String(mark.across),
+						NumberStyle.White,
+					];
 				break;
 			}
 			case 'circle':

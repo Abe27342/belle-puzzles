@@ -13,6 +13,8 @@ export type FaceTile =
 	| { kind: 'number'; value: number; color?: string }
 	/** Small clue in the top-left corner, leaving the center free for an answer. */
 	| { kind: 'corner-number'; value: number }
+	/** Dark clue cell divided diagonally, with sums below and above the diagonal. */
+	| { kind: 'kakuro-clue'; down?: number; across?: number }
 	| { kind: 'label'; value: string }
 	| {
 			kind: 'circle';
@@ -82,6 +84,16 @@ export function tileGlyph(tile: FaceTile): string {
 		case 'number':
 		case 'corner-number':
 			return String(tile.value);
+		case 'kakuro-clue': {
+			if (tile.down !== undefined && tile.across !== undefined)
+				return `[${tile.down}\\${tile.across}]`;
+			const sum = tile.down ?? tile.across;
+			return sum === undefined
+				? '#'
+				: sum >= 10
+				? `[${sum}]`
+				: String(sum);
+		}
 		case 'label':
 			return tile.value;
 		case 'circle':
