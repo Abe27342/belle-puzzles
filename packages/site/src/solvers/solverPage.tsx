@@ -12,6 +12,7 @@ import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
 import { SolutionView } from './solutionView';
 import { preparePenpaRenderer } from './penpaRenderer';
+import { scheduleIdle } from './scheduleIdle';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setSolutionFormat, type SolutionFormat } from '../store/solutionFormat';
 import type { SolverSolution } from './protocol';
@@ -240,18 +241,27 @@ export function SolverRoute() {
 		prepared.current = undefined;
 	}, []);
 	React.useEffect(() => {
-		if (puzzleType && isPuzzleType(puzzleType)) {
-			if (!prepared.current) {
-				try {
-					prepared.current = prepareSolverWorker();
-				} catch (error) {
-					console.error(error);
-				}
+		const warm = () => {
+			if (prepared.current) return;
+			try {
+				prepared.current = prepareSolverWorker();
+			} catch (error) {
+				console.error(error);
 			}
+		};
+		if (!puzzleRouteParam) {
+			const cancel = scheduleIdle(warm);
+			window.addEventListener('pagehide', cancel);
+			return () => {
+				window.removeEventListener('pagehide', cancel);
+				cancel();
+			};
+		} else if (puzzleType && isPuzzleType(puzzleType)) {
+			warm();
 		} else {
 			stopPreparing();
 		}
-	}, [puzzleType, stopPreparing]);
+	}, [puzzleRouteParam, puzzleType, stopPreparing]);
 	React.useEffect(() => {
 		window.addEventListener('pagehide', stopPreparing);
 		return () => {
