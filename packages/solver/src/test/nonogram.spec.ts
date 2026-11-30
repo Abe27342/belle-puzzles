@@ -1,8 +1,22 @@
 import { expect, it } from 'vitest';
 import { NonogramPuzzle } from '../puzzles/nonogram.js';
+import { solve } from '../runtime/index.js';
 import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(NonogramPuzzle);
+
+it('allows a two-cell column run on a one-column, two-row board', async () => {
+	const result = await solve(NonogramPuzzle.fromText('1\n1\n\n2'));
+	expect(result.status).toBe('sat');
+	if (result.status === 'sat') {
+		expect([...result.solution.values()]).toEqual([1, 1]);
+	}
+});
+
+it('rejects a two-cell column run on a two-column, one-row board', async () => {
+	const result = await solve(NonogramPuzzle.fromText('2\n\n2\n1'));
+	expect(result.status).toBe('unsat');
+});
 
 const colored = '1 1\n2\n\n1\n1\n2\n\nR G\nG\n\nR\nG\nG\n\nR = #D26\nG = green';
 

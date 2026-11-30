@@ -207,7 +207,8 @@ g = green
 
 		const enforceRuns = (
 			constraints: NonogramRun[][],
-			variables: ForceGetMap<NonogramRun, Arith<string>>
+			variables: ForceGetMap<NonogramRun, Arith<string>>,
+			lineLength: number
 		) => {
 			for (const singleLineConstraints of constraints) {
 				let prev: NonogramRun | undefined;
@@ -231,10 +232,7 @@ g = green
 				const last = singleLineConstraints.at(-1);
 				if (last) {
 					solver.add(
-						variables
-							.forceGet(last)
-							.add(last.length)
-							.le(this.grid.faceWidth)
+						variables.forceGet(last).add(last.length).le(lineLength)
 					);
 				}
 			}
@@ -278,8 +276,8 @@ g = green
 			}
 		}
 
-		enforceRuns(this.rows, rowRuns);
-		enforceRuns(this.columns, colRuns);
+		enforceRuns(this.rows, rowRuns, this.grid.faceWidth);
+		enforceRuns(this.columns, colRuns, this.grid.faceHeight);
 
 		return model;
 	}
