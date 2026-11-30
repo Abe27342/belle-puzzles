@@ -1,5 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
+import { createRegionSceneRenderer } from '../lib/scene/region-scene.js';
 import {
+	givenAt,
 	CartesianGridPuzzle,
 	constant,
 	ContextExtended,
@@ -118,6 +120,12 @@ export class TatamibariPuzzle extends CartesianGridPuzzle<TatamibariSolution> {
 		const { And, Iff, Sum, AtLeast } = context;
 
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = createRegionSceneRenderer(
+			grid,
+			this.#givens.map(({ face, value }) =>
+				givenAt(face.center, { kind: 'label', value })
+			)
+		);
 		const edgeIndicators = model.variables;
 		const faceAssignments = context.ints(this.grid.faces(), {
 			min: 0,

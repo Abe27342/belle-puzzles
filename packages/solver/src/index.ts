@@ -2,7 +2,13 @@ export * from './catalog.js';
 export * from './lib/text-grid.js';
 export * from './lib/polyomino-rooms.js';
 export * from './lib/puzzle.js';
-export type { FaceTile, PuzzleScene, SceneMark } from './lib/scene.js';
+export type {
+	EdgeTile,
+	FaceTile,
+	PuzzleScene,
+	SceneMark,
+	VertexTile,
+} from './lib/scene/scene.js';
 export * from './lib/graph-output.js';
 export * from './lib/cartesian-grid-puzzle.js';
 export * from './lib/edge-value-model.js';

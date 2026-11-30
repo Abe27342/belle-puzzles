@@ -1,5 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
+	givenAt,
 	CartesianGridPuzzle,
 	createFaceValueModel,
 	createPolyominoRooms,
@@ -9,6 +10,7 @@ import {
 	type FaceValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
+	type PolyominoRooms,
 	type Solver,
 } from '../lib/index.js';
 
@@ -38,20 +40,25 @@ EGGF
 		});
 	}
 
-	readonly #products = new Map<readonly GridFace[], number>();
+	readonly #partition: PolyominoRooms;
+	readonly #products = new Map<
+		readonly GridFace[],
+		{ face: GridFace; value: number }
+	>();
 
 	constructor(props: InshiNoHeyaPuzzleProps) {
 		super(props);
 		if (props.faceWidth !== props.faceHeight) {
 			throw new Error('Expected a square Inshi no Heya grid');
 		}
-		const partition = createPolyominoRooms(
+		this.#partition = createPolyominoRooms(
 			this.grid,
 			props.polyominoGrid,
 			this.output
 		);
 		for (const { coord, value } of props.givens) {
-			const room = partition.roomOf(this.grid.getFace(coord));
+			const face = this.grid.getFace(coord);
+			const room = this.#partition.roomOf(face);
 			if (this.#products.has(room)) {
 				throw new Error(`Multiple products for the room at ${coord}`);
 			}
@@ -60,9 +67,9 @@ EGGF
 					`Expected a positive integer product at ${coord}`
 				);
 			}
-			this.#products.set(room, value);
+			this.#products.set(room, { face, value });
 		}
-		for (const room of partition.rooms) {
+		for (const room of this.#partition.rooms) {
 			if (!this.#products.has(room)) {
 				throw new Error(`Missing product for the room at ${room[0]}`);
 			}
@@ -83,6 +90,12 @@ EGGF
 		);
 		const model = createFaceValueModel(context, solver, this, {
 			values,
+			scene: {
+				rooms: this.#partition,
+				clues: Array.from(this.#products.values(), ({ face, value }) =>
+					givenAt(face.center, { kind: 'corner-number', value })
+				),
+			},
 		});
 
 		const { variables } = model;
@@ -102,7 +115,7 @@ EGGF
 			);
 		}
 
-		for (const [room, product] of this.#products.entries()) {
+		for (const [room, { value: product }] of this.#products.entries()) {
 			solver.add(
 				context
 					.Product(

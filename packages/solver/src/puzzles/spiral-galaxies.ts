@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { createRegionSceneRenderer } from '../lib/scene/region-scene.js';
 import {
 	CartesianGridPuzzle,
 	ContextExtended,
@@ -116,6 +117,15 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 		});
 
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = createRegionSceneRenderer(
+			this.grid,
+			this.#pearls.map(({ center: [x, y] }) => ({
+				kind: 'dot',
+				layer: 'given',
+				x,
+				y,
+			}))
+		);
 		for (const edge of this.grid.edges()) {
 			const [a, b] = Array.from(edge.incidentFaces());
 			const edgeIndicator = model.variables.forceGet(edge);

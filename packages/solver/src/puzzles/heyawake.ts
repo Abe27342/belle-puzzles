@@ -1,5 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
+	givenAt,
 	CartesianGridPuzzle,
 	connectedConstraints,
 	createFaceValueModel,
@@ -50,7 +51,10 @@ BDCCD
 	}
 
 	readonly #partition: PolyominoRooms;
-	readonly #roomClues = new Map<readonly GridFace[], number>();
+	readonly #roomClues = new Map<
+		readonly GridFace[],
+		{ face: GridFace; value: number }
+	>();
 
 	constructor(props: HeyawakePuzzleProps) {
 		super(props);
@@ -60,11 +64,12 @@ BDCCD
 			this.output
 		);
 		for (const { coord, value } of props.givens) {
-			const room = this.#partition.roomOf(this.grid.getFace(coord));
+			const face = this.grid.getFace(coord);
+			const room = this.#partition.roomOf(face);
 			if (this.#roomClues.has(room)) {
 				throw new Error(`Multiple clues for the room at ${coord}`);
 			}
-			this.#roomClues.set(room, value);
+			this.#roomClues.set(room, { face, value });
 		}
 	}
 
@@ -79,6 +84,15 @@ BDCCD
 		const model = createFaceValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
+			scene: {
+				tile: (shade) => ({
+					kind: shade === Shade.Black ? 'shade' : 'blank',
+				}),
+				rooms: this.#partition,
+				clues: Array.from(this.#roomClues.values(), ({ face, value }) =>
+					givenAt(face.center, { kind: 'corner-number', value })
+				),
+			},
 		});
 
 		const faceIndicators = model.variables;
@@ -97,7 +111,7 @@ BDCCD
 
 		const minimalEnabled =
 			Array.from(this.#roomClues).find(
-				([room, value]) => room.length > value
+				([room, { value }]) => room.length > value
 			)?.[0] ?? this.grid.faces();
 		solver.add(
 			...connectedConstraints(
@@ -108,7 +122,7 @@ BDCCD
 			)
 		);
 
-		for (const [room, value] of this.#roomClues) {
+		for (const [room, { value }] of this.#roomClues) {
 			solver.add(
 				context.Exactly(
 					Array.from(room, (face) =>

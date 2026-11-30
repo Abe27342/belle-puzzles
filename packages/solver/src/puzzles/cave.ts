@@ -1,5 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
+	givenAt,
 	CartesianGridPuzzle,
 	constant,
 	connectedLoopConstraints,
@@ -98,6 +99,18 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 		solver: Solver<string>
 	): EdgeIndicatorModel {
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = (solution) => {
+			const { faceWidth, faceHeight } = this.grid;
+			const marks = this.#givens.map(({ face, count }) =>
+				givenAt(face.center, { kind: 'number', value: count })
+			);
+			for (const [face, inside] of model.classifyLoopFaces(solution)) {
+				if (inside) continue;
+				const [x, y] = face.center;
+				marks.push({ kind: 'shade', x, y, layer: 'answer' });
+			}
+			return { faceWidth, faceHeight, marks };
+		};
 		const edgeVariables = model.variables;
 
 		for (const { count, face } of this.#givens) {

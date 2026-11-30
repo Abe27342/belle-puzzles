@@ -13,6 +13,7 @@ import {
 	type ContextExtended,
 	type FaceValueSolution,
 	type GridVertex,
+	type SceneMark,
 	type Solver,
 	type VertexGridSizeProps,
 } from '../lib/index.js';
@@ -26,7 +27,6 @@ interface GokigenNanamePuzzleProps extends VertexGridSizeProps {
 	clues: { coord: Point; degree: number }[];
 }
 
-/** Unregistered scaffold: solutions currently assign diagonals without enforcing puzzle rules. */
 export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<Slash>
 > {
@@ -49,7 +49,7 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 		registerPuzzle({
 			name: 'Gokigen Naname',
 			aliases: ['Slant'],
-			instructions: 'Enter a rectangular grid of numeric cell clues.',
+			instructions: 'Enter a rectangular grid of vertex clues (0-4).',
 			parser: GokigenNanamePuzzle,
 		});
 	}
@@ -98,6 +98,32 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 			values: [Slash.Forward, Slash.Backward],
 			glyphs: { [Slash.Forward]: '╱', [Slash.Backward]: '╲' },
 		});
+		model.renderScene = (solution) => {
+			const marks: SceneMark[] = [];
+			for (const [vertex, value] of this.#clues) {
+				const [x, y] = vertex.center;
+				marks.push({
+					kind: 'vertex-number',
+					x,
+					y,
+					layer: 'given',
+					value,
+				});
+			}
+			for (const [face, slash] of solution) {
+				const forward = slash === Slash.Forward;
+				const [x, y] = face.center.add([forward ? 1 : -1, -1]);
+				marks.push({
+					kind: 'vertex-line',
+					x,
+					y,
+					layer: 'answer',
+					direction: forward ? 'down-left' : 'down-right',
+				});
+			}
+			const { faceWidth, faceHeight } = this.grid;
+			return { faceWidth, faceHeight, marks };
+		};
 
 		const faceVariables = model.variables;
 

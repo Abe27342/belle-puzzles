@@ -11,7 +11,7 @@ interface RenderedDiagram {
 
 type RendererWindow = Window & {
 	/**
-	 * @param scene Grid dimensions in cells and marks at zero-based cell coordinates.
+	 * @param scene Grid dimensions in cells and marks at doubled-grid coordinates.
 	 * @param pixelRatio Device pixels per CSS pixel, from the displaying window. This information
 	 * is used to pick an appropriate resolution and forced width/height for the returned image that will
 	 * look good on the active screen.

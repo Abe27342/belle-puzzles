@@ -72,6 +72,30 @@ const TriangleSymbol = {
 	GrayNW: 9,
 };
 const SymbolPass = { BelowGrid: 1, AboveGrid: 2 };
+// Penpa docs/js/class_square.js: circle symbols and draw_firefly.
+const CircleSymbol = {
+	DoubleRing: 0,
+	White: 1,
+	Black: 2,
+	LightGray: 3,
+	DashedOutline: 4,
+	GrayOutlined: 5,
+	GrayRing: 6,
+	WhiteDisk: 7,
+	BoldWhite: 8,
+	BoldGray: 9,
+	ColoredRing: 10,
+	Red: 11,
+	Green: 12,
+	Outline: 13,
+};
+const FireflySymbol = { right: 1, down: 2, left: 3, up: 4, NoDot: 5 };
+const vertexStep = {
+	right: [1, 0],
+	down: [0, 1],
+	'down-right': [1, 1],
+	'down-left': [-1, 1],
+};
 
 // Penpa docs/js/style.js: set_line_style is shared by edges, grids, cages and cursors.
 const EdgeStyle = {
@@ -111,7 +135,7 @@ const EdgeStyle = {
 /**
  * Translates a {@import('@belle-puzzles/solver').PuzzleScene} into a Penpa diagram and renders it as a PNG.
  * @param {import('@belle-puzzles/solver').PuzzleScene} scene Width and height in cells;
- * marks use zero-based column (x) and row (y) coordinates.
+ * marks use doubled-grid coordinates with the top-left vertex at (0, 0).
  * @param {number} pixelRatio Device pixels per CSS pixel in the displaying window.
  * @returns The PNG and its intended display width and height in CSS pixels.
  */
@@ -134,33 +158,47 @@ window.renderScene = async function (
 		4096 / Math.max(pu.canvasx, pu.canvasy)
 	);
 	pu.reset_frame();
-	const cell = ({ x, y }) => {
+	function validatePoint(x, y, width, height) {
 		if (
 			!Number.isInteger(x) ||
 			!Number.isInteger(y) ||
 			x < 0 ||
 			y < 0 ||
-			x >= faceWidth ||
-			y >= faceHeight
+			x >= width ||
+			y >= height
 		)
 			throw new Error('Mark outside Penpa grid.');
-		// Penpa indexes cell centers row by row, with two padding cells on every side.
-		return x + 2 + (y + 2) * pu.nx0;
-	};
+	}
+	function penpaPoint(x, y) {
+		validatePoint(x, y, 2 * faceWidth + 1, 2 * faceHeight + 1);
+		// Anchor at the cell to the right/below when on a grid line. Penpa's
+		// two padding cells on each side let this work even on the outer frame.
+		const cell = Math.floor(x / 2) + 2 + (Math.floor(y / 2) + 2) * pu.nx0;
+		const onColumnLine = x % 2 === 0;
+		const onRowLine = y % 2 === 0;
+		if (onColumnLine && onRowLine) return pu.point[cell].surround[0]; // NW vertex
+		if (onColumnLine) return pu.point[cell].neighbor[2]; // left edge
+		if (onRowLine) return pu.point[cell].neighbor[0]; // top edge
+		return cell;
+	}
 	const shades = new Set(
-		marks.filter((mark) => mark.kind === 'shade').map(cell)
+		marks
+			.filter((mark) => mark.kind === 'shade')
+			.map(({ x, y }) => penpaPoint(x, y))
 	);
 	for (const mark of marks) {
-		const i = cell(mark);
 		// Penpa separates puzzle givens (question/pu_q) and deductions (answer/pu_a) into different layers.
 		const answer = mark.layer === 'answer';
 		const layer = answer ? pu.pu_a : pu.pu_q;
+		const { x, y } = mark;
+		const i = penpaPoint(x, y);
 		switch (mark.kind) {
 			case 'shade':
 				layer.surface[i] = SurfaceStyle.SolidBlack;
 				if (answer) pu.pu_a_col.surface[i] = Color.BLUE_LIGHT;
 				break;
 			case 'number':
+			case 'label':
 				layer.number[i] = [
 					String(mark.value),
 					shades.has(i)
@@ -171,6 +209,71 @@ window.renderScene = async function (
 					NumberMode.Normal,
 				];
 				break;
+			case 'vertex-number':
+				layer.number[i] = [
+					String(mark.value),
+					NumberStyle.WhiteCircle,
+					NumberMode.Normal,
+				];
+				break;
+			case 'corner-number': {
+				const nw = pu.corner_table[i][pu.point[i].surround[0]];
+				layer.numberS[nw] = [
+					String(mark.value),
+					shades.has(i) ? NumberStyle.White : NumberStyle.Black,
+				];
+				break;
+			}
+			case 'circle':
+				layer.symbol[i] = mark.direction
+					? [
+							FireflySymbol[mark.direction],
+							'firefly',
+							SymbolPass.AboveGrid,
+					  ]
+					: [
+							mark.fill === 'black'
+								? CircleSymbol.Black
+								: CircleSymbol.White,
+							'circle_M',
+							SymbolPass.AboveGrid,
+					  ];
+				if (mark.value !== undefined) {
+					layer.number[i] = [
+						String(mark.value),
+						mark.fill === 'black'
+							? NumberStyle.White
+							: NumberStyle.Black,
+						NumberMode.Normal,
+					];
+				}
+				break;
+			case 'dot':
+				layer.symbol[i] = [
+					CircleSymbol.White,
+					'circle_S',
+					SymbolPass.AboveGrid,
+				];
+				break;
+			case 'path': {
+				const next =
+					mark.side === 'right'
+						? penpaPoint(x + 2, y)
+						: penpaPoint(x, y + 2);
+				const key = `${i},${next}`;
+				layer.line[key] = mark.double
+					? EdgeStyle.Double
+					: EdgeStyle.Thick;
+				if (answer) pu.pu_a_col.line[key] = Color.BLUE_LIGHT;
+				break;
+			}
+			case 'vertex-line': {
+				const [dx, dy] = vertexStep[mark.direction];
+				const key = `${i},${penpaPoint(x + 2 * dx, y + 2 * dy)}`;
+				layer.lineE[key] = EdgeStyle.Thick;
+				if (answer) pu.pu_a_col.lineE[key] = Color.BLUE_LIGHT;
+				break;
+			}
 			case 'triangle':
 				if (answer) pu.pu_a_col.symbol[i] = Color.BLUE_LIGHT;
 				layer.symbol[i] = [

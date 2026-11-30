@@ -1,17 +1,10 @@
 import type { Context, Solver } from 'z3-solver';
-import type {
-	CartesianGraphTypes,
-	CartesianGridGraph,
-	GridFace,
-} from './graph/index.js';
-import type { PolyominoRooms } from './polyomino-rooms.js';
+import type { CartesianGraphTypes, GridFace } from './graph/index.js';
 import {
-	type FaceTile,
-	type PuzzleScene,
-	type SceneMark,
-	numericTile,
-	tileGlyph,
-} from './scene.js';
+	createFaceSceneRenderer,
+	type FaceSceneOptions,
+} from './scene/face-scene.js';
+import { tileGlyph } from './scene/scene.js';
 import {
 	createValueModel,
 	GridValueModelProps,
@@ -29,34 +22,14 @@ export type FaceValueModel<T extends number> = ValueModel<
 
 export interface FaceValueOptions<T extends number> {
 	values: readonly T[];
-	/** Omit to display decoded numeric values. */
+	/**
+	 * Overrides how decoded values appear in text output only; diagram tiles are unchanged.
+	 * @default Uses the text glyph for `scene.tile(value)` if configured, otherwise the numeric value as text.
+	 */
 	glyphs?: Record<T, string>;
 	bind?: ValueModelOptions<GridFace, T, CartesianGraphTypes>['bind'];
-	/** Opt into diagram output. The same tile mapping supplies the default text glyphs. */
+	/** Configures how solved face values, clues, and room borders appear in the diagram. */
 	scene?: FaceSceneOptions<T>;
-}
-
-/** Controls how a solved face-value model is displayed. */
-export interface FaceSceneOptions<T extends number> {
-	/**
-	 * Maps a decoded face value to its tile. Blank tiles do not emit a mark in the {@link PuzzleScene}.
-	 * The tile also determines the text glyph unless `glyphs` is supplied.
-	 * @default {@link numericTile} renders the decoded value itself as a number.
-	 */
-	tile?(value: T): FaceTile;
-	/**
-	 * Supplies the complete diagram tiles for each given face. These replace the
-	 * solved tile and are drawn on the given layer; use multiple tiles for a
-	 * composite clue such as a number on a shaded cell.
-	 * @default No givens. Every face uses its solved tile on the answer layer.
-	 */
-	givens?: ReadonlyMap<GridFace, readonly FaceTile[]>;
-	/**
-	 * Partitions this grid's faces into rooms. Each shared edge between different
-	 * rooms gets one border mark on the given layer. The outer frame is implicit.
-	 * @default No room partition; no room-border marks are added.
-	 */
-	rooms?: PolyominoRooms;
 }
 
 /**
@@ -92,44 +65,4 @@ export function createFaceValueModel<const T extends number>(
 	if (options.scene)
 		model.renderScene = createFaceSceneRenderer(props.grid, options.scene);
 	return model;
-}
-
-export function createFaceSceneRenderer<T extends number>(
-	grid: CartesianGridGraph,
-	{ tile = numericTile, givens, rooms }: FaceSceneOptions<T>
-) {
-	const borders: SceneMark[] = [];
-	if (rooms) {
-		for (const face of grid.faces()) {
-			const [x, y] = face.coord();
-			for (const side of ['right', 'bottom'] as const) {
-				const neighbor = side === 'right' ? face.right : face.down;
-				if (neighbor.isInBounds() && !rooms.sameRoom(face, neighbor)) {
-					borders.push({
-						x,
-						y,
-						kind: 'border',
-						side,
-						layer: 'given',
-					});
-				}
-			}
-		}
-	}
-	return (solution: ReadonlyMap<GridFace, T>): PuzzleScene => {
-		const marks = [...borders];
-		for (const [face, value] of solution) {
-			const [x, y] = face.coord();
-			const given = givens?.get(face);
-			const layer = given === undefined ? 'answer' : 'given';
-			for (const mark of given ?? [tile(value)]) {
-				if (mark.kind !== 'blank') marks.push({ ...mark, x, y, layer });
-			}
-		}
-		return {
-			faceWidth: grid.faceWidth,
-			faceHeight: grid.faceHeight,
-			marks,
-		};
-	};
 }

@@ -13,7 +13,10 @@ export function describeSuiteFromTestData(
 	additionalCases: [name: string, input: string][] = []
 ) {
 	describe(`${puzzleClass.name} solver`, () => {
-		const testCases = [['example', puzzleClass.example], ...additionalCases];
+		const testCases = [
+			['example', puzzleClass.example],
+			...additionalCases,
+		];
 		for (const [name, input] of testCases) {
 			it(
 				`should solve for input: ${name}`,
@@ -22,6 +25,13 @@ export function describeSuiteFromTestData(
 					const puzzle = puzzleClass.fromText(input);
 					expectGridSnapshot(input);
 					const result = await solve(puzzle);
+					if (name === 'example') {
+						expect(result.status).toBe('sat');
+						expect(
+							result.status === 'sat' &&
+								result.scene?.marks.length
+						).toBeGreaterThan(0);
+					}
 					const solutionString =
 						result.status === 'sat'
 							? renderCartesianGrid(puzzle.grid, result.output)

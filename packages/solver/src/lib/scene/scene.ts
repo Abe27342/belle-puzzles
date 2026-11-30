@@ -1,0 +1,111 @@
+import type { Point } from '../graph/index.js';
+
+/**
+ * Describes what to draw on a solved square grid without requiring puzzle code
+ * to know how a renderer draws it.
+ *
+ * This is a small, self-contained "visual" representation of the puzzle's solved state.
+ * It is designed to be an intermediate format that translates easily to Penpa's diagram representation
+ * as well as plain text output.
+ */
+export type FaceTile =
+	| { kind: 'blank' }
+	| { kind: 'number'; value: number }
+	/** Small clue in the top-left corner, leaving the center free for an answer. */
+	| { kind: 'corner-number'; value: number }
+	| { kind: 'label'; value: string }
+	| {
+			kind: 'circle';
+			fill: 'black' | 'white';
+			value?: number;
+			/** Side of the circle carrying a firefly's outgoing beam dot. */
+			direction?: 'up' | 'down' | 'left' | 'right';
+	  }
+	| { kind: 'shade' }
+	/**
+	 * Split the cell diagonally. `corner` is the right angle of the shaded half:
+	 * `NW` shades the upper-left half and leaves the lower-right half empty (◤).
+	 */
+	| { kind: 'triangle'; corner: 'NW' | 'NE' | 'SW' | 'SE' };
+
+/** A clue on a grid vertex or a segment starting at that vertex. */
+export type VertexTile =
+	| { kind: 'vertex-number'; value: number }
+	| {
+			kind: 'vertex-line';
+			direction: 'right' | 'down' | 'down-right' | 'down-left';
+	  };
+
+/** A border along a shared edge or a path across it, anchored at the face to its left or above. */
+export type EdgeTile =
+	| { kind: 'border'; side: 'right' | 'bottom' }
+	| { kind: 'path'; side: 'right' | 'bottom'; double?: boolean };
+
+/**
+ * Marks use the displayed grid's doubled coordinates: x increases to the right,
+ * y increases downwards, and one cell spans two units on each axis.
+ *
+ * ```text
+ * (0,0)---(1,0)---(2,0)
+ *   |               |
+ * (0,1)   (1,1)   (2,1)
+ *   |               |
+ * (0,2)---(1,2)---(2,2)
+ * ```
+ *
+ * Odd/odd points are face centers, even/even points are vertices, and mixed
+ * parity points are edge midpoints. A dot can occupy any of these. Borders
+ * and paths are anchored at a face center: a right border at (1,1) passes
+ * through (2,1), while a right path joins (1,1) to (3,1).
+ */
+export type SceneMark = {
+	x: number;
+	y: number;
+	layer: 'given' | 'answer';
+} & (
+	| Exclude<FaceTile, { kind: 'blank' }>
+	| VertexTile
+	| EdgeTile
+	| { kind: 'dot' }
+);
+
+export interface PuzzleScene {
+	/** Number of cell columns. Scene x coordinates range from 0 to `2 * faceWidth`, inclusive. */
+	faceWidth: number;
+	/** Number of cell rows. Scene y coordinates range from 0 to `2 * faceHeight`, inclusive. */
+	faceHeight: number;
+	marks: SceneMark[];
+}
+
+export function tileGlyph(tile: FaceTile): string {
+	switch (tile.kind) {
+		case 'number':
+		case 'corner-number':
+			return String(tile.value);
+		case 'label':
+			return tile.value;
+		case 'circle':
+			return tile.value === undefined
+				? tile.fill === 'black'
+					? '●'
+					: '○'
+				: String(tile.value);
+		case 'shade':
+			return '■';
+		case 'blank':
+			return '□';
+		case 'triangle':
+			return { NW: '◤', NE: '◥', SW: '◣', SE: '◢' }[tile.corner];
+	}
+}
+
+export function numericTile(value: number): FaceTile {
+	return { kind: 'number', value };
+}
+
+export function givenAt(
+	[x, y]: Point,
+	tile: Exclude<FaceTile, { kind: 'blank' }>
+): SceneMark {
+	return { ...tile, x, y, layer: 'given' };
+}

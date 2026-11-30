@@ -1,11 +1,10 @@
 import { registerPuzzle } from '../catalog.js';
+import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
 	connectedLoopConstraints,
 	createEdgeIndicatorModel,
-	ensureNonEmpty,
-	oob,
 	parseNumber,
 	parseTextGrids,
 	Point,
@@ -13,6 +12,7 @@ import {
 	type EdgeIndicatorModel,
 	type EdgeIndicatorSolution,
 	type GridFace,
+	givenAt,
 	type Solver,
 	type TextGridVisitor,
 	ContextExtended,
@@ -106,6 +106,12 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 		solver: Solver<string>
 	): EdgeIndicatorModel {
 		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = createVertexPathSceneRenderer(
+			this.grid,
+			this.#givens.map(({ face, count }) =>
+				givenAt(face.center, { kind: 'number', value: count })
+			)
+		);
 		const edgeVariables = model.variables;
 
 		for (const { count, face } of this.#givens) {
