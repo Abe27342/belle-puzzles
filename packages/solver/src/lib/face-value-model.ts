@@ -22,10 +22,13 @@ export type FaceValueModel<T extends number> = ValueModel<
 
 export interface FaceValueOptions<T extends number> {
 	values: readonly T[];
-	/** Omit to display decoded numeric values. */
+	/**
+	 * Overrides how decoded values appear in text output only; diagram tiles are unchanged.
+	 * @default Uses the text glyph for `scene.tile(value)` if configured, otherwise the numeric value as text.
+	 */
 	glyphs?: Record<T, string>;
 	bind?: ValueModelOptions<GridFace, T, CartesianGraphTypes>['bind'];
-	/** Opt into diagram output. The same tile mapping supplies the default text glyphs. */
+	/** Configures how solved face values, clues, and room borders appear in the diagram. */
 	scene?: FaceSceneOptions<T>;
 }
 

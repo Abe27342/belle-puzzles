@@ -10,8 +10,9 @@ import {
 /** Controls how a solved face-value model is displayed. */
 export interface FaceSceneOptions<T extends number> {
 	/**
-	 * Maps a decoded face value to its tile. Blank tiles do not emit a mark in the {@link PuzzleScene}.
-	 * The tile also determines the text glyph unless `glyphs` is supplied.
+	 * Maps a decoded face value to a diagram tile. Blank tiles emit no mark in the {@link PuzzleScene}.
+	 * When used with a face-value model, this mapping also supplies its default text glyphs.
+	 * The model's `glyphs` option overrides only that text, not the tile.
 	 * @default {@link numericTile} renders the decoded value itself as a number.
 	 */
 	tile?(value: T): FaceTile;
