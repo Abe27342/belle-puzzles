@@ -34,7 +34,7 @@ export function createConstraintExtensions<Name extends string>(
 	const All: (arr: Bool<Name>[]) => Bool<Name> = (arr) => And(...arr);
 
 	const Some: (arr: Bool<Name>[]) => Bool<Name> = (arr) =>
-		AtLeast(ensureNonEmpty(arr), 1);
+		AtLeast([context.Bool.val(false), ...arr], 1);
 
 	const In: (a: Arith<Name>, arr: Iterable<number>) => Bool<Name> = (
 		a,

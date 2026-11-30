@@ -9,7 +9,7 @@ export interface PuzzleParser {
 export interface PuzzleRegistration {
 	name: string;
 	instructions: string;
-	gridFormat?: 'double-resolution';
+	gridFormat?: 'double-resolution' | 'clue-lists';
 	parser: PuzzleParser;
 }
 

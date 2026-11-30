@@ -10,7 +10,7 @@ import type { Point } from '../graph/index.js';
  */
 export type FaceTile =
 	| { kind: 'blank' }
-	| { kind: 'number'; value: number }
+	| { kind: 'number'; value: number; color?: string }
 	/** Small clue in the top-left corner, leaving the center free for an answer. */
 	| { kind: 'corner-number'; value: number }
 	| { kind: 'label'; value: string }
@@ -21,7 +21,7 @@ export type FaceTile =
 			/** Side of the circle carrying a firefly's outgoing beam dot. */
 			direction?: 'up' | 'down' | 'left' | 'right';
 	  }
-	| { kind: 'shade' }
+	| { kind: 'shade'; color?: string }
 	/**
 	 * Split the cell diagonally. `corner` is the right angle of the shaded half:
 	 * `NW` shades the upper-left half and leaves the lower-right half empty (◤).
