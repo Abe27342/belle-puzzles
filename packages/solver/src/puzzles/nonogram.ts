@@ -315,12 +315,38 @@ g = green
 				y += dy;
 			}
 		};
-		this.rows.forEach((runs, i) =>
-			addClues(runs, left - Math.max(1, runs.length), top + i, 1, 0)
-		);
-		this.columns.forEach((runs, i) =>
-			addClues(runs, left + i, top - Math.max(1, runs.length), 0, 1)
-		);
+		for (let y = 0; y < top; y++) {
+			for (let x = 0; x < left; x++) {
+				marks.push({
+					kind: 'shade',
+					layer: 'given',
+					x: 2 * x + 1,
+					y: 2 * y + 1,
+				});
+			}
+		}
+		this.rows.forEach((runs, i) => {
+			const y = top + i;
+			addClues(runs, left - Math.max(1, runs.length), y, 1, 0);
+			marks.push({
+				kind: 'border',
+				side: 'right',
+				layer: 'given',
+				x: 2 * left - 1,
+				y: 2 * y + 1,
+			});
+		});
+		this.columns.forEach((runs, i) => {
+			const x = left + i;
+			addClues(runs, x, top - Math.max(1, runs.length), 0, 1);
+			marks.push({
+				kind: 'border',
+				side: 'bottom',
+				layer: 'given',
+				x: 2 * x + 1,
+				y: 2 * top - 1,
+			});
+		});
 		for (const [face, id] of solution) {
 			if (id !== 0)
 				marks.push({
