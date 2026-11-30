@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	givenAt,
 	CartesianGridPuzzle,
@@ -13,6 +14,7 @@ import {
 	type EdgeIndicatorModel,
 	type EdgeIndicatorSolution,
 	type GridFace,
+	type PuzzleScene,
 	type Solver,
 	type TextGridVisitor,
 	ContextExtended,
@@ -52,12 +54,13 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 5.6.
 ...2
 `.trim();
+	static readonly instructions =
+		'Enter a rectangular grid of numeric cell clues.';
 
 	static {
 		registerPuzzle({
 			name: 'Cave',
-			aliases: ['Corral', 'Bag'],
-			instructions: 'Enter a rectangular grid of numeric cell clues.',
+			instructions: this.instructions,
 			parser: CavePuzzle,
 		});
 	}
@@ -87,23 +90,26 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 		const { width, height } = parseTextGrids(text, visitor, {
 			gridCount: 1,
 		});
-		return new CavePuzzle({
+		return new this({
 			faceWidth: width,
 			faceHeight: height,
 			givens,
 		});
 	}
 
-	public override build(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): EdgeIndicatorModel {
-		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = (solution) => {
+	protected get clueMarks() {
+		return this.#givens.map(({ face, count }) =>
+			givenAt(face.center, { kind: 'number', value: count })
+		);
+	}
+
+	protected createSceneRenderer(
+		model: EdgeIndicatorModel
+	): (solution: EdgeIndicatorSolution) => PuzzleScene {
+		const givens = this.clueMarks;
+		return (solution) => {
 			const { faceWidth, faceHeight } = this.grid;
-			const marks = this.#givens.map(({ face, count }) =>
-				givenAt(face.center, { kind: 'number', value: count })
-			);
+			const marks = [...givens];
 			for (const [face, inside] of model.classifyLoopFaces(solution)) {
 				if (inside) continue;
 				const [x, y] = face.center;
@@ -111,6 +117,14 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 			}
 			return { faceWidth, faceHeight, marks };
 		};
+	}
+
+	public override build(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	): EdgeIndicatorModel {
+		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = this.createSceneRenderer(model);
 		const edgeVariables = model.variables;
 
 		for (const { count, face } of this.#givens) {
@@ -130,5 +144,20 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 			)
 		);
 		return model;
+	}
+}
+
+export class BagPuzzle extends CavePuzzle {
+	static {
+		registerPuzzle({
+			name: 'Bag',
+			aliases: ['Corral'],
+			instructions: this.instructions,
+			parser: BagPuzzle,
+		});
+	}
+
+	protected override createSceneRenderer() {
+		return createVertexPathSceneRenderer(this.grid, this.clueMarks);
 	}
 }
