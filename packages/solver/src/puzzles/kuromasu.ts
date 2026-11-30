@@ -1,16 +1,14 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	Arith,
 	CartesianGridPuzzle,
 	connectedConstraints,
 	constant,
 	createFaceValueModel,
-	Direction,
+	faceSightLineSumConstraints,
 	numericTile,
 	outputFactories,
 	parseNumber,
 	parseTextGrids,
-	sightLine,
 	type ContextExtended,
 	type FaceGridSizeProps,
 	type FaceValueSolution,
@@ -104,26 +102,14 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 		});
 
 		const faceIndicators = model.variables;
-		const { All, And, Bool, If, SumArray, Implies } = context;
+		const { All, Implies } = context;
 		let knownWhiteFace: GridFace | undefined;
 		for (const [face, value] of this.#givens) {
-			const valuesToSum: Arith<string>[] = [];
-			for (const direction of Direction.cardinals) {
-				let visible = Bool.val(true);
-				for (const faceAlongSightLine of sightLine(face, direction)) {
-					visible = And(
-						visible,
-						faceIndicators
-							.forceGet(faceAlongSightLine)
-							.eq(Shade.White)
-					);
-					valuesToSum.push(If(visible, 1, 0));
-				}
-			}
-
-			solver.add(SumArray(valuesToSum).eq(value + 3));
-			// Should kind of be redundant with the above constraint, but it's mentioned in the rules.
-			solver.add(faceIndicators.forceGet(face).eq(Shade.White));
+			solver.add(
+				...faceSightLineSumConstraints(context, face, value, (f) =>
+					faceIndicators.forceGet(f).eq(Shade.White)
+				)
+			);
 			knownWhiteFace ??= face;
 		}
 
