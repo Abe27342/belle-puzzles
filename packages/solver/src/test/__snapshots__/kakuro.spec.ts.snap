@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`KakuroPuzzle solver > should solve for input: example 1`] = `
+"
+ #  [23][30] #      #     [27][12][16]
+[16] .   .   #     [17\\24] .   .   .
+[17] .   .  [15\\29] .      .   .   .
+[35] .   .   .      .      .  [12] #
+ #   7   .   .     [7\\8]   .   .   7
+ #  [11][10\\16] .   .      .   .   .
+[21] .   .   .      .      5   .   .
+ 6   .   .   .      #      3   .   .
+"
+`;
+
+exports[`KakuroPuzzle solver > should solve for input: example 2`] = `
+"
+########
+#97##879
+#89#8957
+#68597##
+##61#26#
+###46132
+#8931#14
+#312##21
+"
+`;
