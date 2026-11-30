@@ -1,4 +1,7 @@
+import { expect, it } from 'vitest';
+import { puzzleTypes } from '../index.js';
 import { CavePuzzle } from '../puzzles/cave.js';
+import { solve } from '../runtime/index.js';
 import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(CavePuzzle);
@@ -34,6 +37,3 @@ it.each(['Bag', 'Corral'])(
 		}
 	}
 );
-import { expect, it } from 'vitest';
-import { puzzleTypes } from '../index.js';
-import { solve } from '../runtime/index.js';
