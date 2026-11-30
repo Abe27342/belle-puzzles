@@ -4,6 +4,7 @@ import {
 	CartesianGridGraph,
 	constant,
 	createValueDecoder,
+	createEdgeIndicatorModel,
 	createEdgeValueModel,
 	createGraphModel,
 	createGraphOutput,
@@ -133,6 +134,27 @@ it('loads the shared Z3 runtime and solves constraints', async () => {
 	solver.pop();
 	expect(await solver.check()).toBe('sat');
 }, 15000);
+
+it('classifies faces between nested edge loops, excluding the hole', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 3 });
+	const context = new z3.Context<string>('loop-faces');
+	const model = createEdgeIndicatorModel(context, new context.Solver(), {
+		grid,
+	});
+	const center = grid.getFace([1, 1]);
+	const inner = new Set(center.incidentEdges());
+	const solution = new Map(
+		Array.from(
+			grid.edges(),
+			(edge) =>
+				[edge, edge.isOnBoundary() || inner.has(edge) ? 1 : 0] as const
+		)
+	);
+	const faces = new Map(model.classifyLoopFaces(solution));
+	expect(faces.size).toBe(9);
+	for (const face of grid.faces())
+		expect(faces.get(face)).toBe(face !== center);
+});
 
 it('supports sparse integer edge domains with orientation-specific glyphs', async () => {
 	const context = new z3.Context<string>('edge-values');

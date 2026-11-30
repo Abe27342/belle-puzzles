@@ -28,6 +28,19 @@ export type FaceTile =
 	 */
 	| { kind: 'triangle'; corner: 'NW' | 'NE' | 'SW' | 'SE' };
 
+/** A clue on a grid vertex or a segment starting at that vertex. */
+export type VertexTile =
+	| { kind: 'vertex-number'; value: number }
+	| {
+			kind: 'vertex-line';
+			direction: 'right' | 'down' | 'down-right' | 'down-left';
+	  };
+
+/** A border along a shared edge or a path across it, anchored at the face to its left or above. */
+export type EdgeTile =
+	| { kind: 'border'; side: 'right' | 'bottom' }
+	| { kind: 'path'; side: 'right' | 'bottom'; double?: boolean };
+
 /**
  * Marks use the displayed grid's doubled coordinates: x increases to the right,
  * y increases downwards, and one cell spans two units on each axis.
@@ -51,14 +64,8 @@ export type SceneMark = {
 	layer: 'given' | 'answer';
 } & (
 	| Exclude<FaceTile, { kind: 'blank' }>
-	// Each interior edge is named once, by the cell to its left or above it.
-	| { kind: 'border'; side: 'right' | 'bottom' }
-	| { kind: 'path'; side: 'right' | 'bottom'; double?: boolean }
-	| { kind: 'vertex-number'; value: number }
-	| {
-			kind: 'vertex-line';
-			direction: 'right' | 'down' | 'down-right' | 'down-left';
-	  }
+	| VertexTile
+	| EdgeTile
 	| { kind: 'dot' }
 );
 

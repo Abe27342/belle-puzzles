@@ -104,20 +104,10 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 			const marks = this.#givens.map(({ face, count }) =>
 				givenAt(face.center, { kind: 'number', value: count })
 			);
-			// A horizontal ray alternates between cave and wall at each loop crossing.
-			for (let y = 0; y < faceHeight; y++) {
-				let inside = false;
-				for (let x = 0; x < faceWidth; x++) {
-					const { left } = this.grid.getFace([x, y]).namedEdges;
-					if (solution.get(left) === 1) inside = !inside;
-					if (!inside)
-						marks.push({
-							kind: 'shade',
-							x: 2 * x + 1,
-							y: 2 * y + 1,
-							layer: 'answer',
-						});
-				}
+			for (const [face, inside] of model.classifyLoopFaces(solution)) {
+				if (inside) continue;
+				const [x, y] = face.center;
+				marks.push({ kind: 'shade', x, y, layer: 'answer' });
 			}
 			return { faceWidth, faceHeight, marks };
 		};

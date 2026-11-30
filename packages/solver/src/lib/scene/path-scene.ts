@@ -24,7 +24,10 @@ function renderActiveEdges<T extends 1 | 2>(
 	};
 }
 
-/** Place solver vertices at cell centers, joining them with single or double segments. */
+/**
+ * Use for paths through cell centers, such as Masyu loops or Hashi bridges.
+ * Each solver vertex is displayed as a cell; an edge value of 2 draws a double segment.
+ */
 export function createCellPathSceneRenderer(
 	grid: CartesianGridGraph,
 	clues: readonly (readonly [
@@ -49,7 +52,10 @@ export function createCellPathSceneRenderer(
 	);
 }
 
-/** Draw active edges between grid vertices, including along the outer frame. */
+/**
+ * Use for paths along grid lines, such as Slitherlink loops. Unlike room dividers,
+ * active path segments are drawn even when they lie on the outer frame.
+ */
 export function createVertexPathSceneRenderer(
 	grid: CartesianGridGraph,
 	givens: readonly SceneMark[]

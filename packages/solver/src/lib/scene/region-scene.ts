@@ -1,7 +1,10 @@
 import type { CartesianGridGraph, GridEdge } from '../graph/index.js';
 import type { PuzzleScene, SceneMark } from './scene.js';
 
-/** For region partitions, the frame is implicit; only draw interior dividers. */
+/**
+ * Use for region puzzles like Shikaku, where a solved edge separates two rooms.
+ * Only interior dividers are drawn; the grid frame supplies the outer boundary.
+ */
 export function createRegionSceneRenderer(
 	grid: CartesianGridGraph,
 	givens: readonly SceneMark[]
