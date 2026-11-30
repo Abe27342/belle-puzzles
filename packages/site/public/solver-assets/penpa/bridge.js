@@ -186,6 +186,7 @@ window.renderScene = async function (
 			.filter((mark) => mark.kind === 'shade')
 			.map(({ x, y }) => penpaPoint(x, y))
 	);
+	const coloredNumbers = [];
 	for (const mark of marks) {
 		// Penpa separates puzzle givens (question/pu_q) and deductions (answer/pu_a) into different layers.
 		const answer = mark.layer === 'answer';
@@ -195,9 +196,16 @@ window.renderScene = async function (
 		switch (mark.kind) {
 			case 'shade':
 				layer.surface[i] = SurfaceStyle.SolidBlack;
-				if (answer) pu.pu_a_col.surface[i] = Color.BLUE_LIGHT;
+				if (mark.color)
+					(answer ? pu.pu_a_col : pu.pu_q_col).surface[i] =
+						mark.color;
+				else if (answer) pu.pu_a_col.surface[i] = Color.BLUE_LIGHT;
 				break;
 			case 'number':
+				if (mark.color) {
+					coloredNumbers.push({ point: pu.point[i], mark });
+					break;
+				}
 			case 'label':
 				layer.number[i] = [
 					String(mark.value),
@@ -300,6 +308,16 @@ window.renderScene = async function (
 	// directly: redraw() also updates the editor's tool panel and undo buttons.
 	pu.flushcanvas(false);
 	pu.draw();
+	// Penpa's normal-number mode doesn't forward custom ink to its font helper.
+	for (const { point, mark } of coloredNumbers) {
+		set_font_style(pu.ctx, 0.7 * pu.size, NumberStyle.Black, mark.color);
+		pu.ctx.text(
+			String(mark.value),
+			point.x,
+			point.y + 0.06 * pu.size,
+			0.8 * pu.size
+		);
+	}
 
 	return new Promise((resolve, reject) =>
 		pu.canvas.toBlob(

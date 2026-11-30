@@ -1,0 +1,58 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`NonogramPuzzle solver > should solve for input: example 1`] = `
+"
+4
+2 2 2
+1 4 1
+2 2 2
+4
+2
+2 2 2
+6
+
+1
+3 2
+2 1 2 1
+1 3 1 3
+1 3 1 3
+2 1 2 1
+3 2
+1
+
+r
+r y r
+r y r
+r y r
+r
+g
+g g g
+g
+
+g
+r g
+r y r g
+r y r g
+r y r g
+r y r g
+r g
+g
+
+r = red
+y = yellow
+g = green
+"
+`;
+
+exports[`NonogramPuzzle solver > should solve for input: example 2`] = `
+"
+..rrrr..
+.rryyrr.
+.ryyyyr.
+.rryyrr.
+..rrrr..
+...gg...
+gg.gg.gg
+.gggggg.
+"
+`;
