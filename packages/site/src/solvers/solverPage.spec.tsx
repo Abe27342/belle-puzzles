@@ -711,11 +711,25 @@ describe('solver page', () => {
 		).toBeInTheDocument();
 	});
 
-	it('shows login and local-solving information before selecting a puzzle', () => {
+	it('shows local-solving information immediately and reuses the index warmup for the first solve', () => {
+		const schedule = vi
+			.fn<(warm: IdleRequestCallback) => number>()
+			.mockReturnValue(1);
+		vi.stubGlobal('requestIdleCallback', schedule);
+		vi.stubGlobal('cancelIdleCallback', vi.fn());
+		const idle = {
+			start: vi.fn(() => ({ next: vi.fn(), dispose: vi.fn() })),
+			dispose: vi.fn(),
+		};
+		vi.mocked(prepareSolverWorker).mockReturnValueOnce(idle);
 		render(
 			<MemoryRouter initialEntries={['/solvers']}>
 				<Routes>
 					<Route path="/solvers" element={<SolverRoute />} />
+					<Route
+						path="/solvers/:puzzleType"
+						element={<SolverRoute />}
+					/>
 				</Routes>
 			</MemoryRouter>
 		);
@@ -729,6 +743,35 @@ describe('solver page', () => {
 			screen.getByRole('heading', { name: 'Solutions', level: 2 })
 		).toBeInTheDocument();
 		expect(prepareSolverWorker).not.toHaveBeenCalled();
+		act(() =>
+			schedule.mock.calls[0][0]({
+				didTimeout: false,
+				timeRemaining: () => 10,
+			})
+		);
+		fireEvent.click(screen.getByRole('link', { name: 'Sudoku' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		expect(prepareSolverWorker).toHaveBeenCalledTimes(1);
+		expect(idle.start).toHaveBeenCalledTimes(1);
+		expect(createSolverClient).not.toHaveBeenCalled();
+		expect(idle.dispose).not.toHaveBeenCalled();
+	});
+
+	it('cancels the pending Z3 warmup when leaving the index before idle', () => {
+		vi.useFakeTimers();
+		try {
+			const view = render(
+				<MemoryRouter initialEntries={['/solvers']}>
+					<SolverRoute />
+				</MemoryRouter>
+			);
+			view.unmount();
+			vi.runAllTimers();
+			expect(prepareSolverWorker).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('preserves puzzle text across type switches while clearing results and stopping the solver', () => {
