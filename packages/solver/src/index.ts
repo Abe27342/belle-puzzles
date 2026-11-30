@@ -35,3 +35,4 @@ export * from './puzzles/heyawake.js';
 export * from './puzzles/hitori.js';
 export * from './puzzles/inshi-no-heya.js';
 export * from './puzzles/hotaru-beam.js';
+export * from './puzzles/kuromasu.js';

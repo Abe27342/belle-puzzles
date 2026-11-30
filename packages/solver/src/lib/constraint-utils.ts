@@ -18,6 +18,7 @@ import {
 	GridEdge,
 	GridFace,
 	CartesianGraphTypes,
+	Direction,
 	Vector,
 } from './graph/index.js';
 import type { ContextExtended, GraphConstraintExtensions } from './puzzle.js';
@@ -271,14 +272,8 @@ export function* nearestNeighbors<T extends HasNeighbors<T>>(
  * Given a vertex or face `v` and a count `count`, this constraint ensures that exactly `count` vertices or faces are visible in
  * straight lines from `v`, including `v` itself.
  *
- * visibility is determined by the presence of edges along straight lines from `v` based on `v`'s type
- * (when `v` is a vertex, the edge must be present, and when `v` is a face, the edge must be absent)
- *
- * @remarks
- * This should generalize to non-cartesian grids operating on their vertices.
- *
- * It also works for Cartesian grid faces by interpreting them as vertices of the dual graph;
- * translating an edge follows successive face boundaries along the sight line.
+ * A vertex sees across present edges; a face sees across absent edges.
+ * In the latter case a visible ray must meet a blocking edge, even at the perimeter.
  */
 export function* sightLineSumConstraints(
 	context: ContextExtended<string>,
@@ -286,48 +281,54 @@ export function* sightLineSumConstraints(
 	count: number,
 	edgeIndicators: Map<GridEdge, Arith<string>>
 ) {
-	const { Int, SumArray, Implies, And, Not, zero } = context;
-
-	const allowsVisibility =
-		v.type === 'face'
-			? (indicator: Arith<string>) => indicator.eq(0)
-			: (indicator: Arith<string>) => indicator.eq(1);
-
-	const getEdgeVar = (e: GridEdge) => edgeIndicators.get(e) ?? zero;
-	const variables: Arith<string>[] = [];
-	// Variables in each direction representing the number of straight-line vertices or faces visible from this position,
-	// including the starting vertex or face.
-	for (const edge of v.incidentEdges()) {
-		const bearing = edge.bearingFrom(v).scale(2);
-		const variable = Int.const(`F${v}_B${bearing}`);
-		yield variable.ge(1).and(variable.le(count));
-		variables.push(variable);
-
-		// Bind straight-line visibility for this direction to the relevant edge indicator variables.
-		const nonBlockingEdges: GridEdge[] = [];
-		let blockingEdge = edge;
-		for (
-			let directionalCount = 1;
-			directionalCount <= count;
-			directionalCount++
-		) {
-			yield Implies(
-				variable.eq(directionalCount),
-				And(
-					...nonBlockingEdges.map((e) =>
-						allowsVisibility(getEdgeVar(e))
-					),
-					Not(allowsVisibility(getEdgeVar(blockingEdge)))
-				)
-			);
-
-			nonBlockingEdges.push(blockingEdge);
-			blockingEdge = blockingEdge.translate(bearing);
+	function* ray(first: GridEdge) {
+		const direction = first.bearingFrom(v).scale(2);
+		for (let edge = first; ; edge = edge.translate(direction)) {
+			const indicator = edgeIndicators.get(edge) ?? context.zero;
+			yield indicator.eq(v.type === 'face' ? 0 : 1);
 		}
 	}
+	yield visibleCountConstraint(
+		context,
+		count,
+		Array.from(v.incidentEdges(), ray)
+	);
+}
 
-	// The RHS of this fixes the fact that we overcounted the starting vertex or face (we counted it once for each direction).
-	yield SumArray(variables).eq(count + variables.length - 1);
+/** Count the origin and consecutive visible faces along each ray. The origin must itself be visible. */
+export function* faceSightLineSumConstraints(
+	context: ContextExtended<string>,
+	origin: GridFace,
+	count: number,
+	isVisible: (face: GridFace) => Bool<string>
+) {
+	function* ray(direction: Vector) {
+		for (const face of sightLine(origin.translate(direction), direction)) {
+			yield isVisible(face);
+		}
+	}
+	yield isVisible(origin);
+	yield visibleCountConstraint(context, count, Direction.cardinals.map(ray));
+}
+
+/** Each ray supplies the condition for taking its next step, excluding the origin. */
+function visibleCountConstraint(
+	context: ContextExtended<string>,
+	count: number,
+	rays: Iterable<Iterable<Bool<string>>>
+) {
+	const terms: Arith<string>[] = [context.Int.val(1)];
+	for (const ray of rays) {
+		let visible = context.Bool.val(true);
+		let steps = 0;
+		for (const step of ray) {
+			visible = visible.and(step);
+			terms.push(context.If(visible, 1, 0));
+			// With the origin already counted, seeing this far would exceed the clue.
+			if (++steps >= count) break;
+		}
+	}
+	return context.SumArray(terms).eq(count);
 }
 
 /**

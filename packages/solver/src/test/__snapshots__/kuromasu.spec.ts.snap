@@ -1,0 +1,33 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`KuromasuPuzzle solver > should solve for input: example 1`] = `
+"
+..9.....8..
+........7..
+....[12].....[16]
+9..........
+.[10].........
+..[12].8.[11].3..
+.........3.
+..........3
+7.....2....
+..7........
+..2.....5..
+"
+`;
+
+exports[`KuromasuPuzzle solver > should solve for input: example 2`] = `
+"
+#. 9 .. #. .8.. 
+.# . .# .# .7.. 
+.. . .12.. ...16
+9. . .. .. #.#. 
+#10. .# .. .#.. 
+.. 12.8 .11#3.. 
+.. # .. .. .#3# 
+.. . .# .# ..#3 
+7. # .. #2 .#.. 
+.. 7 .. .# .... 
+.# 2 #. #. .5.# 
+"
+`;
