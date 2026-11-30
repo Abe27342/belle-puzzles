@@ -2,10 +2,13 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	Arith,
 	CartesianGridPuzzle,
+	createFaceSceneRenderer,
 	createFaceValueModel,
 	ForceGetMap,
 	outputFactories,
 	type ContextExtended,
+	type EdgeTile,
+	type FaceTile,
 	type FaceValueSolution,
 	type PuzzleScene,
 	type SceneMark,
@@ -283,84 +286,64 @@ g = green
 	}
 
 	renderScene(solution: FaceValueSolution<number>): PuzzleScene {
-		const left = Math.max(1, ...this.rows.map((runs) => runs.length));
-		const top = Math.max(1, ...this.columns.map((runs) => runs.length));
-		const marks: SceneMark[] = [];
-		const addClues = (
-			runs: NonogramRun[],
-			x: number,
-			y: number,
-			dx: number,
-			dy: number
-		) => {
-			if (!runs.length) {
-				marks.push({
-					kind: 'number',
-					layer: 'given',
-					x: 2 * x + 1,
-					y: 2 * y + 1,
-					value: 0,
-				});
-			}
-			for (const run of runs) {
-				marks.push({
-					kind: 'number',
-					layer: 'given',
-					x: 2 * x + 1,
-					y: 2 * y + 1,
-					value: run.length,
-					color: this.palette[run.colorId - 1].color,
-				});
-				x += dx;
-				y += dy;
-			}
-		};
-		for (let y = 0; y < top; y++) {
-			for (let x = 0; x < left; x++) {
-				marks.push({
-					kind: 'shade',
-					layer: 'given',
-					x: 2 * x + 1,
-					y: 2 * y + 1,
-				});
-			}
-		}
-		this.rows.forEach((runs, i) => {
-			const y = top + i;
-			addClues(runs, left - Math.max(1, runs.length), y, 1, 0);
-			marks.push({
-				kind: 'border',
-				side: 'right',
-				layer: 'given',
-				x: 2 * left - 1,
-				y: 2 * y + 1,
-			});
+		const renderBoard = createFaceSceneRenderer<number>(this.grid, {
+			tile: (id) =>
+				id === 0
+					? { kind: 'blank' }
+					: { kind: 'shade', color: this.palette[id - 1].color },
 		});
-		this.columns.forEach((runs, i) => {
-			const x = left + i;
-			addClues(runs, x, top - Math.max(1, runs.length), 0, 1);
-			marks.push({
-				kind: 'border',
-				side: 'bottom',
-				layer: 'given',
-				x: 2 * x + 1,
-				y: 2 * top - 1,
-			});
-		});
-		for (const [face, id] of solution) {
-			if (id !== 0)
-				marks.push({
-					kind: 'shade',
-					layer: 'answer',
-					x: face.center.x + 2 * left,
-					y: face.center.y + 2 * top,
-					color: this.palette[id - 1].color,
-				});
-		}
-		return {
-			faceWidth: left + this.grid.faceWidth,
-			faceHeight: top + this.grid.faceHeight,
-			marks,
-		};
+		const clueTiles = (runs: NonogramRun[]): ClueTile[] =>
+			runs.length
+				? runs.map(({ length, colorId }) => ({
+						kind: 'number',
+						value: length,
+						color: this.palette[colorId - 1].color,
+				  }))
+				: [{ kind: 'number', value: 0 }];
+		return addGutterClues(
+			renderBoard(solution),
+			this.rows.map(clueTiles),
+			this.columns.map(clueTiles)
+		);
 	}
+}
+
+type ClueTile = Exclude<FaceTile, { kind: 'blank' }>;
+
+/**
+ * Given a scene representing the nonogram board, returns a scene with added clues on the left and top gutters.
+ */
+function addGutterClues(
+	board: PuzzleScene,
+	rows: ClueTile[][],
+	columns: ClueTile[][]
+): PuzzleScene {
+	const left = Math.max(...rows.map((line) => line.length));
+	const top = Math.max(...columns.map((line) => line.length));
+	const marks: SceneMark[] = [];
+	const place = (
+		x: number,
+		y: number,
+		tile: ClueTile | Extract<EdgeTile, { kind: 'border' }>
+	) => marks.push({ ...tile, layer: 'given', x: 2 * x + 1, y: 2 * y + 1 });
+
+	for (let y = 0; y < top; y++) {
+		for (let x = 0; x < left; x++) place(x, y, { kind: 'shade' });
+	}
+	rows.forEach((line, i) => {
+		line.forEach((tile, j) => place(left - line.length + j, top + i, tile));
+		place(left - 1, top + i, { kind: 'border', side: 'right' });
+	});
+	columns.forEach((line, i) => {
+		line.forEach((tile, j) => place(left + i, top - line.length + j, tile));
+		place(left + i, top - 1, { kind: 'border', side: 'bottom' });
+	});
+	for (const mark of board.marks) {
+		marks.push({ ...mark, x: mark.x + 2 * left, y: mark.y + 2 * top });
+	}
+	return {
+		faceWidth: board.faceWidth + left,
+		faceHeight: board.faceHeight + top,
+		marks,
+	};
 }
