@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
-import { givenAt } from '../lib/scene/region-scene.js';
 import {
+	givenAt,
 	Arith,
 	CartesianGridPuzzle,
 	connectedConstraints,

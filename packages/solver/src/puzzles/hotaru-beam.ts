@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { createPathSceneRenderer } from '../lib/scene/path-scene.js';
+import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	Bool,
 	CartesianGridPuzzle,
@@ -105,7 +105,7 @@ E..S
 		solver: Solver<string>
 	) {
 		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = createPathSceneRenderer(
+		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
 			Array.from(this.#fireflies, ([vertex, { heading, turns }]) => [
 				vertex,

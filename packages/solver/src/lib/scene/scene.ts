@@ -1,3 +1,5 @@
+import type { Point } from '../graph/index.js';
+
 /**
  * Describes what to draw on a solved square grid without requiring puzzle code
  * to know how a renderer draws it.
@@ -92,4 +94,11 @@ export function tileGlyph(tile: FaceTile): string {
 
 export function numericTile(value: number): FaceTile {
 	return { kind: 'number', value };
+}
+
+export function givenAt(
+	[x, y]: Point,
+	tile: Exclude<FaceTile, { kind: 'blank' }>
+): SceneMark {
+	return { ...tile, x, y, layer: 'given' };
 }

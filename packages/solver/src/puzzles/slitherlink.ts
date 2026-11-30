@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
@@ -11,7 +12,7 @@ import {
 	type EdgeIndicatorModel,
 	type EdgeIndicatorSolution,
 	type GridFace,
-	type SceneMark,
+	givenAt,
 	type Solver,
 	type TextGridVisitor,
 	ContextExtended,
@@ -105,33 +106,12 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 		solver: Solver<string>
 	): EdgeIndicatorModel {
 		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = (solution) => {
-			const marks: SceneMark[] = [];
-			for (const { face, count } of this.#givens) {
-				const [x, y] = face.center;
-				marks.push({
-					kind: 'number',
-					x,
-					y,
-					layer: 'given',
-					value: count,
-				});
-			}
-			for (const [edge, enabled] of solution) {
-				if (!enabled) continue;
-				// Undirected grid edges list the left or top endpoint first.
-				const [x, y] = edge.vertices[0].center;
-				marks.push({
-					kind: 'vertex-line',
-					x,
-					y,
-					layer: 'answer',
-					direction: edge.isHorizontal ? 'right' : 'down',
-				});
-			}
-			const { faceWidth, faceHeight } = this.grid;
-			return { faceWidth, faceHeight, marks };
-		};
+		model.renderScene = createVertexPathSceneRenderer(
+			this.grid,
+			this.#givens.map(({ face, count }) =>
+				givenAt(face.center, { kind: 'number', value: count })
+			)
+		);
 		const edgeVariables = model.variables;
 
 		for (const { count, face } of this.#givens) {

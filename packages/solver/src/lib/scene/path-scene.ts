@@ -3,38 +3,65 @@ import type {
 	GridEdge,
 	GridVertex,
 } from '../graph/index.js';
-import type { FaceTile, PuzzleScene, SceneMark } from './scene.js';
+import {
+	givenAt,
+	type FaceTile,
+	type PuzzleScene,
+	type SceneMark,
+} from './scene.js';
 
-/** In path puzzles each solver vertex is displayed at the center of a cell. */
-export function createPathSceneRenderer(
+function renderActiveEdges<T extends 1 | 2>(
+	{ faceWidth, faceHeight }: Pick<PuzzleScene, 'faceWidth' | 'faceHeight'>,
+	givens: readonly SceneMark[],
+	segment: (edge: GridEdge, count: T) => SceneMark
+) {
+	return (solution: ReadonlyMap<GridEdge, 0 | T>): PuzzleScene => {
+		const marks = [...givens];
+		for (const [edge, count] of solution) {
+			if (count !== 0) marks.push(segment(edge, count));
+		}
+		return { faceWidth, faceHeight, marks };
+	};
+}
+
+/** Place solver vertices at cell centers, joining them with single or double segments. */
+export function createCellPathSceneRenderer(
 	grid: CartesianGridGraph,
 	clues: readonly (readonly [
 		GridVertex,
 		Extract<FaceTile, { kind: 'number' | 'circle' }>
 	])[]
 ) {
-	const givens: SceneMark[] = clues.map(([vertex, tile]) => {
-		const [x, y] = vertex.center.add([1, 1]);
-		return { ...tile, x, y, layer: 'given' };
-	});
-	return (solution: ReadonlyMap<GridEdge, 0 | 1 | 2>): PuzzleScene => {
-		const marks = [...givens];
-		for (const [edge, count] of solution) {
-			if (count === 0) continue;
+	return renderActiveEdges<1 | 2>(
+		{ faceWidth: grid.vertexWidth, faceHeight: grid.vertexHeight },
+		clues.map(([vertex, tile]) => givenAt(vertex.center.add([1, 1]), tile)),
+		(edge, count) => {
 			const [x, y] = edge.vertices[0].center.add([1, 1]);
-			marks.push({
+			return {
 				kind: 'path',
 				x,
 				y,
 				side: edge.isHorizontal ? 'right' : 'bottom',
 				layer: 'answer',
 				...(count === 2 && { double: true }),
-			});
+			};
 		}
+	);
+}
+
+/** Draw active edges between grid vertices, including along the outer frame. */
+export function createVertexPathSceneRenderer(
+	grid: CartesianGridGraph,
+	givens: readonly SceneMark[]
+) {
+	return renderActiveEdges<1>(grid, givens, (edge) => {
+		const [x, y] = edge.vertices[0].center;
 		return {
-			faceWidth: grid.vertexWidth,
-			faceHeight: grid.vertexHeight,
-			marks,
+			kind: 'vertex-line',
+			x,
+			y,
+			direction: edge.isHorizontal ? 'right' : 'down',
+			layer: 'answer',
 		};
-	};
+	});
 }

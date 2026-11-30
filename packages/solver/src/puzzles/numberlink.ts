@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { createPathSceneRenderer } from '../lib/scene/path-scene.js';
+import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
@@ -123,7 +123,7 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 		solver: Solver<string>
 	): EdgeIndicatorModel {
 		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = createPathSceneRenderer(
+		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ vertex, assignment }) => [
 				vertex,

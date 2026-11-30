@@ -1,9 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
+import { createRegionSceneRenderer } from '../lib/scene/region-scene.js';
 import {
-	createRegionSceneRenderer,
 	givenAt,
-} from '../lib/scene/region-scene.js';
-import {
 	CartesianGridPuzzle,
 	constant,
 	ContextExtended,

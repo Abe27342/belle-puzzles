@@ -1,12 +1,5 @@
-import type { CartesianGridGraph, GridEdge, Point } from '../graph/index.js';
-import type { FaceTile, PuzzleScene, SceneMark } from './scene.js';
-
-export function givenAt(
-	[x, y]: Point,
-	tile: Exclude<FaceTile, { kind: 'blank' }>
-): SceneMark {
-	return { ...tile, x, y, layer: 'given' };
-}
+import type { CartesianGridGraph, GridEdge } from '../graph/index.js';
+import type { PuzzleScene, SceneMark } from './scene.js';
 
 /** For region partitions, the frame is implicit; only draw interior dividers. */
 export function createRegionSceneRenderer(
