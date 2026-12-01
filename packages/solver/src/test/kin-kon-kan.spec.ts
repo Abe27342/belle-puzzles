@@ -1,0 +1,115 @@
+import { expect, it } from 'vitest';
+import { createConstraintExtensions } from '../lib/index.js';
+import { KinKonKanPuzzle, Mirror } from '../puzzles/kin-kon-kan.js';
+import { z3 } from '../runtime/index.js';
+import { describeSuiteFromTestData } from './utils.js';
+
+describeSuiteFromTestData(KinKonKanPuzzle);
+
+const input = '[A0].\n+--+\nB|LL|A\n.|RR|B\n+--+\n..';
+
+it.each([
+	['+--+\nA|LL|\n+--+\n.A', '..\n+--+\nA|LL|.\n+--+\n.A'],
+	['.A\n+--+\n|LL|A\n+--+', '.A\n+--+\n.|LL|A\n+--+\n..'],
+	['+--+\nA|LL|A\n+--+', '..\n+--+\nA|LL|A\n+--+\n..'],
+])(
+	'treats omitted gutters as empty without shifting clues: %s',
+	(text, explicit) => {
+		expect(KinKonKanPuzzle.fromText(text).renderScene(new Map())).toEqual(
+			KinKonKanPuzzle.fromText(explicit).renderScene(new Map())
+		);
+	}
+);
+
+it('parses only the framed interior as a polyomino grid', () => {
+	const puzzle = KinKonKanPuzzle.fromText(
+		input.replace('LL', '[left] [left]').replace(/\n/g, '\r\n')
+	);
+	const { grid, partition } = puzzle;
+	expect(partition.roomOf(grid.getVertex([0, 0]))).toEqual([
+		grid.getVertex([0, 0]),
+		grid.getVertex([1, 0]),
+	]);
+	expect(partition.rooms).toHaveLength(2);
+});
+
+it('gives each pair independent indicators but keys solutions only on mirrors', async () => {
+	const puzzle = KinKonKanPuzzle.fromText(input);
+	const context = new z3.Context<string>('kin-kon-kan');
+	const solver = new context.Solver();
+	const model = puzzle.build(
+		createConstraintExtensions(context, solver),
+		solver
+	);
+	const [a, b] = puzzle.pairs;
+	expect(a.reflections).toBe(0);
+	expect(b.reflections).toBeUndefined();
+	const edge = puzzle.grid.getEdge([0, 0], [1, 0]);
+	for (const [pair, value] of [
+		[a, 0],
+		[b, 1],
+	] as const) {
+		const indicators = model.beams.get(pair);
+		if (!indicators) throw new Error('Missing beam');
+		solver.add(indicators.forceGet(edge).eq(value));
+	}
+	expect(await solver.check()).toBe('sat');
+	expect([...model.keyAssignments]).toEqual([...model.variables.values()]);
+	expect(model.variables.size).toBe(4);
+});
+
+it('draws mirrors on the board, and prints each endpoint as entered in its gutter', () => {
+	const puzzle = KinKonKanPuzzle.fromText(
+		'[A12].\n+--+\nB|LL|A\n.|RR|.\n+--+\n.B'
+	);
+	const scene = puzzle.renderScene(
+		new Map([
+			[puzzle.grid.getVertex([0, 0]), Mirror.Slash],
+			[puzzle.grid.getVertex([1, 1]), Mirror.Backslash],
+		])
+	);
+	expect([scene.faceWidth, scene.faceHeight]).toEqual([4, 4]);
+	expect(
+		scene.marks
+			.filter((m) => m.kind === 'label')
+			.map((m) => [m.x, m.y, m.value])
+	).toEqual([
+		[3, 1, 'A12'],
+		[7, 3, 'A'],
+		[1, 3, 'B'],
+		[5, 7, 'B'],
+	]);
+	expect(scene.marks.filter((m) => m.layer === 'answer')).toEqual([
+		{
+			kind: 'vertex-line',
+			layer: 'answer',
+			x: 4,
+			y: 2,
+			direction: 'down-left',
+		},
+		{
+			kind: 'vertex-line',
+			layer: 'answer',
+			x: 4,
+			y: 4,
+			direction: 'down-right',
+		},
+	]);
+});
+
+it.each([
+	[input.replace('[A0]', '.'), 'two endpoints for A'],
+	[input.replace('LL|A', 'LL|[A1]'), 'Conflicting reflection counts for A'],
+	[input.replace('+--+', '+--.'), 'matching +---+ frame'],
+	[input.replace('B|LL', 'B-LL'), '|room labels|'],
+	[input.replace('[A0].', '[A0]..'), 'Expected 2 gutter cells'],
+	[
+		input
+			.replaceAll('+--+', '+-+')
+			.replace('[A0].', '[A0]')
+			.replace(/\.\.$/, '.'),
+		'Frame width must match',
+	],
+])('rejects invalid gutter input %s', (text, message) => {
+	expect(() => KinKonKanPuzzle.fromText(text)).toThrow(message);
+});
