@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import { Point, Vector } from '../lib/graph/cartesian-grid.js';
-import { CartesianGridGraph } from '../lib/graph/cartesian-grid.js';
+import {
+	CartesianGridGraph,
+	TetronimoShapes,
+} from '../lib/graph/cartesian-grid.js';
 
 it('provides named point and vector components', () => {
 	const point = new Point(2, 3);
@@ -67,4 +70,229 @@ it('uses expanded centers for vertices, edges, and faces', () => {
 	expect(grid.getFromCenter(new Point(0, 0))).toBe(topLeftVertex);
 	expect(grid.getFromCenter(new Point(1, 0))).toBe(topEdge);
 	expect(grid.getFromCenter(new Point(1, 1))).toBe(face);
+});
+
+it('treats a placement as a set of coordinates, independent of order or point identity', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
+	// a     b     intersect   union
+	//  #                       #
+	//  #     ##    #           ##
+	const a = grid.getPolyomino([
+		[1, 0],
+		[1, 1],
+	]);
+	const b = grid.getPolyomino([
+		[1, 1],
+		[2, 1],
+	]);
+	expect(
+		grid.getPolyomino(
+			[
+				[3, 3],
+				[3, 1],
+			],
+			'doubleGrid'
+		)
+	).toBe(a);
+	expect(a.intersect(b)).toBe(grid.getPolyomino([[1, 1]]));
+	expect(a.union(b)).toBe(
+		grid.getPolyomino([
+			[1, 0],
+			[1, 1],
+			[2, 1],
+		])
+	);
+	expect(b.intersect(grid.getPolyomino([[0, 0]])).size).toBe(0);
+	expect(() =>
+		grid.getPolyomino([
+			[2, 0],
+			[2, 0],
+		])
+	).toThrow(/unique points/);
+});
+
+it('transforms about the bounding box in doubled grid space', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
+	// Omitting the empty top row in all three views:
+	// shape   rotate90 / flip   translate one cell right
+	//  ##      ##                 ##
+	//   #      #                   #
+	const shape = grid.getPolyomino([
+		[1, 1],
+		[2, 1],
+		[2, 2],
+	]);
+	expect(shape.topLeft).toEqual(new Point(3, 3));
+	expect(shape.bottomRight).toEqual(new Point(5, 5));
+	expect(shape.rotate90()).toBe(
+		grid.getPolyomino([
+			[1, 2],
+			[1, 1],
+			[2, 1],
+		])
+	);
+	expect(shape.flip()).toBe(
+		grid.getPolyomino([
+			[2, 1],
+			[1, 1],
+			[1, 2],
+		])
+	);
+	const shifted = shape.translate(new Vector(2, 0));
+	expect(shifted).toBe(
+		grid.getPolyomino([
+			[2, 1],
+			[3, 1],
+			[3, 2],
+		])
+	);
+	expect(shifted.isInBounds()).toBe(true);
+	expect(shifted.translate(new Vector(2, 0)).isInBounds()).toBe(false);
+	expect(shifted.translate(new Vector(0, 2)).isInBounds()).toBe(false);
+});
+
+it('enumerates a translated pentomino at exactly the face positions that fit', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
+	const fixed = { allowReflections: false, allowRotations: false };
+	const placements = [
+		...grid.polyominos(
+			[
+				[5, -2],
+				[4, -1],
+				[5, -1],
+				[6, -1],
+				[5, 0],
+			],
+			'singleGrid',
+			fixed
+		),
+	];
+	// left   right
+	//  #       #
+	// ###     ###
+	//  #       #
+	const left = grid.getPolyomino([
+		[1, 0],
+		[0, 1],
+		[1, 1],
+		[2, 1],
+		[1, 2],
+	]);
+	const right = grid.getPolyomino([
+		[2, 0],
+		[1, 1],
+		[2, 1],
+		[3, 1],
+		[2, 2],
+	]);
+	expect(placements).toHaveLength(2);
+	expect(new Set(placements)).toEqual(new Set([left, right]));
+	expect([
+		...grid.polyominos(
+			[
+				[0, 0],
+				[0, 6],
+			],
+			'doubleGrid',
+			fixed
+		),
+	]).toHaveLength(0);
+	expect(() => [
+		...grid.polyominos(
+			[
+				[0, 0],
+				[1, 2],
+			],
+			'doubleGrid'
+		),
+	]).toThrow(/same grid object type/);
+	expect(() => [...grid.polyominos([], 'singleGrid')]).toThrow(/empty/);
+});
+
+it('enables rotations and reflections independently on a rectangular board', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 3 });
+	// original   halfTurn   mirror   mirroredHalfTurn
+	// #          ##          #       ##
+	// #           #          #       #
+	// ##          #         ##       #
+	const original = grid.getPolyomino([
+		[0, 0],
+		[0, 1],
+		[0, 2],
+		[1, 2],
+	]);
+	const halfTurn = grid.getPolyomino([
+		[0, 0],
+		[1, 0],
+		[1, 1],
+		[1, 2],
+	]);
+	const mirror = grid.getPolyomino([
+		[1, 0],
+		[1, 1],
+		[0, 2],
+		[1, 2],
+	]);
+	const mirroredHalfTurn = grid.getPolyomino([
+		[0, 0],
+		[1, 0],
+		[0, 1],
+		[0, 2],
+	]);
+	for (const [allowRotations, allowReflections, expected] of [
+		[false, false, [original]],
+		[true, false, [original, halfTurn]],
+		[false, true, [original, mirror]],
+		[true, true, [original, halfTurn, mirror, mirroredHalfTurn]],
+	] as const) {
+		const placements = [
+			...grid.polyominos(TetronimoShapes.L, 'doubleGrid', {
+				allowRotations,
+				allowReflections,
+			}),
+		];
+		expect(placements).toHaveLength(expected.length);
+		expect(new Set(placements)).toEqual(new Set(expected));
+	}
+});
+
+it('partitions all connected four-face subsets among the five free tetrominoes exactly once', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
+	const faces = [...grid.faces()];
+	const expected = new Set<string>();
+	// Grow subsets by adjacency, independently of any template or transform.
+	function grow(cells: typeof faces) {
+		if (cells.length === 4) {
+			expected.add(
+				cells
+					.map((f) => f.center.toString())
+					.sort()
+					.join(';')
+			);
+			return;
+		}
+		for (const cell of cells) {
+			for (const neighbor of cell.neighbors()) {
+				if (!cells.includes(neighbor)) grow([...cells, neighbor]);
+			}
+		}
+	}
+	for (const face of faces) grow([face]);
+	const actual: string[] = [];
+	for (const [name, count] of [
+		['O', 6],
+		['straight', 3],
+		['T', 14],
+		['skew', 14],
+		['L', 28],
+	] as const) {
+		const placements = [
+			...grid.polyominos(TetronimoShapes[name], 'doubleGrid'),
+		];
+		expect(placements, name).toHaveLength(count);
+		for (const placement of placements)
+			actual.push(placement.points.map(String).sort().join(';'));
+	}
+	expect(actual).toHaveLength(expected.size);
+	expect(new Set(actual)).toEqual(expected);
 });

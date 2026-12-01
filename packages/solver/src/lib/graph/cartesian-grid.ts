@@ -275,6 +275,8 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 			allowRotations: true,
 		}
 	): Iterable<GridPolyomino> {
+		if (shape.length === 0)
+			throw new Error('Cannot place an empty polyomino.');
 		const normalizeToOrigin = (poly: GridPolyomino) => {
 			const shift = Point.origin.subtract(
 				Point.from([poly.left, poly.top])
@@ -844,7 +846,7 @@ class GridDirectedEdgeImpl implements GridDirectedEdge {
  */
 export class GridPolyomino {
 	readonly #points: Point[] = [];
-	readonly #setPoints: Set<Point> = new Set();
+	readonly #setPoints = new Set<string>();
 
 	readonly #top: number;
 	readonly #left: number;
@@ -855,17 +857,18 @@ export class GridPolyomino {
 
 	constructor(points: Iterable<Point>, grid: CartesianGridGraph) {
 		this.#grid = grid;
-		let minX = Number.MIN_SAFE_INTEGER;
-		let minY = Number.MIN_SAFE_INTEGER;
-		let maxX = Number.MAX_SAFE_INTEGER;
-		let maxY = Number.MAX_SAFE_INTEGER;
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
 
 		for (const point of points) {
-			if (this.#setPoints.has(point)) {
+			const key = point.toString();
+			if (this.#setPoints.has(key)) {
 				throw new Error('GridPolyomino requires unique points.');
 			}
 
-			this.#setPoints.add(point);
+			this.#setPoints.add(key);
 			this.#points.push(point);
 
 			minX = Math.min(minX, point.x);
@@ -884,6 +887,10 @@ export class GridPolyomino {
 
 	public get points(): ReadonlyArray<Point> {
 		return this.#points;
+	}
+
+	public get faces(): ReadonlyArray<GridFace> {
+		return this.#points.map((p) => this.#grid.getFace(p, 'doubleGrid'));
 	}
 
 	/**
@@ -934,24 +941,33 @@ export class GridPolyomino {
 		const smaller = this.size < other.size ? this : other;
 		const larger = this.size < other.size ? other : this;
 		return this.#grid.getPolyomino(
-			smaller.#points.filter((p) => larger.#setPoints.has(p))
+			smaller.#points.filter((p) => larger.#setPoints.has(p.toString())),
+			'doubleGrid'
 		);
 	}
 
 	public union(other: GridPolyomino): GridPolyomino {
-		return this.#grid.getPolyomino([
-			...this.#points,
-			...other.#points.filter((p) => !this.#setPoints.has(p)),
-		]);
+		return this.#grid.getPolyomino(
+			[
+				...this.#points,
+				...other.#points.filter(
+					(p) => !this.#setPoints.has(p.toString())
+				),
+			],
+			'doubleGrid'
+		);
 	}
 
 	public translate(v: Vector): GridPolyomino {
-		return this.#grid.getPolyomino(this.#points.map((p) => p.add(v)));
+		return this.#grid.getPolyomino(
+			this.#points.map((p) => p.add(v)),
+			'doubleGrid'
+		);
 	}
 
 	public isInBounds(): boolean {
 		for (const point of this.#points) {
-			if (!this.#grid.isPointInBounds(p, 'doubleGrid')) {
+			if (!this.#grid.isPointInBounds(point, 'doubleGrid')) {
 				return false;
 			}
 		}
@@ -969,7 +985,8 @@ export class GridPolyomino {
 	public rotate90(): GridPolyomino {
 		const center = Point.center(this.topLeft, this.bottomRight);
 		return this.#grid.getPolyomino(
-			this.#points.map((p) => p.rotate90About(center))
+			this.#points.map((p) => p.rotate90About(center)),
+			'doubleGrid'
 		);
 	}
 
@@ -985,9 +1002,8 @@ export class GridPolyomino {
 	}
 }
 
-// TODO: Reflection, rotation machinery. And maybe CartesianGrid has a polyominos(shape: GridPolyomino, options: { allowRotation: boolean; allowReflection: boolean }))?
 /**
- * Possible tetronimo shapes assuming each shape is allowed to be rotated and reflected.
+ * The five free tetrominoes, in doubled coordinates.
  */
 export const TetronimoShapes = {
 	O: [new Point(0, 0), new Point(2, 0), new Point(0, 2), new Point(2, 2)],
@@ -999,5 +1015,5 @@ export const TetronimoShapes = {
 		new Point(4, 0),
 		new Point(6, 0),
 	],
-	skew: [new Point(0, 0), new Point(2, 0), new Point(2, 2), new Point(4, 0)],
+	skew: [new Point(0, 0), new Point(2, 0), new Point(2, 2), new Point(4, 2)],
 };

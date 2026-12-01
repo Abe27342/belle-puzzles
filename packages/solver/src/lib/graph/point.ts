@@ -69,9 +69,8 @@ export class Point extends Array<number> implements Iterable<number> {
 	 */
 	public rotate90About(other: Point): Point {
 		const v = this.subtract(other);
-		// [[cos(theta), -sin(theta)], [sin(theta), cos(theta)]]
-		// [[0, -1], [1, 0]] * [[dx], [dy]] =>
-		const vRotated = new Vector(-v.dy, v.dx);
+		// Grid y increases downward.
+		const vRotated = new Vector(v.dy, -v.dx);
 		return other.add(vRotated);
 	}
 
