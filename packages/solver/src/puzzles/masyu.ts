@@ -134,14 +134,12 @@ B.W...
 			}
 		}
 
-		// Pick an arbitrary pearl to use for the minimalEnabledVariables.
-		const { coord } = this.#pearls[0];
 		solver.add(
 			...connectedLoopConstraints(
 				context,
 				this.grid,
 				edgeVariables,
-				coord.incidentEdges() ?? this.grid.edges()
+				this.#pearls[0]?.coord.incidentEdges()
 			)
 		);
 		return model;

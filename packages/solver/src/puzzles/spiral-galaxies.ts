@@ -171,8 +171,8 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 				...connectedConstraints(
 					context,
 					faceAssignments,
-					minimalEnabled,
-					(variable) => variable.eq(i)
+					(variable) => variable.eq(i),
+					minimalEnabled
 				)
 			);
 

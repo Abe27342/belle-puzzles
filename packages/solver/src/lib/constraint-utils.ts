@@ -123,7 +123,6 @@ export function createConstraintExtensions<Name extends string>(
 /**
  * Given a set of value variables with some underlying topology (expressed via {@link HasNeighbors}),
  * yields a set of constraints that enforce all enabled variables form a single connected component.
- * Nonnegative values are treated as indicators under the predicate "enabled if > 0".
  *
  * The specific constraints used force the existence of a function f: V(G) => { -1, 0, 1, 2, ..., |V(G)| } such that:
  * - f(v) >= 0 iff vertex v is enabled.
@@ -141,9 +140,10 @@ export function createConstraintExtensions<Name extends string>(
  * For details, see this paper:
  * https://www.cs.ru.nl/bachelors-theses/2021/Gerhard_van_der_Knijff___1006946___Solving_and_generating_puzzles_with_a_connectivity_constraint.pdf
  *
- * @param valueVariables - A map from vertices to their corresponding nonnegative values, which indicate whether the vertex is enabled.
- * @param minimalEnabledVariables - An iterable of vertices such that at least one of them must be enabled. The smaller the set, the better.
- * @param good - A predicate that determines whether a variable is considered to be enabled. Defaults to checking if the value is greater than 0.
+ * @param valueVariables - A map from vertices to their corresponding solver variables.
+ * @param good - A predicate that determines whether a vertex is enabled from its variable.
+ * @param minimalEnabledVariables - Optional root candidates, at least one of which must be enabled.
+ * If omitted, any vertex can be the root. In either case the enabled component must be nonempty.
  * @param neighbors - Candidate steps toward the root, optionally guarded by a condition dependent on solution variables ("when").
  * Defaults to the node's ordinary neighbors. For undirected connectivity, supply both directions of each link.
  * @remarks
@@ -158,12 +158,12 @@ export function* connectedConstraints<
 >(
 	context: ContextExtended<string>,
 	valueVariables: ForceGetMap<T, TVar>,
-	minimalEnabledVariables: Iterable<T>,
-	good: (v: TVar) => Bool<string> = (v) => (v as Arith<string>).gt(0),
+	good: (v: TVar) => Bool<string>,
+	minimalEnabledVariables?: Iterable<T>,
 	neighbors: (v: T) => Iterable<{ neighbor: T; when?: Bool<string> }> = (v) =>
 		Array.from(v.neighbors(), (neighbor) => ({ neighbor }))
 ) {
-	const { Or, And, Implies, Iff, Not } = context;
+	const { Or, And, AtMost, Iff, Not } = context;
 
 	const vertices = Array.from(valueVariables.keys());
 	const connectivityVariables = context.ints(vertices, {
@@ -171,7 +171,6 @@ export function* connectedConstraints<
 		max: vertices.length,
 		name: 'connectivity',
 	});
-	const possibleZeroVertices = new Set(minimalEnabledVariables);
 
 	for (const v of vertices) {
 		const valueVariable = valueVariables.forceGet(v);
@@ -183,32 +182,16 @@ export function* connectedConstraints<
 	}
 
 	const varFor = (v: T) => connectivityVariables.forceGet(v);
-	// In this block, we enforce that exactly one of the minimal enabled variables is assigned 0, and all other vertices are non-zero.
-	// This would be expressible without `minimalEnabledVariables`, but the obvious way uses O(N^2) terms.
-	{
-		// Enforce that at least one of the minimal enabled variables is enabled.
-		yield Or(
-			...Array.from(possibleZeroVertices).map((v) =>
-				connectivityVariables.forceGet(v).eq(0)
-			)
-		);
-		for (const variable of possibleZeroVertices) {
-			// Enforce that exactly one of the minimal enabled variables is 0.
-			yield Implies(
-				varFor(variable).eq(0),
-				And(
-					...Array.from(possibleZeroVertices)
-						.filter((v) => v !== variable)
-						.map((v) => varFor(v).neq(0))
-				)
-			);
-		}
-
+	const candidates =
+		minimalEnabledVariables === undefined
+			? undefined
+			: new Set(minimalEnabledVariables);
+	const roots = Array.from(candidates ?? vertices, (v) => varFor(v).eq(0));
+	yield roots.length === 1 ? roots[0] : Or(...roots);
+	if (roots.length > 1) yield AtMost(ensureNonEmpty(roots), 1);
+	if (candidates) {
 		for (const v of vertices) {
-			// Enforce that vertices not in `possibleZeroVertices` cannot be assigned 0.
-			if (!possibleZeroVertices.has(v)) {
-				yield varFor(v).neq(0);
-			}
+			if (!candidates.has(v)) yield varFor(v).neq(0);
 		}
 	}
 
@@ -244,11 +227,12 @@ export function* connectedLoopConstraints<T extends ConcreteGraphTypes<T>>(
 	context: ContextExtended<string>,
 	graph: PlanarGraph<T>,
 	indicatorVariables: ForceGetMap<T['edge'], Arith<string>>,
-	minimalEnabledVariables: Iterable<T['edge']>
+	minimalEnabledVariables?: Iterable<T['edge']>
 ) {
 	yield* connectedConstraints(
 		context,
 		indicatorVariables,
+		(v) => v.gt(0),
 		minimalEnabledVariables
 	);
 

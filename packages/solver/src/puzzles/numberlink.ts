@@ -150,8 +150,8 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 				...connectedConstraints(
 					context,
 					pathAssignments,
-					[vertices[0]],
-					(v) => v.eq(i)
+					(v) => v.eq(i),
+					[vertices[0]]
 				)
 			);
 		}

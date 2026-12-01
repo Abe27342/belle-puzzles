@@ -132,8 +132,8 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 			...connectedConstraints(
 				context,
 				faceIndicators,
-				knownWhiteFace ? [knownWhiteFace] : this.grid.faces(),
-				(v) => v.eq(Shade.White)
+				(v) => v.eq(Shade.White),
+				knownWhiteFace ? [knownWhiteFace] : undefined
 			)
 		);
 

@@ -1,4 +1,8 @@
 import { afterAll, expect, it } from 'vitest';
+import {
+	connectedConstraints,
+	createConstraintExtensions,
+} from '../lib/constraint-utils.js';
 import { shutdownSolverRuntime, SolverSession, z3 } from '../runtime/index.js';
 import {
 	CartesianGridGraph,
@@ -23,6 +27,19 @@ import type {
 
 afterAll(async () => {
 	await shutdownSolverRuntime();
+});
+
+it('allows an unhinted component anywhere but not an empty or disconnected one', async () => {
+	const grid = new CartesianGridGraph({ vertexWidth: 3, vertexHeight: 1 });
+	const z = new z3.Context<string>('optional-root');
+	const solver = new z.Solver();
+	const context = createConstraintExtensions(z, solver);
+	const enabled = context.indicators(grid.vertices());
+	const [a, b, c] = enabled.values();
+	solver.add(...connectedConstraints(context, enabled, (v) => v.gt(0)));
+	expect(await solver.check(a.eq(0), b.eq(1), c.eq(1))).toBe('sat');
+	expect(await solver.check(a.eq(0), b.eq(0), c.eq(0))).toBe('unsat');
+	expect(await solver.check(a.eq(1), b.eq(0), c.eq(1))).toBe('unsat');
 });
 
 it('aligns face columns independently and extends their horizontal edges', () => {
