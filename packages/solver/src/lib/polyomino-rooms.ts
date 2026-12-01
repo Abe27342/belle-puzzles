@@ -5,6 +5,7 @@ import type {
 	CartesianGridGraph,
 	FaceGridSizeProps,
 	GridFace,
+	GridVertex,
 	Point,
 } from './graph/index.js';
 import {
@@ -44,13 +45,46 @@ export function parsePolyominoBoard(text: string): PolyominoBoardSpec {
 	return { faceWidth: width, faceHeight: height, polyominoGrid, givens };
 }
 
-export interface PolyominoRooms {
-	/** Partitions all in-bounds faces into maximal edge-connected regions of one label. */
-	readonly rooms: readonly (readonly GridFace[])[];
-	/** Whether two faces of this grid belong to the same region, even if not adjacent. */
-	sameRoom(a: GridFace, b: GridFace): boolean;
-	/** Returns the member of `rooms` containing this face. Throws for faces outside this grid. */
-	roomOf(face: GridFace): readonly GridFace[];
+export interface PolyominoRooms<T = GridFace> {
+	/** Maximal orthogonally connected groups of cells with the same label. */
+	readonly rooms: readonly (readonly T[])[];
+	sameRoom(a: T, b: T): boolean;
+	/** Returns the member of `rooms` containing this cell. Throws for cells outside this grid. */
+	roomOf(cell: T): readonly T[];
+}
+
+function partitionRooms<
+	T extends { coord(): Point; right: T; down: T; isInBounds(): boolean }
+>(cells: readonly T[], labels: ReadonlyMap<string, string>): PolyominoRooms<T> {
+	const components = new UnionFind(cells);
+	const label = (cell: T) => labels.get(JSON.stringify(cell.coord())) ?? '.';
+	for (const cell of cells) {
+		const current = label(cell);
+		for (const neighbor of [cell.right, cell.down]) {
+			if (neighbor.isInBounds() && label(neighbor) === current)
+				components.union(cell, neighbor);
+		}
+	}
+	const groups = new Map<T, T[]>();
+	const byCell = createForceGetMap<T, T[]>();
+	for (const cell of cells) {
+		const room = getOrCreate(groups, components.find(cell), () => []);
+		room.push(cell);
+		byCell.set(cell, room);
+	}
+	return {
+		rooms: [...groups.values()],
+		sameRoom: (a, b) => byCell.forceGet(a) === byCell.forceGet(b),
+		roomOf: (cell) => byCell.forceGet(cell),
+	};
+}
+
+/** Partition the displayed cells of a center-to-center path puzzle using its solver vertices. */
+export function createVertexPolyominoRooms(
+	grid: CartesianGridGraph,
+	labels: ReadonlyMap<string, string>
+): PolyominoRooms<GridVertex> {
+	return partitionRooms(Array.from(grid.vertices()), labels);
 }
 
 /**
@@ -63,30 +97,7 @@ export function createPolyominoRooms(
 	polyominoGrid: ReadonlyMap<string, string>,
 	output?: GraphOutput<CartesianGraphTypes>
 ): PolyominoRooms {
-	const components = new UnionFind(grid.faces());
-	const label = (face: GridFace) =>
-		polyominoGrid.get(JSON.stringify(face.coord('singleGrid'))) ?? '.';
-	for (const face of grid.faces()) {
-		const current = label(face);
-		for (const neighbor of [face.right, face.down]) {
-			if (neighbor.isInBounds() && label(neighbor) === current) {
-				components.union(face, neighbor);
-			}
-		}
-	}
-
-	const groups = new Map<GridFace, GridFace[]>();
-	const byFace = createForceGetMap<GridFace, GridFace[]>();
-	for (const face of grid.faces()) {
-		const room = getOrCreate(groups, components.find(face), () => []);
-		room.push(face);
-		byFace.set(face, room);
-	}
-	const partition: PolyominoRooms = {
-		rooms: [...groups.values()],
-		sameRoom: (a, b) => byFace.forceGet(a) === byFace.forceGet(b),
-		roomOf: (face) => byFace.forceGet(face),
-	};
+	const partition = partitionRooms(Array.from(grid.faces()), polyominoGrid);
 	if (output) {
 		const blank = constant(' ');
 		const horizontal = constant('-');

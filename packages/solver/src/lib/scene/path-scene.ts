@@ -3,6 +3,7 @@ import type {
 	GridEdge,
 	GridVertex,
 } from '../graph/index.js';
+import type { PolyominoRooms } from '../polyomino-rooms.js';
 import {
 	givenAt,
 	type FaceTile,
@@ -32,12 +33,30 @@ export function createCellPathSceneRenderer(
 	grid: CartesianGridGraph,
 	clues: readonly (readonly [
 		GridVertex,
-		Extract<FaceTile, { kind: 'number' | 'circle' }>
-	])[]
+		Extract<FaceTile, { kind: 'number' | 'circle' | 'corner-number' }>
+	])[],
+	rooms?: PolyominoRooms<GridVertex>
 ) {
+	const givens = clues.map(([vertex, tile]) =>
+		givenAt(vertex.center.add([1, 1]), tile)
+	);
+	if (rooms) {
+		for (const edge of grid.edges()) {
+			const [a, b] = edge.vertices;
+			if (rooms.sameRoom(a, b)) continue;
+			const [x, y] = a.center.add([1, 1]);
+			givens.push({
+				kind: 'border',
+				side: edge.isHorizontal ? 'right' : 'bottom',
+				x,
+				y,
+				layer: 'given',
+			});
+		}
+	}
 	return renderActiveEdges<1 | 2>(
 		{ faceWidth: grid.vertexWidth, faceHeight: grid.vertexHeight },
-		clues.map(([vertex, tile]) => givenAt(vertex.center.add([1, 1]), tile)),
+		givens,
 		(edge, count) => {
 			const [x, y] = edge.vertices[0].center.add([1, 1]);
 			return {
