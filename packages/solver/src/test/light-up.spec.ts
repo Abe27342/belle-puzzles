@@ -5,18 +5,21 @@ import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(LightUpPuzzle);
 
-it('keeps walls out of the bulb assignments and renders a zero on its wall', async () => {
-	const puzzle = LightUpPuzzle.fromText('.0#');
+it('assigns zero to walls and renders the zero clue on its wall', async () => {
+	const puzzle = LightUpPuzzle.fromText('..0#');
 	const result = await solve(puzzle);
 	if (result.status !== 'sat')
-		throw new Error('Expected an open-cell assignment');
-	const open = puzzle.grid.getFace([0, 0]);
-	expect([...result.solution.keys()]).toEqual([open]);
+		throw new Error('Expected a solution for ..0#');
+	expect(
+		[0, 1, 2, 3].map((x) =>
+			result.solution.get(puzzle.grid.getFace([x, 0]))
+		)
+	).toEqual([1, 0, 0, 0]);
 	expect(result.scene?.marks).toEqual(
 		expect.arrayContaining([
-			{ x: 3, y: 1, layer: 'given', kind: 'shade' },
-			{ x: 3, y: 1, layer: 'given', kind: 'number', value: 0 },
 			{ x: 5, y: 1, layer: 'given', kind: 'shade' },
+			{ x: 5, y: 1, layer: 'given', kind: 'number', value: 0 },
+			{ x: 7, y: 1, layer: 'given', kind: 'shade' },
 		])
 	);
 });
