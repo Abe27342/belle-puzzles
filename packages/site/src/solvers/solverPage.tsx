@@ -579,16 +579,6 @@ export function SolverPage({
 						required
 					/>
 					<div className="solver-actions">
-						<button type="submit" disabled={busy || !text.trim()}>
-							Solve
-						</button>
-						<button
-							type="button"
-							disabled={phase !== 'ready'}
-							onClick={next}
-						>
-							Find next solution
-						</button>
 						<button
 							type="button"
 							disabled={!client.current}
@@ -606,6 +596,21 @@ export function SolverPage({
 						>
 							Cancel
 						</button>
+						<div className="solver-forward-actions">
+							<button
+								type="button"
+								disabled={phase !== 'ready'}
+								onClick={next}
+							>
+								Find next solution
+							</button>
+							<button
+								type="submit"
+								disabled={busy || !text.trim()}
+							>
+								Solve
+							</button>
+						</div>
 					</div>
 					{definition.gridFormat === 'double-resolution' && (
 						<EmptyGridGenerator />

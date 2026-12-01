@@ -31,6 +31,11 @@
 }
 
 .solver-menu {
+	--solver-menu-surface: color-mix(
+		in srgb,
+		color-mix(in srgb, var(--neutral-layer-1) 93%, var(--neutral-foreground-rest)) 85%,
+		var(--neutral-layer-2)
+	);
 	box-sizing: border-box;
 	grid-column: 1;
 	grid-row: 1;
@@ -39,8 +44,9 @@
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	border-right: 1px solid #c6d3c8;
-	background: #eaf1e8;
+	border-right: 1px solid var(--neutral-stroke-divider-rest);
+	background: var(--solver-menu-surface);
+	color: var(--neutral-foreground-rest);
 }
 
 .solver-menu-collapsed {
@@ -76,7 +82,7 @@
 	position: sticky;
 	top: 0;
 	z-index: 1;
-	background: #eaf1e8;
+	background: var(--solver-menu-surface);
 }
 
 .solver-menu input {
@@ -95,16 +101,18 @@
 .solver-menu a {
 	display: block;
 	padding: 0.6rem;
-	color: #164a41;
+	border-inline-start: 3px solid transparent;
+	color: inherit;
 	text-decoration: none;
 }
 
 .solver-menu a:hover {
-	background: #dce7d9;
+	background: var(--neutral-fill-stealth-hover);
 }
 
 .solver-menu a[aria-current='page'] {
-	background: #d2e1cf;
+	border-inline-start-color: var(--accent-fill-rest);
+	background: var(--neutral-fill-rest);
 	font-weight: 600;
 }
 
@@ -237,7 +245,7 @@
 .solver-share-notice {
 	max-width: calc(100% - 3rem);
 	padding: 0.85rem 1.25rem;
-	border: 1px solid #b5c8b7;
+	border: 1px solid var(--neutral-stroke-divider-rest);
 	border-radius: 0.5rem;
 	background: #eaf1e8;
 	color: #164a41;
@@ -248,17 +256,46 @@
 	max-width: 100%;
 }
 
-.solver-actions {
+.solver-actions,
+.solver-forward-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.75rem;
+}
+
+.solver-actions {
 	margin-bottom: 1rem;
+}
+
+.solver-forward-actions {
+	margin-inline-start: auto;
+	justify-content: flex-end;
 }
 
 .solver-area button {
 	padding: 0.5rem 1rem;
+	border: 1px solid var(--neutral-stroke-divider-rest);
+	border-radius: calc(var(--control-corner-radius) * 1px);
+	background: var(--neutral-fill-rest);
+	color: var(--neutral-foreground-rest);
 	font: inherit;
 	cursor: pointer;
+}
+
+.solver-area button:where(:enabled:hover) {
+	background: var(--neutral-fill-hover);
+	border-color: var(--neutral-stroke-hover);
+}
+
+.solver-actions button[type='submit']:enabled {
+	border-color: transparent;
+	background: var(--accent-fill-rest);
+	color: var(--foreground-on-accent-rest);
+}
+
+.solver-actions button[type='submit']:enabled:hover {
+	background: var(--accent-fill-hover);
+	color: var(--foreground-on-accent-hover);
 }
 
 .solver-area .solver-menu-toggle {
@@ -269,10 +306,8 @@
 	min-width: 2.25rem;
 	min-height: 2.25rem;
 	padding: 0.35rem;
-	border: 1px solid #b5c8b7;
-	border-radius: 0.5rem;
 	background: transparent;
-	color: #164a41;
+	color: var(--accent-foreground-rest);
 }
 
 .solver-menu-toggle svg {
@@ -285,14 +320,14 @@
 	height: 1rem;
 }
 
-.solver-menu-toggle:hover {
-	background: #d2e1cf;
+.solver-area .solver-menu-toggle:enabled:hover,
+.solver-area .solver-copy-icon:enabled:hover {
+	background: var(--neutral-fill-stealth-hover);
 }
 
-.solver-menu-toggle:focus-visible,
-.solver-copy-icon:focus-visible,
-.solver-next-link:focus-visible {
-	outline: 2px solid #164a41;
+.solver-area button:focus-visible {
+	outline: calc(var(--focus-stroke-width) * 1px) solid
+		var(--focus-stroke-outer);
 	outline-offset: 3px;
 }
 
@@ -300,18 +335,24 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: #164a41;
+	color: var(--accent-foreground-rest);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
 }
 
 .solver-area .solver-next-link:disabled {
-	color: #586d64;
+	opacity: var(--disabled-opacity);
 	text-decoration: none;
 }
 
 .solver-area button:disabled {
-	cursor: default;
+	cursor: not-allowed;
+}
+
+.solver-actions button:disabled {
+	border-color: color-mix(in srgb, var(--neutral-foreground-rest) 22%, var(--neutral-layer-1));
+	background: color-mix(in srgb, var(--neutral-foreground-rest) 14%, var(--neutral-layer-1));
+	color: color-mix(in srgb, var(--neutral-foreground-rest) 64%, var(--neutral-layer-1));
 }
 
 .solver-output pre {
@@ -345,11 +386,7 @@
 	border: 0;
 	border-radius: 0.25rem;
 	background: transparent;
-	color: #164a41;
-}
-
-.solver-area .solver-copy-icon:hover {
-	background: #d2e1cf;
+	color: var(--accent-foreground-rest);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -555,8 +592,8 @@
 		padding: 0 1rem 1rem;
 		border: 1px solid #b5c8b7;
 		border-radius: 0.75rem;
-		background: #eaf1e8;
-		box-shadow: 0 0.5rem 1.5rem rgb(24 59 50 / 18%);
+		background: var(--solver-menu-surface);
+		box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--neutral-foreground-rest) 18%, transparent);
 	}
 
 	.solver-menu-search {
