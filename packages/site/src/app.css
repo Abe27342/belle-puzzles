@@ -1,6 +1,5 @@
 :root {
-	--header-vertical-padding: calc(var(--base-height-multiplier) / 2 * 1px);
-	--header-horizontal-padding: calc(var(--base-height-multiplier) * 1px);
+	--header-height: 3.125rem;
 	--card-padding: 30px;
 	--page-margin: 16px;
 }
@@ -13,7 +12,6 @@
 body {
 	font: 16px aktiv-grotesk, Segoe UI, Arial, Helvetica, sans-serif;
 	margin: 0;
-	list-style: none;
 }
 
 .page-body {
@@ -30,13 +28,125 @@ body {
 	margin: 0;
 }
 
-.header {
+.site-header {
+	box-sizing: border-box;
+	position: relative;
+	z-index: 5;
 	background: #164a41;
+	color: white;
+	display: flex;
 	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	min-height: var(--header-height);
+	padding: 0.25rem 0.75rem;
+}
+
+.site-header a,
+.site-nav-toggle {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.5rem;
+	padding-inline: 0.7rem;
+	border-radius: 5px;
+	color: inherit;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.site-brand,
+.site-header a:hover,
+.site-header a[aria-current='page'],
+.site-nav-toggle:hover {
+	background: #345f54;
+}
+
+.site-header a[aria-current='page'] {
+	text-decoration: underline;
+	text-underline-offset: 0.25em;
+}
+
+.site-header :is(a, button):focus-visible {
+	outline: 2px solid white;
+	outline-offset: 1px;
+}
+
+.site-nav-toggle {
+	border: none;
+	background: transparent;
+	cursor: pointer;
+}
+
+.site-nav-panel {
+	display: none;
+	position: absolute;
+	inset-inline: 0;
+	top: 100%;
+	background: #164a41;
+	padding: 0.25rem 0.75rem 0.5rem;
+	max-height: calc(100dvh - var(--header-height));
+	overflow-y: auto;
+	box-sizing: border-box;
+}
+
+.site-nav-panel[data-open='true'],
+.site-nav-panel nav {
 	display: grid;
-	height: var(--header-height);
-	grid-column: 1 / -1;
-	grid-template-columns: auto 1fr auto;
+}
+
+.site-account-details {
+	display: none;
+}
+
+@media (min-width: 50rem) {
+	.site-nav-toggle {
+		display: none;
+	}
+
+	.site-nav-panel,
+	.site-nav-panel[data-open='true'] {
+		position: static;
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		max-height: none;
+		overflow: visible;
+		padding: 0;
+	}
+
+	.site-nav-panel nav,
+	.site-account {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+
+	.site-nav-panel nav {
+		flex: 1 0 auto;
+		justify-content: center;
+	}
+}
+
+@media (min-width: 75rem) {
+	.site-account,
+	.site-account-details,
+	.site-account-details .discord-account {
+		min-width: 0;
+	}
+
+	.site-account-details {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.site-account-details > *,
+	.site-account-details .discord-username {
+		max-width: 16rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 }
 
 .nav-bar-card {
@@ -48,46 +158,6 @@ body {
 	align-items: center;
 	color: #ffffff;
 	background: #4d774e;
-}
-
-.header fast-card,
-.header fast-anchor,
-.header fast-button {
-	border-radius: 5px;
-	padding: 0px 5px;
-}
-
-.header li {
-	padding: 0 calc(var(--header-horizontal-padding)) 0 0;
-	display: inline-block;
-	vertical-align: middle;
-}
-
-.header > li:first-child {
-	padding: 0 calc(var(--header-horizontal-padding));
-}
-
-.account-info li {
-	position: relative;
-}
-
-.account-info {
-	display: flex;
-	align-items: center;
-}
-
-/* Can re-enable this for divider effects */
-/* .account-list-item:before {
-	content: '';
-	position: absolute;
-	border-left: 1px solid var(--accent-fill-rest);
-	left: 0;
-	top: 10%;
-	height: 80%;
-} */
-
-nav {
-	text-align: center;
 }
 
 .discord-avatar {
@@ -107,20 +177,4 @@ nav {
 
 :not(:defined) {
 	visibility: hidden;
-}
-
-.hamburger {
-	display: flex;
-	align-items: center;
-	grid-column: 3 / 3;
-}
-
-.hamburger-dropdown {
-	position: absolute;
-	top: var(--header-height);
-	width: calc(100vw);
-	max-width: calc(100vw);
-	z-index: 5;
-	border-radius: 0;
-	border: none;
 }

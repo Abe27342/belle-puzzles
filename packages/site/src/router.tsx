@@ -15,9 +15,8 @@ import {
 	Puzzles,
 	Servers,
 	NavBar,
-	HandleAuthRedirects,
 } from './components';
-import { fetchLoginInfo, redirectIfAlreadyLoggedIn } from './loaders';
+import { fetchLoginInfo, finishAuthReturn } from './loaders';
 import { SolverPageSkeleton } from './solvers/solverSkeleton';
 
 const SolverRoute = React.lazy(() =>
@@ -40,6 +39,7 @@ export const Router: React.FC = () => {
 			createBrowserRouter(
 				createRoutesFromElements([
 					<Route path="/logout" element={<Logout />} />,
+					<Route path="/" loader={finishAuthReturn} />,
 					<Route element={<NavBar />}>
 						<Route path="/solvers" element={solverPage} />
 						<Route
@@ -47,33 +47,27 @@ export const Router: React.FC = () => {
 							element={solverPage}
 						/>
 						<Route loader={fetchLoginInfo}>
-							<Route element={<HandleAuthRedirects />}>
-								<Route path="/home" element={<Home />} />,
-								<Route path="/about" element={<About />} />,
-								<Route
-									path="/login"
-									element={<Login />}
-									loader={redirectIfAlreadyLoggedIn}
-								/>
-								<Route
-									path="/servers"
-									element={
-										<LoginGate>
-											<Servers />
-										</LoginGate>
-									}
-								/>
-								<Route
-									path="/hunt/:guildId"
-									element={
-										<LoginGate>
-											<Puzzles />
-										</LoginGate>
-									}
-								/>
-								{/* Redirect any unknown routes */}
-								<Route path="*" loader={redirectToHome} />
-							</Route>
+							<Route path="/home" element={<Home />} />,
+							<Route path="/about" element={<About />} />,
+							<Route path="/login" element={<Login />} />
+							<Route
+								path="/servers"
+								element={
+									<LoginGate>
+										<Servers />
+									</LoginGate>
+								}
+							/>
+							<Route
+								path="/hunt/:guildId"
+								element={
+									<LoginGate>
+										<Puzzles />
+									</LoginGate>
+								}
+							/>
+							{/* Redirect any unknown routes */}
+							<Route path="*" loader={redirectToHome} />
 						</Route>
 					</Route>,
 				])

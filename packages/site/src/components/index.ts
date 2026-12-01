@@ -5,5 +5,4 @@ export * from './loginGate';
 export * from './logout';
 export * from './navBar';
 export * from './puzzles';
-export * from './redirect';
 export * from './servers';
