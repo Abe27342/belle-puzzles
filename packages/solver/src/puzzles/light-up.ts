@@ -4,10 +4,12 @@ import {
 	constant,
 	createFaceSceneRenderer,
 	createValueModel,
+	Direction,
 	givenAt,
 	outputFactories,
 	parseNumber,
 	parseTextGrids,
+	sightLine,
 	type ContextExtended,
 	type FaceGridSizeProps,
 	type FaceValueSolution,
@@ -21,9 +23,16 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<0 | 1>
 > {
 	static readonly example = `
-#..
-.4.
-...
+#..#.....#
+.......#..
+.3....0...
+..2..#...1
+...10#....
+....1##...
+#...2..2..
+...#....#.
+..1.......
+0.....1..0
 `.trim();
 
 	static {
@@ -70,9 +79,7 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 
 	override build(context: ContextExtended<string>, solver: Solver<string>) {
 		const model = createValueModel(context, solver, {
-			keys: Array.from(this.grid.faces()).filter(
-				(face) => !this.walls.has(face)
-			),
+			keys: Array.from(this.grid.faces()),
 			values: [0, 1],
 			output: this.output,
 			name: (face) => `bulb_${face}`,
@@ -92,6 +99,52 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 			tile: (bulb) =>
 				bulb ? { kind: 'circle', fill: 'white' } : { kind: 'blank' },
 		});
+
+		const { SumArray, Implies } = context;
+
+		for (const [face, count] of this.walls.entries()) {
+			solver.add(model.variables.forceGet(face).eq(0));
+
+			if (count !== null) {
+				solver.add(
+					SumArray(
+						[...face.neighbors()].map((n) =>
+							model.variables.forceGet(n)
+						)
+					).eq(count)
+				);
+			}
+		}
+
+		for (const face of this.grid.faces()) {
+			if (this.walls.has(face)) continue;
+
+			const illuminationSources = new Set<GridFace>();
+			for (const direction of Direction.cardinals) {
+				for (const neighbor of sightLine(face, direction)) {
+					if (this.walls.has(neighbor)) {
+						break;
+					}
+
+					illuminationSources.add(neighbor);
+				}
+			}
+
+			const lightSourcesVisible = SumArray(
+				Array.from(illuminationSources).map((f) =>
+					model.variables.forceGet(f)
+				)
+			);
+			// All squares are illuminated
+			solver.add(lightSourcesVisible.gt(0));
+			// Light sources cannot see other light sources
+			solver.add(
+				Implies(
+					model.variables.forceGet(face).eq(1),
+					lightSourcesVisible.eq(1)
+				)
+			);
+		}
 		return model;
 	}
 }
