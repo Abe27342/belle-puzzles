@@ -24,12 +24,6 @@ Z3. Execution helpers live in `@belle-puzzles/solver/runtime`, which initializes
 shared runtime using top-level await. Initialization failures reject the import;
 an ESM environment with top-level await support is required.
 
-For binary edges, `createBooleanEdgeModel` exposes Z3 Booleans for constraints
-and decodes them to the same `0 | 1` edge map as `createEdgeIndicatorModel`.
-Both models expose `classifyLoopFaces(solution)` to identify faces inside closed loops.
-Use `context.on` and `context.off` for Boolean literals. Keep integer edge
-values when the number itself matters, such as a double bridge in Hashi.
-
 For direct Z3 modeling with your own runtime, use the upstream API. For example,
 this Node.js program finds two distinct digits with a sum of three:
 
