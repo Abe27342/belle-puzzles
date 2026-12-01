@@ -55,18 +55,27 @@ MMMMKLLLFF
 	override build(context: ContextExtended<string>, solver: Solver<string>) {
 		// Omit "O" on purpose as it automatically violates the above 2x2 constraint.
 		const tetrominoes = [
-			TetronimoShapes.T,
-			TetronimoShapes.L,
-			TetronimoShapes.skew,
-			TetronimoShapes.straight,
-		].map((shape) => this.grid.getPolyomino(shape, 'doubleGrid'));
+			{ shape: TetronimoShapes.T, glyph: 'T', color: '#b58ac5' },
+			{ shape: TetronimoShapes.L, glyph: 'L', color: '#e69f50' },
+			{ shape: TetronimoShapes.skew, glyph: 'S', color: '#63ad91' },
+			{ shape: TetronimoShapes.straight, glyph: 'I', color: '#6aaed6' },
+		];
+		const shapes = tetrominoes.map(({ shape }) =>
+			this.grid.getPolyomino(shape, 'doubleGrid')
+		);
 
 		const model = createFaceValueModel(context, solver, this, {
 			// "0" is empty, rest correspond to values in tetrominoes above.
 			values: Array.from({ length: tetrominoes.length + 1 }, (_, i) => i),
-			glyphs: [' ', 'T', 'L', 'S', 'I'],
+			glyphs: [' ', ...tetrominoes.map(({ glyph }) => glyph)],
 			scene: {
-				tile: (shaded) => ({ kind: shaded ? 'shade' : 'blank' }),
+				tile: (value) =>
+					value === 0
+						? { kind: 'blank' }
+						: {
+								kind: 'shade',
+								color: tetrominoes[value - 1].color,
+						  },
 				rooms: this.partition,
 			},
 		});
@@ -110,7 +119,7 @@ MMMMKLLLFF
 				'doubleGrid'
 			);
 			const candidateAssignments: Bool<string>[] = [];
-			for (const [shapeIndex, shape] of tetrominoes.entries()) {
+			for (const [shapeIndex, shape] of shapes.entries()) {
 				const shapeAssignment = shapeIndex + 1;
 				for (const placement of roomPolyomino.placementsForShape(
 					shape
