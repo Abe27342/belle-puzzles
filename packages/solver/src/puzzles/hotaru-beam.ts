@@ -248,8 +248,8 @@ E..S
 				...connectedConstraints(
 					context,
 					directedEdgeAssignments,
-					[startingEdge],
-					(v) => v.eq(assignmentNum)
+					(v) => v.eq(assignmentNum),
+					[startingEdge]
 				)
 			);
 
@@ -278,8 +278,8 @@ E..S
 			...connectedConstraints(
 				context,
 				directedEdges,
-				minimalConnected,
-				(v) => v.eq(1)
+				(v) => v.eq(1),
+				minimalConnected
 			)
 		);
 		return model;

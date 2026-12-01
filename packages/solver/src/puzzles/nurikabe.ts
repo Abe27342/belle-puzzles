@@ -162,30 +162,24 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 			solver.add(SumArray(verticesWithThisAssignment).eq(given.value));
 		}
 
-		// Individual givens do not force an obvious vertex that we can pick as a guaranteed member of the sea.
-		// We make a basic effort here to speed up solving by using the trivial deduction that any vertex with multiple adjacent
-		// non-sea givens must be part of the sea (as else those two would be connected without a separating sea cell)
-		let simplyDeducedSea: GridVertex[] | undefined = undefined;
+		// A cell touching two clues must be sea to keep their islands separate.
+		let simplyDeducedSea: GridVertex | undefined;
 		for (const vertex of grid.vertices()) {
 			let adjacentClues = 0;
 			for (const neighbor of vertex.neighbors()) {
-				if (givenVertices.has(neighbor)) {
-					adjacentClues++;
-				}
+				if (givenVertices.has(neighbor)) adjacentClues++;
 			}
 			if (adjacentClues > 1) {
-				simplyDeducedSea = [vertex];
+				simplyDeducedSea = vertex;
 				break;
 			}
 		}
-
-		// Sea is connected.
 		solver.add(
 			...connectedConstraints(
 				context,
 				islandAssignments,
-				simplyDeducedSea ?? grid.vertices(),
-				isSea
+				isSea,
+				simplyDeducedSea ? [simplyDeducedSea] : undefined
 			)
 		);
 

@@ -183,6 +183,7 @@ export class HashiPuzzle extends CartesianGridPuzzle<HashiSolution> {
 			...connectedConstraints(
 				context,
 				edgeVariables,
+				(v) => v.gt(0),
 				selectedGiven?.vertex.incidentEdges() ?? this.grid.edges()
 			)
 		);

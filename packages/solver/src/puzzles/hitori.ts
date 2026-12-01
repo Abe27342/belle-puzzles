@@ -146,12 +146,14 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 			);
 		}
 
+		const corner = this.grid.getFace([0, 0]);
+		const adjacent = corner.down.isInBounds() ? corner.down : corner.right;
 		solver.add(
 			...connectedConstraints(
 				context,
 				model.variables,
-				[this.grid.getFace([0, 0]), this.grid.getFace([0, 1])],
-				(v) => v.eq(Shade.White)
+				(v) => v.eq(Shade.White),
+				adjacent.isInBounds() ? [corner, adjacent] : undefined
 			)
 		);
 

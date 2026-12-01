@@ -285,8 +285,8 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				...connectedConstraints(
 					context,
 					edgeIndicators,
-					[root],
 					(v) => v,
+					[root],
 					(edge) => links.get(edge) ?? []
 				)
 			);

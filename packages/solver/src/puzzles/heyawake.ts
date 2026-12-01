@@ -109,16 +109,15 @@ BDCCD
 			);
 		}
 
-		const minimalEnabled =
-			Array.from(this.#roomClues).find(
-				([room, { value }]) => room.length > value
-			)?.[0] ?? this.grid.faces();
+		const minimalEnabled = Array.from(this.#roomClues).find(
+			([room, { value }]) => room.length > value
+		)?.[0];
 		solver.add(
 			...connectedConstraints(
 				context,
 				faceIndicators,
-				minimalEnabled,
-				(v) => v.eq(Shade.White)
+				(v) => v.eq(Shade.White),
+				minimalEnabled
 			)
 		);
 
