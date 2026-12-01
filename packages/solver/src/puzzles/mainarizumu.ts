@@ -21,13 +21,17 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<number>
 > {
 	static readonly example = `
-.-.-.-.
-|#<#<#|
-.^.1.2.
-|#<#>#|
-.-.v.-.
-|#>#<#|
-.-.-.-.
+.-.-.-.-.-.
+|#>#|#>#|#|
+.-.v.-.-.-.
+|#|#|#|#|#|
+.v.-.v.-.-.
+|#>#|#|#3#|
+.-.-.-.-.-.
+|#|#|#>#|#|
+.-.-.-.-.-.
+|#|#<#|#|#|
+.-.-.-.-.-.
 `.trim();
 
 	static {
@@ -105,12 +109,54 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 				)
 			);
 		}
-		return createFaceValueModel(context, solver, this, {
+		const model = createFaceValueModel(context, solver, this, {
 			values: Array.from(
 				{ length: this.grid.faceWidth },
 				(_, i) => i + 1
 			),
 			scene: { clues },
 		});
+
+		const { Distinct, And, Or, Implies } = context;
+
+		for (const [edge, clue] of this.clues.entries()) {
+			const faces = [...edge.incidentFaces()].sort((a, b) =>
+				a.center.compare(b.center)
+			);
+			const [f1, f2] = faces;
+			const [var1, var2] = faces.map((f) => model.variables.forceGet(f));
+
+			if (typeof clue === 'number') {
+				solver.add(
+					Or(var1.sub(var2).eq(clue), var2.sub(var1).eq(clue))
+				);
+			} else if (clue === '<' || clue === '^') {
+				solver.add(var1.lt(var2));
+			} else {
+				solver.add(var1.gt(var2));
+			}
+		}
+
+		for (let y = 0; y < this.grid.faceHeight; y++) {
+			solver.add(
+				Distinct(
+					...Array.from({ length: this.grid.faceWidth }, (_, x) =>
+						model.variables.forceGet(this.grid.getFace([x, y]))
+					)
+				)
+			);
+		}
+
+		for (let x = 0; x < this.grid.faceWidth; x++) {
+			solver.add(
+				Distinct(
+					...Array.from({ length: this.grid.faceHeight }, (_, y) =>
+						model.variables.forceGet(this.grid.getFace([x, y]))
+					)
+				)
+			);
+		}
+
+		return model;
 	}
 }
