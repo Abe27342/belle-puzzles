@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`MainarizumuPuzzle solver > should solve for input: example 1`] = `
+"
+.-.-.-.
+|#<#<#|
+.^.1.2.
+|#<#>#|
+.-.v.-.
+|#>#<#|
+.-.-.-.
+"
+`;
+
+exports[`MainarizumuPuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·
+|1<1<1|
+·^·1·2·
+|1<1>1|
+·-·v·-·
+|1>1<1|
+·-·-·-·
+"
+`;

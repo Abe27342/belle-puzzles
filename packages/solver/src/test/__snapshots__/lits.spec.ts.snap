@@ -1,0 +1,42 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`LitsPuzzle solver > should solve for input: example 1`] = `
+"
+AAAAABCCCC
+ADAAABBEEE
+ADAAAABEFF
+ADABBBBEEF
+ADDGGGGEFF
+HHHHHHGFFF
+IIHHHGGFFJ
+KIIKKKLFJJ
+KKKKKKLFFJ
+MMMMKLLLFF
+"
+`;
+
+exports[`LitsPuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·-·-·-·-·-·
+|         | |       |
+· ·-· · · · ·-·-·-·-·
+| | |     |   |     |
+· · · · · ·-· · ·-·-·
+| | |       | | |   |
+· · · ·-·-·-· · ·-· ·
+| | | |       |   | |
+· · ·-·-·-·-·-· ·-· ·
+| |   |       | |   |
+·-·-·-·-·-·-· ·-· · ·
+|           | |     |
+·-·-· · · ·-· · · ·-·
+|   |     |   |   | |
+·-· ·-·-·-·-·-· ·-· ·
+| |   |     | | |   |
+· ·-·-· · · · · ·-· ·
+|           | |   | |
+·-·-·-·-· ·-· ·-· ·-·
+|       | |     |   |
+·-·-·-·-·-·-·-·-·-·-·
+"
+`;
