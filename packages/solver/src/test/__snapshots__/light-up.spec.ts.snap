@@ -17,15 +17,15 @@ exports[`LightUpPuzzle solver > should solve for input: example 1`] = `
 
 exports[`LightUpPuzzle solver > should solve for input: example 2`] = `
 "
-.o..o.....
-...o......
-o.o......o
-.o........
-......o...
-...o...o..
-..o..o..o.
-o...o....o
-........o.
-..o....o..
+#o.#o....#
+...o...#..
+o3o...0..o
+.o2..#...1
+...10#o...
+...o1##o..
+#.o.2o.2o.
+o..#o...#o
+..1.....o.
+0.o...1o.0
 "
 `;

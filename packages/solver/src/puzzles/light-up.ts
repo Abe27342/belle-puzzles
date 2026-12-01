@@ -83,7 +83,11 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 			values: [0, 1],
 			output: this.output,
 			name: (face) => `bulb_${face}`,
-			bind: (output, face, binding) => output.faces.set(face, binding),
+			bind: (output, face, binding) => {
+				if (!this.walls.has(face)) {
+					output.faces.set(face, binding);
+				}
+			},
 			glyphs: () => ({ 0: '.', 1: 'o' }),
 		});
 		const clues: SceneMark[] = [];
