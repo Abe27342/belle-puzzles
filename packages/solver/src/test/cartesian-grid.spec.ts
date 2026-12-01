@@ -296,3 +296,44 @@ it('partitions all connected four-face subsets among the five free tetrominoes e
 	expect(actual).toHaveLength(expected.size);
 	expect(new Set(actual)).toEqual(expected);
 });
+
+it('enumerates only placements contained in an offset room, not its bounding box', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 6, faceHeight: 5 });
+	// Room at (1, 1): the missing top-left corner and central hole
+	// rule out placements that a bounding-box-only search would accept.
+	//  ###
+	// # ##
+	// ####
+	const room = grid.getPolyomino([
+		[2, 1],
+		[3, 1],
+		[4, 1],
+		[1, 2],
+		[3, 2],
+		[4, 2],
+		[1, 3],
+		[2, 3],
+		[3, 3],
+		[4, 3],
+	]);
+	const roomFaces = new Set(room.faces);
+	for (const shape of Object.values(TetronimoShapes)) {
+		const template = grid.getPolyomino(shape, 'doubleGrid');
+		for (const options of [
+			undefined,
+			{ allowRotations: false, allowReflections: false },
+			{ allowRotations: true, allowReflections: false },
+			{ allowRotations: false, allowReflections: true },
+		]) {
+			const expected = [
+				...grid.polyominos(shape, 'doubleGrid', options),
+			].filter((placement) =>
+				placement.faces.every((face) => roomFaces.has(face))
+			);
+			const actual = [...room.placementsForShape(template, options)];
+			expect(actual.map(String).sort()).toEqual(
+				expected.map(String).sort()
+			);
+		}
+	}
+});

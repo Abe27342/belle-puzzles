@@ -59,7 +59,7 @@ MMMMKLLLFF
 			TetronimoShapes.L,
 			TetronimoShapes.skew,
 			TetronimoShapes.straight,
-		];
+		].map((shape) => this.grid.getPolyomino(shape, 'doubleGrid'));
 
 		const model = createFaceValueModel(context, solver, this, {
 			// "0" is empty, rest correspond to values in tetrominoes above.
@@ -105,8 +105,6 @@ MMMMKLLLFF
 					4
 				)
 			);
-			// TODO: We iterate entire grid for each room, when in reality we could get away with the bounding box
-			// of the room to figure out valid placements.
 			const roomPolyomino = this.grid.getPolyomino(
 				room.map((f) => f.center),
 				'doubleGrid'
@@ -114,21 +112,16 @@ MMMMKLLLFF
 			const candidateAssignments: Bool<string>[] = [];
 			for (const [shapeIndex, shape] of tetrominoes.entries()) {
 				const shapeAssignment = shapeIndex + 1;
-				for (const placement of this.grid.polyominos(
-					shape,
-					'doubleGrid'
+				for (const placement of roomPolyomino.placementsForShape(
+					shape
 				)) {
-					if (placement.intersect(roomPolyomino).size === 4) {
-						candidateAssignments.push(
-							And(
-								...placement.faces.map((f) =>
-									model.variables
-										.forceGet(f)
-										.eq(shapeAssignment)
-								)
+					candidateAssignments.push(
+						And(
+							...placement.faces.map((f) =>
+								model.variables.forceGet(f).eq(shapeAssignment)
 							)
-						);
-					}
+						)
+					);
 				}
 			}
 

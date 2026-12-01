@@ -270,58 +270,12 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 	public *polyominos(
 		shape: PointLike[],
 		interpretation: GridInterpretation,
-		options: { allowReflections: boolean; allowRotations: boolean } = {
-			allowReflections: true,
-			allowRotations: true,
-		}
+		options?: PlacementOptions
 	): Iterable<GridPolyomino> {
-		if (shape.length === 0)
-			throw new Error('Cannot place an empty polyomino.');
-		const normalizeToOrigin = (poly: GridPolyomino) => {
-			const shift = Point.origin.subtract(
-				Point.from([poly.left, poly.top])
-			);
-			return shift.equals(Vector.zero) ? poly : poly.translate(shift);
-		};
-		const basePolyomino = normalizeToOrigin(
-			this.getPolyomino(shape, interpretation)
-		);
-
-		for (const point of basePolyomino.points) {
-			if (point.x % 2 !== 0 || point.y % 2 !== 0) {
-				throw new Error(
-					'Polyomino points must refer to same grid object type (face / vertex)'
-				);
-			}
-		}
-
-		const uniqueShapes = new Map<string, GridPolyomino>();
-		const addShape = (poly: GridPolyomino) => {
-			const normalized = normalizeToOrigin(poly);
-			uniqueShapes.set(normalized.toString(), normalized);
-		};
-		const addRotations = (shape: GridPolyomino) => {
-			let current = normalizeToOrigin(shape);
-			for (let i = 0; i < 4; i++) {
-				addShape(current);
-				current = normalizeToOrigin(current.rotate90());
-			}
-		};
-
-		addShape(basePolyomino);
-		if (options.allowRotations) {
-			addRotations(basePolyomino);
-		}
-
-		if (options.allowReflections) {
-			const reflected = basePolyomino.flip();
-			addShape(reflected);
-			if (options.allowRotations) {
-				addRotations(reflected);
-			}
-		}
-
-		for (const poly of uniqueShapes.values()) {
+		for (const poly of orientations(
+			this.getPolyomino(shape, interpretation),
+			options
+		)) {
 			for (
 				let dx = 1;
 				poly.right + dx < this.faceWidth * 2 + 1;
@@ -979,6 +933,45 @@ export class GridPolyomino {
 		return this.toString() === other.toString();
 	}
 
+	/** Yield unique placements of the shape wholly contained in this polyomino. */
+	public *placementsForShape(
+		shape: GridPolyomino,
+		options?: PlacementOptions
+	): Iterable<GridPolyomino> {
+		for (const oriented of orientations(shape, options)) {
+			// Try anchoring the first point of the oriented shape to each cell in this polyomino.
+			// This is a valid placement iff all the remaining cell positions of the shape, when offset, lie within this polyomino.
+			const anchor = oriented.points[0];
+			// minimum and maximum values for the cell in this polyomino that `anchor` gets assigned to.
+			// Coordinates outside these values are impossible by bounding box heuristics.
+			const minX = this.left + (anchor.x - oriented.left);
+			const maxX = this.right - (oriented.right - anchor.x);
+			const minY = this.top + (anchor.y - oriented.top);
+			const maxY = this.bottom - (oriented.bottom - anchor.y);
+			for (const cell of this.points) {
+				if (
+					cell.x < minX ||
+					cell.x > maxX ||
+					cell.y < minY ||
+					cell.y > maxY
+				) {
+					continue;
+				}
+				const offset = cell.subtract(anchor);
+				if (
+					oriented.points.every((p) =>
+						this.#setPoints.has(p.add(offset).toString())
+					)
+				) {
+					yield this.#grid.getPolyomino(
+						oriented.points.map((p) => p.add(offset)),
+						'doubleGrid'
+					);
+				}
+			}
+		}
+	}
+
 	/**
 	 * Rotates this polyomino 90 degrees counterclockwise about the center of its bounding box.
 	 */
@@ -1000,6 +993,54 @@ export class GridPolyomino {
 			'doubleGrid'
 		);
 	}
+}
+
+interface PlacementOptions {
+	allowRotations: boolean;
+	allowReflections: boolean;
+}
+
+/** Unique orientations normalized to a bounding box starting at (0, 0). */
+function orientations(
+	shape: GridPolyomino,
+	options: PlacementOptions = { allowRotations: true, allowReflections: true }
+): Iterable<GridPolyomino> {
+	if (!shape.size) throw new Error('Cannot place an empty polyomino.');
+	const normalizeToOrigin = (poly: GridPolyomino) => {
+		const shift = Point.origin.subtract(poly.topLeft);
+		return shift.equals(Vector.zero) ? poly : poly.translate(shift);
+	};
+	const base = normalizeToOrigin(shape);
+	for (const point of base.points) {
+		if (point.x % 2 !== 0 || point.y % 2 !== 0) {
+			throw new Error(
+				'Polyomino points must refer to same grid object type (face / vertex)'
+			);
+		}
+	}
+
+	const uniqueShapes = new Map<string, GridPolyomino>();
+	const addShape = (poly: GridPolyomino) => {
+		const normalized = normalizeToOrigin(poly);
+		uniqueShapes.set(normalized.toString(), normalized);
+	};
+	const addRotations = (poly: GridPolyomino) => {
+		let current = poly;
+		for (let i = 1; i < 4; i++) {
+			current = current.rotate90();
+			addShape(current);
+		}
+	};
+
+	addShape(base);
+	if (options.allowRotations) addRotations(base);
+
+	if (options.allowReflections) {
+		const reflected = base.flip();
+		addShape(reflected);
+		if (options.allowRotations) addRotations(reflected);
+	}
+	return uniqueShapes.values();
 }
 
 /**
