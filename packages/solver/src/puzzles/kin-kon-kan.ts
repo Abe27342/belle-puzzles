@@ -1,15 +1,18 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
+	connectedConstraints,
 	createVertexPolyominoRooms,
 	createVertexValueModel,
 	Direction,
 	givenAt,
+	GridEdge,
 	outputFactories,
 	parseNumber,
 	parsePolyominoBoard,
 	parseTextGrids,
 	Point,
+	type Bool,
 	type ContextExtended,
 	type GridVertex,
 	type PolyominoBoardSpec,
@@ -193,38 +196,63 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		const beams = new Map(
 			this.pairs.map((pair) => [
 				pair,
-				context.indicators(this.grid.edges(), {
+				context.bools(this.grid.edges(), {
 					name: `beam_${pair.label}`,
 				}),
 			])
 		);
 
-		const graphUtils = context.graphConstraints(this.grid);
-
 		const mirrors = model.variables;
-		const { And, Or, Implies, SumArray } = context;
+		const { And, Or, Implies } = context;
+		// Whether a vertex is used by any beam pair.
+		const usedByVertex = new Map<GridVertex, Bool<string>[]>(
+			Array.from(this.grid.vertices(), (v) => [v, []])
+		);
+		const off = context.Bool.val(false);
+		const on = context.Bool.val(true);
 
 		for (const [pair, edgeIndicators] of beams) {
+			const reflections: Bool<string>[] = [];
+			let minimalEnabled: GridEdge[] | undefined;
 			for (const { vertex, inward } of pair.ends) {
 				// Simulate an indicator edge leaving the grid. This makes boundary conditions easier to handle.
 				const edgeLeavingGrid = this.grid.getEdge(
 					vertex,
 					vertex.translate(inward.scale(-1))
 				);
-				edgeIndicators.set(edgeLeavingGrid, context.Int.val(1));
+				edgeIndicators.set(edgeLeavingGrid, on);
 			}
-			for (const v of this.grid.vertices()) {
+
+			solver.add(
+				...connectedConstraints(
+					context,
+					edgeIndicators,
+					minimalEnabled ?? this.grid.edges(),
+					(v) => v
+				)
+			);
+			for (const [v, uses] of usedByVertex) {
 				const mirror = mirrors.forceGet(v);
 				const getEdgeVar = (dir: Vector) =>
 					edgeIndicators.get(
 						this.grid.getEdge(v, v.translate(dir))
-					) ?? context.Int.val(0);
+					) ?? off;
 				const edges = {
 					N: getEdgeVar(Direction.N),
 					E: getEdgeVar(Direction.E),
 					S: getEdgeVar(Direction.S),
 					W: getEdgeVar(Direction.W),
 				};
+				const used = Or(edges.N, edges.E, edges.S, edges.W);
+				uses.push(used);
+				if (pair.reflections !== undefined) {
+					const isMirror = mirror.neq(Mirror.Empty);
+					// We push two expressions here as if the mirror is hit multiple times, it should count for multiple hits.
+					reflections.push(
+						isMirror.and(edges.N),
+						isMirror.and(edges.S)
+					);
+				}
 
 				// Bind mirror type to the pattern of edges around it.
 				solver.add(
@@ -244,17 +272,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 			}
 
 			if (pair.reflections !== undefined) {
-				solver.add(
-					context.Exactly(
-						[...this.grid.vertices()].map((v) =>
-							And(
-								mirrors.forceGet(v).neq(Mirror.Empty),
-								graphUtils.degree(v, edgeIndicators).gt(0)
-							)
-						),
-						pair.reflections
-					)
-				);
+				solver.add(context.Exactly(reflections, pair.reflections));
 			}
 		}
 
@@ -267,15 +285,11 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 			);
 		}
 
-		for (const v of this.grid.vertices()) {
+		for (const [v, uses] of usedByVertex) {
 			solver.add(
 				Implies(
 					mirrors.forceGet(v).neq(Mirror.Empty),
-					context.Some(
-						[...beams.values()].flatMap((edgeIndicators) =>
-							graphUtils.degree(v, edgeIndicators).gt(0)
-						)
-					)
+					context.Some(uses)
 				)
 			);
 		}

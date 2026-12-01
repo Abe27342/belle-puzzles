@@ -1,10 +1,22 @@
 import { expect, it } from 'vitest';
 import { createConstraintExtensions } from '../lib/index.js';
 import { KinKonKanPuzzle, Mirror } from '../puzzles/kin-kon-kan.js';
-import { z3 } from '../runtime/index.js';
+import { solve, z3 } from '../runtime/index.js';
 import { describeSuiteFromTestData } from './utils.js';
 
-describeSuiteFromTestData(KinKonKanPuzzle);
+describeSuiteFromTestData(KinKonKanPuzzle, [
+	[
+		'Double mirror hit',
+		`
+    +---+
+    |FFG|
+[A5]|FHI|
+    |FFF|
+    +---+
+    .[A5].
+`,
+	],
+]);
 
 const input = '[A0].\n+--+\nB|LL|A\n.|RR|B\n+--+\n..';
 
@@ -34,7 +46,9 @@ it('parses only the framed interior as a polyomino grid', () => {
 });
 
 it('gives each pair independent indicators but keys solutions only on mirrors', async () => {
-	const puzzle = KinKonKanPuzzle.fromText(input);
+	const puzzle = KinKonKanPuzzle.fromText(
+		'[A0].\n+--+\n|LL|B\n|RR|B\n+--+\nA.'
+	);
 	const context = new z3.Context<string>('kin-kon-kan');
 	const solver = new context.Solver();
 	const model = puzzle.build(
@@ -44,10 +58,10 @@ it('gives each pair independent indicators but keys solutions only on mirrors', 
 	const [a, b] = puzzle.pairs;
 	expect(a.reflections).toBe(0);
 	expect(b.reflections).toBeUndefined();
-	const edge = puzzle.grid.getEdge([0, 0], [1, 0]);
+	const edge = puzzle.grid.getEdge([1, 0], [1, 1]);
 	for (const [pair, value] of [
-		[a, 0],
-		[b, 1],
+		[a, false],
+		[b, true],
 	] as const) {
 		const indicators = model.beams.get(pair);
 		if (!indicators) throw new Error('Missing beam');
@@ -56,6 +70,16 @@ it('gives each pair independent indicators but keys solutions only on mirrors', 
 	expect(await solver.check()).toBe('sat');
 	expect([...model.keyAssignments]).toEqual([...model.variables.values()]);
 	expect(model.variables.size).toBe(4);
+});
+
+it('counts a corner reflection between two gutter endpoints without an interior edge', async () => {
+	const puzzle = KinKonKanPuzzle.fromText('[A1]\n+-+\nA|L|\n+-+');
+	const result = await solve(puzzle);
+	expect(result.status).toBe('sat');
+	if (result.status === 'sat')
+		expect(result.solution.get(puzzle.grid.getVertex([0, 0]))).toBe(
+			Mirror.Slash
+		);
 });
 
 it('draws mirrors on the board, and prints each endpoint as entered in its gutter', () => {

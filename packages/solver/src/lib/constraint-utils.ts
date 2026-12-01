@@ -101,6 +101,16 @@ export function createConstraintExtensions<Name extends string>(
 		trueVar,
 		ints,
 		indicators,
+		bools<TKey>(keys: Iterable<TKey>, { name = '' } = {}) {
+			const map = createForceGetMap<TKey, Bool<Name>>();
+			for (const key of keys) {
+				map.set(
+					key,
+					context.Bool.const(`${name}_${key}_${crypto.randomUUID()}`)
+				);
+			}
+			return map;
+		},
 	};
 
 	return {
@@ -140,11 +150,14 @@ export function createConstraintExtensions<Name extends string>(
  * E.g. closed-loop puzzles frequently use edge indicator variables, which results in this function operating on the {@link https://en.wikipedia.org/wiki/Line_graph | line graph}
  * (such that "vertex" variable naming in the code below actually refers to edges in the original puzzle graph).
  */
-export function* connectedConstraints<T extends HasNeighbors<T>>(
+export function* connectedConstraints<
+	T extends HasNeighbors<T>,
+	TVar = Arith<string>
+>(
 	context: ContextExtended<string>,
-	valueVariables: ForceGetMap<HasNeighbors<T>, Arith<string>>,
+	valueVariables: ForceGetMap<HasNeighbors<T>, TVar>,
 	minimalEnabledVariables: Iterable<HasNeighbors<T>>,
-	good: (v: Arith<string>) => Bool<string> = (v) => v.gt(0)
+	good: (v: TVar) => Bool<string> = (v) => (v as Arith<string>).gt(0)
 ) {
 	const { Or, And, Implies, Iff, Not } = context;
 
