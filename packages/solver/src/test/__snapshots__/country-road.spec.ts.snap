@@ -1,0 +1,51 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CountryRoadPuzzle solver > should solve for input: example 1`] = `
+"
+AAABBBBAAA
+BCCCCDDDDB
+BCCCCDDDDB
+DDDAAAACCC
+DDDAAAACCC
+BCCCCDDDDB
+BCCCCDDDDB
+AAABBBBAAA
+AAABBBBAAA
+DCCCCDDDDC
+
+1......2..
+..........
+..........
+...1......
+..........
+.........1
+..........
+3.........
+..........
+.....3....
+"
+`;
+
+exports[`CountryRoadPuzzle solver > should solve for input: example 2`] = `
+"
+1 · ·-·-·-·-· 2 ·-·
+    |       |   | |
+·-· ·-·-· ·-· ·-· ·
+| |     | |   |   |
+· ·-·-·-· ·-·-· · ·
+|                 |
+·-·-· 1 · · · ·-· ·
+    |         | | |
+·-·-· · · · ·-· ·-·
+|           |      
+·-·-·-·-· ·-· ·-· 1
+        | |   | |  
+· ·-·-·-· ·-·-· ·-·
+  |               |
+3-· · ·-·-· · ·-·-·
+|     |   |   |    
+· · · ·-· ·-· ·-·-·
+|       |   |     |
+·-·-·-·-· 3 ·-·-·-·
+"
+`;
