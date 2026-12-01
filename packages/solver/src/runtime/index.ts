@@ -53,7 +53,7 @@ export class SolverSession<
 				);
 				this.#solver.add(
 					alternatives.length === 0
-						? this.#context.Bool.val(false)
+						? this.#context.off
 						: this.#context.Or(...alternatives)
 				);
 			}

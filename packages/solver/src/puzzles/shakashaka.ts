@@ -293,7 +293,7 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 						faceAssignments.forceGet(face),
 						assignmentsSatisfying((cell) => cell.hasWhiteEdge(edge))
 				  )
-				: context.falseVar;
+				: context.off;
 		};
 		const { N, E, S, W } = Direction;
 		for (const vertex of this.grid.vertices()) {

@@ -209,8 +209,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		const usedByVertex = new Map<GridVertex, Bool<string>[]>(
 			Array.from(this.grid.vertices(), (v) => [v, []])
 		);
-		const off = context.Bool.val(false);
-		const on = context.Bool.val(true);
+		const { off, on } = context;
 
 		for (const [pair, edgeIndicators] of beams) {
 			const reflections: Bool<string>[] = [];

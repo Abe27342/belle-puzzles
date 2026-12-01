@@ -5,8 +5,8 @@ import {
 	CartesianGridPuzzle,
 	constant,
 	ContextExtended,
-	createEdgeIndicatorModel,
-	EdgeIndicatorModel,
+	createBooleanEdgeModel,
+	BooleanEdgeModel,
 	EdgeIndicatorSolution,
 	GridFace,
 	outputFactories,
@@ -41,7 +41,7 @@ interface ConstructionGiven {
 	value: number;
 }
 
-type ShikakuModel = EdgeIndicatorModel;
+type ShikakuModel = BooleanEdgeModel;
 
 type ShikakuSolution = EdgeIndicatorSolution;
 
@@ -115,7 +115,7 @@ export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
 		const grid = this.grid;
 		const { And, Or, Bound, If, SumArray, Not, All, Iff, Sum } = context;
 
-		const model = createEdgeIndicatorModel(context, solver, this);
+		const model = createBooleanEdgeModel(context, this);
 		model.renderScene = createRegionSceneRenderer(
 			grid,
 			this.#givens.map(({ face, value }) =>
@@ -150,12 +150,12 @@ export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
 		for (const edge of this.grid.edges()) {
 			const edgeVar = edgeIndicators.forceGet(edge);
 			if (edge.isOnBoundary()) {
-				solver.add(edgeVar.eq(1));
+				solver.add(edgeVar);
 			} else {
 				const [a, b] = Array.from(edge.incidentFaces(), (f) =>
 					faceAssignments.forceGet(f)
 				);
-				solver.add(Iff(edgeVar.eq(1), a.neq(b)));
+				solver.add(Iff(edgeVar, a.neq(b)));
 			}
 		}
 

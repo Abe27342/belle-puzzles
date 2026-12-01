@@ -3,12 +3,12 @@ import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createEdgeIndicatorModel,
+	createBooleanEdgeModel,
 	parseNumber,
 	parseTextGrids,
 	Point,
 	type VertexGridSizeProps,
-	type EdgeIndicatorModel,
+	type BooleanEdgeModel,
 	type EdgeIndicatorSolution,
 	type Solver,
 	type TextGridVisitor,
@@ -121,8 +121,8 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 	public override build(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): EdgeIndicatorModel {
-		const model = createEdgeIndicatorModel(context, solver, this);
+	): BooleanEdgeModel {
+		const model = createBooleanEdgeModel(context, this);
 		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ vertex, assignment }) => [
@@ -162,21 +162,23 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 			const [a, b] = edge.vertices.map((v) =>
 				pathAssignments.forceGet(v)
 			);
-			solver.add(Implies(edgeVariables.forceGet(edge).eq(1), a.eq(b)));
+			solver.add(Implies(edgeVariables.forceGet(edge), a.eq(b)));
 		}
 
-		const graphConstraints = context.graphConstraints(this.grid);
 		for (const vertex of this.grid.vertices()) {
-			const degree = graphConstraints.degree(vertex, edgeVariables);
-			if (this.#givenVertices.has(vertex)) {
-				solver.add(degree.eq(1));
-			} else {
-				// TODO: Wikipedia mentions not all variants of numberlink enforce all vertices are used.
-				// This should be possible to implement by relaxing this constraint to allow degree 0.
-				// If doing this, probably makes sense to update the parser to include a config object
-				// so that the person using the solver can say whether or not they want the constraint that all cells are used.
-				solver.add(degree.eq(2));
-			}
+			const incident = Array.from(vertex.incidentEdges(), (edge) =>
+				edgeVariables.forceGet(edge)
+			);
+			// TODO: Wikipedia mentions not all variants of numberlink enforce all vertices are used.
+			// This should be possible to implement by relaxing this constraint to allow degree 0.
+			// If doing this, probably makes sense to update the parser to include a config object
+			// so that the person using the solver can say whether or not they want the constraint that all cells are used.
+			solver.add(
+				context.Exactly(
+					incident,
+					this.#givenVertices.has(vertex) ? 1 : 2
+				)
+			);
 		}
 
 		return model;

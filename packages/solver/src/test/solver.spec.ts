@@ -8,6 +8,7 @@ import {
 	CartesianGridGraph,
 	constant,
 	createValueDecoder,
+	createBooleanEdgeModel,
 	createEdgeIndicatorModel,
 	createEdgeValueModel,
 	createGraphModel,
@@ -152,12 +153,29 @@ it('loads the shared Z3 runtime and solves constraints', async () => {
 	expect(await solver.check()).toBe('sat');
 }, 15000);
 
+it('enumerates a free Boolean edge as two numeric solutions', async () => {
+	const grid = new CartesianGridGraph({ vertexWidth: 2, vertexHeight: 1 });
+	const [edge] = grid.edges();
+	const session = new SolverSession({
+		build: (context) => createBooleanEdgeModel(context, { grid }),
+	});
+	const values = new Set<number>();
+	for (let i = 0; i < 2; i++) {
+		const result = await session.nextSolution();
+		if (result.status !== 'sat')
+			throw new Error('Expected an edge solution');
+		const value = result.solution.get(edge);
+		if (value === undefined) throw new Error('Expected a decoded edge');
+		values.add(value);
+		expect(result.output.edges.get(edge)).toBe(value ? '-' : ' ');
+	}
+	expect(values).toEqual(new Set([0, 1]));
+	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
+});
+
 it('classifies faces between nested edge loops, excluding the hole', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 3 });
 	const context = new z3.Context<string>('loop-faces');
-	const model = createEdgeIndicatorModel(context, new context.Solver(), {
-		grid,
-	});
 	const center = grid.getFace([1, 1]);
 	const inner = new Set(center.incidentEdges());
 	const solution = new Map(
@@ -167,10 +185,15 @@ it('classifies faces between nested edge loops, excluding the hole', () => {
 				[edge, edge.isOnBoundary() || inner.has(edge) ? 1 : 0] as const
 		)
 	);
-	const faces = new Map(model.classifyLoopFaces(solution));
-	expect(faces.size).toBe(9);
-	for (const face of grid.faces())
-		expect(faces.get(face)).toBe(face !== center);
+	for (const model of [
+		createEdgeIndicatorModel(context, new context.Solver(), { grid }),
+		createBooleanEdgeModel(context, { grid }),
+	]) {
+		const faces = new Map(model.classifyLoopFaces(solution));
+		expect(faces.size).toBe(9);
+		for (const face of grid.faces())
+			expect(faces.get(face)).toBe(face !== center);
+	}
 });
 
 it('supports sparse integer edge domains with orientation-specific glyphs', async () => {

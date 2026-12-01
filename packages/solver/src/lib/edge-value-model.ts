@@ -1,4 +1,7 @@
-import type { Context, Solver } from 'z3-solver';
+import type { Bool, Context, Solver } from 'z3-solver';
+import { createGraphOutput, variable } from './graph-output.js';
+import type { BuiltPuzzle } from './puzzle.js';
+import { createForceGetMap, type ForceGetMap } from './utils.js';
 import type { CartesianGraphTypes, GridEdge, GridFace } from './graph/index.js';
 import {
 	createValueModel,
@@ -25,7 +28,14 @@ export interface EdgeValueOptions<T extends number> {
 
 export type EdgeIndicatorSolution = EdgeValueSolution<0 | 1>;
 
-export interface EdgeIndicatorModel extends EdgeValueModel<0 | 1> {
+export interface BooleanEdgeModel
+	extends BuiltPuzzle<CartesianGraphTypes, EdgeIndicatorSolution>, LoopFaceClassifier {
+	variables: ForceGetMap<GridEdge, Bool<string>>;
+}
+
+export type EdgeIndicatorModel = EdgeValueModel<0 | 1> & LoopFaceClassifier;
+
+interface LoopFaceClassifier {
 	/**
 	 * Classify each face of this grid against the closed loops in a decoded solution.
 	 * A face is inside if a ray from its center crosses an odd number of active edges.
@@ -36,7 +46,47 @@ export interface EdgeIndicatorModel extends EdgeValueModel<0 | 1> {
 	): Iterable<readonly [face: GridFace, inside: boolean]>;
 }
 
-/** Preset for puzzles uniquely determined by the presence or absence of edges. */
+/**
+ * Boolean edge variables, decoded to 0 or 1 for solution consumers.
+ *
+ * Using this over indicator variables can be faster for certain types of puzzles,
+ * depending on the constraints. This tends to be more dramatic the closer to true boolean logic
+ * the constraints are.
+ */
+export function createBooleanEdgeModel(
+	context: Context<string>,
+	props: GridValueModelProps
+): BooleanEdgeModel {
+	const { grid } = props;
+	const variables = createForceGetMap<GridEdge, Bool<string>>();
+	const output = createGraphOutput<CartesianGraphTypes>(props.output);
+	for (const edge of grid.edges()) {
+		const enabled = context.Bool.const(edge.toString());
+		variables.set(edge, enabled);
+		output.edges.set(
+			edge,
+			variable(enabled, context.isTrue, (active) =>
+				active ? (edge.isHorizontal ? '-' : '|') : ' '
+			)
+		);
+	}
+	return {
+		variables,
+		output,
+		classifyLoopFaces: createLoopFaceClassifier(grid),
+		keyAssignments: [...variables.values()],
+		decodeSolution(model) {
+			return new Map(
+				Array.from(variables, ([edge, enabled]) => [
+					edge,
+					context.isTrue(model.eval(enabled, true)) ? 1 : 0,
+				])
+			);
+		},
+	};
+}
+
+/** Integer indicators for constraints that use arithmetic edge values. */
 export function createEdgeIndicatorModel(
 	context: Context<string>,
 	solver: Solver<string>,
@@ -49,20 +99,24 @@ export function createEdgeIndicatorModel(
 			vertical: [' ', '|'],
 		},
 	});
-	const { grid } = props;
 	return {
 		...model,
-		*classifyLoopFaces(solution) {
-			for (let y = 0; y < grid.faceHeight; y++) {
-				let inside = false;
-				for (let x = 0; x < grid.faceWidth; x++) {
-					const face = grid.getFace([x, y]);
-					if (solution.get(face.namedEdges.left) === 1)
-						inside = !inside;
-					yield [face, inside] as const;
-				}
+		classifyLoopFaces: createLoopFaceClassifier(props.grid),
+	};
+}
+
+function createLoopFaceClassifier(
+	grid: GridValueModelProps['grid']
+): LoopFaceClassifier['classifyLoopFaces'] {
+	return function* (solution) {
+		for (let y = 0; y < grid.faceHeight; y++) {
+			let inside = false;
+			for (let x = 0; x < grid.faceWidth; x++) {
+				const face = grid.getFace([x, y]);
+				if (solution.get(face.namedEdges.left) === 1) inside = !inside;
+				yield [face, inside] as const;
 			}
-		},
+		}
 	};
 }
 
