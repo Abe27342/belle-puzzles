@@ -25,6 +25,25 @@ function renderActiveEdges<T extends 1 | 2>(
 	};
 }
 
+/** Room dividers for grids whose vertices represent displayed cells. */
+export function* cellRoomBorders(
+	grid: CartesianGridGraph,
+	rooms: PolyominoRooms<GridVertex>
+): Iterable<SceneMark> {
+	for (const edge of grid.edges()) {
+		const [a, b] = edge.vertices;
+		if (rooms.sameRoom(a, b)) continue;
+		const [x, y] = a.center.add([1, 1]);
+		yield {
+			kind: 'border',
+			side: edge.isHorizontal ? 'right' : 'bottom',
+			x,
+			y,
+			layer: 'given',
+		};
+	}
+}
+
 /**
  * Use for paths through cell centers, such as Masyu loops or Hashi bridges.
  * Each solver vertex is displayed as a cell; an edge value of 2 draws a double segment.
@@ -40,20 +59,7 @@ export function createCellPathSceneRenderer(
 	const givens = clues.map(([vertex, tile]) =>
 		givenAt(vertex.center.add([1, 1]), tile)
 	);
-	if (rooms) {
-		for (const edge of grid.edges()) {
-			const [a, b] = edge.vertices;
-			if (rooms.sameRoom(a, b)) continue;
-			const [x, y] = a.center.add([1, 1]);
-			givens.push({
-				kind: 'border',
-				side: edge.isHorizontal ? 'right' : 'bottom',
-				x,
-				y,
-				layer: 'given',
-			});
-		}
-	}
+	if (rooms) givens.push(...cellRoomBorders(grid, rooms));
 	return renderActiveEdges<1 | 2>(
 		{ faceWidth: grid.vertexWidth, faceHeight: grid.vertexHeight },
 		givens,

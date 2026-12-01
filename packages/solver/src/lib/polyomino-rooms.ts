@@ -28,19 +28,22 @@ export interface PolyominoBoardSpec extends FaceGridSizeProps {
 	}[];
 }
 
-/** Parse two blank-line-separated grids: room labels first, numeric clues (or dots) second. */
-export function parsePolyominoBoard(text: string): PolyominoBoardSpec {
+/** Parse room labels, optionally followed by a second grid of numeric clues (the default). */
+export function parsePolyominoBoard(
+	text: string,
+	{ clueGrid = true } = {}
+): PolyominoBoardSpec {
 	const polyominoGrid = new Map<string, string>();
 	const givens: PolyominoBoardSpec['givens'] = [];
 	const { width, height } = parseTextGrids(
 		text,
 		([label, clue], coord) => {
 			polyominoGrid.set(JSON.stringify(coord), label);
-			if (!isEmptyGridCharacter(clue)) {
+			if (clue !== undefined && !isEmptyGridCharacter(clue)) {
 				givens.push({ coord, value: parseNumber(clue, coord) });
 			}
 		},
-		{ gridCount: 2 }
+		{ gridCount: clueGrid ? 2 : 1 }
 	);
 	return { faceWidth: width, faceHeight: height, polyominoGrid, givens };
 }

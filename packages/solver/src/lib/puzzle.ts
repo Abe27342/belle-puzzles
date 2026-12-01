@@ -87,11 +87,19 @@ export interface ContextExtended<Name extends string> extends Context<Name> {
 
 	/**
 	 * Like {@link ints}, but creates indicator variables that are constrained to be 0 or 1.
+	 *
+	 * If numeric values are not required, consider using {@link bools} instead.
 	 */
 	indicators: <TKey>(
 		keys: Iterable<TKey>,
 		options?: Partial<{ name: string }>
 	) => ForceGetMap<TKey, Arith<Name>>;
+
+	/** Create a fresh Boolean indicator per key, without integer domain constraints. */
+	bools: <TKey>(
+		keys: Iterable<TKey>,
+		options?: { name?: string }
+	) => ForceGetMap<TKey, Bool<Name>>;
 
 	/**
 	 * Expressions for constraints and expressions related to a planar graph structure.

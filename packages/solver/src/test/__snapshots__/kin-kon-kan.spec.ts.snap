@@ -1,0 +1,52 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`KinKonKanPuzzle solver > should solve for input: Double mirror hit 1`] = `
+"
+    +---+
+    |FFG|
+[A5]|FHI|
+    |FFF|
+    +---+
+    .[A5].
+"
+`;
+
+exports[`KinKonKanPuzzle solver > should solve for input: Double mirror hit 2`] = `
+"
+./\\
+.//
+...
+"
+`;
+
+exports[`KinKonKanPuzzle solver > should solve for input: example 1`] = `
+"
+.[F3][B2][B2].[G3]...
+    +---------+
+    |GGHHHGGGG|
+[E3]|GGHHHGGGG|
+[A2]|GGHHHIJJJ|
+[A2]|GGKKKIJJJ|
+[G3]|HHHLMIJJJ|[H2]
+[H2]|HHHLNNNOO|[C2]
+    |HHHLPPPOO|[C2]
+    |QQQQPPPOO|[F3]
+    |QQQQPPPOO|
+    +---------+
+	 .....[D2][D2][E3].
+"
+`;
+
+exports[`KinKonKanPuzzle solver > should solve for input: example 2`] = `
+"
+.........
+.\\.....\\.
+....\\....
+....//\\..
+..../....
+..../....
+..\\/\\....
+.\\.....\\.
+.........
+"
+`;
