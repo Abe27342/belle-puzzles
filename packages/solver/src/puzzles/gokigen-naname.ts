@@ -193,7 +193,7 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 								const diagonalNeighbor =
 									vertex.translate(direction);
 								if (!diagonalNeighbor.isInBounds()) {
-									return context.falseVar;
+									return context.off;
 								}
 
 								return vertexRanks

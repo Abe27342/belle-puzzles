@@ -33,8 +33,10 @@ export function createConstraintExtensions<Name extends string>(
 
 	const All: (arr: Bool<Name>[]) => Bool<Name> = (arr) => And(...arr);
 
+	const off = context.Bool.val(false);
+	const on = context.Bool.val(true);
 	const Some: (arr: Bool<Name>[]) => Bool<Name> = (arr) =>
-		AtLeast([context.Bool.val(false), ...arr], 1);
+		AtLeast([off, ...arr], 1);
 
 	const In: (a: Arith<Name>, arr: Iterable<number>) => Bool<Name> = (
 		a,
@@ -42,17 +44,17 @@ export function createConstraintExtensions<Name extends string>(
 	) => Or(...Array.from(arr, (x) => a.eq(x)));
 
 	const Exactly: (args: Bool<Name>[], k: number) => Bool<Name> = (args, k) =>
-		AtLeast(ensureNonEmpty(args), k).and(AtMost(ensureNonEmpty(args), k));
+		args.length === 0
+			? context.Bool.val(k === 0)
+			: AtLeast(ensureNonEmpty(args), k).and(
+					AtMost(ensureNonEmpty(args), k)
+			  );
 
 	const None: (arr: Bool<Name>[]) => Bool<Name> = (arr) =>
 		And(...arr.map((x) => x.not()));
 
 	const zero = context.Int.const('zero');
 	solver.add(zero.eq(0));
-	const falseVar = context.Bool.const('falseVar');
-	solver.add(falseVar.eq(false));
-	const trueVar = context.Bool.const('trueVar');
-	solver.add(trueVar.eq(true));
 
 	const ints = <TKey>(
 		keys: Iterable<TKey>,
@@ -97,8 +99,8 @@ export function createConstraintExtensions<Name extends string>(
 			Sum(...ensureNonEmpty(arr.length > 0 ? arr : [zero])),
 		In,
 		zero,
-		falseVar,
-		trueVar,
+		off,
+		on,
 		ints,
 		indicators,
 		bools<TKey>(keys: Iterable<TKey>, { name = '' } = {}) {
@@ -322,7 +324,7 @@ function visibleCountConstraint(
 ) {
 	const terms: Arith<string>[] = [context.Int.val(1)];
 	for (const ray of rays) {
-		let visible = context.Bool.val(true);
+		let visible = context.on;
 		let steps = 0;
 		for (const step of ray) {
 			visible = visible.and(step);

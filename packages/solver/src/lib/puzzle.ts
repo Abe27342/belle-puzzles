@@ -68,12 +68,12 @@ export interface ContextExtended<Name extends string> extends Context<Name> {
 	/**
 	 * Constant expression representing the boolean value false.
 	 */
-	falseVar: Bool<Name>;
+	off: Bool<Name>;
 
 	/**
 	 * Constant expression representing the boolean value true.
 	 */
-	trueVar: Bool<Name>;
+	on: Bool<Name>;
 
 	/**
 	 * Create an integer variable for each key in some iterable, and return a {@link ForceGetMap} for the result.
