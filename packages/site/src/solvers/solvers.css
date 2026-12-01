@@ -16,6 +16,7 @@
 }
 
 .solver-area {
+	position: relative;
 	box-sizing: border-box;
 	display: grid;
 	grid-template-columns: max-content minmax(0, var(--solver-input-share, 1fr)) 8px minmax(
@@ -173,6 +174,8 @@
 }
 
 .solver-input textarea {
+	display: block;
+	margin-block: 1rem;
 	box-sizing: border-box;
 	width: 100%;
 	padding: 0.75rem;
@@ -215,11 +218,41 @@
 	margin: 0.5rem 0 0;
 }
 
+.solver-share-announcer {
+	display: contents;
+}
+
+.solver-share-overlay {
+	position: absolute;
+	grid-column: 2 / -1;
+	grid-row: 1 / -1;
+	inset: 0;
+	z-index: 1;
+	display: grid;
+	align-items: center;
+	justify-items: center;
+	background: rgb(24 59 50 / 35%);
+}
+
+.solver-share-notice {
+	max-width: calc(100% - 3rem);
+	padding: 0.85rem 1.25rem;
+	border: 1px solid #b5c8b7;
+	border-radius: 0.5rem;
+	background: #eaf1e8;
+	color: #164a41;
+	box-shadow: 0 0.5rem 1.5rem rgb(24 59 50 / 18%);
+}
+
+.solver-share-notice input {
+	max-width: 100%;
+}
+
 .solver-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.75rem;
-	margin: 1rem 0;
+	margin-bottom: 1rem;
 }
 
 .solver-area button {
@@ -286,6 +319,7 @@
 	overflow-wrap: normal;
 }
 
+.solver-input-controls,
 .solver-solution-controls,
 .solver-solution-controls fieldset {
 	display: flex;
@@ -300,6 +334,7 @@
 	margin: 0;
 }
 
+.solver-input-controls label,
 .solver-solution-controls label {
 	margin: 0;
 }
@@ -319,7 +354,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
 	.solver-copy-confirmation {
-		animation: solver-copy-fade 0.5s ease-in-out both;
+		animation: solver-copy-fade ease-in-out both;
 	}
 }
 
@@ -458,6 +493,16 @@
 }
 
 @media (max-width: 640px) {
+	.solver-share-overlay {
+		grid-column: 1;
+		grid-row: 2 / -1;
+		align-items: start;
+	}
+
+	.solver-share-notice {
+		position: sticky;
+		top: 40vh;
+	}
 	.solver-site-layout {
 		height: auto;
 		min-height: 100vh;

@@ -3,6 +3,7 @@ import type { PuzzleScene } from '@belle-puzzles/solver';
 import type { SolverSolution } from './protocol';
 import type { SolutionFormat } from '../store/solutionFormat';
 import { renderPenpaScene } from './penpaRenderer';
+import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 
 function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
 	const [image, setImage] = React.useState<{
@@ -72,7 +73,10 @@ export function SolutionView({
 	>();
 	React.useEffect(() => {
 		if (!copyNotice || copyNotice === 'failed') return;
-		const timer = window.setTimeout(() => setCopyNotice(undefined), 1000);
+		const timer = window.setTimeout(
+			() => setCopyNotice(undefined),
+			copyConfirmationMs
+		);
 		return () => window.clearTimeout(timer);
 	}, [copyNotice]);
 	return (
@@ -117,6 +121,7 @@ export function SolutionView({
 						: copyNotice && (
 								<span
 									className="solver-copy-confirmation"
+									style={copyConfirmationStyle}
 									key={copyNotice.sequence}
 								>
 									Solution text copied.

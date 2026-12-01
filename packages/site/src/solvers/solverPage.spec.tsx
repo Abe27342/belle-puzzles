@@ -74,6 +74,117 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
+	it('shares the current draft from the button and save shortcuts without solving', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal(
+			'navigator',
+			Object.create(navigator, {
+				clipboard: { value: { writeText } },
+			})
+		);
+		const page = render(<SolverPage puzzleType="Sudoku" />);
+		const input = screen.getByLabelText('Puzzle text');
+		const prefix = `${window.location.origin}/solvers/sudoku#grid=v1.text.`;
+		fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+		expect(
+			await screen.findByText('URL copied to clipboard.')
+		).toBeVisible();
+		expect(writeText).toHaveBeenLastCalledWith(prefix);
+		expect(window.location.hash).toBe('#grid=v1.text.');
+		fireEvent.keyDown(input, { key: 'Escape' });
+		expect(
+			screen.queryByText('URL copied to clipboard.')
+		).not.toBeInTheDocument();
+		const draft = '  [3\\4]+#%..\n ·  ';
+		fireEvent.change(input, { target: { value: draft } });
+		expect(window.location.hash).toBe('#grid=v1.text.');
+		for (const modifier of ['ctrlKey', 'metaKey']) {
+			await act(async () => {
+				expect(
+					fireEvent.keyDown(input, { key: 's', [modifier]: true })
+				).toBe(false);
+			});
+			expect(writeText).toHaveBeenLastCalledWith(
+				prefix + encodeURIComponent(draft)
+			);
+			expect(window.location.hash).toBe(
+				'#grid=v1.text.' + encodeURIComponent(draft)
+			);
+		}
+		expect(
+			fireEvent.keyDown(input, {
+				key: 's',
+				ctrlKey: true,
+				shiftKey: true,
+			})
+		).toBe(true);
+		page.unmount();
+		expect(fireEvent.keyDown(window, { key: 's', ctrlKey: true })).toBe(
+			true
+		);
+		expect(writeText).toHaveBeenCalledTimes(3);
+
+		render(
+			<MemoryRouter
+				initialEntries={[
+					new URL(writeText.mock.lastCall![0]).pathname +
+						new URL(writeText.mock.lastCall![0]).hash,
+				]}
+			>
+				<Routes>
+					<Route
+						path="/solvers/:puzzleType"
+						element={<SolverRoute />}
+					/>
+				</Routes>
+			</MemoryRouter>
+		);
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue(draft);
+		expect(createSolverClient).not.toHaveBeenCalled();
+	});
+
+	it('ignores unknown fragments, reports malformed shared grids, and accepts an empty grid', () => {
+		const page = render(
+			<SolverPage
+				puzzleType="Sudoku"
+				initialText="draft"
+				hash="#grid=v2.text.%"
+			/>
+		);
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue('draft');
+		page.rerender(
+			<SolverPage puzzleType="Sudoku" hash="#grid=v1.text.%" />
+		);
+		expect(screen.getByRole('alert')).toHaveTextContent(
+			'Invalid puzzle URL'
+		);
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue('draft');
+		page.rerender(<SolverPage puzzleType="Sudoku" hash="#grid=v1.text." />);
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue('');
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('offers a manual share URL when clipboard access fails', async () => {
+		const writeText = vi.fn().mockRejectedValue(new Error('Denied'));
+		vi.stubGlobal(
+			'navigator',
+			Object.create(navigator, { clipboard: { value: { writeText } } })
+		);
+		render(<SolverPage puzzleType="Sudoku" initialText="." />);
+		fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+		expect(await screen.findByLabelText('Puzzle URL')).toHaveValue(
+			`${window.location.origin}/solvers/sudoku#grid=v1.text..`
+		);
+		expect(
+			screen.queryByText('URL copied to clipboard.')
+		).not.toBeInTheDocument();
+		const manualUrl = screen.getByLabelText('Puzzle URL');
+		fireEvent.click(manualUrl);
+		expect(manualUrl).toBeVisible();
+		fireEvent.click(manualUrl.closest('.solver-share-overlay')!);
+		expect(manualUrl).not.toBeInTheDocument();
+	});
 	const scene = { faceWidth: 1, faceHeight: 1, marks: [] };
 	function setupDiagram() {
 		const createObjectURL = vi.fn(() => 'blob:diagram');
