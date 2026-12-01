@@ -82,6 +82,25 @@ it('counts a corner reflection between two gutter endpoints without an interior 
 		);
 });
 
+it('distinguishes a five-bounce revisit from a disconnected four-bounce cycle touching the same mirror', async () => {
+	const puzzle = KinKonKanPuzzle.fromText(`
+[A5].
+ +--+
+A|ab|
+ |cd|
+ +--+`);
+	const context = new z3.Context<string>('optical-connectivity');
+	const solver = new context.Solver();
+	const model = puzzle.build(
+		createConstraintExtensions(context, solver),
+		solver
+	);
+	const corner = model.variables.forceGet(puzzle.grid.getVertex([0, 0]));
+	// Both routes use all four edges at the corner. Only backslash takes the beam around the board.
+	expect(await solver.check(corner.eq(Mirror.Backslash))).toBe('sat');
+	expect(await solver.check(corner.eq(Mirror.Slash))).toBe('unsat');
+});
+
 it('draws mirrors on the board, and prints each endpoint as entered in its gutter', () => {
 	const puzzle = KinKonKanPuzzle.fromText(
 		'[A12].\n+--+\nB|LL|A\n.|RR|.\n+--+\n.B'

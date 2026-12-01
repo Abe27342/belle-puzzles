@@ -6,6 +6,7 @@ import {
 	createVertexValueModel,
 	Direction,
 	givenAt,
+	getOrCreate,
 	GridEdge,
 	outputFactories,
 	parseNumber,
@@ -213,63 +214,82 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 
 		for (const [pair, edgeIndicators] of beams) {
 			const reflections: Bool<string>[] = [];
-			let minimalEnabled: GridEdge[] | undefined;
-			for (const { vertex, inward } of pair.ends) {
+			// Builds connectivity constraints conditional on mirror presence/absence.
+			// See 'distinguishes a five-bounce revisit from a disconnected four-bounce cycle touching the same mirror'
+			// for why this is necessary.
+			const links = new Map<
+				GridEdge,
+				{ neighbor: GridEdge; when: Bool<string> }[]
+			>();
+			const link = (a: GridEdge, b: GridEdge, when: Bool<string>) => {
+				if (!edgeIndicators.has(a) || !edgeIndicators.has(b)) return;
+				getOrCreate(links, a, () => []).push({ neighbor: b, when });
+				getOrCreate(links, b, () => []).push({ neighbor: a, when });
+			};
+			const [root] = pair.ends.map(({ vertex, inward }) => {
 				// Simulate an indicator edge leaving the grid. This makes boundary conditions easier to handle.
 				const edgeLeavingGrid = this.grid.getEdge(
 					vertex,
 					vertex.translate(inward.scale(-1))
 				);
 				edgeIndicators.set(edgeLeavingGrid, on);
-			}
-
-			solver.add(
-				...connectedConstraints(
-					context,
-					edgeIndicators,
-					minimalEnabled ?? this.grid.edges(),
-					(v) => v
-				)
-			);
+				return edgeLeavingGrid;
+			});
 			for (const [v, uses] of usedByVertex) {
 				const mirror = mirrors.forceGet(v);
-				const getEdgeVar = (dir: Vector) =>
-					edgeIndicators.get(
-						this.grid.getEdge(v, v.translate(dir))
-					) ?? off;
+				const edgeAt = (dir: Vector) =>
+					this.grid.getEdge(v, v.translate(dir));
 				const edges = {
-					N: getEdgeVar(Direction.N),
-					E: getEdgeVar(Direction.E),
-					S: getEdgeVar(Direction.S),
-					W: getEdgeVar(Direction.W),
+					N: edgeAt(Direction.N),
+					E: edgeAt(Direction.E),
+					S: edgeAt(Direction.S),
+					W: edgeAt(Direction.W),
 				};
-				const used = Or(edges.N, edges.E, edges.S, edges.W);
+				const active = (edge: GridEdge) =>
+					edgeIndicators.get(edge) ?? off;
+				const edgeVars = {
+					N: active(edges.N),
+					E: active(edges.E),
+					S: active(edges.S),
+					W: active(edges.W),
+				};
+				const used = Or(edgeVars.N, edgeVars.E, edgeVars.S, edgeVars.W);
 				uses.push(used);
 				if (pair.reflections !== undefined) {
 					const isMirror = mirror.neq(Mirror.Empty);
 					// We push two expressions here as if the mirror is hit multiple times, it should count for multiple hits.
 					reflections.push(
-						isMirror.and(edges.N),
-						isMirror.and(edges.S)
+						isMirror.and(edgeVars.N),
+						isMirror.and(edgeVars.S)
 					);
 				}
 
-				// Bind mirror type to the pattern of edges around it.
+				const empty = mirror.eq(Mirror.Empty);
+				const slash = mirror.eq(Mirror.Slash);
+				const backslash = mirror.eq(Mirror.Backslash);
+				const { N, E, S, W } = edgeVars;
 				solver.add(
-					Implies(
-						mirror.eq(Mirror.Empty),
-						And(edges.E.eq(edges.W), edges.N.eq(edges.S))
-					),
-					Implies(
-						mirror.eq(Mirror.Slash), // /
-						And(edges.N.eq(edges.W), edges.E.eq(edges.S))
-					),
-					Implies(
-						mirror.eq(Mirror.Backslash), // \
-						And(edges.N.eq(edges.E), edges.S.eq(edges.W))
-					)
+					Implies(empty, And(E.eq(W), N.eq(S))),
+					Implies(slash, And(N.eq(W), E.eq(S))),
+					Implies(backslash, And(N.eq(E), S.eq(W)))
 				);
+
+				link(edges.E, edges.W, empty);
+				link(edges.N, edges.S, empty);
+				link(edges.N, edges.W, slash);
+				link(edges.E, edges.S, slash);
+				link(edges.N, edges.E, backslash);
+				link(edges.S, edges.W, backslash);
 			}
+			solver.add(
+				...connectedConstraints(
+					context,
+					edgeIndicators,
+					[root],
+					(v) => v,
+					(edge) => links.get(edge) ?? []
+				)
+			);
 
 			if (pair.reflections !== undefined) {
 				solver.add(context.Exactly(reflections, pair.reflections));

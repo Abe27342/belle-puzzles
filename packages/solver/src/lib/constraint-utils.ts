@@ -144,6 +144,8 @@ export function createConstraintExtensions<Name extends string>(
  * @param valueVariables - A map from vertices to their corresponding nonnegative values, which indicate whether the vertex is enabled.
  * @param minimalEnabledVariables - An iterable of vertices such that at least one of them must be enabled. The smaller the set, the better.
  * @param good - A predicate that determines whether a variable is considered to be enabled. Defaults to checking if the value is greater than 0.
+ * @param neighbors - Candidate steps toward the root, optionally guarded by a condition dependent on solution variables ("when").
+ * Defaults to the node's ordinary neighbors. For undirected connectivity, supply both directions of each link.
  * @remarks
  * The graph these constraints operate on does not need to conceptually align with the graph the rest of the puzzle generally uses.
  *
@@ -155,9 +157,11 @@ export function* connectedConstraints<
 	TVar = Arith<string>
 >(
 	context: ContextExtended<string>,
-	valueVariables: ForceGetMap<HasNeighbors<T>, TVar>,
-	minimalEnabledVariables: Iterable<HasNeighbors<T>>,
-	good: (v: TVar) => Bool<string> = (v) => (v as Arith<string>).gt(0)
+	valueVariables: ForceGetMap<T, TVar>,
+	minimalEnabledVariables: Iterable<T>,
+	good: (v: TVar) => Bool<string> = (v) => (v as Arith<string>).gt(0),
+	neighbors: (v: T) => Iterable<{ neighbor: T; when?: Bool<string> }> = (v) =>
+		Array.from(v.neighbors(), (neighbor) => ({ neighbor }))
 ) {
 	const { Or, And, Implies, Iff, Not } = context;
 
@@ -178,7 +182,7 @@ export function* connectedConstraints<
 		];
 	}
 
-	const varFor = (v: HasNeighbors<T>) => connectivityVariables.forceGet(v);
+	const varFor = (v: T) => connectivityVariables.forceGet(v);
 	// In this block, we enforce that exactly one of the minimal enabled variables is assigned 0, and all other vertices are non-zero.
 	// This would be expressible without `minimalEnabledVariables`, but the obvious way uses O(N^2) terms.
 	{
@@ -216,13 +220,15 @@ export function* connectedConstraints<
 	for (const v of vertices) {
 		const connectivityVar = connectivityVariables.get(v) ?? oob(v);
 
-		const adjacent = Array.from(v.neighbors()).map(varFor);
-
 		// Constraint 3 from the doc comment.
 		yield Or(
 			connectivityVar.eq(-1),
 			connectivityVar.eq(0),
-			...adjacent.map((e) => And(e.lt(connectivityVar), e.neq(-1)))
+			...Array.from(neighbors(v), ({ neighbor, when }) => {
+				const rank = varFor(neighbor);
+				const lower = And(rank.lt(connectivityVar), rank.neq(-1));
+				return when === undefined ? lower : And(when, lower);
+			})
 		);
 	}
 }
