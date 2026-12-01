@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { NavLink, useParams } from 'react-router-dom';
+import { NavLink, useLocation, useParams } from 'react-router-dom';
 import { isPuzzleType, puzzleTypes } from '@belle-puzzles/solver';
 import {
 	createSolverClient,
@@ -11,6 +11,7 @@ import { formatSolverError } from './errors';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
 import { SolutionView } from './solutionView';
+import { gridPrefix, SharePuzzle } from './sharePuzzle';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
@@ -232,6 +233,7 @@ export function SolverNavigation() {
 }
 
 export function SolverRoute() {
+	const { hash } = useLocation();
 	React.useEffect(preparePenpaRenderer, []);
 	const { puzzleType: puzzleRouteParam } = useParams();
 	const puzzleType = puzzleRouteParam
@@ -301,6 +303,7 @@ export function SolverRoute() {
 					key={puzzleType}
 					puzzleType={puzzleType}
 					initialText={text}
+					hash={hash}
 					onTextChange={setText}
 					divider={divider}
 					createClient={createClient}
@@ -381,12 +384,14 @@ function PreferredFormatSelector({ format }: { format: SolutionFormat }) {
 export function SolverPage({
 	puzzleType,
 	initialText = '',
+	hash = '',
 	onTextChange,
 	divider,
 	createClient = createSolverClient,
 }: {
 	puzzleType: string;
 	initialText?: string;
+	hash?: string;
 	onTextChange?: (text: string) => void;
 	divider?: React.ReactNode;
 	createClient?: typeof createSolverClient;
@@ -426,18 +431,35 @@ export function SolverPage({
 		};
 	}, [stop]);
 
-	const changeInput = (value: string) => {
-		stop();
-		setText(value);
-		onTextChange?.(value);
-		setSolutions([]);
-		setCachedSecond(null);
-		setPhase('idle');
-		setUniqueness('unchecked');
-		setExhausted(false);
-		setMessage('');
-		setError('');
-	};
+	const changeInput = React.useCallback(
+		(value: string) => {
+			stop();
+			setText(value);
+			onTextChange?.(value);
+			setSolutions([]);
+			setCachedSecond(null);
+			setPhase('idle');
+			setUniqueness('unchecked');
+			setExhausted(false);
+			setMessage('');
+			setError('');
+		},
+		[stop, onTextChange]
+	);
+	React.useEffect(() => {
+		if (!hash.startsWith(gridPrefix)) return;
+		let sharedText: string;
+		try {
+			sharedText = decodeURIComponent(hash.slice(gridPrefix.length));
+		} catch (error) {
+			if (!(error instanceof URIError)) throw error;
+			setError(
+				'Invalid puzzle URL: the shared grid could not be decoded.'
+			);
+			return;
+		}
+		changeInput(sharedText);
+	}, [hash, changeInput]);
 	const reportError = (message: string) => {
 		stop();
 		setError(message);
@@ -536,7 +558,16 @@ export function SolverPage({
 						: ' Use a dot (".") for an empty position and "#" for dark-square givens where supported. Whitespace other than line endings is ignored. Enclose multi-digit clues in [], (), or {} (for example, [10]). Rows must have equal numbers of cells.'}
 				</p>
 				<form onSubmit={start}>
-					<label htmlFor="puzzle-input">Puzzle text</label>
+					<div className="solver-input-controls">
+						<label htmlFor="puzzle-input">Puzzle text</label>
+						<SharePuzzle puzzleType={puzzleType} text={text} />
+						<button
+							type="button"
+							onClick={() => changeInput(example)}
+						>
+							Load example
+						</button>
+					</div>
 					<textarea
 						id="puzzle-input"
 						value={text}
@@ -548,22 +579,6 @@ export function SolverPage({
 						required
 					/>
 					<div className="solver-actions">
-						<button
-							type="button"
-							onClick={() => changeInput(example)}
-						>
-							Load example
-						</button>
-						<button type="submit" disabled={busy || !text.trim()}>
-							Solve
-						</button>
-						<button
-							type="button"
-							disabled={phase !== 'ready'}
-							onClick={next}
-						>
-							Find next solution
-						</button>
 						<button
 							type="button"
 							disabled={!client.current}
@@ -581,6 +596,21 @@ export function SolverPage({
 						>
 							Cancel
 						</button>
+						<div className="solver-forward-actions">
+							<button
+								type="button"
+								disabled={phase !== 'ready'}
+								onClick={next}
+							>
+								Find next solution
+							</button>
+							<button
+								type="submit"
+								disabled={busy || !text.trim()}
+							>
+								Solve
+							</button>
+						</div>
 					</div>
 					{definition.gridFormat === 'double-resolution' && (
 						<EmptyGridGenerator />

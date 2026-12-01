@@ -1,0 +1,146 @@
+import * as React from 'react';
+import { puzzleRouteName } from './routes';
+import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
+
+export const gridPrefix = '#grid=v1.text.';
+
+export function SharePuzzle({
+	puzzleType,
+	text,
+}: {
+	puzzleType: string;
+	text: string;
+}) {
+	const [notice, setNotice] = React.useState<{
+		message: string;
+		manualUrl?: string;
+		sequence?: number;
+	}>();
+	const share = React.useCallback(async () => {
+		const url = new URL(
+			`/solvers/${puzzleRouteName(puzzleType)}`,
+			window.location.origin
+		);
+		try {
+			url.hash = gridPrefix + encodeURIComponent(text);
+		} catch (error) {
+			if (!(error instanceof URIError)) throw error;
+			setNotice({ message: 'Cannot encode this puzzle text as a URL.' });
+			return;
+		}
+		// Record the draft without navigating or restarting an active solver.
+		window.history.replaceState(window.history.state, '', url.hash);
+		try {
+			await navigator.clipboard.writeText(url.href);
+		} catch {
+			setNotice({
+				message: 'Unable to copy. Copy this URL manually:',
+				manualUrl: url.href,
+			});
+			return;
+		}
+		setNotice((previous) => ({
+			message: 'URL copied to clipboard.',
+			sequence: (previous?.sequence ?? 0) + 1,
+		}));
+	}, [puzzleType, text]);
+
+	React.useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.altKey ||
+				event.shiftKey ||
+				!(event.ctrlKey || event.metaKey) ||
+				event.key.toLowerCase() !== 's'
+			)
+				return;
+			event.preventDefault();
+			if (!event.repeat) void share();
+		};
+		window.addEventListener('keydown', onKeyDown);
+		return () => window.removeEventListener('keydown', onKeyDown);
+	}, [share]);
+
+	React.useEffect(() => {
+		if (!notice) return;
+		const dismissOnEscape = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') setNotice(undefined);
+		};
+		window.addEventListener('keydown', dismissOnEscape);
+		const timer = notice.manualUrl
+			? undefined
+			: window.setTimeout(() => setNotice(undefined), copyConfirmationMs);
+		return () => {
+			window.removeEventListener('keydown', dismissOnEscape);
+			window.clearTimeout(timer);
+		};
+	}, [notice]);
+
+	return (
+		<>
+			<button
+				type="button"
+				className="solver-copy-icon"
+				aria-label="Share"
+				onClick={share}
+				aria-keyshortcuts="Control+S Meta+S"
+				title="Share"
+			>
+				<svg
+					width="16"
+					height="16"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2"
+					aria-hidden="true"
+				>
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						d="M12 15V3m-5 5 5-5 5 5M5 13v7h14v-7"
+					/>
+				</svg>
+			</button>
+			<span aria-live="polite" className="solver-share-announcer">
+				{notice && (
+					<span
+						key={notice.sequence}
+						className={`solver-share-overlay${
+							notice.sequence ? ' solver-copy-confirmation' : ''
+						}`}
+						style={copyConfirmationStyle}
+						onClick={(event) => {
+							if (event.target === event.currentTarget)
+								setNotice(undefined);
+						}}
+					>
+						<span className="solver-share-notice">
+							{notice.message}
+							{notice.manualUrl && (
+								<>
+									<input
+										aria-label="Puzzle URL"
+										readOnly
+										value={notice.manualUrl}
+										onFocus={(event) =>
+											event.target.select()
+										}
+									/>
+									<button
+										type="button"
+										onClick={() => setNotice(undefined)}
+									>
+										Dismiss
+									</button>
+								</>
+							)}
+						</span>
+					</span>
+				)}
+			</span>
+		</>
+	);
+}
