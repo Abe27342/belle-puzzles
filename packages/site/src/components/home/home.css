@@ -14,6 +14,8 @@
 }
 
 .home img {
+	display: block;
+	background: center / cover no-repeat url('./assets/belle-preview.webp');
 	max-width: 100%;
 	width: 100%;
 	min-height: 100%;
@@ -31,12 +33,6 @@
 
 .home span {
 	font-size: 32px;
-}
-
-.unloaded-home-image {
-	width: 100%;
-	height: 100%;
-	background: var(--neutral-layer-3);
 }
 
 @media screen and (max-height: 600px) {
