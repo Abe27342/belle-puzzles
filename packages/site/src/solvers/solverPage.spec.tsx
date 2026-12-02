@@ -994,7 +994,7 @@ describe('solver page', () => {
 		const allNames = names();
 		expect(allNames.length).toBeGreaterThan(0);
 		const sortedNames = [...allNames];
-		sortedNames.sort();
+		sortedNames.sort((a, b) => a.localeCompare(b));
 		expect(allNames).toEqual(sortedNames);
 		fireEvent.change(screen.getByLabelText('Search puzzles'), {
 			target: { value: 'Masy' },
