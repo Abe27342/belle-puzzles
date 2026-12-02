@@ -8,6 +8,7 @@ import * as unwrappedComponents from './unwrapped';
 import {
 	neutralColor,
 	accentColor,
+	PaletteRGB,
 	SwatchRGB,
 	controlCornerRadius,
 } from '@microsoft/fast-components';
@@ -52,6 +53,11 @@ accentColor.withDefault(
 );
 
 baseLayerLuminance.withDefault(StandardLuminance.LightMode);
+
+// #164a41 : original color used for belle-puzzles header
+export const headerPalette = PaletteRGB.from(
+	SwatchRGB.create(22 / 255, 74 / 255, 65 / 255)
+);
 
 export const designSystem = provideFASTDesignSystem();
 designSystem.register(...Object.keys(unwrappedComponents));

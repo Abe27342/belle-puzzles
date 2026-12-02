@@ -1,8 +1,6 @@
 import * as React from 'react';
-import {
-	baseLayerLuminance,
-	StandardLuminance,
-} from '@microsoft/fast-components';
+import { fillColor, neutralPalette } from '@microsoft/fast-components';
+import { headerPalette } from '../fast/design';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { getMicrosoftUser, isLoggedInToDiscord } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
@@ -85,11 +83,21 @@ function SiteHeader() {
 	} = useNavigationDisclosure<HTMLElement>();
 	const panelId = React.useId();
 	React.useLayoutEffect(
-		function applyHeaderTheme() {
+		function applyHeaderSurface() {
 			const element = header.current!;
-			baseLayerLuminance.setValueFor(element, StandardLuminance.DarkMode);
+			const page = element.parentElement!;
+			neutralPalette.setValueFor(element, headerPalette);
+			// Start at the brand swatch and move only as far as the page contrast requires.
+			fillColor.setValueFor(element, () =>
+				headerPalette.colorContrast(
+					fillColor.getValueFor(page),
+					3,
+					headerPalette.closestIndexOf(headerPalette.source)
+				)
+			);
 			return () => {
-				baseLayerLuminance.deleteValueFor(element);
+				fillColor.deleteValueFor(element);
+				neutralPalette.deleteValueFor(element);
 			};
 		},
 		[header]
