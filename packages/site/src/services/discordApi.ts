@@ -8,6 +8,7 @@ export interface User {
 	email: string;
 	avatar: string;
 	username: string;
+	global_name: string | null;
 }
 
 export interface Guild {

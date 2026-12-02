@@ -6,7 +6,7 @@ import {
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { getMicrosoftUser, isLoggedInToDiscord } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
-import { useGetUserQuery } from '../services/discordApi';
+import { type User, useGetUserQuery } from '../services/discordApi';
 
 const destinations = [
 	['/home', 'Home'],
@@ -194,12 +194,15 @@ function AccountsDisplay({
 					<dt>Discord</dt>
 					<dd className="site-discord-identity">
 						<AccountAvatar src={avatar} />
-						<span>
-							{discord?.username ??
-								(isError
+						{discord ? (
+							<DiscordProfileLink user={discord} />
+						) : (
+							<span>
+								{isError
 									? 'Connected (profile unavailable)'
-									: 'Connected (loading profile…)')}
-						</span>
+									: 'Connected (loading profile…)'}
+							</span>
+						)}
 					</dd>
 					<dt>Microsoft</dt>
 					<dd>{microsoftName}</dd>
@@ -209,6 +212,17 @@ function AccountsDisplay({
 				</Link>
 			</div>
 		</div>
+	);
+}
+
+function DiscordProfileLink({ user }: { user: User }) {
+	return (
+		<a href={`https://discord.com/users/${user.id}`}>
+			{user.global_name && user.global_name !== user.username && (
+				<span>{user.global_name}</span>
+			)}
+			<span>@{user.username}</span>
+		</a>
 	);
 }
 

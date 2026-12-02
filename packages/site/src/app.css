@@ -127,6 +127,16 @@ body {
 	overflow-wrap: anywhere;
 }
 
+.site-discord-identity a {
+	display: grid;
+	min-width: 0;
+	min-height: auto;
+	padding: 0;
+	white-space: normal;
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
 .site-account-panel dl {
 	margin: 0;
 }

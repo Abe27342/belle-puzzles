@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as auth from '../store/auth';
 import { store } from '../store/store';
 import { NavBar } from './navBar';
+import { discordApi } from '../services/discordApi';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -62,6 +63,33 @@ it('opens from the keyboard, tabs into the links, and restores focus on Escape',
 	expect(trigger).toHaveFocus();
 });
 
+it.each([
+	['Puzzle Fan', 'Puzzle Fan @puzzler'],
+	['puzzler', '@puzzler'],
+	[null, '@puzzler'],
+])(
+	'links the Discord identity with display name %s',
+	async (global_name, label) => {
+		store.dispatch(discordApi.util.resetApiState());
+		vi.spyOn(auth, 'getMicrosoftUser').mockReturnValue(microsoftUser);
+		vi.spyOn(auth, 'isLoggedInToDiscord').mockReturnValue(true);
+		vi.mocked(fetch).mockResolvedValueOnce(
+			new Response(
+				JSON.stringify({
+					id: '123',
+					username: 'puzzler',
+					global_name,
+				})
+			)
+		);
+		renderHeader('/solvers');
+		await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+		expect(
+			await screen.findByRole('link', { name: label })
+		).toHaveAttribute('href', 'https://discord.com/users/123');
+	}
+);
+
 it('dismisses outside the header and on navigation, with a login link when signed out', async () => {
 	renderHeader('/about');
 	const user = userEvent.setup();
@@ -98,6 +126,7 @@ it.each(['Microsoft', 'Discord'])(
 );
 
 it('keeps account access and keyboard dismissal when the Discord profile is unavailable', async () => {
+	store.dispatch(discordApi.util.resetApiState());
 	vi.spyOn(auth, 'getMicrosoftUser').mockReturnValue(microsoftUser);
 	vi.spyOn(auth, 'isLoggedInToDiscord').mockReturnValue(true);
 	vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
