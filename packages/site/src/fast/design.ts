@@ -5,12 +5,14 @@ import {
 	typeRampBaseFontSize,
 } from '@microsoft/fast-components';
 import * as unwrappedComponents from './unwrapped';
+import { DesignToken } from '@microsoft/fast-foundation';
 import {
 	neutralColor,
 	accentColor,
 	PaletteRGB,
 	SwatchRGB,
 	controlCornerRadius,
+	fillColor,
 } from '@microsoft/fast-components';
 
 /**
@@ -56,6 +58,13 @@ baseLayerLuminance.withDefault(StandardLuminance.LightMode);
 // Ink teal #243f43 .
 export const headerPalette = PaletteRGB.from(
 	SwatchRGB.create(36 / 255, 63 / 255, 67 / 255)
+);
+
+const errorPalette = PaletteRGB.from(
+	SwatchRGB.create(157 / 255, 22 / 255, 22 / 255)
+);
+DesignToken.create<SwatchRGB>('solver-error-foreground').withDefault(
+	(element) => errorPalette.colorContrast(fillColor.getValueFor(element), 7)
 );
 
 export const designSystem = provideFASTDesignSystem();
