@@ -55,13 +55,13 @@ body {
 	white-space: nowrap;
 }
 
-.site-brand,
-.site-header a[aria-current='page'] {
-	background: var(--neutral-fill-rest);
+.site-brand {
+	font-weight: 650;
 }
 
 .site-header a:hover,
-.site-header button:hover {
+.site-header button:hover,
+.site-header :is(a, button):focus-visible {
 	background: var(--neutral-fill-hover);
 }
 
@@ -72,6 +72,7 @@ body {
 
 .site-header a[aria-current='page'] {
 	text-decoration: underline;
+	text-decoration-thickness: 2px;
 	text-underline-offset: 0.25em;
 }
 
