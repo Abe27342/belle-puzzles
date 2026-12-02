@@ -43,7 +43,7 @@ body {
 }
 
 .site-header a,
-.site-nav-toggle {
+.site-header button {
 	display: inline-flex;
 	align-items: center;
 	min-height: 2.5rem;
@@ -60,12 +60,12 @@ body {
 }
 
 .site-header a:hover,
-.site-nav-toggle:hover {
+.site-header button:hover {
 	background: var(--neutral-fill-hover);
 }
 
 .site-header a:active,
-.site-nav-toggle:active {
+.site-header button:active {
 	background: var(--neutral-fill-active);
 }
 
@@ -80,7 +80,8 @@ body {
 	outline-offset: 1px;
 }
 
-.site-nav-toggle {
+.site-header button {
+	font: inherit;
 	border: none;
 	background: transparent;
 	cursor: pointer;
@@ -103,12 +104,55 @@ body {
 	display: grid;
 }
 
-.site-account-details {
+.site-header .site-account-toggle {
 	display: none;
+	gap: 0.4rem;
+}
+
+.site-account-avatar {
+	flex: none;
+	width: 1.5rem;
+	height: 1.5rem;
+	border-radius: 50%;
+}
+
+.site-discord-identity {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.site-account-panel {
+	border-block-start: 1px solid var(--neutral-stroke-divider-rest);
+	overflow-wrap: anywhere;
+}
+
+.site-account-panel dl {
+	margin: 0;
+}
+
+.site-account-panel dt {
+	padding: 0.65rem 0.7rem 0;
+	font-weight: 600;
+}
+
+.site-account-panel dd {
+	margin: 0;
+	padding: 0.125rem 0.7rem 0.65rem;
+	border-block-end: 1px solid var(--neutral-stroke-divider-rest);
+}
+
+.site-account-panel > a {
+	display: flex;
+	justify-content: center;
+}
+
+.site-account-panel > a:focus-visible {
+	outline-offset: -2px;
 }
 
 @media (min-width: 50rem) {
-	.site-nav-toggle {
+	.site-header .site-nav-toggle {
 		display: none;
 	}
 
@@ -123,8 +167,7 @@ body {
 		padding: 0;
 	}
 
-	.site-nav-panel nav,
-	.site-account {
+	.site-nav-panel nav {
 		display: flex;
 		align-items: center;
 		gap: 0.375rem;
@@ -134,27 +177,29 @@ body {
 		flex: 1 0 auto;
 		justify-content: center;
 	}
-}
-
-@media (min-width: 75rem) {
-	.site-account,
-	.site-account-details,
-	.site-account-details .discord-account {
-		min-width: 0;
+	.site-account {
+		position: relative;
 	}
 
-	.site-account-details {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
+	.site-header .site-account-toggle {
+		display: inline-flex;
 	}
 
-	.site-account-details > *,
-	.site-account-details .discord-username {
-		max-width: 16rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.site-account-panel {
+		display: none;
+		position: absolute;
+		inset-inline-end: 0;
+		top: 100%;
+		width: 18rem;
+		max-height: calc(100dvh - var(--header-height));
+		overflow-y: auto;
+		background: var(--fill-color);
+		border: 1px solid var(--neutral-stroke-divider-rest);
+		border-radius: calc(var(--control-corner-radius) * 1px);
+	}
+
+	.site-account-panel[data-open='true'] {
+		display: block;
 	}
 }
 

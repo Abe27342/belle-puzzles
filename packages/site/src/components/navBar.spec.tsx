@@ -3,9 +3,19 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Provider } from 'react-redux';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import * as auth from '../store/auth';
 import { store } from '../store/store';
 import { NavBar } from './navBar';
+
+afterEach(() => vi.restoreAllMocks());
+
+const microsoftUser = {
+	identityProvider: 'aad',
+	userId: 'test',
+	userDetails: 'long-account-name@example.test',
+	userRoles: [],
+};
 
 function renderHeader(path: string) {
 	return render(
@@ -62,10 +72,48 @@ it('dismisses outside the header and on navigation, with a login link when signe
 	await user.click(screen.getByRole('main'));
 	expect(trigger).toHaveAttribute('aria-expanded', 'false');
 	await user.click(trigger);
-	await user.click(screen.getByRole('link', { name: 'Login' }));
+	await user.click(screen.getByRole('link', { name: 'Sign in' }));
 	expect(trigger).toHaveAttribute('aria-expanded', 'false');
 	expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute(
 		'href',
 		'/login'
 	);
+});
+
+it.each(['Microsoft', 'Discord'])(
+	'offers to finish sign-in with only %s connected',
+	(provider) => {
+		vi.spyOn(auth, 'getMicrosoftUser').mockReturnValue(
+			provider === 'Microsoft' ? microsoftUser : undefined
+		);
+		vi.spyOn(auth, 'isLoggedInToDiscord').mockReturnValue(
+			provider === 'Discord'
+		);
+		renderHeader('/home');
+		expect(
+			screen.getByRole('link', { name: 'Finish sign-in' })
+		).toHaveAttribute('href', '/login');
+		expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
+	}
+);
+
+it('keeps account access and keyboard dismissal when the Discord profile is unavailable', async () => {
+	vi.spyOn(auth, 'getMicrosoftUser').mockReturnValue(microsoftUser);
+	vi.spyOn(auth, 'isLoggedInToDiscord').mockReturnValue(true);
+	vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+	renderHeader('/solvers');
+	const user = userEvent.setup();
+	const trigger = screen.getByRole('button', { name: 'Account' });
+	await user.click(trigger);
+	expect(
+		await screen.findByText('Connected (profile unavailable)')
+	).toBeVisible();
+	expect(screen.getByText(microsoftUser.userDetails)).toBeVisible();
+	const signOut = screen.getByRole('link', { name: 'Sign out' });
+	expect(signOut).toHaveAttribute('href', '/logout');
+	await user.tab();
+	expect(signOut).toHaveFocus();
+	await user.keyboard('{Escape}');
+	expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	expect(trigger).toHaveFocus();
 });

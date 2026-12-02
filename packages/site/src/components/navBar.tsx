@@ -4,9 +4,9 @@ import {
 	StandardLuminance,
 } from '@microsoft/fast-components';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
-import { getMicrosoftUser, isLoggedIn } from '../store/auth';
+import { getMicrosoftUser, isLoggedInToDiscord } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
-import { DiscordProfile } from './discordProfile';
+import { useGetUserQuery } from '../services/discordApi';
 
 const destinations = [
 	['/home', 'Home'],
@@ -31,15 +31,15 @@ export const NavBar: React.FC = () => {
 };
 
 /**
- * Manages the compact navigation menu's open state. Attach `header` to the
- * element containing the menu and `trigger` to its toggle button.
- * The menu closes on navigation, a pointer press outside the header, or a
+ * Manages a header disclosure's open state. Attach `container` to the
+ * element containing the panel and `trigger` to its toggle button.
+ * The panel closes on navigation, a pointer press outside the container, or a
  * change between compact and expanded layouts. Escape closes it and returns
  * focus to the toggle button.
  */
-function useNavigationDisclosure() {
+function useNavigationDisclosure<T extends HTMLElement>() {
 	const [open, setOpen] = React.useState(false);
-	const header = React.useRef<HTMLElement>(null);
+	const container = React.useRef<T>(null);
 	const trigger = React.useRef<HTMLButtonElement>(null);
 	const location = useLocation();
 
@@ -50,7 +50,7 @@ function useNavigationDisclosure() {
 			const dismissOutside = (event: PointerEvent) => {
 				if (
 					event.target instanceof Node &&
-					!header.current?.contains(event.target)
+					!container.current?.contains(event.target)
 				)
 					setOpen(false);
 			};
@@ -73,11 +73,16 @@ function useNavigationDisclosure() {
 		},
 		[open]
 	);
-	return { open, setOpen, header, trigger };
+	return { open, setOpen, container, trigger };
 }
 
 function SiteHeader() {
-	const { open, setOpen, header, trigger } = useNavigationDisclosure();
+	const {
+		open,
+		setOpen,
+		container: header,
+		trigger,
+	} = useNavigationDisclosure<HTMLElement>();
 	const panelId = React.useId();
 	React.useLayoutEffect(
 		function applyHeaderTheme() {
@@ -140,20 +145,94 @@ function SiteHeader() {
 }
 
 function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
-	const loggedIn = useAppSelector(isLoggedIn);
+	const discordConnected = useAppSelector(isLoggedInToDiscord);
 	const user = useAppSelector(getMicrosoftUser);
-	const accountText = user
-		? `Microsoft user: ${user.userDetails}`
-		: 'Not logged in to Microsoft.';
-	return (
-		<div className="site-account">
-			<div className="site-account-details">
-				<DiscordProfile />
-				<span title={accountText}>{accountText}</span>
-			</div>
-			<NavLink to={loggedIn ? '/logout' : '/login'} onClick={onNavigate}>
-				{loggedIn ? 'Logout' : 'Login'}
+	if (!discordConnected || !user) {
+		return (
+			<NavLink to="/login" onClick={onNavigate}>
+				{discordConnected || user ? 'Finish sign-in' : 'Sign in'}
 			</NavLink>
+		);
+	}
+	return (
+		<AccountsDisplay
+			microsoftName={user.userDetails}
+			onNavigate={onNavigate}
+		/>
+	);
+}
+
+function AccountsDisplay({
+	microsoftName,
+	onNavigate,
+}: {
+	microsoftName: string;
+	onNavigate: () => void;
+}) {
+	const { open, setOpen, container, trigger } =
+		useNavigationDisclosure<HTMLDivElement>();
+	const panelId = React.useId();
+	const { data: discord, isError } = useGetUserQuery();
+	const avatar = discord?.avatar
+		? `https://cdn.discordapp.com/avatars/${discord.id}/${discord.avatar}.png?size=64`
+		: undefined;
+	return (
+		<div className="site-account" ref={container}>
+			<button
+				className="site-account-toggle"
+				type="button"
+				ref={trigger}
+				aria-controls={panelId}
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+			>
+				<AccountAvatar src={avatar} /> Account{' '}
+				<span aria-hidden="true">{open ? '▴' : '▾'}</span>
+			</button>
+			<div className="site-account-panel" id={panelId} data-open={open}>
+				<dl>
+					<dt>Discord</dt>
+					<dd className="site-discord-identity">
+						<AccountAvatar src={avatar} />
+						<span>
+							{discord?.username ??
+								(isError
+									? 'Connected (profile unavailable)'
+									: 'Connected (loading profile…)')}
+						</span>
+					</dd>
+					<dt>Microsoft</dt>
+					<dd>{microsoftName}</dd>
+				</dl>
+				<Link to="/logout" onClick={onNavigate}>
+					Sign out
+				</Link>
+			</div>
 		</div>
+	);
+}
+
+function AccountAvatar({ src }: { src?: string }) {
+	const [failed, setFailed] = React.useState<string>();
+	return src && src !== failed ? (
+		<img
+			className="site-account-avatar"
+			alt=""
+			crossOrigin="anonymous"
+			src={src}
+			onError={() => setFailed(src)}
+		/>
+	) : (
+		<svg
+			className="site-account-avatar"
+			aria-hidden="true"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+		>
+			<circle cx="12" cy="8" r="4" />
+			<path d="M4 21a8 8 0 0116 0" />
+		</svg>
 	);
 }
