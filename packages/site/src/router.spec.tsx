@@ -1,38 +1,50 @@
 import * as React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Router } from './router';
 import { Provider } from 'react-redux';
 import { store } from './store/store';
 import { fetchLoginInfo } from './loaders';
+import { setPostRedirectPath, getPostRedirectPath } from './redirect';
+import { isLoggedIn } from './store/auth';
 import { createSolverClient, prepareSolverWorker } from './solvers/client';
 
-vi.mock('./loaders', () => ({
+vi.mock('./loaders', async (importOriginal) => ({
+	...(await importOriginal<typeof import('./loaders')>()),
 	fetchLoginInfo: vi.fn(async () => null),
-	redirectIfAlreadyLoggedIn: vi.fn(async () => null),
 }));
+vi.mock('./store/auth', async (importOriginal) => {
+	const auth = await importOriginal<typeof import('./store/auth')>();
+	return { ...auth, isLoggedIn: vi.fn(auth.isLoggedIn) };
+});
 vi.mock('./solvers/client', () => ({
 	createSolverClient: vi.fn(),
 	prepareSolverWorker: vi.fn(),
 }));
 vi.mock('./components', async () => {
 	const { Link, Outlet } = await import('react-router-dom');
+	const { Login } = await import('./components/login');
+	const { LoginGate } = await import('./components/loginGate');
 	return {
 		NavBar: () => (
 			<>
 				<Link to="/home">Home</Link>
+				<Link to="/servers">Puzzlehunt Viewer</Link>
 				<Link to="/solvers">Solvers</Link>
 				<Outlet />
 			</>
 		),
-		HandleAuthRedirects: () => <Outlet />,
 		Home: () => <h1>Home page</h1>,
 		About: () => <h1>About</h1>,
-		Login: () => <h1>Login</h1>,
+		Login,
 		Logout: () => <h1>Logout</h1>,
-		LoginGate: ({ children }: { children: React.ReactNode }) => (
-			<>{children}</>
-		),
+		LoginGate,
 		Puzzles: () => <h1>Puzzles</h1>,
 		Servers: () => <h1>Servers</h1>,
 	};
@@ -41,12 +53,68 @@ vi.mock('./components', async () => {
 const dispose = vi.fn();
 beforeEach(() => {
 	vi.clearAllMocks();
+	vi.mocked(isLoggedIn).mockReturnValue(false);
+	setPostRedirectPath(null);
 	vi.mocked(prepareSolverWorker).mockImplementation(() => ({
 		start: createSolverClient,
 		dispose: vi.fn(),
 	}));
 	vi.mocked(createSolverClient).mockReturnValue({ next: vi.fn(), dispose });
 	window.history.replaceState(null, '', '/solvers/sudoku');
+});
+
+it('reliably gates repeat viewer visits and replaces the protected history entry', async () => {
+	await renderSolverRoute();
+	setPostRedirectPath('/about');
+	for (let visit = 0; visit < 2; visit++) {
+		fireEvent.click(
+			screen.getByRole('link', { name: 'Puzzlehunt Viewer' })
+		);
+		await screen.findByRole('heading', { name: 'Login' });
+		expect(window.location.pathname).toBe('/login');
+		expect(
+			new URLSearchParams(window.location.search).get('postLoginPathname')
+		).toBe('/servers');
+		expect(getPostRedirectPath()).toBe('/about');
+		act(() => window.history.back());
+		await screen.findByRole('heading', { name: 'Sudoku' });
+	}
+});
+
+it('returns from OAuth to the stored viewer path once, after auth is available', async () => {
+	setPostRedirectPath('/servers');
+	window.history.replaceState(null, '', '/?code=test&state=test');
+	vi.mocked(fetch).mockResolvedValueOnce(
+		new Response(JSON.stringify({ clientPrincipal: null }))
+	);
+	vi.mocked(isLoggedIn).mockReturnValue(true);
+	render(
+		<Provider store={store}>
+			<Router />
+		</Provider>
+	);
+	await screen.findByRole('heading', { name: 'Servers' });
+	expect(window.location.pathname + window.location.search).toBe('/servers');
+	expect(getPostRedirectPath()).toBeNull();
+});
+
+it('leaves Login for the requested hunt when the auth loader completes signed in', async () => {
+	window.history.replaceState(
+		null,
+		'',
+		'/login?postLoginPathname=%2Fhunt%2F123'
+	);
+	vi.mocked(fetchLoginInfo).mockImplementationOnce(async () => {
+		vi.mocked(isLoggedIn).mockReturnValue(true);
+		return null;
+	});
+	render(
+		<Provider store={store}>
+			<Router />
+		</Provider>
+	);
+	await screen.findByRole('heading', { name: 'Puzzles' });
+	expect(window.location.pathname).toBe('/hunt/123');
 });
 
 async function renderSolverRoute() {

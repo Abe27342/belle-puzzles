@@ -8,6 +8,7 @@ import * as unwrappedComponents from './unwrapped';
 import {
 	neutralColor,
 	accentColor,
+	PaletteRGB,
 	SwatchRGB,
 	controlCornerRadius,
 } from '@microsoft/fast-components';
@@ -41,9 +42,8 @@ import {
 // neutralPalette.withDefault(PaletteRGB.from({ r: 139, g: 137, b: 137 }));
 // accentPalette.withDefault(PaletteRGB.from({ r: 0, g: 120, b: 212 }));
 // Useful website: https://color.fast.design/
-neutralColor.withDefault(
-	SwatchRGB.from({ r: 117 / 256, g: 214 / 256, b: 117 / 256 })
-);
+// Eucalyptus green #6cc38f .
+neutralColor.withDefault(SwatchRGB.create(108 / 255, 195 / 255, 143 / 255));
 
 typeRampBaseFontSize.withDefault('16px');
 controlCornerRadius.withDefault(5);
@@ -52,6 +52,11 @@ accentColor.withDefault(
 );
 
 baseLayerLuminance.withDefault(StandardLuminance.LightMode);
+
+// Ink teal #243f43 .
+export const headerPalette = PaletteRGB.from(
+	SwatchRGB.create(36 / 255, 63 / 255, 67 / 255)
+);
 
 export const designSystem = provideFASTDesignSystem();
 designSystem.register(...Object.keys(unwrappedComponents));

@@ -1,11 +1,3 @@
-:root {
-	--header-height: calc(
-		var(--header-vertical-padding) * 2 +
-			(var(--base-height-multiplier) + var(--density)) *
-			var(--design-unit) * 1px
-	);
-}
-
 .home {
 	display: grid;
 	grid-template-columns: 1fr 1fr;

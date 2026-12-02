@@ -1,43 +1,23 @@
 import * as React from 'react';
-import { Outlet, useMatch, useNavigate } from 'react-router';
-import { Anchor, Card, Menu, MenuItem } from '../fast';
-import { getMicrosoftUser, isLoggedIn } from '../store/auth';
+import { fillColor, neutralPalette } from '@microsoft/fast-components';
+import { headerPalette } from '../fast/design';
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { getMicrosoftUser, isLoggedInToDiscord } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
-import { DiscordProfile } from './discordProfile';
-import { RootState } from '../store/store';
-import { HamburgerIcon } from './hamburger';
+import { type User, useGetUserQuery } from '../services/discordApi';
 
-enum ScreenSize {
-	// Hamburger menu
-	Small,
-	// Expanded menu without login info
-	Medium,
-	// Expanded menu with login info
-	Large,
-}
-
-function getScreenSize(state: RootState): ScreenSize {
-	if (state.windowSize.width < 600) {
-		return ScreenSize.Small;
-	} else if (state.windowSize.width < 1200) {
-		return ScreenSize.Medium;
-	} else {
-		return ScreenSize.Large;
-	}
-}
+const destinations = [
+	['/home', 'Home'],
+	['/about', 'About'],
+	['/servers', 'Puzzlehunt Viewer'],
+	['/solvers', 'Logic Puzzle Solvers'],
+] as const;
 
 export const NavBar: React.FC = () => {
-	const size = useAppSelector(getScreenSize);
 	const solverLayout = useMatch('/solvers/*');
 	const content = (
 		<>
-			<header className="header nav-header">
-				{size === ScreenSize.Small ? (
-					<CollapsedNavBar />
-				) : (
-					<LargerNavBar includeAvatars={size === ScreenSize.Large} />
-				)}
-			</header>
+			<SiteHeader />
 			<Outlet />
 		</>
 	);
@@ -48,160 +28,233 @@ export const NavBar: React.FC = () => {
 	);
 };
 
-const LargerNavBar: React.FC<{ includeAvatars: boolean }> = ({
-	includeAvatars,
-}) => (
-	<>
-		<Logo />
-		<PageNavigation />
-		<AccountInfo includeAvatars={includeAvatars} />
-	</>
-);
-
-const CollapsedNavBar: React.FC = () => {
-	return (
-		<>
-			<Logo />
-			<HamburgerMenu />
-		</>
-	);
-};
-
-const Logo = () => (
-	<li>
-		<Card className="nav-bar-card">Belle Puzzles Bot</Card>
-	</li>
-);
-
-const HamburgerMenu: React.FC = () => {
+/**
+ * Manages a header disclosure's open state. Attach `container` to the
+ * element containing the panel and `trigger` to its toggle button.
+ * The panel closes on navigation, a pointer press outside the container, or a
+ * change between compact and expanded layouts. Escape closes it and returns
+ * focus to the toggle button.
+ */
+function useNavigationDisclosure<T extends HTMLElement>() {
 	const [open, setOpen] = React.useState(false);
-	useSoftDismiss(open, setOpen);
+	const container = React.useRef<T>(null);
+	const trigger = React.useRef<HTMLButtonElement>(null);
+	const location = useLocation();
 
-	const onChange: React.ChangeEventHandler<HTMLInputElement> =
-		React.useCallback((event) => {
-			setOpen((prev) => !prev);
-			event.stopPropagation();
-		}, []);
-
-	const loggedIn = useAppSelector(isLoggedIn);
-	const navigate = useNavigate();
-	const options = React.useMemo(() => {
-		const options = [
-			{ label: 'Home', path: '/home' },
-			{ label: 'About', path: '/about' },
-			{ label: 'Logic Puzzle Solvers', path: '/solvers' },
-			{ label: 'Puzzlehunt Viewer', path: '/servers' },
-		];
-		options.push(
-			loggedIn
-				? { label: 'Logout', path: '/logout' }
-				: { label: 'Login', path: '/login' }
-		);
-		return options;
-	}, [loggedIn]);
-	return (
-		<>
-			{open && (
-				<Menu className="hamburger-dropdown">
-					{...options.map(({ label, path }) => {
-						return (
-							<MenuItem
-								key={label}
-								onClick={(event) => {
-									navigate(path);
-									setOpen(false);
-									event.stopPropagation();
-								}}
-							>
-								{label}
-							</MenuItem>
-						);
-					})}
-				</Menu>
-			)}
-			<div className="hamburger">
-				<HamburgerIcon open={open} onChange={onChange} />
-			</div>
-		</>
+	React.useEffect(() => setOpen(false), [location.key]);
+	React.useEffect(
+		function useSoftDismiss() {
+			if (!open) return;
+			const dismissOutside = (event: PointerEvent) => {
+				if (
+					event.target instanceof Node &&
+					!container.current?.contains(event.target)
+				)
+					setOpen(false);
+			};
+			const dismissOnEscape = (event: KeyboardEvent) => {
+				if (event.key === 'Escape') {
+					setOpen(false);
+					trigger.current?.focus();
+				}
+			};
+			const expanded = window.matchMedia('(min-width: 50rem)');
+			const dismissOnResize = () => setOpen(false);
+			expanded.addEventListener('change', dismissOnResize);
+			document.addEventListener('pointerdown', dismissOutside);
+			document.addEventListener('keydown', dismissOnEscape);
+			return () => {
+				expanded.removeEventListener('change', dismissOnResize);
+				document.removeEventListener('pointerdown', dismissOutside);
+				document.removeEventListener('keydown', dismissOnEscape);
+			};
+		},
+		[open]
 	);
-};
-
-function useSoftDismiss(open: boolean, setOpen: (open: boolean) => void) {
-	React.useEffect(() => {
-		if (!open) {
-			return () => {};
-		}
-
-		const onClick = (event: MouseEvent) => {
-			if (
-				event.target instanceof HTMLElement &&
-				event.target.matches('.hamburger *')
-			) {
-				// Let this be handled by explicit dismiss logic.
-				return;
-			}
-			setOpen(false);
-		};
-		const onKeyUp = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				setOpen(false);
-			}
-		};
-
-		window.document.addEventListener('keyup', onKeyUp);
-		window.document.addEventListener('click', onClick);
-		return () => {
-			window.document.addEventListener('keyup', onKeyUp);
-			window.document.removeEventListener('click', onClick);
-		};
-	}, [open, setOpen]);
+	return { open, setOpen, container, trigger };
 }
 
-const AccountInfo: React.FC<{ includeAvatars: boolean }> = ({
-	includeAvatars,
-}) => {
-	const currentMicrosoftUser = useAppSelector(getMicrosoftUser);
-	// https://techcommunity.microsoft.com/t5/apps-on-azure-blog/adding-user-profiles-to-static-web-apps/ba-p/2855234
-	// could be useful for more useful microsoft info
-	const msftContent = currentMicrosoftUser
-		? `Microsoft user: ${currentMicrosoftUser.userDetails}`
-		: 'Not logged in to Microsoft.';
-
+function SiteHeader() {
+	const {
+		open,
+		setOpen,
+		container: header,
+		trigger,
+	} = useNavigationDisclosure<HTMLElement>();
+	const panelId = React.useId();
+	React.useLayoutEffect(
+		function applyHeaderSurface() {
+			const element = header.current!;
+			const page = element.parentElement!;
+			neutralPalette.setValueFor(element, headerPalette);
+			// Start at the brand swatch and move only as far as the page contrast requires.
+			fillColor.setValueFor(element, () =>
+				headerPalette.colorContrast(
+					fillColor.getValueFor(page),
+					3,
+					headerPalette.closestIndexOf(headerPalette.source)
+				)
+			);
+			return () => {
+				fillColor.deleteValueFor(element);
+				neutralPalette.deleteValueFor(element);
+			};
+		},
+		[header]
+	);
 	return (
-		<div className="account-info">
-			{includeAvatars && (
-				<>
-					<li className="account-list-item">
-						<DiscordProfile />
-					</li>
-					<li className="account-list-item">
-						<Card className="nav-bar-card">{msftContent}</Card>
-					</li>
-				</>
-			)}
-			<li className="account-list-item">
-				<Anchor href="/logout">Logout</Anchor>
-			</li>
+		<header className="site-header" ref={header}>
+			<Link className="site-brand" to="/home">
+				Belle Puzzles Bot
+			</Link>
+			<button
+				className="site-nav-toggle"
+				type="button"
+				ref={trigger}
+				aria-label="Main navigation"
+				aria-expanded={open}
+				aria-controls={panelId}
+				onClick={() => setOpen(!open)}
+			>
+				<svg
+					aria-hidden="true"
+					width="24"
+					height="24"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2"
+				>
+					<path
+						d={
+							open
+								? 'M5 5l14 14M19 5L5 19'
+								: 'M3 5h18M3 12h18M3 19h18'
+						}
+					/>
+				</svg>
+			</button>
+			<div className="site-nav-panel" id={panelId} data-open={open}>
+				<nav aria-label="Primary">
+					{destinations.map(([path, label]) => (
+						<NavLink
+							key={path}
+							to={path}
+							onClick={() => setOpen(false)}
+						>
+							{label}
+						</NavLink>
+					))}
+				</nav>
+				<AccountNavigation onNavigate={() => setOpen(false)} />
+			</div>
+		</header>
+	);
+}
+
+function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
+	const discordConnected = useAppSelector(isLoggedInToDiscord);
+	const user = useAppSelector(getMicrosoftUser);
+	if (!discordConnected || !user) {
+		return (
+			<NavLink to="/login" onClick={onNavigate}>
+				{discordConnected || user ? 'Finish sign-in' : 'Sign in'}
+			</NavLink>
+		);
+	}
+	return (
+		<AccountsDisplay
+			microsoftName={user.userDetails}
+			onNavigate={onNavigate}
+		/>
+	);
+}
+
+function AccountsDisplay({
+	microsoftName,
+	onNavigate,
+}: {
+	microsoftName: string;
+	onNavigate: () => void;
+}) {
+	const { open, setOpen, container, trigger } =
+		useNavigationDisclosure<HTMLDivElement>();
+	const panelId = React.useId();
+	const { data: discord, isError } = useGetUserQuery();
+	const avatar = discord?.avatar
+		? `https://cdn.discordapp.com/avatars/${discord.id}/${discord.avatar}.png?size=64`
+		: undefined;
+	return (
+		<div className="site-account" ref={container}>
+			<button
+				className="site-account-toggle"
+				type="button"
+				ref={trigger}
+				aria-controls={panelId}
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+			>
+				<AccountAvatar src={avatar} /> Account{' '}
+				<span aria-hidden="true">{open ? '▴' : '▾'}</span>
+			</button>
+			<div className="site-account-panel" id={panelId} data-open={open}>
+				<dl>
+					<dt>Discord</dt>
+					<dd className="site-discord-identity">
+						<AccountAvatar src={avatar} />
+						{discord ? (
+							<DiscordProfileLink user={discord} />
+						) : (
+							<span>
+								{isError
+									? 'Connected (profile unavailable)'
+									: 'Connected (loading profile…)'}
+							</span>
+						)}
+					</dd>
+					<dt>Microsoft</dt>
+					<dd>{microsoftName}</dd>
+				</dl>
+				<Link to="/logout" onClick={onNavigate}>
+					Sign out
+				</Link>
+			</div>
 		</div>
 	);
-};
+}
 
-const PageNavigation: React.FC = () => {
+function DiscordProfileLink({ user }: { user: User }) {
 	return (
-		<nav>
-			<li>
-				<Anchor href="/home">Home</Anchor>
-			</li>
-			<li>
-				<Anchor href="/about">About</Anchor>
-			</li>
-			<li>
-				<Anchor href="/servers">Puzzlehunt Viewer</Anchor>
-			</li>
-			<li>
-				<Anchor href="/solvers">Logic Puzzle Solvers</Anchor>
-			</li>
-			{/* TODO: include github link here */}
-		</nav>
+		<a href={`https://discord.com/users/${user.id}`}>
+			{user.global_name && user.global_name !== user.username && (
+				<span>{user.global_name}</span>
+			)}
+			<span>@{user.username}</span>
+		</a>
 	);
-};
+}
+
+function AccountAvatar({ src }: { src?: string }) {
+	const [failed, setFailed] = React.useState<string>();
+	return src && src !== failed ? (
+		<img
+			className="site-account-avatar"
+			alt=""
+			crossOrigin="anonymous"
+			src={src}
+			onError={() => setFailed(src)}
+		/>
+	) : (
+		<svg
+			className="site-account-avatar"
+			aria-hidden="true"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+		>
+			<circle cx="12" cy="8" r="4" />
+			<path d="M4 21a8 8 0 0116 0" />
+		</svg>
+	);
+}

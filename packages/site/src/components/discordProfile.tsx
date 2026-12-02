@@ -58,10 +58,14 @@ export const DiscordProfile: React.FC = () => {
 		<div className="discord-account">
 			<img
 				className="discord-avatar"
+				alt=""
 				crossOrigin="anonymous"
 				src={`https://cdn.discordapp.com/avatars/${currentDiscordUser.id}/${currentDiscordUser.avatar}`}
 			/>
-			<span className="discord-username">
+			<span
+				className="discord-username"
+				title={currentDiscordUser.username}
+			>
 				{currentDiscordUser.username}
 			</span>
 		</div>

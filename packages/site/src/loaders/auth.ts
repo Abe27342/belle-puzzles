@@ -1,9 +1,12 @@
-import * as React from 'react';
-import { redirect } from 'react-router-dom';
+import { replace } from 'react-router-dom';
+import {
+	getPostRedirectPath,
+	localReturnPath,
+	setPostRedirectPath,
+} from '../redirect';
 import {
 	clientPrincipalReceived,
 	fetchToken,
-	isLoggedIn,
 	isLoggedInToDiscord,
 	isLoggedInToMicrosoft,
 	isReturningFromAuthServer,
@@ -11,12 +14,11 @@ import {
 } from '../store/auth';
 import { store } from '../store/store';
 
-export async function redirectIfAlreadyLoggedIn(): Promise<null> {
-	if (isLoggedIn(store.getState())) {
-		throw redirect('/');
-	}
-
-	return null;
+export async function finishAuthReturn() {
+	await fetchLoginInfo();
+	const destination = localReturnPath(getPostRedirectPath());
+	setPostRedirectPath(null);
+	return replace(destination ?? '/home');
 }
 
 export async function fetchLoginInfo(): Promise<null> {

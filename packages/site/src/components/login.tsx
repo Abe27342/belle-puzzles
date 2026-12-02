@@ -1,22 +1,29 @@
 import * as React from 'react';
 import './css/login.css';
-import { useLocation, useNavigate } from 'react-router';
+import { matchPath, Navigate, useLocation } from 'react-router';
 import { isLoggedIn, isLoggedInToMicrosoft } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
 import { Button, Card, Toolbar } from '../fast';
 import { DiscordProfile } from './discordProfile';
 import { useSearchParams } from 'react-router-dom';
-import { setPostRedirectPath } from '../redirect';
+import { localReturnPath, setPostRedirectPath } from '../redirect';
 
 export const Login: React.FC = () => {
 	const isLoggedIn = useIsLoggedIn();
 	const aadAccess = useAppSelector(isLoggedInToMicrosoft);
-
-	if (isLoggedIn) {
-		return null;
-	}
-
 	const postLoginPathname = usePostLoginPathname();
+	if (isLoggedIn) {
+		const returningToLogin = matchPath(
+			'/login',
+			new URL(postLoginPathname, window.location.origin).pathname
+		);
+		return (
+			<Navigate
+				replace
+				to={returningToLogin ? '/home' : postLoginPathname}
+			/>
+		);
+	}
 	const authenticateToAad = () => {
 		setPostRedirectPath(postLoginPathname);
 		window.location.pathname = '/.auth/login/aad';
@@ -48,5 +55,8 @@ export function useIsLoggedIn(): boolean {
 export function usePostLoginPathname(): string {
 	const [searchParams] = useSearchParams();
 	const location = useLocation();
-	return searchParams.get('postLoginPathname') ?? location.pathname;
+	return (
+		localReturnPath(searchParams.get('postLoginPathname')) ??
+		location.pathname
+	);
 }
