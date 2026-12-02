@@ -1,4 +1,8 @@
 import * as React from 'react';
+import {
+	baseLayerLuminance,
+	StandardLuminance,
+} from '@microsoft/fast-components';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { getMicrosoftUser, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
@@ -75,6 +79,16 @@ function useNavigationDisclosure() {
 function SiteHeader() {
 	const { open, setOpen, header, trigger } = useNavigationDisclosure();
 	const panelId = React.useId();
+	React.useLayoutEffect(
+		function applyHeaderTheme() {
+			const element = header.current!;
+			baseLayerLuminance.setValueFor(element, StandardLuminance.DarkMode);
+			return () => {
+				baseLayerLuminance.deleteValueFor(element);
+			};
+		},
+		[header]
+	);
 	return (
 		<header className="site-header" ref={header}>
 			<Link className="site-brand" to="/home">
