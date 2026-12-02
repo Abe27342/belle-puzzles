@@ -30,22 +30,8 @@ export const Home: React.FC = () => {
 			</Card>
 
 			<div className="belle-img">
-				<LazyImage src={belleUrl} />
+				<img src={belleUrl} width={3024} height={4032} alt="Belle" />
 			</div>
 		</div>
-	);
-};
-
-const LazyImage: React.FC<{ src: string }> = ({ src }) => {
-	const [loaded, setLoaded] = React.useState(false);
-	return (
-		<>
-			{!loaded ? <Card /> : null}
-			<img
-				src={src}
-				style={!loaded ? { visibility: 'hidden' } : {}}
-				onLoad={() => setLoaded(true)}
-			/>
-		</>
 	);
 };
