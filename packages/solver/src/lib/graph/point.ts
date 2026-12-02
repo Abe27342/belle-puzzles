@@ -55,8 +55,35 @@ export class Point extends Array<number> implements Iterable<number> {
 		return new Point(sumX / n, sumY / n);
 	}
 
+	public static readonly origin = new Point(0, 0);
+
 	public toString(): string {
 		return `${this.x},${this.y}`;
+	}
+
+	/**
+	 * Rotates this point 90 degrees counterclockwise about `other`.
+	 * @remarks
+	 * The odd API shape is because I don't want to get into any oddities with floating point math, since
+	 * we're using points to index into structures.
+	 */
+	public rotate90About(other: Point): Point {
+		const v = this.subtract(other);
+		// Grid y increases downward.
+		const vRotated = new Vector(v.dy, -v.dx);
+		return other.add(vRotated);
+	}
+
+	/**
+	 * Standard comparator using lexicographical order, prioritizing y
+	 * (i.e. reading order, interpreting the point as part of a 2d grid with y going downward)
+	 */
+	public compare(other: Point) {
+		if (this.y !== other.y) {
+			return this.y - other.y;
+		}
+
+		return this.x - other.x;
 	}
 }
 
@@ -81,6 +108,8 @@ export class Vector extends Array<number> implements Iterable<number> {
 	public static from(value: VectorLike): Vector {
 		return value instanceof Vector ? value : new Vector(value[0], value[1]);
 	}
+
+	public static readonly zero = new Vector(0, 0);
 
 	public add(other: VectorLike): Vector {
 		const vector = Vector.from(other);

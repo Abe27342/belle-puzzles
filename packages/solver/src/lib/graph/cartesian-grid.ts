@@ -75,6 +75,7 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 	#edgeCache = new Map<string, GridEdge>();
 	#directedEdgeCache = new Map<string, GridDirectedEdge>();
 	#faceCache = new Map<string, GridFace>();
+	#polyominoCache = new Map<string, GridPolyomino>();
 
 	public readonly faceWidth: number;
 	public readonly faceHeight: number;
@@ -109,6 +110,16 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 			const end = xEven ? new Point(x, y + 1) : new Point(x + 1, y);
 			return this.getExpandedEdge(start, end);
 		}
+	}
+
+	public isPointInBounds(p: Point, interpretation: GridInterpretation) {
+		const [x, y] = this.#normalizeToCoord(p, interpretation);
+		return (
+			0 <= x &&
+			x < 2 * this.faceWidth + 1 &&
+			0 <= y &&
+			y < 2 * this.faceHeight + 1
+		);
 	}
 
 	public *vertices(): Iterable<GridVertex> {
@@ -232,6 +243,53 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 				? new Point(point.x * 2 + 1, point.y * 2 + 1)
 				: point;
 		return this.getExpandedFace(center);
+	}
+
+	public getPolyomino(
+		pointLikes: PointLike[],
+		interpretation: GridInterpretation = 'singleGrid'
+	): GridPolyomino {
+		let points = pointLikes.map((p) => Point.from(p));
+		if (interpretation === 'singleGrid') {
+			points = points.map((p) => new Point(p.x * 2 + 1, p.y * 2 + 1));
+		}
+		const newlyConstructed = new GridPolyomino(points, this);
+		return getOrCreate(
+			this.#polyominoCache,
+			newlyConstructed.toString(),
+			() => newlyConstructed
+		);
+	}
+
+	/**
+	 * Yields all unique single-polyomino placements of the given shape on the grid.
+	 * Only relative deltas between points in the provided shape are relevant.
+	 *
+	 * The returned polyomino placements correspond to placing the shape on faces of the grid.
+	 */
+	public *polyominos(
+		shape: PointLike[],
+		interpretation: GridInterpretation,
+		options?: PlacementOptions
+	): Iterable<GridPolyomino> {
+		for (const poly of orientations(
+			this.getPolyomino(shape, interpretation),
+			options
+		)) {
+			for (
+				let dx = 1;
+				poly.right + dx < this.faceWidth * 2 + 1;
+				dx += 2
+			) {
+				for (
+					let dy = 1;
+					poly.bottom + dy < this.faceHeight * 2 + 1;
+					dy += 2
+				) {
+					yield poly.translate(new Vector(dx, dy));
+				}
+			}
+		}
 	}
 
 	private getExpandedFace(point: Point): GridFace {
@@ -383,12 +441,9 @@ class GridVertexImpl
 	}
 
 	public isInBounds(): boolean {
-		const indices = this.coord('singleGrid');
-		return (
-			indices.x >= 0 &&
-			indices.x < this.#grid.vertexWidth &&
-			indices.y >= 0 &&
-			indices.y < this.#grid.vertexHeight
+		return this.#grid.isPointInBounds(
+			this.coord('doubleGrid'),
+			'doubleGrid'
 		);
 	}
 
@@ -523,12 +578,9 @@ class GridFaceImpl extends CartesianTranslatable<GridFace> implements GridFace {
 	}
 
 	public isInBounds(): boolean {
-		const indices = this.coord('singleGrid');
-		return (
-			indices.x >= 0 &&
-			indices.x < this.#grid.faceWidth &&
-			indices.y >= 0 &&
-			indices.y < this.#grid.faceHeight
+		return this.#grid.isPointInBounds(
+			this.coord('doubleGrid'),
+			'doubleGrid'
 		);
 	}
 
@@ -742,3 +794,267 @@ class GridDirectedEdgeImpl implements GridDirectedEdge {
 		return this.#grid.getEdge(this.#from, this.#to);
 	}
 }
+
+/**
+ * Represents a placed polyomino on some grid.
+ */
+export class GridPolyomino {
+	readonly #points: Point[] = [];
+	readonly #setPoints = new Set<string>();
+
+	readonly #top: number;
+	readonly #left: number;
+	readonly #bottom: number;
+	readonly #right: number;
+
+	readonly #grid: CartesianGridGraph;
+
+	constructor(points: Iterable<Point>, grid: CartesianGridGraph) {
+		this.#grid = grid;
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+
+		for (const point of points) {
+			const key = point.toString();
+			if (this.#setPoints.has(key)) {
+				throw new Error('GridPolyomino requires unique points.');
+			}
+
+			this.#setPoints.add(key);
+			this.#points.push(point);
+
+			minX = Math.min(minX, point.x);
+			maxX = Math.max(maxX, point.x);
+			minY = Math.min(minY, point.y);
+			maxY = Math.max(maxY, point.y);
+		}
+
+		this.#top = minY;
+		this.#left = minX;
+		this.#bottom = maxY;
+		this.#right = maxX;
+
+		this.#points.sort((a, b) => a.compare(b));
+	}
+
+	public get points(): ReadonlyArray<Point> {
+		return this.#points;
+	}
+
+	public get faces(): ReadonlyArray<GridFace> {
+		return this.#points.map((p) => this.#grid.getFace(p, 'doubleGrid'));
+	}
+
+	/**
+	 * Top coordinate of the bounding box for this polyomino, in doubled coordinate space.
+	 */
+	public get top() {
+		return this.#top;
+	}
+
+	/**
+	 * Left coordinate of the bounding box for this polyomino, in doubled coordinate space.
+	 */
+	public get left() {
+		return this.#left;
+	}
+
+	/**
+	 * Bottom coordinate of the bounding box for this polyomino, in doubled coordinate space.
+	 */
+	public get bottom() {
+		return this.#bottom;
+	}
+
+	/**
+	 * Right coordinate of the bounding box for this polyomino, in doubled coordinate space.
+	 */
+	public get right() {
+		return this.#right;
+	}
+
+	public get size() {
+		return this.#setPoints.size;
+	}
+
+	public get topLeft() {
+		return new Point(this.left, this.top);
+	}
+
+	public get bottomRight() {
+		return new Point(this.right, this.bottom);
+	}
+
+	public toString() {
+		return `[${this.#points.map((point) => point.toString()).join(',')}]`;
+	}
+
+	public intersect(other: GridPolyomino): GridPolyomino {
+		const smaller = this.size < other.size ? this : other;
+		const larger = this.size < other.size ? other : this;
+		return this.#grid.getPolyomino(
+			smaller.#points.filter((p) => larger.#setPoints.has(p.toString())),
+			'doubleGrid'
+		);
+	}
+
+	public union(other: GridPolyomino): GridPolyomino {
+		return this.#grid.getPolyomino(
+			[
+				...this.#points,
+				...other.#points.filter(
+					(p) => !this.#setPoints.has(p.toString())
+				),
+			],
+			'doubleGrid'
+		);
+	}
+
+	public translate(v: Vector): GridPolyomino {
+		return this.#grid.getPolyomino(
+			this.#points.map((p) => p.add(v)),
+			'doubleGrid'
+		);
+	}
+
+	public isInBounds(): boolean {
+		for (const point of this.#points) {
+			if (!this.#grid.isPointInBounds(point, 'doubleGrid')) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	public equals(other: GridPolyomino) {
+		return this.toString() === other.toString();
+	}
+
+	/** Yield unique placements of the shape wholly contained in this polyomino. */
+	public *placementsForShape(
+		shape: GridPolyomino,
+		options?: PlacementOptions
+	): Iterable<GridPolyomino> {
+		for (const oriented of orientations(shape, options)) {
+			// Try anchoring the first point of the oriented shape to each cell in this polyomino.
+			// This is a valid placement iff all the remaining cell positions of the shape, when offset, lie within this polyomino.
+			const anchor = oriented.points[0];
+			// minimum and maximum values for the cell in this polyomino that `anchor` gets assigned to.
+			// Coordinates outside these values are impossible by bounding box heuristics.
+			const minX = this.left + (anchor.x - oriented.left);
+			const maxX = this.right - (oriented.right - anchor.x);
+			const minY = this.top + (anchor.y - oriented.top);
+			const maxY = this.bottom - (oriented.bottom - anchor.y);
+			for (const cell of this.points) {
+				if (
+					cell.x < minX ||
+					cell.x > maxX ||
+					cell.y < minY ||
+					cell.y > maxY
+				) {
+					continue;
+				}
+				const offset = cell.subtract(anchor);
+				if (
+					oriented.points.every((p) =>
+						this.#setPoints.has(p.add(offset).toString())
+					)
+				) {
+					yield this.#grid.getPolyomino(
+						oriented.points.map((p) => p.add(offset)),
+						'doubleGrid'
+					);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Rotates this polyomino 90 degrees counterclockwise about the center of its bounding box.
+	 */
+	public rotate90(): GridPolyomino {
+		const center = Point.center(this.topLeft, this.bottomRight);
+		return this.#grid.getPolyomino(
+			this.#points.map((p) => p.rotate90About(center)),
+			'doubleGrid'
+		);
+	}
+
+	/**
+	 * Inverts this polyomino about the vertical line through the midpoint of its bounding box.
+	 */
+	public flip(): GridPolyomino {
+		const centerX = (this.left + this.right) / 2;
+		return this.#grid.getPolyomino(
+			this.#points.map((p) => new Point(2 * centerX - p.x, p.y)),
+			'doubleGrid'
+		);
+	}
+}
+
+interface PlacementOptions {
+	allowRotations: boolean;
+	allowReflections: boolean;
+}
+
+/** Unique orientations normalized to a bounding box starting at (0, 0). */
+function orientations(
+	shape: GridPolyomino,
+	options: PlacementOptions = { allowRotations: true, allowReflections: true }
+): Iterable<GridPolyomino> {
+	if (!shape.size) throw new Error('Cannot place an empty polyomino.');
+	const normalizeToOrigin = (poly: GridPolyomino) => {
+		const shift = Point.origin.subtract(poly.topLeft);
+		return shift.equals(Vector.zero) ? poly : poly.translate(shift);
+	};
+	const base = normalizeToOrigin(shape);
+	for (const point of base.points) {
+		if (point.x % 2 !== 0 || point.y % 2 !== 0) {
+			throw new Error(
+				'Polyomino points must refer to same grid object type (face / vertex)'
+			);
+		}
+	}
+
+	const uniqueShapes = new Map<string, GridPolyomino>();
+	const addShape = (poly: GridPolyomino) => {
+		const normalized = normalizeToOrigin(poly);
+		uniqueShapes.set(normalized.toString(), normalized);
+	};
+	const addRotations = (poly: GridPolyomino) => {
+		let current = poly;
+		for (let i = 1; i < 4; i++) {
+			current = current.rotate90();
+			addShape(current);
+		}
+	};
+
+	addShape(base);
+	if (options.allowRotations) addRotations(base);
+
+	if (options.allowReflections) {
+		const reflected = base.flip();
+		addShape(reflected);
+		if (options.allowRotations) addRotations(reflected);
+	}
+	return uniqueShapes.values();
+}
+
+/**
+ * The five free tetrominoes, in doubled coordinates.
+ */
+export const TetronimoShapes = {
+	O: [new Point(0, 0), new Point(2, 0), new Point(0, 2), new Point(2, 2)],
+	L: [new Point(0, 0), new Point(0, 2), new Point(0, 4), new Point(2, 4)],
+	T: [new Point(0, 0), new Point(2, 0), new Point(4, 0), new Point(2, 2)],
+	straight: [
+		new Point(0, 0),
+		new Point(2, 0),
+		new Point(4, 0),
+		new Point(6, 0),
+	],
+	skew: [new Point(0, 0), new Point(2, 0), new Point(2, 2), new Point(4, 2)],
+};
