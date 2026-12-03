@@ -376,7 +376,7 @@ async function syncPuzzleChannel(guild: Guild, puzzle: Puzzle): Promise<void> {
 	};
 	const updatePuzzleEmbed = updateEmbedFactory(
 		channel,
-		generatePuzzleEmbed(puzzle)
+		generatePuzzleEmbed(puzzle, guild.id)
 	);
 
 	await Promise.all([updateChannelName(), updatePuzzleEmbed()]);

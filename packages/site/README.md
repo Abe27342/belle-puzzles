@@ -7,6 +7,15 @@ powered by Z3. Puzzle input and solving stay in the browser.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
 
+## Puzzle workspaces
+
+Select **Open workspace** in the hunt viewer or a puzzle's Discord embed to open
+`/workspace/:guildId/:puzzleId`. The workspace uses the same Belle login and
+hunt permissions as the viewer. It displays the puzzle's editable Google Sheet
+and provides direct links to the puzzle, sheet, and associated Discord channel.
+Google's sign-in and sheet sharing permissions still apply. If the editor
+doesn't work in the embedded view, choose **Open sheet in tab**.
+
 ## Running against a local belle-bot
 
 TODO: restore this flow

@@ -18,6 +18,7 @@ import {
 } from './components';
 import { fetchLoginInfo, finishAuthReturn } from './loaders';
 import { SolverPageSkeleton } from './solvers/solverSkeleton';
+import { WorkspaceRoute } from './components/puzzles/workspace';
 
 const SolverRoute = React.lazy(() =>
 	import('./solvers/solverPage').then(({ SolverRoute }) => ({
@@ -40,6 +41,15 @@ export const Router: React.FC = () => {
 				createRoutesFromElements([
 					<Route path="/logout" element={<Logout />} />,
 					<Route path="/" loader={finishAuthReturn} />,
+					<Route
+						path="/workspace/:guildId/:puzzleId"
+						loader={fetchLoginInfo}
+						element={
+							<LoginGate>
+								<WorkspaceRoute />
+							</LoginGate>
+						}
+					/>,
 					<Route element={<NavBar />}>
 						<Route path="/solvers" element={solverPage} />
 						<Route

@@ -18,10 +18,20 @@ import {
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
 import '../register-env/index.js';
 
-export function generatePuzzleEmbed(puzzle: Puzzle): EmbedContent {
+export function generatePuzzleEmbed(
+	puzzle: Puzzle,
+	guildId: string
+): EmbedContent {
 	const embed = new EmbedBuilder().setTitle(puzzle.name).addFields({
 		name: 'Puzzle Page',
 		value: `[Link](${puzzle.url})`,
+		inline: true,
+	});
+	embed.addFields({
+		name: 'Workspace',
+		value: `[Open workspace](https://belle-puzzles.com/workspace/${encodeURIComponent(
+			guildId
+		)}/${encodeURIComponent(puzzle.id)})`,
 		inline: true,
 	});
 	if (puzzle.sheetId) {
