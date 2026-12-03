@@ -4,7 +4,10 @@ import {
 	MessageFlags,
 	SlashCommandBuilder,
 } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
+import {
+	botOwnsIntegrations,
+	type PuzzlehuntContext,
+} from '../puzzlehunt-context.js';
 import { Command } from './types.js';
 import { puzzleStatusMessage } from '../sync/logs.js';
 
@@ -22,9 +25,10 @@ export const updateStatus: Command = {
 		)
 		.setDescription("Updates a puzzle's status."),
 	async execute(
-		{ puzzlehunt }: PuzzlehuntContext,
+		context: PuzzlehuntContext,
 		interaction: ChatInputCommandInteraction<CacheType>
 	) {
+		const { puzzlehunt } = context;
 		if (!interaction.deferred) {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 		}
@@ -49,7 +53,7 @@ export const updateStatus: Command = {
 		}
 
 		await puzzlehunt.flush();
-		if (puzzlehunt.loggingChannelIds) {
+		if (botOwnsIntegrations(context) && puzzlehunt.loggingChannelIds) {
 			const { puzzleStatusUpdate } = puzzlehunt.loggingChannelIds;
 			const channel =
 				interaction.guild.channels.cache.get(puzzleStatusUpdate);

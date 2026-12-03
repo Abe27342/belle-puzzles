@@ -4,7 +4,10 @@ import {
 	MessageFlags,
 	SlashCommandBuilder,
 } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
+import {
+	botOwnsIntegrations,
+	type PuzzlehuntContext,
+} from '../puzzlehunt-context.js';
 import { Command } from './types.js';
 import { puzzleSolvedMessage } from '../sync/logs.js';
 
@@ -21,9 +24,10 @@ export const solve: Command = {
 		)
 		.setDescription('Marks a puzzle as solved with the provided answer.'),
 	async execute(
-		{ puzzlehunt }: PuzzlehuntContext,
+		context: PuzzlehuntContext,
 		interaction: ChatInputCommandInteraction<CacheType>
 	) {
+		const { puzzlehunt } = context;
 		if (!interaction.deferred) {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 		}
@@ -42,12 +46,12 @@ export const solve: Command = {
 		let [puzzle] = matchingPuzzles;
 		const answer = interaction.options.getString(ANSWER_ARG);
 		puzzlehunt.solve(puzzle.id, answer);
-		if (puzzle.status !== undefined) {
+		if (botOwnsIntegrations(context) && puzzle.status !== undefined) {
 			puzzlehunt.clearStatus(puzzle);
 		}
 
 		await puzzlehunt.flush();
-		if (puzzlehunt.loggingChannelIds) {
+		if (botOwnsIntegrations(context) && puzzlehunt.loggingChannelIds) {
 			const { puzzleSolve } = puzzlehunt.loggingChannelIds;
 			const channel = interaction.guild.channels.cache.get(puzzleSolve);
 			if (channel?.isTextBased()) {
