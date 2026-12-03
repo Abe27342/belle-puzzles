@@ -8,3 +8,17 @@ without it build times are ~3x slower due to large number of file imports from g
 probably more gains to be had in the realm with more sensible layering and package structure.
 
 TODO: consider using [forever](https://www.npmjs.com/package/forever)
+
+## PostgreSQL bot opt-in
+
+Set these variables in the bot environment. `POSTGRES_HUNT_GUILD_IDS` accepts a comma-separated list.
+
+```dotenv
+POSTGRES_HUNT_GUILD_IDS=123456789012345678
+DATABASE_URL=postgresql://local_user:local_password@127.0.0.1:5432/local_hunts
+PUZZLEHUNT_SERVICE_BASE_URL=http://127.0.0.1:3001
+PUZZLEHUNT_SERVICE_TOKEN=<at-least-32-non-whitespace-characters>
+CLIENT_ID=<local-discord-application-id>
+VITE_BELLE_BOT_CLIENT_ID=<same-local-discord-application-id>
+DISCORD_TOKEN=<local-test-bot-token>
+```
