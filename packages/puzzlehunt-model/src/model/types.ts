@@ -60,6 +60,8 @@ export interface PuzzlehuntChangeEvent {
  * Mutations resolve supplied node IDs against the current model state.
  */
 export interface IPuzzlehunt {
+	/** Wait for authoritative acknowledgement; rejects on failure or uncertainty. */
+	flush(): Promise<void>;
 	/** Plain stable-ID view, shared by model adapters and event consumers. */
 	readonly view: PuzzlehuntView;
 	readonly rounds: Iterable<PuzzlehuntRound>;
@@ -141,8 +143,6 @@ export interface IPuzzlehuntModel extends IPuzzlehunt {
 	readonly isPending: boolean;
 	/** UI invalidation, including pending/error-only changes. */
 	subscribe(listener: () => void): () => void;
-	/** Wait for authoritative acknowledgement; rejects on failure or uncertainty. */
-	flush(): Promise<void>;
 	refresh(): Promise<void>;
 }
 

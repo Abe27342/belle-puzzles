@@ -63,6 +63,7 @@ export const addPuzzle: Command = {
 			parentRound
 		);
 
+		await puzzlehunt.flush();
 		await interaction.editReply(`Puzzle "${name}" added.`);
 	},
 };

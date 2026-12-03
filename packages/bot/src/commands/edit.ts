@@ -100,6 +100,7 @@ export const edit: Command = {
 				break;
 		}
 
+		await puzzlehunt.flush();
 		await interaction.editReply('Updated.');
 	},
 };

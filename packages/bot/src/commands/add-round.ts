@@ -55,6 +55,7 @@ export const addRound: Command = {
 			parentRound
 		);
 
+		await puzzlehunt.flush();
 		await interaction.editReply(`Round "${name}" added.`);
 	},
 };

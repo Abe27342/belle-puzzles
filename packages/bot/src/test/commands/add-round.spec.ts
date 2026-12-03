@@ -70,6 +70,36 @@ describe('add_round', () => {
 		expect(roles.map(toName)).toContain('round 1');
 	});
 
+	it('waits for the Fluid save before replying', async () => {
+		const hunt = await getPuzzlehunt();
+		let release: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const flush = vi
+			.spyOn(hunt, 'flush')
+			.mockImplementationOnce(() => gate);
+		const interactions = vi.spyOn(mockDiscord, 'createCommandInteraction');
+		const adding = runCommand(
+			'/add_round name: Pending url: mock-url',
+			client,
+			mockDiscord
+		);
+		try {
+			await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
+			expect(
+				interactions.mock.results[0].value.editReply
+			).not.toHaveBeenCalled();
+		} finally {
+			release();
+			await adding;
+			flush.mockRestore();
+		}
+		expect(
+			interactions.mock.results[0].value.editReply
+		).toHaveBeenCalledWith('Round "Pending" added.');
+	});
+
 	it('can create a round with an explicit parent round', async () => {
 		await runCommand(
 			'/add_round name: round 1 url: mock-url',
