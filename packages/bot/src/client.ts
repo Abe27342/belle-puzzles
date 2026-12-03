@@ -17,12 +17,20 @@ import {
 	type PuzzlehuntContext,
 } from './puzzlehunt-context.js';
 import { IPuzzlehuntProvider } from './puzzlehunt-provider.js';
+import type { PostgresHuntBackend } from './postgres-hunt.js';
+import {
+	postgresHuntForGuild,
+	requirePostgresGuildAuthorization,
+} from './postgres-hunt-config.js';
 
 const debugTaskqueue = registerDebug('belle-bot:taskqueue');
 
 export type AsyncWorkTypes = 'command' | 'channelUpdate' | 'viewChange';
 
 export interface BelleBotClient extends Client<boolean> {
+	postgresHunt?: PostgresHuntBackend;
+	getPostgresHuntForGuild(guildId: string): PostgresHuntBackend | undefined;
+	isGuildAllowed(guildId: string): boolean;
 	commands: Collection<string, Command>;
 	interactions: Collection<string, InteractionHandler>;
 	puzzlehuntProvider: IPuzzlehuntProvider;
@@ -66,6 +74,7 @@ function getInteractionsCollection(): Collection<string, InteractionHandler> {
 }
 
 export interface ClientOptions {
+	postgresHunt?: PostgresHuntBackend;
 	puzzlehuntProvider: IPuzzlehuntProvider;
 	/**
 	 * Discord token to use for login.
@@ -106,6 +115,7 @@ export interface ClientOptions {
 
 export function createClient({
 	puzzlehuntProvider,
+	postgresHunt,
 	token,
 	allowList,
 	blockList,
@@ -118,6 +128,15 @@ export function createClient({
 	client.commands = getCommandsCollection();
 	client.interactions = getInteractionsCollection();
 	client.puzzlehuntProvider = puzzlehuntProvider;
+	if (postgresHunt)
+		requirePostgresGuildAuthorization(
+			postgresHunt.guildIds,
+			allowList,
+			blockList
+		);
+	client.postgresHunt = postgresHunt;
+	client.getPostgresHuntForGuild = (guildId) =>
+		postgresHuntForGuild(client.postgresHunt, guildId);
 
 	const remainingWork: Map<Promise<unknown>, string> = new Map();
 
@@ -158,6 +177,7 @@ export function createClient({
 		}
 		return !blockListSet.has(guildId);
 	}
+	client.isGuildAllowed = shouldProcessInteraction;
 
 	client.on('channelUpdate', (oldChannel, newChannel) => {
 		if (
