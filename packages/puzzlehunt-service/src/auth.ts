@@ -1,6 +1,7 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { HuntCommandError } from '@belle-puzzles/puzzlehunt-model/document';
 import type { HuntAuthorizer } from './app.js';
+import { LruCache } from './lruCache.js';
 
 export interface DiscordHuntAuthorizerOptions {
 	readonly discordClientId: string;
@@ -15,6 +16,14 @@ function sameToken(left: string, right: string): boolean {
 	return a.length === b.length && timingSafeEqual(a, b);
 }
 
+export class DiscordRateLimitError extends Error {
+	constructor(readonly retryAfter: string) {
+		super('Discord authorization is rate limited. Try again later.');
+	}
+}
+
+const maxCachedGrants = 4096;
+
 /** People prove guild membership through this application's OAuth; a trusted bot is limited to its own guilds. */
 export function createDiscordHuntAuthorizer(
 	options: DiscordHuntAuthorizerOptions
@@ -28,6 +37,8 @@ export function createDiscordHuntAuthorizer(
 		);
 	}
 	const fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+	const grants = new LruCache<string, true>(maxCachedGrants);
+	const pending = new Map<string, Promise<void>>();
 	async function get(path: string, authorization: string): Promise<Response> {
 		const response = await fetch(`https://discord.com/api/v10${path}`, {
 			headers: { Authorization: authorization },
@@ -36,6 +47,17 @@ export function createDiscordHuntAuthorizer(
 		});
 		if (response.status !== 200) {
 			await response.body?.cancel();
+		}
+		if (response.status === 429) {
+			const header = response.headers.get('Retry-After');
+			// Discord sends a delay in seconds; round fractional delays up.
+			const delay =
+				header && /^\d+(\.\d+)?$/.test(header)
+					? String(Math.ceil(Number(header)))
+					: header && Number.isFinite(Date.parse(header))
+						? header
+						: '30';
+			throw new DiscordRateLimitError(delay);
 		}
 		return response;
 	}
@@ -99,6 +121,21 @@ export function createDiscordHuntAuthorizer(
 				'Trusted-bot credentials require Service authorization.'
 			);
 		}
+		const key = `${guildId}:${createHash('sha256').update(token).digest('hex')}`;
+		if (grants.get(key)) return;
+		const ongoing = pending.get(key);
+		if (ongoing) return ongoing;
+		const check = verifyBearer(token, guildId)
+			.then((expires) => grants.set(key, true, expires))
+			.finally(() => pending.delete(key));
+		pending.set(key, check);
+		return check;
+	};
+
+	async function verifyBearer(
+		token: string,
+		guildId: string
+	): Promise<number> {
 		const authorizationResponse = await get(
 			'/oauth2/@me',
 			`Bearer ${token}`
@@ -141,6 +178,12 @@ export function createDiscordHuntAuthorizer(
 				'The Discord token was not issued for this application.'
 			);
 		}
+		// Without a known expiry, allow a successful live check but don't cache it.
+		const expires =
+			'expires' in authorizationInfo &&
+			typeof authorizationInfo.expires === 'string'
+				? Date.parse(authorizationInfo.expires)
+				: NaN;
 		let after = '0';
 		for (;;) {
 			const response = await get(
@@ -182,7 +225,13 @@ export function createDiscordHuntAuthorizer(
 				ids.push(guild.id);
 			}
 			if (ids.includes(guildId)) {
-				return;
+				if (expires <= Date.now()) {
+					throw new HuntCommandError(
+						'unauthorized',
+						'The Discord token has expired.'
+					);
+				}
+				return expires;
 			}
 			if (ids.length < 200) {
 				throw new HuntCommandError(
@@ -196,5 +245,5 @@ export function createDiscordHuntAuthorizer(
 			}
 			after = last;
 		}
-	};
+	}
 }
