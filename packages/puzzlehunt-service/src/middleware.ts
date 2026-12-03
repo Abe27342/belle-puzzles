@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { HuntCommandError } from '@belle-puzzles/puzzlehunt-model/document';
 import { huntRejectionStatuses } from '@belle-puzzles/puzzlehunt-model/http';
 import { HuntChangesUnavailableError } from './changes.js';
+import { DiscordRateLimitError } from './auth.js';
 
 export function asyncHandler(handler: RequestHandler): RequestHandler {
 	return function handleAsync(req, res, next) {
@@ -31,6 +32,14 @@ export function createErrorHandler(
 			res.end();
 			return;
 		}
+		if (error instanceof DiscordRateLimitError) {
+			res.set('Retry-After', error.retryAfter)
+				.status(429)
+				.json({
+					error: { code: 'rate-limited', message: error.message },
+				});
+			return;
+		}
 		if (error instanceof HuntChangesUnavailableError) {
 			res.set('Retry-After', '30')
 				.status(503)
@@ -54,11 +63,11 @@ export function createErrorHandler(
 				error.type === 'entity.too.large'
 					? 413
 					: error.type === 'encoding.unsupported' ||
-					  error.type === 'charset.unsupported'
-					? 415
-					: error.type === 'entity.parse.failed'
-					? 400
-					: undefined;
+						  error.type === 'charset.unsupported'
+						? 415
+						: error.type === 'entity.parse.failed'
+							? 400
+							: undefined;
 			if (status !== undefined) {
 				res.status(status).json({
 					error: {

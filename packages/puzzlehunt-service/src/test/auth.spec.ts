@@ -12,6 +12,87 @@ const discordClientId = '456';
 const authorizationInfo = () => json({ application: { id: discordClientId } });
 
 describe('Discord hunt authorization', () => {
+	it.each([900000, 86400000])(
+		'shares successful checks until Discord token expiry (%i ms)',
+		async (lifetime) => {
+			const start = Date.now();
+			const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+			try {
+				const expires = new Date(start + lifetime).toISOString();
+				const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
+					String(url).endsWith('/oauth2/@me')
+						? json({
+								application: { id: discordClientId },
+								expires,
+							})
+						: json([{ id: '123' }])
+				);
+				const authorize = createDiscordHuntAuthorizer({
+					discordClientId,
+					fetch,
+				});
+				const check = () => authorize('Bearer example', '123');
+				await Promise.all([check(), check(), check()]);
+				now.mockReturnValue(start + lifetime - 1);
+				await check();
+				expect(fetch).toHaveBeenCalledTimes(2);
+				await expect(
+					authorize('Bearer example', '789')
+				).rejects.toMatchObject({ code: 'forbidden' });
+				await authorize('Bearer other', '123');
+				expect(fetch).toHaveBeenCalledTimes(6);
+				now.mockReturnValue(start + lifetime);
+				await expect(check()).rejects.toMatchObject({
+					code: 'unauthorized',
+				});
+				expect(fetch).toHaveBeenCalledTimes(8);
+			} finally {
+				now.mockRestore();
+			}
+		}
+	);
+
+	it.each([undefined, 'not a timestamp'])(
+		'does not cache a grant without a usable expiry (%s)',
+		async (expires) => {
+			const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
+				String(url).endsWith('/oauth2/@me')
+					? json({ application: { id: discordClientId }, expires })
+					: json([{ id: '123' }])
+			);
+			const authorize = createDiscordHuntAuthorizer({
+				discordClientId,
+				fetch,
+			});
+			await authorize('Bearer example', '123');
+			await authorize('Bearer example', '123');
+			expect(fetch).toHaveBeenCalledTimes(4);
+		}
+	);
+
+	it('propagates a guild lookup rate limit without caching the failure', async () => {
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(authorizationInfo())
+			.mockResolvedValueOnce(
+				new Response(null, {
+					status: 429,
+					headers: { 'Retry-After': '4.25' },
+				})
+			)
+			.mockResolvedValueOnce(authorizationInfo())
+			.mockResolvedValueOnce(json([{ id: '123' }]));
+		const authorize = createDiscordHuntAuthorizer({
+			discordClientId,
+			fetch,
+		});
+		await expect(authorize('Bearer example', '123')).rejects.toMatchObject({
+			retryAfter: '5',
+		});
+		await authorize('Bearer example', '123');
+		expect(fetch).toHaveBeenCalledTimes(4);
+	});
+
 	it('accepts any guild member using the existing guilds OAuth scope', async () => {
 		const fetch = vi
 			.fn<typeof globalThis.fetch>(async () => json([{ id: '123' }]))

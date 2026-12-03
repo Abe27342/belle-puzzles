@@ -11,6 +11,7 @@ import type {
 	HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import { createPuzzlehuntApp } from '../app.js';
+import { DiscordRateLimitError } from '../auth.js';
 import { HuntChangesUnavailableError } from '../changes.js';
 import type { HuntChangeFeed } from '../changes.js';
 
@@ -122,6 +123,15 @@ async function fixture(mountPath?: string) {
 }
 
 describe('Scoped SSE and synchronization routes (injected store)', () => {
+	it('returns 429 with Retry-After before processing a throttled command', async () => {
+		const f = await fixture();
+		f.authorize.mockRejectedValueOnce(new DiscordRateLimitError('5'));
+		const response = await fetch(`${f.url}/commands`, { method: 'POST' });
+		expect(response.status).toBe(429);
+		expect(response.headers.get('Retry-After')).toBe('5');
+		expect(f.store.submit).not.toHaveBeenCalled();
+	});
+
 	it('resolves active hunts before UUID routes and scopes full reads', async () => {
 		const f = await fixture();
 		expect(
