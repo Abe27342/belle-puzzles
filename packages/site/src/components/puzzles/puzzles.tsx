@@ -29,17 +29,15 @@ import TimeAgo from './timeAgo';
 import loadingPuzzlehuntUrl from './assets/loading-puzzlehunt.svg';
 import libraLogoUrl from './assets/libralogo.png';
 import { SolveModal } from './modals/solveModal';
+import { ActiveHuntButton, workspacePath } from './workspaceExtension';
 
-export const Puzzles: React.FC = () => {
+export function useHuntSession(guildId: string) {
 	const [puzzlehunt, setPuzzlehunt] = React.useState<IPuzzlehunt>();
 	const [sessionError, setSessionError] = React.useState<string>();
 	const forceRerender = useForceRerender();
 
-	const { guildId } = useParams() as { guildId: string };
 	const {
-		data: puzzlehuntContextData,
-		isLoading,
-		// isSuccess,
+		currentData: puzzlehuntContextData,
 		isError,
 		error,
 	} = useGetPuzzlehuntContextQuery(
@@ -120,6 +118,24 @@ export const Puzzles: React.FC = () => {
 		};
 	}, [forceRerender, fluidFileId, store]);
 
+	const loadError =
+		sessionError ??
+		(isError
+			? error && 'status' in error && error.status === 404
+				? 'Puzzlehunt not found.'
+				: `Error loading puzzlehunt content: ${
+						error && 'message' in error
+							? error.message
+							: JSON.stringify(error)
+				  }`
+			: undefined);
+	return { puzzlehunt, loadError, googleFolderId, name };
+}
+
+export const Puzzles: React.FC = () => {
+	const { guildId } = useParams();
+	const { puzzlehunt, loadError, googleFolderId, name } =
+		useHuntSession(guildId);
 	const [sortByStatus, setSortByStatus] = React.useState(false);
 
 	const rounds = Array.from(puzzlehunt?.rounds ?? []);
@@ -130,19 +146,8 @@ export const Puzzles: React.FC = () => {
 			<div id="puzzles" className="page-body">
 				<Card>
 					<img id="libralogo" src={libraLogoUrl} />
-					{!puzzlehunt && !isError && !sessionError && (
-						<LoadingSkeleton />
-					)}
-					{sessionError && <div role="alert">{sessionError}</div>}
-					{isError && (
-						<div>
-							{(error as any).status === 404
-								? 'Puzzlehunt not found.'
-								: `Error loading puzzlehunt content: ${
-										(error as any).message ?? error
-								  }`}
-						</div>
-					)}
+					{!puzzlehunt && !loadError && <LoadingSkeleton />}
+					{loadError && <div role="alert">{loadError}</div>}
 					{puzzlehunt && (
 						<>
 							<h1>{name}</h1>
@@ -154,6 +159,7 @@ export const Puzzles: React.FC = () => {
 								using the context menu.
 							</p>
 							<Toolbar>
+								<ActiveHuntButton guildId={guildId} />
 								<Anchor
 									href={`https://drive.google.com/drive/folders/${googleFolderId}`}
 									target="_blank"
@@ -517,6 +523,9 @@ const PuzzleListItems: React.FC<{
 	return (
 		<>
 			<PuzzleObjCommonListItems puzzleObj={puzzleObj} guildId={guildId} />
+			<Anchor href={workspacePath(guildId, puzzleObj.id)} target="_blank">
+				Open workspace
+			</Anchor>
 			{puzzleObj.sheetId && (
 				<Anchor
 					href={`https://docs.google.com/spreadsheets/d/${puzzleObj.sheetId}`}

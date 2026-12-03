@@ -37,6 +37,11 @@
 			"route": "/solver-assets/penpa/bridge.js",
 			"headers": { "Cache-Control": "no-cache" }
 		},
+		{
+			"route": "/workspace/*",
+			"rewrite": "/index.html",
+			"headers": { "Cross-Origin-Embedder-Policy": "unsafe-none" }
+		},
 		{ "route": "/api/*", "allowedRoles": ["authenticated"] }
 	]
 }

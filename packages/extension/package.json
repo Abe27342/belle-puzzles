@@ -1,0 +1,19 @@
+{
+	"name": "@belle-puzzles/extension",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./protocol": "./src/protocol.ts"
+	},
+	"scripts": {
+		"build": "tsc && node -e \"require('node:fs').copyFileSync('manifest.json', 'dist/manifest.json')\"",
+		"test": "npm run build && node --test tests/worker.test.mjs tests/chromium.test.mjs",
+		"format": "prettier --write src"
+	},
+	"devDependencies": {
+		"@types/chrome": "^0.3.9",
+		"prettier": "^2.7.1",
+		"typescript": "^5.2.2"
+	}
+}

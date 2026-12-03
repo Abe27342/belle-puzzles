@@ -1,0 +1,18 @@
+.puzzle-workspace {
+	display: flex;
+	flex-direction: column;
+	height: 100dvh;
+}
+.puzzle-workspace header {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.4rem 1rem;
+	padding: 0.4rem 0.75rem;
+	border-bottom: 1px solid var(--neutral-stroke-divider-rest);
+}
+.puzzle-workspace iframe {
+	border: 0;
+	flex: 1;
+	width: 100%;
+}

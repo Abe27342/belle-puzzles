@@ -81,6 +81,22 @@ it('reliably gates repeat viewer visits and replaces the protected history entry
 	}
 });
 
+it.each(['/workspace/123', '/workspace/123/puzzle-a'])(
+	'preserves the protected workspace destination %s at login',
+	async (path) => {
+		window.history.replaceState(null, '', path);
+		render(
+			<Provider store={store}>
+				<Router />
+			</Provider>
+		);
+		await screen.findByRole('heading', { name: 'Login' });
+		expect(
+			new URLSearchParams(window.location.search).get('postLoginPathname')
+		).toBe(path);
+	}
+);
+
 it('returns from OAuth to the stored viewer path once, after auth is available', async () => {
 	setPostRedirectPath('/servers');
 	window.history.replaceState(null, '', '/?code=test&state=test');

@@ -7,6 +7,36 @@ powered by Z3. Puzzle input and solving stay in the browser.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
 
+## Puzzle workspaces
+
+The hunt viewer and each puzzle's Discord embed have an **Open workspace**
+link (`/workspace/:guildId/:puzzleId`). It uses the same Belle login and hunt
+permissions as the viewer. The Google Sheet opens in an iframe; **Open puzzle**,
+**Open sheet in tab**, and, when available, **Open chat** are ordinary links.
+Google sign-in and sheet sharing permissions still apply.
+
+### Optional Chrome tab pairing
+
+1. [Build the extension](../extension/README.md), then at `chrome://extensions`,
+   enable **Developer mode**, choose **Load unpacked**, and select `packages/extension/dist`. Refresh
+   an already-open Belle page after loading or reloading the extension.
+2. Open a workspace link from the viewer or bot. Belle's workspace and the
+   external puzzle are paired as normal tabs. Use **Switch to puzzle** or the
+   extension shortcut to switch between them. **Toggle split view** pairs or
+   separates the tabs visually without navigating either. Native split control
+   needs Chrome 155+; configure shortcuts at `chrome://extensions/shortcuts`.
+3. To start from a puzzle instead, choose **Set as active hunt** in Belle's
+   hunt viewer once. Use the switch shortcut or click the extension toolbar icon on an existing puzzle
+   tab. An exact URL match opens its sheet workspace; if there is no unique
+   match, choose a puzzle from the active hunt. Query strings and fragments are
+   significant. Use **Clear active hunt** to opt out.
+
+The picker (`/workspace/:guildId`) and individual workspace both load puzzles
+from the signed-in hunt. For local testing, [run the site against belle-bot](#running-against-deployed-belle-bot),
+sign in at `http://localhost:9000/servers`, select a hunt, and choose **Open workspace**
+on a puzzle. Start from the local viewer rather than Discord: the bot links to the
+production Belle origin.
+
 ## Running against a local belle-bot
 
 TODO: restore this flow

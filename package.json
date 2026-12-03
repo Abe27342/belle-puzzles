@@ -22,7 +22,8 @@
 		"start:bot": "pnpm --filter @belle-puzzles/bot run start",
 		"start:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service run start",
 		"start:localserver": "npx @fluidframework/azure-local-service",
-		"test": "pnpm --stream --filter @belle-puzzles/* run test"
+		"test": "pnpm --stream --filter @belle-puzzles/* run test",
+		"test:extension": "pnpm --filter @belle-puzzles/extension test"
 	},
 	"devDependencies": {
 		"@fluidframework/azure-local-service": "^1.1.1",

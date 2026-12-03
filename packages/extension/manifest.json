@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Belle Puzzles",
+  "description": "Open a hunt workspace alongside its puzzle and switch between them.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "106",
+  "incognito": "not_allowed",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoIkJIrS1ZPOXIvU6A095bJrWaRFpbutQteFLfkU1CQfGhaLHnTavWy6ffwF6/R6ljG4z9E4C0eRcsAYsJqRd4+RV3uKRmuGMowYTyHd0ZjQpMOZR84UjpNAxr4Qf1UL4B0RZtwsIn6gMvSYDyOWSc1hKLD3B7bLgnqcRkHzx9LnlzQqyJ6wpUZDlQdLCUYToZgVC0duYpdlIvtWJrybX3+/AmqJbeIAe+Xuz6uvjJkUHxxhFd2mYMJDkemjllWgPOxKLzxbdlDRmDQlp+ERiZkVo23XhqxRErJX+tz0ZMwCjS9toxRKLSxdwz6PfB+IED53JsrepvnWB4Cz/23L9pwIDAQAB",
+  "permissions": ["activeTab", "storage"],
+  "externally_connectable": {
+    "matches": ["https://belle-puzzles.com/*", "http://localhost/*", "http://127.0.0.1/*"]
+  },
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "content_scripts": [{
+    "matches": ["https://belle-puzzles.com/*", "http://localhost/*", "http://127.0.0.1/*"],
+    "include_globs": ["https://belle-puzzles.com/*", "http://localhost:5173/*", "http://127.0.0.1:5173/*", "http://localhost:9000/*"],
+    "js": ["workspace-probe.js"],
+    "run_at": "document_start"
+  }],
+  "action": { "default_title": "Open Belle workspace or switch paired tabs" },
+  "commands": {
+    "switch": { "description": "Switch to the paired tab or pair this puzzle", "suggested_key": { "default": "Alt+Shift+J" } },
+    "layout": { "description": "Toggle full-width / split layout", "suggested_key": { "default": "Alt+Shift+L" } }
+  }
+}
