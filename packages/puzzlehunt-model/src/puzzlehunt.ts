@@ -396,7 +396,8 @@ const getHandle = (
 	}
 };
 
-export class Puzzlehunt implements IPuzzlehunt {
+// The session wrapping this tree owns acknowledgement of pending Fluid writes.
+export class Puzzlehunt implements Omit<IPuzzlehunt, 'flush'> {
 	private readonly hunt: SharedTree;
 	private readonly checkout: EagerCheckout;
 	private readonly guildInfoMap: SharedMap;

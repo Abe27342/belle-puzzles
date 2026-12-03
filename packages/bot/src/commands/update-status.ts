@@ -48,6 +48,7 @@ export const updateStatus: Command = {
 			puzzlehunt.clearStatus(puzzle);
 		}
 
+		await puzzlehunt.flush();
 		if (puzzlehunt.loggingChannelIds) {
 			const { puzzleStatusUpdate } = puzzlehunt.loggingChannelIds;
 			const channel =

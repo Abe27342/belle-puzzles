@@ -46,6 +46,7 @@ export const solve: Command = {
 			puzzlehunt.clearStatus(puzzle);
 		}
 
+		await puzzlehunt.flush();
 		if (puzzlehunt.loggingChannelIds) {
 			const { puzzleSolve } = puzzlehunt.loggingChannelIds;
 			const channel = interaction.guild.channels.cache.get(puzzleSolve);
