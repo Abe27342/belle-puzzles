@@ -11,7 +11,6 @@ import {
 import {
 	type IntegrationEvent,
 	type IntegrationJob,
-	type OwnedHuntIntegrations,
 	type PostgresHuntIntegrationStore,
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { createGoogleSheet } from '../integrations/google.js';
@@ -32,9 +31,8 @@ import {
  *
  * @remarks
  * Use the model package's `/postgres` exports for the stores and a caller-owned `pg`
- * pool with at least two connections: one for ownership and one for document reads/writes.
- * The pool must support session advisory locks, not transaction-mode PgBouncer.
- * Stop the worker before closing the pool.
+ * pool. No connection is held across Discord or Google calls. Stop the worker
+ * before closing the pool.
  *
  * {@link getGuild} must return the authorized guild with role/channel caches populated.
  * Google copies use a 30-second request timeout.
@@ -76,9 +74,9 @@ const asError = (error: unknown): Error =>
  * Construction leaves default startup and deployed Fluid behavior unchanged. The worker
  * discovers all stored hunts in explicitly authorized guilds, including inactive hunts:
  * selection does not cancel committed work. It does not depend on browser access, model
- * caches, SSE, or notification hints. A PostgreSQL advisory lock excludes a second worker
- * for the whole guild, including another hunt. Ownership is released after each pass or
- * shutdown; connection loss stops further bookkeeping/operation admission.
+ * caches, SSE, or notification hints. Passes are serialized within this instance only.
+ * Run one active worker per database, including during deployments: stop and drain the
+ * old worker before starting its replacement. Overlap can duplicate external operations.
  *
  * Round-robin hunt/node cursors cover larger hunts across bounded passes. Cursors may
  * restart from the beginning after a process restart, but committed work is not discarded.
@@ -97,6 +95,8 @@ const asError = (error: unknown): Error =>
  * themselves nor synthesize historical logs.
  *
  * Add/solve/status events retain distinct payloads and delivery acknowledgements in order.
+ * The third recorded failure skips a log and releases later logs; provisioning and
+ * deletion retry independently without an attempt limit.
  * Puzzle-add events retain the enqueue-time parent name even if the round is later removed.
  * Events without configured logging are acknowledged without sending. Solve/status logging
  * remains in the Fluid commands; PostgreSQL command wiring must not also send those direct
@@ -121,7 +121,7 @@ const asError = (error: unknown): Error =>
  * });
  * await worker.start(); // One bounded startup pass, then non-overlapping periodic passes.
  * // await worker.reconcile(); // Explicit bounded catch-up; joins an in-flight pass.
- * await worker.stop(); // Stop admission, settle current work, release database ownership.
+ * await worker.stop(); // Stop admission and settle current work before replacement.
  * ```
  */
 export class DurableIntegrationWorker {
@@ -184,7 +184,7 @@ export class DurableIntegrationWorker {
 		}, this.interval);
 	}
 
-	/** Stops admission, settles in-flight external operations/checkpoints, and releases ownership. */
+	/** Stops admission and settles in-flight external operations/checkpoints. */
 	public async stop(): Promise<void> {
 		this.running = false;
 		this.stopping = true;
@@ -277,43 +277,40 @@ export class DurableIntegrationWorker {
 	}
 
 	private async processHunt(scope: HuntScope): Promise<void> {
-		const owned = await this.options.integrations.acquire(scope);
-		if (owned === undefined) return;
-		try {
-			const guild = await this.options.getGuild(scope.guildId);
-			if (guild.id !== scope.guildId)
-				throw new Error(
-					'Discord guild does not match the authorized scope.'
-				);
-			const jobs = await owned.dueJobs(this.jobs);
-			for (const job of jobs) {
-				if (this.stopping) break;
-				await this.processJob(owned, guild, job);
-			}
-			let processed = 0;
-			while (processed < this.events && !this.stopping) {
-				const events = await owned.dueEvents(this.events - processed);
-				if (events.length === 0) break;
-				for (const event of events) {
-					if (this.stopping) break;
-					await this.processEvent(owned, guild, event);
-					processed++;
-				}
-			}
-			if (!this.stopping) await this.reconcileNodes(owned, guild);
-		} finally {
-			await owned.release();
+		const guild = await this.options.getGuild(scope.guildId);
+		if (guild.id !== scope.guildId)
+			throw new Error(
+				'Discord guild does not match the authorized scope.'
+			);
+		const jobs = await this.options.integrations.dueJobs(scope, this.jobs);
+		for (const job of jobs) {
+			if (this.stopping) break;
+			await this.processJob(scope, guild, job);
 		}
+		let processed = 0;
+		while (processed < this.events && !this.stopping) {
+			const events = await this.options.integrations.dueEvents(
+				scope,
+				this.events - processed
+			);
+			if (events.length === 0) break;
+			for (const event of events) {
+				if (this.stopping) break;
+				await this.processEvent(scope, guild, event);
+				processed++;
+			}
+		}
+		if (!this.stopping) await this.reconcileNodes(scope, guild);
 	}
 
 	private async processJob(
-		owned: OwnedHuntIntegrations,
+		scope: HuntScope,
 		guild: Guild,
 		job: IntegrationJob
 	): Promise<void> {
-		if (!(await owned.startJob(job.id))) return;
+		if (!(await this.options.integrations.startJob(scope, job.id))) return;
 		try {
-			const snapshot = await this.options.documents.read(owned.scope);
+			const snapshot = await this.options.documents.read(scope);
 			const node = snapshot.document.nodes[job.nodeId];
 			const existing =
 				node &&
@@ -326,39 +323,34 @@ export class DurableIntegrationWorker {
 				job.hadAssociation ||
 				(job.target === 'google' && node.type !== 'puzzle')
 			) {
-				await this.options.integrations.completeWork(
-					owned.scope,
-					job.id
-				);
+				await this.options.integrations.completeWork(scope, job.id);
 				return;
 			}
 			const result = await this.provisionJob(
-				owned,
+				scope,
 				guild,
 				job,
 				snapshot,
 				node
 			);
-			await this.options.integrations.completeWork(
-				owned.scope,
-				job.id,
-				result
-			);
+			await this.options.integrations.completeWork(scope, job.id, result);
 			// Each subsequent job and reconciliation reads a new committed snapshot, not this model.
 		} catch (error) {
 			const message = `${job.target} job ${job.id} (node ${
 				job.nodeId
 			}): ${asError(error).message}`;
-			this.options.onError(
-				new Error(message, { cause: error }),
-				owned.scope
+			this.options.onError(new Error(message, { cause: error }), scope);
+			await this.options.integrations.failJob(
+				scope,
+				job.id,
+				message,
+				this.retryDelay(job.attempts)
 			);
-			await owned.failJob(job.id, message, this.retryDelay(job.attempts));
 		}
 	}
 
 	private async provisionJob(
-		owned: OwnedHuntIntegrations,
+		scope: HuntScope,
 		guild: Guild,
 		job: IntegrationJob,
 		snapshot: HuntSnapshot,
@@ -373,7 +365,12 @@ export class DurableIntegrationWorker {
 					context.googleFolderId,
 					{ timeout: 30000 }
 				);
-				await owned.confirmResource(job.id, 'sheet', sheetId);
+				await this.options.integrations.confirmResource(
+					scope,
+					job.id,
+					'sheet',
+					sheetId
+				);
 			}
 			return {
 				type: 'set-property',
@@ -395,7 +392,12 @@ export class DurableIntegrationWorker {
 		const ids = await provisionDiscordResources(context, guild, current, {
 			existing: job.confirmed,
 			onCreated: (resource, id) =>
-				owned.confirmResource(job.id, resource, id),
+				this.options.integrations.confirmResource(
+					scope,
+					job.id,
+					resource,
+					id
+				),
 		});
 		// Raw provisioning returns string IDs; the shared Fluid helper also accepts SDK objects.
 		const id = (value: string | { id: string }) =>
@@ -415,18 +417,17 @@ export class DurableIntegrationWorker {
 	}
 
 	private async processEvent(
-		owned: OwnedHuntIntegrations,
+		scope: HuntScope,
 		guild: Guild,
 		item: IntegrationEvent
 	): Promise<void> {
 		try {
-			await owned.startEvent(item);
 			const { event } = item.payload;
 			let messageId: string | undefined;
 			if (event.type === 'node-deleted') {
 				await removeDiscordAssociation(guild, event.node);
 			} else {
-				const log = await this.eventLog(owned.scope, item.payload);
+				const log = await this.eventLog(scope, item.payload);
 				if (log !== undefined) {
 					const channel = guild.channels.cache.get(log.channelId);
 					if (!channel?.isTextBased())
@@ -436,19 +437,27 @@ export class DurableIntegrationWorker {
 					messageId = (await channel.send(log.content)).id;
 				}
 			}
-			await owned.completeEvent(item, messageId);
+			await this.options.integrations.completeEvent(
+				scope,
+				item,
+				messageId
+			);
 		} catch (error) {
 			const message = `Event ${item.commandId}/${item.ordinal}: ${
 				asError(error).message
 			}`;
-			this.options.onError(
-				new Error(message, { cause: error }),
-				owned.scope
-			);
-			await owned.failEvent(
+			const skipped = await this.options.integrations.failEvent(
+				scope,
 				item,
 				message,
 				this.retryDelay(item.attempts)
+			);
+			this.options.onError(
+				new Error(
+					skipped ? `${message} (skipped after 3 failures)` : message,
+					{ cause: error }
+				),
+				scope
 			);
 		}
 	}
@@ -502,13 +511,13 @@ export class DurableIntegrationWorker {
 	}
 
 	private async reconcileNodes(
-		owned: OwnedHuntIntegrations,
+		scope: HuntScope,
 		guild: Guild
 	): Promise<void> {
-		const snapshot = await this.options.documents.read(owned.scope);
+		const snapshot = await this.options.documents.read(scope);
 		// Incomplete seed hunts must not start external work, including derived sends.
 		this.context(snapshot, guild);
-		const cursor = this.nodeCursors.get(owned.scope.huntId);
+		const cursor = this.nodeCursors.get(scope.huntId);
 		const ids = Object.keys(snapshot.document.nodes)
 			.sort()
 			.filter((id) => cursor === undefined || id > cursor)
@@ -516,12 +525,11 @@ export class DurableIntegrationWorker {
 		for (const id of ids) {
 			if (this.stopping) break;
 			try {
-				const fresh = await this.options.documents.read(owned.scope);
+				const fresh = await this.options.documents.read(scope);
 				const node = fresh.document.nodes[id];
 				if (!node?.discord || !this.ancestorsReady(fresh, node))
 					continue;
 				const context = this.context(fresh, guild);
-				await owned.assertOwnership();
 				await syncCurrentNode(
 					context,
 					guild,
@@ -537,14 +545,13 @@ export class DurableIntegrationWorker {
 						}`,
 						{ cause: error }
 					),
-					owned.scope
+					scope
 				);
 			} finally {
-				this.nodeCursors.set(owned.scope.huntId, id);
+				this.nodeCursors.set(scope.huntId, id);
 			}
 		}
-		if (ids.length < this.nodes)
-			this.nodeCursors.delete(owned.scope.huntId);
+		if (ids.length < this.nodes) this.nodeCursors.delete(scope.huntId);
 	}
 }
 

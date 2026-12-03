@@ -6,9 +6,9 @@ import type {
 	HuntIntegrationCommand,
 	HuntScope,
 } from '../document.js';
-import { HuntCommandError, snowflake } from '../document.js';
+import { snowflake } from '../document.js';
 import { validateScope, withConnection } from './database.js';
-import type { HuntDatabaseConnection, HuntDatabasePool } from './database.js';
+import type { HuntDatabasePool } from './database.js';
 import type { HuntIntegrationTarget } from './integrations.js';
 import { commitHuntCommand } from './store.js';
 
@@ -41,16 +41,17 @@ function boundedLimit(limit: number): number {
 	return limit;
 }
 
+// Resolve both parts of the scope in the statement that reads or updates work.
+const scopedHunt = '(SELECT id FROM hunts WHERE id = $1 AND guild_id = $2)';
+
 /**
  * Worker-only bookkeeping, independent of the user-facing document store instance.
  *
  * @remarks
  * Exported from `/postgres`; do not expose this capability through user commands or
  * general HTTP routes. {@link discover} pages all hunts in a caller-authorized guild.
- * {@link acquire} returns an owned handle, or `undefined` if another connection owns
- * that guild. Always release the handle in `finally` and keep the pool open until all
- * handles have been released. Session advisory locks require a direct/session-pooled
- * connection.
+ * Bookkeeping uses short pooled queries. Run only one active worker per database;
+ * attempts and checkpoints do not claim work against competing workers.
  *
  * Requires an initialized schema containing the integration columns from the
  * opt-in `schema.sql`. This store does not provide schema-only initialization or a
@@ -79,38 +80,16 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		});
 	}
 
-	/**
-	 * Hold a dedicated session advisory lock until release. Guild-wide exclusion also
-	 * prevents simultaneous processing of different hunts sharing Discord resources.
-	 * Use a direct/session-pooled connection, never transaction-mode PgBouncer.
-	 */
-	public async acquire(
-		scope: HuntScope
-	): Promise<OwnedHuntIntegrations | undefined> {
+	private query<Row extends Record<string, unknown>>(
+		scope: HuntScope,
+		text: string,
+		values: unknown[]
+	) {
 		validateScope(scope);
-		const connection = await this.pool.connect();
-		try {
-			const { rows } = await connection.query<{ acquired: boolean }>(
-				`SELECT pg_try_advisory_lock(hashtextextended('belle-integrations:' || guild_id, 0)) AS acquired
-				 FROM hunts WHERE id = $1 AND guild_id = $2`,
-				[scope.huntId, scope.guildId]
-			);
-			if (rows.length === 0)
-				throw new HuntCommandError(
-					'not-found',
-					'Hunt not found in this guild.'
-				);
-			if (!rows[0].acquired) {
-				connection.release();
-				return undefined;
-			}
-			return new OwnedHuntIntegrations(connection, scope);
-		} catch (error) {
-			connection.release(
-				error instanceof Error ? error : new Error(String(error))
-			);
-			throw error;
-		}
+		const params = [scope.huntId, scope.guildId, ...values];
+		return withConnection(this.pool, (connection) =>
+			connection.query<Row>(text, params)
+		);
 	}
 
 	/**
@@ -132,84 +111,16 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 	): Promise<HuntCommandResult> {
 		return commitHuntCommand(this.pool, scope, workId, result, workId);
 	}
-}
-
-/**
- * Capabilities tied to one live ownership connection. Do not share across concurrent passes.
- *
- * @remarks
- * Always await {@link release} in `finally`. The handle observes connection loss and
- * cannot be used after release. Job/event attempts, due times, errors, confirmed IDs and
- * delivery acknowledgements are persisted. Scans are limited to 1-1000 entries per call.
- *
- * Process {@link dueJobs} using {@link startJob}, then the store's
- * {@link PostgresHuntIntegrationStore.completeWork} or {@link failJob}. Jobs are selected
- * parent-first before applying the batch bound; older pending/backed-off jobs
- * gate newer jobs for the same node/target.
- *
- * Process {@link dueEvents} using {@link startEvent}, then acknowledge with
- * {@link completeEvent} or record failure with {@link failEvent}.
- * Logs retain their distinct order; deletion tombstones
- * can run independently of backed-off logs.
- *
- * {@link confirmResource} merges partial results on the job itself, including if it
- * was cancelled during an external call. New jobs never inherit those results.
- * Operations with no persisted result are retried, even when their outcome is unknown;
- * duplicate external resources/messages are accepted and can be cleaned up manually.
- */
-export class OwnedHuntIntegrations {
-	private released = false;
-	private lost: Error | undefined;
-	private readonly onConnectionError = (error: Error) => {
-		this.lost = error;
-	};
-
-	constructor(
-		private readonly connection: HuntDatabaseConnection,
-		public readonly scope: HuntScope
-	) {
-		connection.on?.('error', this.onConnectionError);
-	}
-
-	private query<Row extends Record<string, unknown>>(
-		text: string,
-		values: unknown[] = []
-	) {
-		if (this.released)
-			throw new Error('Integration ownership has been released.');
-		if (this.lost) throw this.lost;
-		return this.connection.query<Row>(text, [this.scope.huntId, ...values]);
-	}
-
-	/** Check the ownership connection before derived work with no job/event bookkeeping. */
-	public async assertOwnership(): Promise<void> {
-		await this.query('SELECT $1::uuid');
-	}
-
-	public async release(): Promise<void> {
-		if (this.released) return;
-		this.released = true;
-		let failure: Error | undefined;
-		try {
-			if (this.lost) throw this.lost;
-			await this.connection.query(
-				`SELECT pg_advisory_unlock(hashtextextended('belle-integrations:' || $1, 0))`,
-				[this.scope.guildId]
-			);
-		} catch (error) {
-			failure = error instanceof Error ? error : new Error(String(error));
-			throw failure;
-		} finally {
-			this.connection.removeListener?.('error', this.onConnectionError);
-			this.connection.release(failure);
-		}
-	}
 
 	/** An older pending/backed-off job gates later jobs for the same target. */
-	public async dueJobs(limit = 50): Promise<IntegrationJob[]> {
+	public async dueJobs(
+		scope: HuntScope,
+		limit = 50
+	): Promise<IntegrationJob[]> {
 		const { rows } = await this.query<IntegrationJob>(
+			scope,
 			`WITH RECURSIVE tree AS (
-				SELECT id, 0 AS depth FROM hunt_nodes WHERE hunt_id = $1 AND parent_id IS NULL
+				SELECT id, 0 AS depth FROM hunt_nodes WHERE hunt_id = ${scopedHunt} AND parent_id IS NULL
 				UNION ALL
 				SELECT n.id, tree.depth + 1 FROM hunt_nodes n JOIN tree ON n.parent_id = tree.id
 				WHERE n.hunt_id = $1
@@ -217,7 +128,7 @@ export class OwnedHuntIntegrations {
 			 SELECT j.id, j.node_id AS "nodeId", j.target, j.attempts, j.confirmed,
 			 (j.payload->'node'->(CASE WHEN j.target = 'discord' THEN 'discord' ELSE 'sheetId' END))
 			 IS NOT NULL AS "hadAssociation"
-			 FROM integration_jobs j LEFT JOIN tree ON tree.id = j.node_id WHERE j.hunt_id = $1
+			 FROM integration_jobs j LEFT JOIN tree ON tree.id = j.node_id WHERE j.hunt_id = ${scopedHunt}
 			 AND j.completed_at IS NULL AND j.cancelled_at IS NULL
 			 AND j.available_at <= clock_timestamp()
 			 AND NOT EXISTS (
@@ -225,16 +136,17 @@ export class OwnedHuntIntegrations {
 				WHERE older.hunt_id = j.hunt_id AND older.node_id = j.node_id AND older.target = j.target
 				AND older.completed_at IS NULL AND older.cancelled_at IS NULL
 				AND (older.source_revision, older.id) < (j.source_revision, j.id)
-			 ) ORDER BY COALESCE(tree.depth, 0), j.source_revision, j.id LIMIT $2`,
+			 ) ORDER BY COALESCE(tree.depth, 0), j.source_revision, j.id LIMIT $3`,
 			[boundedLimit(limit)]
 		);
 		return rows;
 	}
 
-	public async startJob(id: string): Promise<boolean> {
+	public async startJob(scope: HuntScope, id: string): Promise<boolean> {
 		const { rows } = await this.query(
+			scope,
 			`UPDATE integration_jobs SET attempts = attempts + 1
-			 WHERE hunt_id = $1 AND id = $2 AND completed_at IS NULL AND cancelled_at IS NULL
+			 WHERE hunt_id = ${scopedHunt} AND id = $3 AND completed_at IS NULL AND cancelled_at IS NULL
 			 AND available_at <= clock_timestamp() RETURNING id`,
 			[id]
 		);
@@ -242,81 +154,88 @@ export class OwnedHuntIntegrations {
 	}
 
 	public async failJob(
+		scope: HuntScope,
 		id: string,
 		error: string,
 		delayMs: number
 	): Promise<void> {
 		await this.query(
-			`UPDATE integration_jobs SET last_error = $3,
-			 available_at = clock_timestamp() + $4::double precision * interval '1 millisecond'
-			 WHERE hunt_id = $1 AND id = $2`,
+			scope,
+			`UPDATE integration_jobs SET last_error = $4,
+			 available_at = clock_timestamp() + $5::double precision * interval '1 millisecond'
+			 WHERE hunt_id = ${scopedHunt} AND id = $3`,
 			[id, error, delayMs]
 		);
 	}
 
-	/** Only the oldest undelivered log is eligible; tombstone cleanup is independent. */
-	public async dueEvents(limit = 50): Promise<IntegrationEvent[]> {
+	/** Only the oldest pending log is eligible; tombstone cleanup is independent. */
+	public async dueEvents(
+		scope: HuntScope,
+		limit = 50
+	): Promise<IntegrationEvent[]> {
 		const { rows } = await this.query<IntegrationEvent>(
+			scope,
 			`SELECT e.command_id AS "commandId", e.ordinal, e.attempts, e.payload
-			 FROM integration_events e WHERE e.hunt_id = $1 AND e.delivered_at IS NULL
-			 AND e.available_at <= clock_timestamp()
+			 FROM integration_events e WHERE e.hunt_id = ${scopedHunt} AND e.delivered_at IS NULL
+			 AND e.skipped_at IS NULL AND e.available_at <= clock_timestamp()
 			 AND (e.payload->'event'->>'type' = 'node-deleted' OR NOT EXISTS (
 				SELECT 1 FROM integration_events older
-				WHERE older.hunt_id = e.hunt_id AND older.delivered_at IS NULL
+				WHERE older.hunt_id = e.hunt_id AND older.delivered_at IS NULL AND older.skipped_at IS NULL
 				AND older.payload->'event'->>'type' <> 'node-deleted'
 				AND (older.revision, older.ordinal) < (e.revision, e.ordinal)
-			 )) ORDER BY e.revision, e.ordinal LIMIT $2`,
+			 )) ORDER BY e.revision, e.ordinal LIMIT $3`,
 			[boundedLimit(limit)]
 		);
 		return rows;
 	}
 
-	public async startEvent(event: IntegrationEvent): Promise<void> {
-		const { rows } = await this.query(
-			`UPDATE integration_events SET attempts = attempts + 1
-			 WHERE hunt_id = $1 AND command_id = $2 AND ordinal = $3 AND delivered_at IS NULL
-			 AND available_at <= clock_timestamp() RETURNING ordinal`,
-			[event.commandId, event.ordinal]
-		);
-		if (rows.length !== 1) throw new Error('Event is no longer due.');
-	}
-
 	public async completeEvent(
+		scope: HuntScope,
 		event: IntegrationEvent,
 		messageId?: string
 	): Promise<void> {
 		await this.query(
-			`UPDATE integration_events SET delivered_at = clock_timestamp(), message_id = $4
-			 WHERE hunt_id = $1 AND command_id = $2 AND ordinal = $3 AND delivered_at IS NULL`,
+			scope,
+			`UPDATE integration_events SET attempts = attempts + 1, delivered_at = clock_timestamp(), message_id = $5
+			 WHERE hunt_id = ${scopedHunt} AND command_id = $3 AND ordinal = $4 AND delivered_at IS NULL AND skipped_at IS NULL`,
 			[event.commandId, event.ordinal, messageId ?? null]
 		);
 	}
 
+	/** Count recorded outcomes, not starts: a crash before this write leaves the log retryable. */
 	public async failEvent(
+		scope: HuntScope,
 		event: IntegrationEvent,
 		error: string,
 		delayMs: number
-	): Promise<void> {
-		await this.query(
-			`UPDATE integration_events SET last_error = $4,
-			 available_at = clock_timestamp() + $5::double precision * interval '1 millisecond'
-			 WHERE hunt_id = $1 AND command_id = $2 AND ordinal = $3`,
+	): Promise<boolean> {
+		const { rows } = await this.query<{ skipped: boolean }>(
+			scope,
+			`UPDATE integration_events SET attempts = attempts + 1, last_error = $5,
+			 skipped_at = CASE WHEN attempts + 1 >= 3 AND payload->'event'->>'type' <> 'node-deleted'
+				THEN clock_timestamp() END,
+			 available_at = clock_timestamp() + $6::double precision * interval '1 millisecond'
+			 WHERE hunt_id = ${scopedHunt} AND command_id = $3 AND ordinal = $4 AND delivered_at IS NULL AND skipped_at IS NULL
+			 RETURNING skipped_at IS NOT NULL AS skipped`,
 			[event.commandId, event.ordinal, error, delayMs]
 		);
+		return rows[0]?.skipped === true;
 	}
 
 	/** Merge independent confirmed IDs; keep cancelled-job results for inspection, not adoption. */
 	public async confirmResource(
+		scope: HuntScope,
 		workId: string,
 		resource: string,
 		id: string
 	): Promise<void> {
 		if (!id) throw new Error('External operation returned no resource ID.');
 		const { rows } = await this.query(
+			scope,
 			`UPDATE integration_jobs SET
-			 confirmed = confirmed || jsonb_build_object($3::text, $4::text)
-			 WHERE hunt_id = $1 AND id = $2
-			 AND (NOT (confirmed ? $3) OR confirmed->>$3 = $4) RETURNING id`,
+			 confirmed = confirmed || jsonb_build_object($4::text, $5::text)
+			 WHERE hunt_id = ${scopedHunt} AND id = $3
+			 AND (NOT (confirmed ? $4) OR confirmed->>$4 = $5) RETURNING id`,
 			[workId, resource, id]
 		);
 		if (rows.length !== 1)

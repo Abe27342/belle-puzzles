@@ -33,6 +33,8 @@ export type PuzzlehuntSyncContext = Pick<
 	'puzzlehunt' | 'googleFolderId' | 'indexId' | 'allPuzzlesRoleId'
 >;
 
+/** Wait for every started Discord operation before reporting failure. Promise.all
+ * would let a retry or shutdown start while sibling operations are still running. */
 async function settleSync(tasks: readonly Promise<unknown>[]): Promise<void> {
 	const settled = await Promise.allSettled(tasks);
 	const failed = settled.find((result) => result.status === 'rejected');
@@ -619,7 +621,11 @@ export async function resyncServerFull(
 	);
 }
 
-/** Shared derived-state repair; callers may select a bounded subset on each pass. */
+/**
+ * Update existing Discord channels, embeds, and role permissions to match the
+ * supplied puzzle or round. The node and required ancestors must already have
+ * Discord associations; this does not provision resources or write to the hunt.
+ */
 export async function syncCurrentNode(
 	context: PuzzlehuntSyncContext,
 	guild: Guild,

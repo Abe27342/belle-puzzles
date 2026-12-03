@@ -61,7 +61,7 @@ beforeEach(async () => {
 });
 
 describe('Authoritative commands on multiple PostgreSQL connections', () => {
-	it('scopes discovery and excludes a second guild owner until release, even for another hunt', async () => {
+	it('scopes discovery to an authorized guild, including inactive hunts', async () => {
 		const integrations = new PostgresHuntIntegrationStore(database.pool);
 		const other = await database.store.create(scope.guildId, {
 			name: 'Inactive/current',
@@ -78,215 +78,195 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		expect(
 			[...first, ...second].map((value) => value.huntId).sort()
 		).toEqual([scope.huntId, other.huntId].sort());
-		const owner = await integrations.acquire(scope);
-		expect(owner).toBeDefined();
-		try {
-			expect(await integrations.acquire(scope)).toBeUndefined();
-			expect(await integrations.acquire(other)).toBeUndefined();
-		} finally {
-			await owner!.release();
-		}
-		await expect(owner!.dueJobs()).rejects.toThrow('released');
-		const successor = await integrations.acquire(other);
-		expect(successor).toBeDefined();
-		await successor!.release();
-		await successor!.release();
-		await expect(
-			integrations.acquire({ ...scope, guildId: snowflake('wrong') })
-		).rejects.toThrow('not found');
 	});
 
 	it('retains attempts, due times, and parallel checkpoints without letting later jobs bypass retry', async () => {
 		const integrations = new PostgresHuntIntegrationStore(database.pool);
-		const owner = (await integrations.acquire(scope))!;
-		let jobId: string;
-		try {
-			const job = (await owner.dueJobs()).find(
-				(job) => job.nodeId === rootId
-			)!;
-			jobId = job.id;
-			await owner.startJob(job.id);
-			await Promise.all([
-				owner.confirmResource(job.id, 'channel', 'category'),
-				owner.confirmResource(job.id, 'indexChannel', 'index'),
-			]);
-			await owner.failJob(job.id, 'Rate limited', 60000);
-			await database.store.submit(scope, {
-				commandId: crypto.randomUUID(),
-				command: {
-					type: 'set-property',
-					nodeId: rootId,
-					property: 'name',
-					value: 'New name',
-				},
-			});
-			expect(
-				(await owner.dueJobs()).filter(
-					(value) => value.nodeId === rootId
+		const job = (await integrations.dueJobs(scope)).find(
+			(job) => job.nodeId === rootId
+		)!;
+		const jobId = job.id;
+		await integrations.startJob(scope, job.id);
+		await Promise.all([
+			integrations.confirmResource(scope, job.id, 'channel', 'category'),
+			integrations.confirmResource(
+				scope,
+				job.id,
+				'indexChannel',
+				'index'
+			),
+		]);
+		await integrations.failJob(scope, job.id, 'Rate limited', 60000);
+		await database.store.submit(scope, {
+			commandId: crypto.randomUUID(),
+			command: {
+				type: 'set-property',
+				nodeId: rootId,
+				property: 'name',
+				value: 'New name',
+			},
+		});
+		expect(
+			(await integrations.dueJobs(scope)).filter(
+				(value) => value.nodeId === rootId
+			)
+		).toEqual([]);
+		const { rows } = await database.pool.query(
+			'SELECT attempts, last_error, available_at > now() AS delayed FROM integration_jobs WHERE id = $1',
+			[job.id]
+		);
+		expect(rows).toEqual([
+			{ attempts: 1, last_error: 'Rate limited', delayed: true },
+		]);
+		const resumed = new PostgresHuntIntegrationStore(database.pool);
+		await database.pool.query(
+			'UPDATE integration_jobs SET available_at = now() WHERE id = $1',
+			[jobId]
+		);
+		expect(
+			(await resumed.dueJobs(scope)).find((job) => job.id === jobId)
+		).toMatchObject({
+			confirmed: { channel: 'category', indexChannel: 'index' },
+		});
+		await database.store.submit(scope, {
+			commandId: crypto.randomUUID(),
+			command: { type: 'delete', nodeId: rootId },
+		});
+		await resumed.confirmResource(scope, jobId, 'role', 'late-role');
+		await resumed.confirmResource(scope, jobId, 'role', 'late-role');
+		await expect(
+			resumed.confirmResource(scope, jobId, 'role', 'different-role')
+		).rejects.toThrow('different result');
+		expect(
+			(
+				await database.pool.query(
+					'SELECT confirmed, cancelled_at IS NOT NULL AS cancelled FROM integration_jobs WHERE id = $1',
+					[jobId]
 				)
-			).toEqual([]);
-			const { rows } = await database.pool.query(
-				'SELECT attempts, last_error, available_at > now() AS delayed FROM integration_jobs WHERE id = $1',
-				[job.id]
-			);
-			expect(rows).toEqual([
-				{ attempts: 1, last_error: 'Rate limited', delayed: true },
-			]);
-		} finally {
-			await owner.release();
-		}
-		const resumed = (await integrations.acquire(scope))!;
-		try {
-			await database.pool.query(
-				'UPDATE integration_jobs SET available_at = now() WHERE id = $1',
-				[jobId!]
-			);
-			expect(
-				(await resumed.dueJobs()).find((job) => job.id === jobId!)
-			).toMatchObject({
-				confirmed: { channel: 'category', indexChannel: 'index' },
-			});
-			await database.store.submit(scope, {
-				commandId: crypto.randomUUID(),
-				command: { type: 'delete', nodeId: rootId },
-			});
-			await resumed.confirmResource(jobId!, 'role', 'late-role');
-			await resumed.confirmResource(jobId!, 'role', 'late-role');
-			await expect(
-				resumed.confirmResource(jobId!, 'role', 'different-role')
-			).rejects.toThrow('different result');
-			expect(
-				(
-					await database.pool.query(
-						'SELECT confirmed, cancelled_at IS NOT NULL AS cancelled FROM integration_jobs WHERE id = $1',
-						[jobId!]
-					)
-				).rows
-			).toEqual([
-				{
-					confirmed: {
-						channel: 'category',
-						indexChannel: 'index',
-						role: 'late-role',
+			).rows
+		).toEqual([
+			{
+				confirmed: {
+					channel: 'category',
+					indexChannel: 'index',
+					role: 'late-role',
+				},
+				cancelled: true,
+			},
+		]);
+		await database.store.submit(scope, {
+			commandId: crypto.randomUUID(),
+			command: {
+				type: 'add',
+				nodes: [
+					{
+						id: rootId,
+						type: 'round',
+						name: 'Replacement',
+						url: '',
 					},
-					cancelled: true,
-				},
-			]);
-			await database.store.submit(scope, {
-				commandId: crypto.randomUUID(),
-				command: {
-					type: 'add',
-					nodes: [
-						{
-							id: rootId,
-							type: 'round',
-							name: 'Replacement',
-							url: '',
-						},
-					],
-				},
-			});
-			expect(await resumed.dueJobs()).toEqual([
-				expect.objectContaining({ nodeId: rootId, confirmed: {} }),
-			]);
-		} finally {
-			await resumed.release();
-		}
+				],
+			},
+		});
+		expect(await resumed.dueJobs(scope)).toEqual([
+			expect.objectContaining({ nodeId: rootId, confirmed: {} }),
+		]);
 	});
 
 	it('rejects a stale sheet result after a newer manual association under the authoritative lock', async () => {
 		const integrations = new PostgresHuntIntegrationStore(database.pool);
-		const owner = (await integrations.acquire(scope))!;
-		try {
-			const job = (await owner.dueJobs()).find(
-				(job) => job.target === 'google'
-			)!;
-			await owner.confirmResource(job.id, 'sheet', 'created-sheet');
-			await database.store.submit(scope, {
-				commandId: crypto.randomUUID(),
-				command: {
-					type: 'set-property',
-					nodeId: puzzleId,
-					property: 'sheetId',
-					value: 'manual-sheet',
-				},
-			});
-			await expect(
-				integrations.completeWork(scope, job.id, {
-					type: 'set-property',
-					nodeId: puzzleId,
-					property: 'sheetId',
-					value: 'created-sheet',
-				})
-			).rejects.toThrow('association changed');
-			expect(
-				(await database.store.read(scope)).document.nodes[puzzleId]
-			).toMatchObject({ sheetId: 'manual-sheet' });
-			expect(
-				(await owner.dueJobs()).find((value) => value.id === job.id)
-			).toMatchObject({
-				confirmed: { sheet: 'created-sheet' },
-			});
-			await integrations.completeWork(scope, job.id);
-		} finally {
-			await owner.release();
-		}
+		const job = (await integrations.dueJobs(scope)).find(
+			(job) => job.target === 'google'
+		)!;
+		await integrations.confirmResource(
+			scope,
+			job.id,
+			'sheet',
+			'created-sheet'
+		);
+		await database.store.submit(scope, {
+			commandId: crypto.randomUUID(),
+			command: {
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'sheetId',
+				value: 'manual-sheet',
+			},
+		});
+		await expect(
+			integrations.completeWork(scope, job.id, {
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'sheetId',
+				value: 'created-sheet',
+			})
+		).rejects.toThrow('association changed');
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toMatchObject({ sheetId: 'manual-sheet' });
+		expect(
+			(await integrations.dueJobs(scope)).find(
+				(value) => value.id === job.id
+			)
+		).toMatchObject({
+			confirmed: { sheet: 'created-sheet' },
+		});
+		await integrations.completeWork(scope, job.id);
 	});
 
 	it('holds later log events behind retry without blocking deletion tombstones', async () => {
 		const integrations = new PostgresHuntIntegrationStore(database.pool);
-		const owner = (await integrations.acquire(scope))!;
-		try {
-			const [first] = await owner.dueEvents();
-			await owner.startEvent(first);
-			await owner.failEvent(first, 'Response lost', 60000);
-			await database.store.submit(scope, {
-				commandId: crypto.randomUUID(),
-				command: { type: 'delete', nodeId: rootId },
-			});
-			const events = await owner.dueEvents();
-			expect(events).toHaveLength(2);
-			expect(
-				events.every(
-					(value) => value.payload.event.type === 'node-deleted'
-				)
-			).toBe(true);
-			for (const event of events) await owner.completeEvent(event);
-			expect(await owner.dueEvents()).toEqual([]);
-			const { rows } = await database.pool.query(
-				`SELECT attempts, last_error
+		const [first] = await integrations.dueEvents(scope);
+		await integrations.failEvent(scope, first, 'Response lost', 60000);
+		await database.store.submit(scope, {
+			commandId: crypto.randomUUID(),
+			command: { type: 'delete', nodeId: rootId },
+		});
+		const events = await integrations.dueEvents(scope);
+		expect(events).toHaveLength(2);
+		expect(
+			events.every((value) => value.payload.event.type === 'node-deleted')
+		).toBe(true);
+		for (const event of events)
+			await integrations.completeEvent(scope, event);
+		expect(await integrations.dueEvents(scope)).toEqual([]);
+		const { rows } = await database.pool.query(
+			`SELECT attempts, last_error
 				 FROM integration_events WHERE command_id = $1 AND ordinal = $2`,
-				[first.commandId, first.ordinal]
-			);
-			expect(rows).toEqual([
-				{ attempts: 1, last_error: 'Response lost' },
-			]);
-			await database.pool.query(
-				'UPDATE integration_events SET available_at = now() WHERE command_id = $1 AND ordinal = $2',
-				[first.commandId, first.ordinal]
-			);
-			expect(await owner.dueEvents()).toEqual([
-				{ ...first, attempts: 1 },
-			]);
-		} finally {
-			await owner.release();
-		}
+			[first.commandId, first.ordinal]
+		);
+		expect(rows).toEqual([{ attempts: 1, last_error: 'Response lost' }]);
+		await database.pool.query(
+			'UPDATE integration_events SET available_at = now() WHERE command_id = $1 AND ordinal = $2',
+			[first.commandId, first.ordinal]
+		);
+		expect(await integrations.dueEvents(scope)).toEqual([
+			{ ...first, attempts: 1 },
+		]);
 	});
 
-	it('observes ownership connection loss and permits a new owner without reusing the failed connection', async () => {
+	it('validates scope and prevents cross-guild reads and bookkeeping even with known work IDs', async () => {
 		const integrations = new PostgresHuntIntegrationStore(database.pool);
-		const owner = (await integrations.acquire(scope))!;
-		await database.pool.query(
-			`SELECT pg_terminate_backend(pid) FROM pg_locks
-			 WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
+		const wrong = { ...scope, guildId: snowflake('other-guild') };
+		const [job] = await integrations.dueJobs(scope);
+		const [event] = await integrations.dueEvents(scope);
+		await expect(
+			integrations.dueJobs({ ...scope, huntId: 'invalid' })
+		).rejects.toThrow('Invalid hunt scope');
+		expect(await integrations.dueJobs(wrong)).toEqual([]);
+		expect(await integrations.dueEvents(wrong)).toEqual([]);
+		expect(await integrations.startJob(wrong, job.id)).toBe(false);
+		await integrations.failJob(wrong, job.id, 'wrong guild', 60000);
+		await expect(
+			integrations.confirmResource(wrong, job.id, 'role', 'other')
+		).rejects.toThrow('missing');
+		await expect(integrations.completeWork(wrong, job.id)).rejects.toThrow(
+			'not found'
 		);
-		await vi.waitFor(async () => {
-			await expect(owner.dueJobs()).rejects.toThrow();
-		});
-		await expect(owner.release()).rejects.toThrow();
-		const replacement = await integrations.acquire(scope);
-		expect(replacement).toBeDefined();
-		await replacement!.release();
+		await integrations.failEvent(wrong, event, 'wrong guild', 60000);
+		await integrations.completeEvent(wrong, event, 'other');
+		expect(await integrations.dueJobs(scope)).toContainEqual(job);
+		expect(await integrations.dueEvents(scope)).toContainEqual(event);
 	});
 
 	it('retains independently created hunts under concurrent active selection', async () => {

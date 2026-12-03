@@ -14,10 +14,7 @@ import {
 	type HuntCommand,
 	type HuntScope,
 } from '@belle-puzzles/puzzlehunt-model/document';
-import {
-	PostgresHuntIntegrationStore,
-	OwnedHuntIntegrations,
-} from '@belle-puzzles/puzzlehunt-model/postgres';
+import { PostgresHuntIntegrationStore } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/postgres';
 import { MockDiscord } from './mockDiscord.js';
 import {
@@ -40,10 +37,9 @@ let createSheet: ReturnType<
 >;
 let errors: Error[];
 let workers: DurableIntegrationWorker[];
-let owners: OwnedHuntIntegrations[];
 
 beforeAll(async () => {
-	database = await startLocalPostgres();
+	database = await startLocalPostgres(1);
 }, 60000);
 afterAll(async () => {
 	await database?.close();
@@ -54,7 +50,6 @@ beforeEach(async () => {
 	integrations = new PostgresHuntIntegrationStore(database.pool);
 	errors = [];
 	workers = [];
-	owners = [];
 	let sheets = 0;
 	createSheet = vi.fn(async () => `sheet-${++sheets}`);
 	const guild = discord.getGuild();
@@ -103,16 +98,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
 	await Promise.all(workers.map((worker) => worker.stop()));
-	await Promise.all(owners.map((owner) => owner.release()));
 	vi.restoreAllMocks();
 });
-
-async function own(): Promise<OwnedHuntIntegrations> {
-	const owner = await integrations.acquire(scope);
-	if (!owner) throw new Error('Expected available ownership');
-	owners.push(owner);
-	return owner;
-}
 
 async function submit(command: HuntCommand): Promise<void> {
 	await database.store.submit(scope, {
@@ -257,7 +244,7 @@ describe('Durable integration worker', () => {
 		).toEqual([]);
 	});
 
-	it('excludes a second worker and waits for in-flight work during shutdown', async () => {
+	it('joins an in-flight pass, leaves the single connection free, and drains on shutdown', async () => {
 		let finish!: (value: string) => void;
 		createSheet.mockImplementationOnce(
 			() =>
@@ -268,8 +255,8 @@ describe('Durable integration worker', () => {
 		const first = worker();
 		const pass = first.reconcile();
 		await vi.waitFor(() => expect(createSheet).toHaveBeenCalledTimes(1));
-		await worker().reconcile();
-		expect(createSheet).toHaveBeenCalledTimes(1);
+		expect(first.reconcile()).toBe(pass);
+		expect(database.pool.idleCount).toBe(1);
 		let stopped = false;
 		const stopping = first.stop().then(() => {
 			stopped = true;
@@ -279,9 +266,7 @@ describe('Durable integration worker', () => {
 		finish('confirmed-sheet');
 		await pass;
 		await stopping;
-		const next = await own();
-		expect(next).toBeDefined();
-		await next.release();
+		expect(createSheet).toHaveBeenCalledTimes(1);
 		expect(
 			(await database.store.read(scope)).document.nodes[puzzleId]
 		).toHaveProperty('sheetId', 'confirmed-sheet');
@@ -373,15 +358,14 @@ describe('Durable integration worker', () => {
 	});
 
 	it('retries a successful creation whose result could not be checkpointed', async () => {
-		const checkpoint = OwnedHuntIntegrations.prototype.confirmResource;
-		vi.spyOn(
-			OwnedHuntIntegrations.prototype,
-			'confirmResource'
-		).mockImplementation(async function (...args) {
-			if (args[1] === 'sheet')
-				throw new Error('Checkpoint connection failed');
-			return checkpoint.apply(this, args);
-		});
+		const checkpoint = integrations.confirmResource.bind(integrations);
+		vi.spyOn(integrations, 'confirmResource').mockImplementation(
+			async (...args) => {
+				if (args[2] === 'sheet')
+					throw new Error('Checkpoint connection failed');
+				return checkpoint(...args);
+			}
+		);
 		await worker().reconcile();
 		vi.restoreAllMocks();
 		await makeDue();
@@ -623,18 +607,17 @@ describe('Durable integration worker', () => {
 					}
 				);
 			} else {
-				const complete = OwnedHuntIntegrations.prototype.completeEvent;
+				const complete = integrations.completeEvent.bind(integrations);
 				let fail = true;
-				vi.spyOn(
-					OwnedHuntIntegrations.prototype,
-					'completeEvent'
-				).mockImplementation(async function (event, messageId) {
-					if (fail && messageId !== undefined) {
-						fail = false;
-						throw new Error('Response lost after delivery');
+				vi.spyOn(integrations, 'completeEvent').mockImplementation(
+					async (scope, event, messageId) => {
+						if (fail && messageId !== undefined) {
+							fail = false;
+							throw new Error('Response lost after delivery');
+						}
+						return complete(scope, event, messageId);
 					}
-					return complete.call(this, event, messageId);
-				});
+				);
 			}
 
 			await worker().reconcile();
@@ -691,18 +674,74 @@ describe('Durable integration worker', () => {
 		]);
 	});
 
-	it('retries partially completed tombstone deletion idempotently', async () => {
+	it('releases later queued logs after three failed sends, even across a worker restart', async () => {
+		await worker().reconcile();
+		for (const value of ['First', 'Second']) {
+			await submit({
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'status',
+				value,
+			});
+		}
+		const { configuration } = (await database.store.read(scope)).document;
+		const channel = discord
+			.getGuild()
+			.channels.cache.get(
+				configuration.loggingChannelIds!.puzzleStatusUpdate
+			)!;
+		if (!channel.isTextBased()) throw new Error('Expected logging channel');
+		const send = vi.spyOn(channel, 'send');
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			send.mockRejectedValueOnce(new Error(`Failed send ${attempt}`));
+			await makeDue();
+			await worker({ eventsPerHunt: 1 }).reconcile();
+			expect(send).toHaveBeenNthCalledWith(
+				attempt,
+				'Status updated for Puzzle: "First".'
+			);
+			if (attempt < 3)
+				expect(await integrations.dueEvents(scope)).toEqual([]);
+		}
+		const { rows } = await database.pool.query(
+			`SELECT attempts, last_error, payload, delivered_at, message_id
+			 FROM integration_events WHERE skipped_at IS NOT NULL`
+		);
+		expect(rows).toMatchObject([
+			{
+				attempts: 3,
+				last_error: expect.stringContaining('Failed send 3'),
+				payload: { event: { node: { status: 'First' } } },
+				delivered_at: null,
+				message_id: null,
+			},
+		]);
+		expect(errors.at(-1)?.message).toContain('skipped after 3 failures');
+		await makeDue();
+		await worker().reconcile();
+		expect(send).toHaveBeenCalledTimes(4);
+		expect(send).toHaveBeenLastCalledWith(
+			'Status updated for Puzzle: "Second".'
+		);
+		expect(await integrations.dueEvents(scope)).toEqual([]);
+	});
+
+	it('retries partially completed tombstone deletion idempotently beyond three failures', async () => {
 		await worker().reconcile();
 		const puzzle = (await database.store.read(scope)).document.nodes[
 			puzzleId
 		];
 		await submit({ type: 'delete', nodeId: puzzleId });
 		const guild = discord.getGuild();
-		const remove = guild.channels.delete.bind(guild.channels);
-		vi.spyOn(guild.channels, 'delete')
-			.mockRejectedValueOnce(new Error('Channel deletion unavailable'))
-			.mockImplementation(remove);
-		await worker().reconcile();
+		const remove = vi.spyOn(guild.channels, 'delete');
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			remove.mockRejectedValueOnce(
+				new Error('Channel deletion unavailable')
+			);
+			await makeDue();
+			await worker().reconcile();
+		}
+		expect(remove).toHaveBeenCalledTimes(3);
 		expect(
 			discord.serverState.roles.some(
 				(value) => value.id === puzzle.discord!.roleId
@@ -745,10 +784,8 @@ describe('Durable integration worker', () => {
 			value: 'Renamed',
 		});
 		// Simulate completed desired work with no derived-sync hint surviving the crash.
-		const owner = await own();
-		for (const job of await owner.dueJobs())
+		for (const job of await integrations.dueJobs(scope))
 			await integrations.completeWork(scope, job.id);
-		await owner.release();
 		await worker().reconcile();
 		const snapshot = await database.store.read(scope);
 		const puzzle = snapshot.document.nodes[puzzleId];

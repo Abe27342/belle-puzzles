@@ -145,10 +145,12 @@ CREATE TABLE integration_events (
     last_error text,
     message_id text,
     delivered_at timestamptz,
+    skipped_at timestamptz,
+    CHECK (skipped_at IS NULL OR (delivered_at IS NULL AND payload->'event'->>'type' <> 'node-deleted')),
     PRIMARY KEY (hunt_id, command_id, ordinal),
     FOREIGN KEY (hunt_id, command_id)
         REFERENCES command_receipts(hunt_id, command_id)
 );
 
 CREATE INDEX integration_events_ready ON integration_events (available_at)
-    WHERE delivered_at IS NULL;
+    WHERE delivered_at IS NULL AND skipped_at IS NULL;
