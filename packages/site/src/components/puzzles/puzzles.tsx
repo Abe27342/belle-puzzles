@@ -525,7 +525,6 @@ const PuzzleListItems: React.FC<{
 				href={`/hunt/${encodeURIComponent(
 					guildId
 				)}/puzzle/${encodeURIComponent(puzzleObj.id)}`}
-				target="_blank"
 			>
 				Open sheet in Belle
 			</Anchor>

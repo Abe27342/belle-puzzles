@@ -38,6 +38,10 @@ function open(id: string) {
 
 it('opens the editable sheet for the requested puzzle with direct links', () => {
 	open('a');
+	expect(screen.getByRole('link', { name: 'Back to hunt' })).toHaveAttribute(
+		'href',
+		'/hunt/team'
+	);
 	const sheet = 'https://docs.google.com/spreadsheets/d/team-sheet/edit';
 	expect(screen.getByTitle('First puzzle spreadsheet')).toHaveAttribute(
 		'src',
