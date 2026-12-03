@@ -358,8 +358,8 @@ describe('Durable integration worker', () => {
 	});
 
 	it('retries a successful creation whose result could not be checkpointed', async () => {
-		const checkpoint = integrations.confirmResource.bind(integrations);
-		vi.spyOn(integrations, 'confirmResource').mockImplementation(
+		const checkpoint = integrations.markResourceProvisioned.bind(integrations);
+		vi.spyOn(integrations, 'markResourceProvisioned').mockImplementation(
 			async (...args) => {
 				if (args[2] === 'sheet')
 					throw new Error('Checkpoint connection failed');
@@ -413,9 +413,9 @@ describe('Durable integration worker', () => {
 	});
 
 	it('reuses a confirmed sheet after completion fails before committing', async () => {
-		const complete = integrations.completeWork.bind(integrations);
+		const complete = integrations.completeJob.bind(integrations);
 		let reject = true;
-		vi.spyOn(integrations, 'completeWork').mockImplementation(
+		vi.spyOn(integrations, 'completeJob').mockImplementation(
 			async (scope, workId, result) => {
 				if (reject && result?.property === 'sheetId') {
 					reject = false;
@@ -532,6 +532,16 @@ describe('Durable integration worker', () => {
 			cancelled: false,
 		});
 		expect(createSheet).toHaveBeenCalledTimes(2);
+	});
+
+	it('delivers a puzzle-add log even when the queued event has no parent name', async () => {
+		await database.pool.query(
+			`UPDATE integration_events SET payload = payload - 'parentName'
+			 WHERE hunt_id = $1 AND payload->'event'->>'type' = 'node-added'`,
+			[scope.huntId]
+		);
+		await worker().reconcile();
+		expect(messages()).toContain('New puzzle unlocked in round "unknown round": "Puzzle".');
 	});
 
 	it('delivers distinct historical logs in order, and deletes tombstone IDs without deleting sheets', async () => {
@@ -785,7 +795,7 @@ describe('Durable integration worker', () => {
 		});
 		// Simulate completed desired work with no derived-sync hint surviving the crash.
 		for (const job of await integrations.dueJobs(scope))
-			await integrations.completeWork(scope, job.id);
+			await integrations.completeJob(scope, job.id);
 		await worker().reconcile();
 		const snapshot = await database.store.read(scope);
 		const puzzle = snapshot.document.nodes[puzzleId];

@@ -204,9 +204,9 @@ describe('PostgreSQL model provisioning results', () => {
 
 	it('retries an uncertain completion by task ID without overwriting newer state', async () => {
 		const { model, scope, integrations, puzzle, taskId } = await fixture();
-		const original = integrations.completeWork.bind(integrations);
+		const original = integrations.completeJob.bind(integrations);
 		const complete = vi
-			.spyOn(integrations, 'completeWork')
+			.spyOn(integrations, 'completeJob')
 			.mockImplementationOnce(async (...args) => {
 				await original(...args);
 				throw new Error('Response lost after completion.');

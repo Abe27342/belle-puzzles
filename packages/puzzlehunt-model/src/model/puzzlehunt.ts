@@ -541,7 +541,7 @@ export class PuzzlehuntModel implements IPuzzlehuntModel {
 								'Missing trusted integration client.'
 							);
 						}
-						result = await this.integrations.completeWork(
+						result = await this.integrations.completeJob(
 							this.scope,
 							operation.request.commandId,
 							operation.request.command

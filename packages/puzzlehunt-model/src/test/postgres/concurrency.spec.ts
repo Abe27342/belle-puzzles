@@ -88,8 +88,8 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		const jobId = job.id;
 		await integrations.startJob(scope, job.id);
 		await Promise.all([
-			integrations.confirmResource(scope, job.id, 'channel', 'category'),
-			integrations.confirmResource(
+			integrations.markResourceProvisioned(scope, job.id, 'channel', 'category'),
+			integrations.markResourceProvisioned(
 				scope,
 				job.id,
 				'indexChannel',
@@ -132,10 +132,10 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			commandId: crypto.randomUUID(),
 			command: { type: 'delete', nodeId: rootId },
 		});
-		await resumed.confirmResource(scope, jobId, 'role', 'late-role');
-		await resumed.confirmResource(scope, jobId, 'role', 'late-role');
+		await resumed.markResourceProvisioned(scope, jobId, 'role', 'late-role');
+		await resumed.markResourceProvisioned(scope, jobId, 'role', 'late-role');
 		await expect(
-			resumed.confirmResource(scope, jobId, 'role', 'different-role')
+			resumed.markResourceProvisioned(scope, jobId, 'role', 'different-role')
 		).rejects.toThrow('different result');
 		expect(
 			(
@@ -178,7 +178,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		const job = (await integrations.dueJobs(scope)).find(
 			(job) => job.target === 'google'
 		)!;
-		await integrations.confirmResource(
+		await integrations.markResourceProvisioned(
 			scope,
 			job.id,
 			'sheet',
@@ -194,7 +194,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			},
 		});
 		await expect(
-			integrations.completeWork(scope, job.id, {
+			integrations.completeJob(scope, job.id, {
 				type: 'set-property',
 				nodeId: puzzleId,
 				property: 'sheetId',
@@ -211,7 +211,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		).toMatchObject({
 			confirmed: { sheet: 'created-sheet' },
 		});
-		await integrations.completeWork(scope, job.id);
+		await integrations.completeJob(scope, job.id);
 	});
 
 	it('holds later log events behind retry without blocking deletion tombstones', async () => {
@@ -258,9 +258,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		expect(await integrations.startJob(wrong, job.id)).toBe(false);
 		await integrations.failJob(wrong, job.id, 'wrong guild', 60000);
 		await expect(
-			integrations.confirmResource(wrong, job.id, 'role', 'other')
+			integrations.markResourceProvisioned(wrong, job.id, 'role', 'other')
 		).rejects.toThrow('missing');
-		await expect(integrations.completeWork(wrong, job.id)).rejects.toThrow(
+		await expect(integrations.completeJob(wrong, job.id)).rejects.toThrow(
 			'not found'
 		);
 		await integrations.failEvent(wrong, event, 'wrong guild', 60000);
@@ -526,7 +526,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			[work[0].id]
 		);
 		const completions = [0, 1].map(() =>
-			new PostgresHuntIntegrationStore(database.pool).completeWork(
+			new PostgresHuntIntegrationStore(database.pool).completeJob(
 				scope,
 				work[0].id,
 				result

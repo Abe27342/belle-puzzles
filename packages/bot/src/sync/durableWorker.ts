@@ -323,7 +323,7 @@ export class DurableIntegrationWorker {
 				job.hadAssociation ||
 				(job.target === 'google' && node.type !== 'puzzle')
 			) {
-				await this.options.integrations.completeWork(scope, job.id);
+				await this.options.integrations.completeJob(scope, job.id);
 				return;
 			}
 			const result = await this.provisionJob(
@@ -333,7 +333,7 @@ export class DurableIntegrationWorker {
 				snapshot,
 				node
 			);
-			await this.options.integrations.completeWork(scope, job.id, result);
+			await this.options.integrations.completeJob(scope, job.id, result);
 			// Each subsequent job and reconciliation reads a new committed snapshot, not this model.
 		} catch (error) {
 			const message = `${job.target} job ${job.id} (node ${
@@ -365,7 +365,7 @@ export class DurableIntegrationWorker {
 					context.googleFolderId,
 					{ timeout: 30000 }
 				);
-				await this.options.integrations.confirmResource(
+				await this.options.integrations.markResourceProvisioned(
 					scope,
 					job.id,
 					'sheet',
@@ -392,7 +392,7 @@ export class DurableIntegrationWorker {
 		const ids = await provisionDiscordResources(context, guild, current, {
 			existing: job.confirmed,
 			onCreated: (resource, id) =>
-				this.options.integrations.confirmResource(
+				this.options.integrations.markResourceProvisioned(
 					scope,
 					job.id,
 					resource,
@@ -427,7 +427,7 @@ export class DurableIntegrationWorker {
 			if (event.type === 'node-deleted') {
 				await removeDiscordAssociation(guild, event.node);
 			} else {
-				const log = await this.eventLog(scope, item.payload);
+				const log = this.eventLog(item.payload);
 				if (log !== undefined) {
 					const channel = guild.channels.cache.get(log.channelId);
 					if (!channel?.isTextBased())
@@ -462,29 +462,22 @@ export class DurableIntegrationWorker {
 		}
 	}
 
-	private async eventLog(
-		scope: HuntScope,
-		{ event, configuration, parentName }: IntegrationEvent['payload']
-	): Promise<{ channelId: string; content: string } | undefined> {
+	private eventLog({
+		event,
+		configuration,
+		parentName,
+	}: IntegrationEvent['payload']): { channelId: string; content: string } | undefined {
 		const channels = configuration.loggingChannelIds;
 		if (!channels) return undefined;
 		switch (event.type) {
 			case 'node-added': {
 				if (event.node.type !== 'puzzle') return undefined;
-				// Older queued events may predate the parent-name payload field.
-				const parent =
-					parentName ??
-					(await this.options.documents.read(scope)).document.nodes[
-						event.node.parentId
-					]?.name;
-				if (parent === undefined) {
-					throw new Error(
-						'Puzzle-add event has no recorded or surviving parent name.'
-					);
-				}
 				return {
 					channelId: channels.puzzleAdd,
-					content: puzzleAddedMessage(parent, event.node.name),
+					content: puzzleAddedMessage(
+						parentName ?? 'unknown round',
+						event.node.name
+					),
 				};
 			}
 			case 'puzzle-solved':

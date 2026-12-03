@@ -12,20 +12,26 @@ import type { HuntDatabasePool } from './database.js';
 import type { HuntIntegrationTarget } from './integrations.js';
 import { commitHuntCommand } from './store.js';
 
+/** Work to ensure a hunt node has its Discord resources or a puzzle has its Google Sheet. */
 export type IntegrationJob = {
+	/** Identifies this job across retries, even if another job later targets the same node. */
 	id: string;
 	nodeId: string;
 	target: HuntIntegrationTarget;
 	attempts: number;
+	/** Whether the node already had this target's association when the job was queued. */
 	hadAssociation: boolean;
-	/** Partial external results retained across retries and cancellation of this job. */
+	/** Resource IDs already recorded for this job (e.g. `sheet`), so retries can reuse them. */
 	confirmed: Record<string, string>;
 };
 
+/** A committed hunt change to act on, e.g. log a solve or delete a removed node's Discord resources. */
 export type IntegrationEvent = {
 	commandId: string;
+	/** Zero-based position among events emitted by this command; together with commandId identifies the event. */
 	ordinal: number;
 	attempts: number;
+	/** Captured at commit so delivery uses the original change and logging configuration. */
 	payload: {
 		event: HuntDocumentEvent;
 		configuration: HuntConfiguration;
@@ -45,13 +51,19 @@ function boundedLimit(limit: number): number {
 const scopedHunt = '(SELECT id FROM hunts WHERE id = $1 AND guild_id = $2)';
 
 /**
- * Worker-only bookkeeping, independent of the user-facing document store instance.
+ * Store implementation for worker-only integration bookkeeping.
+ * This bookkeeping tracks integration jobs and events, including attempts, failures, and completion status, for integration tasks,
+ * e.g. "post a puzzle solved message" or "create google sheet".
  *
  * @remarks
- * Exported from `/postgres`; do not expose this capability through user commands or
- * general HTTP routes. {@link discover} pages all hunts in a caller-authorized guild.
+ * Jobs ensure that a node has the external resources its current state calls for.
+ * Events record a committed change so the worker can act on it even if the node
+ * later changes or disappears. For example, deleting a puzzle cancels its pending
+ * provisioning jobs, but its deletion event retains the Discord IDs needed for cleanup.
+ *
  * Bookkeeping uses short pooled queries. Run only one active worker per database;
  * attempts and checkpoints do not claim work against competing workers.
+ * Running multiple workers therefore risks duplicating integration work and causing inconsistent states.
  *
  * Requires an initialized schema containing the integration columns from the
  * opt-in `schema.sql`. This store does not provide schema-only initialization or a
@@ -93,18 +105,10 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 	}
 
 	/**
-	 * Keep this method behind a worker-only service boundary.
-	 * Atomically persist an optional result and complete one item, using its ID to deduplicate retries.
-	 *
-	 * @remarks
-	 * Compares the current association with the job's enqueue-time association under
-	 * the authoritative hunt lock. Changed/manual associations reject stale results;
-	 * same-task receipt retries remain idempotent and do not replay writes over newer
-	 * state. Cancelled/replaced nodes cannot gain results. Completion does not enqueue
-	 * follow-up integration jobs/events; workers must reconcile derived Discord state
-	 * after completion and periodically.
+	 * Complete the job and apply its optional result in one transaction.
+	 * Retrying the same completion is safe; a stale result cannot overwrite a newer association.
 	 */
-	public completeWork(
+	public completeJob(
 		scope: HuntScope,
 		workId: string,
 		result?: HuntIntegrationCommand
@@ -112,7 +116,14 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		return commitHuntCommand(this.pool, scope, workId, result, workId);
 	}
 
-	/** An older pending/backed-off job gates later jobs for the same target. */
+	/**
+	 * List up to `limit` integration jobs ready to run for this hunt, parents first.
+	 *
+	 * @remarks
+	 * Listing jobs does not claim them or record them attempted.
+	 * Only the oldest pending job for each node and target is eligible. If that
+	 * job is waiting for a retry, later jobs for the same pair wait too.
+	 */
 	public async dueJobs(
 		scope: HuntScope,
 		limit = 50
@@ -131,6 +142,8 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 			 FROM integration_jobs j LEFT JOIN tree ON tree.id = j.node_id WHERE j.hunt_id = ${scopedHunt}
 			 AND j.completed_at IS NULL AND j.cancelled_at IS NULL
 			 AND j.available_at <= clock_timestamp()
+			 -- Don't filter older jobs by available_at: even during retry backoff,
+			 -- an older job must run first so later work for the same node and target can't overtake it.
 			 AND NOT EXISTS (
 				SELECT 1 FROM integration_jobs older
 				WHERE older.hunt_id = j.hunt_id AND older.node_id = j.node_id AND older.target = j.target
@@ -222,8 +235,16 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		return rows[0]?.skipped === true;
 	}
 
-	/** Merge independent confirmed IDs; keep cancelled-job results for inspection, not adoption. */
-	public async confirmResource(
+	/**
+	 * Records the ID of a provisioned resource so a retry of this job can reuse it.
+	 * This does not complete the job or attach the resource to the hunt node.
+	 *
+	 * @remarks
+	 * Recording the same ID again is safe, but a different ID for the same resource
+	 * is rejected. If the job was cancelled during provisioning, the ID is retained
+	 * for inspection and is not inherited by a replacement job.
+	 */
+	public async markResourceProvisioned(
 		scope: HuntScope,
 		workId: string,
 		resource: string,

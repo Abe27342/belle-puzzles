@@ -90,7 +90,7 @@ async function complete(
 	result: HuntIntegrationCommand,
 	sourceCommandId = 100
 ) {
-	return integrations.completeWork(
+	return integrations.completeJob(
 		scope,
 		await workId(
 			result.nodeId,
@@ -925,9 +925,9 @@ describe('PostgreSQL hunt store', () => {
 			value: 'later-sheet',
 		});
 		const laterWorkId = await workId(puzzleId, 'google', 102);
-		const noChange = await integrations.completeWork(scope, laterWorkId);
+		const noChange = await integrations.completeJob(scope, laterWorkId);
 		expect(noChange.snapshot.revision).toBe(3);
-		const retried = await integrations.completeWork(
+		const retried = await integrations.completeJob(
 			scope,
 			originalWorkId,
 			command
@@ -997,7 +997,7 @@ describe('PostgreSQL hunt store', () => {
 		await seed();
 		const pendingId = await workId(puzzleId, 'google');
 		await expect(
-			integrations.completeWork(scope, pendingId, {
+			integrations.completeJob(scope, pendingId, {
 				type: 'set-property',
 				property: 'discord',
 				nodeId: puzzleId,
@@ -1008,7 +1008,7 @@ describe('PostgreSQL hunt store', () => {
 			})
 		).rejects.toMatchObject({ code: 'invalid-command' });
 		await expect(
-			integrations.completeWork(scope, pendingId, {
+			integrations.completeJob(scope, pendingId, {
 				type: 'set-property',
 				property: 'sheetId',
 				nodeId: rootId,
@@ -1016,7 +1016,7 @@ describe('PostgreSQL hunt store', () => {
 			})
 		).rejects.toMatchObject({ code: 'invalid-command' });
 		await expect(
-			integrations.completeWork(scope, id(999))
+			integrations.completeJob(scope, id(999))
 		).rejects.toMatchObject({ code: 'not-found' });
 		await complete({
 			type: 'set-property',
@@ -1025,7 +1025,7 @@ describe('PostgreSQL hunt store', () => {
 			value: 'sheet',
 		});
 		await expect(
-			integrations.completeWork(scope, pendingId, {
+			integrations.completeJob(scope, pendingId, {
 				type: 'set-property',
 				property: 'sheetId',
 				nodeId: puzzleId,
@@ -1048,7 +1048,7 @@ describe('PostgreSQL hunt store', () => {
 			})
 		).rejects.toMatchObject({ code: 'not-found' });
 		await expect(
-			integrations.completeWork(
+			integrations.completeJob(
 				wrongScope,
 				await workId(puzzleId, 'discord')
 			)
@@ -1102,7 +1102,7 @@ describe('PostgreSQL hunt store', () => {
 		expect(result.snapshot.document.nodes[rootId].name).toBe('New round');
 		expect(result.snapshot.revision).toBe(3);
 		await expect(
-			integrations.completeWork(scope, staleWorkId, {
+			integrations.completeJob(scope, staleWorkId, {
 				type: 'set-property',
 				property: 'discord',
 				nodeId: rootId,

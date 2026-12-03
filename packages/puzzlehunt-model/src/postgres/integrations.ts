@@ -148,19 +148,24 @@ export async function recordPendingIntegrationWork(
 		);
 	}
 	if (events.length > 0) {
+		const payloads = events.map((event) => ({
+			event,
+			parentName:
+				event.type === 'node-added' && event.node.type === 'puzzle'
+					? committed.document.nodes[event.node.parentId]?.name
+					: undefined,
+		}));
 		await connection.query(
 			`INSERT INTO integration_events (hunt_id, command_id, ordinal, revision, payload)
 			 SELECT $1, $2, (ordinal - 1)::integer, $3,
-				jsonb_build_object('event', event, 'configuration', $5::jsonb,
-					'parentName', $6::jsonb->(event->'node'->>'parentId')->>'name')
-			 FROM jsonb_array_elements($4::jsonb) WITH ORDINALITY AS emitted(event, ordinal)`,
+				payload || jsonb_build_object('configuration', $5::jsonb)
+			 FROM jsonb_array_elements($4::jsonb) WITH ORDINALITY AS emitted(payload, ordinal)`,
 			[
 				committed.huntId,
 				commandId,
 				committed.revision,
-				JSON.stringify(events),
+				JSON.stringify(payloads),
 				configuration,
-				JSON.stringify(committed.document.nodes),
 			]
 		);
 	}
