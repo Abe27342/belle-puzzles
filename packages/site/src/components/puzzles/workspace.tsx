@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { useHuntSession } from './puzzles';
+import { useHuntSession } from './huntRoute';
 import './workspace.css';
 
 function httpsUrl(value: string) {
@@ -16,7 +16,7 @@ function httpsUrl(value: string) {
 
 export function WorkspaceRoute() {
 	const { guildId, puzzleId } = useParams();
-	const { puzzlehunt, loadError } = useHuntSession(guildId);
+	const { puzzlehunt, loadError } = useHuntSession();
 	const huntPath = `/hunt/${encodeURIComponent(guildId)}`;
 	if (loadError) return <p role="alert">{loadError}</p>;
 	if (!puzzlehunt) return <p role="status">Loading puzzlehunt...</p>;

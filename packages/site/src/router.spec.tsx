@@ -27,6 +27,9 @@ vi.mock('./solvers/client', () => ({
 	createSolverClient: vi.fn(),
 	prepareSolverWorker: vi.fn(),
 }));
+vi.mock('./components/puzzles/huntRoute', async () => ({
+	HuntRoute: (await import('react-router-dom')).Outlet,
+}));
 vi.mock('./components', async () => {
 	const { Link, Outlet } = await import('react-router-dom');
 	const { Login } = await import('./components/login');

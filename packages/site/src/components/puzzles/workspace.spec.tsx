@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { WorkspaceRoute } from './workspace';
 
-vi.mock('./puzzles', () => ({
+vi.mock('./huntRoute', () => ({
 	useHuntSession: () => ({
 		puzzlehunt: {
 			puzzles: [

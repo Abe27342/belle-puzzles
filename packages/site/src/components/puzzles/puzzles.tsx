@@ -13,7 +13,7 @@ import {
 	Button,
 } from '../../fast';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
-import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
+import { useHuntSession } from './huntRoute';
 import {
 	AddModal,
 	DeleteModal,
@@ -21,120 +21,14 @@ import {
 	EditSheetIdModal,
 	EditUrlModal,
 } from './modals';
-import { useStore } from 'react-redux';
-import type { AppStore } from '../../store/store';
-import { useGetPuzzlehuntContextQuery } from '../../services/belleBotApi';
-import { createClient } from './connection';
 import TimeAgo from './timeAgo';
 import loadingPuzzlehuntUrl from './assets/loading-puzzlehunt.svg';
 import libraLogoUrl from './assets/libralogo.png';
 import { SolveModal } from './modals/solveModal';
 
-export function useHuntSession(guildId: string) {
-	const [puzzlehunt, setPuzzlehunt] = React.useState<IPuzzlehunt>();
-	const [sessionError, setSessionError] = React.useState<string>();
-	const forceRerender = useForceRerender();
-
-	const {
-		currentData: puzzlehuntContextData,
-		isError,
-		error,
-	} = useGetPuzzlehuntContextQuery(
-		{ guildId },
-		{
-			refetchOnMountOrArgChange: 10 /* seconds */,
-			/* Note: besides allowing puzzlehunt to auto-reload, this also ensures belle-bot keeps
-			   watching the document to sync it for changes. */
-			pollingInterval: 1000 * 60 * 5,
-		}
-	);
-	const { fluidFileId, googleFolderId, name } = puzzlehuntContextData ?? {};
-
-	const store: AppStore = useStore();
-	// TODO: use react async util to avoid isActive kludgery
-	React.useEffect(() => {
-		let isActive = true;
-		let disposeFn: () => void;
-		setPuzzlehunt(undefined);
-		setSessionError(undefined);
-		const loadPuzzlehunt = async (fileId: string) => {
-			const authInfo = store.getState().auth.aad;
-			const client = await createClient({
-				userId: authInfo.userId,
-				userName: authInfo.userDetails,
-			});
-			const session = await loadExistingPuzzlehunt(client, fileId);
-			let unsubscribe: (() => void) | undefined;
-			let unsubscribeLifecycle: (() => void) | undefined;
-			disposeFn = () => {
-				unsubscribe?.();
-				unsubscribeLifecycle?.();
-				void session.puzzlehunt
-					.flush()
-					.finally(() => session.close())
-					.catch((error) => {
-						console.error('Failed to save puzzlehunt.', error);
-					});
-			};
-			if (isActive) {
-				unsubscribe = session.puzzlehunt.subscribe(forceRerender);
-				setPuzzlehunt(session.puzzlehunt);
-				const updateLifecycle = () => {
-					const { state } = session;
-					if (
-						state.status === 'closed' ||
-						state.status === 'failed'
-					) {
-						setPuzzlehunt(undefined);
-						setSessionError(
-							state.status === 'failed'
-								? state.error.message
-								: 'Puzzlehunt session closed.'
-						);
-					}
-				};
-				unsubscribeLifecycle =
-					session.subscribeLifecycle(updateLifecycle);
-				updateLifecycle();
-			} else {
-				session.close();
-			}
-		};
-
-		if (fluidFileId) {
-			loadPuzzlehunt(fluidFileId).catch((error: unknown) => {
-				console.error('Failed to load puzzlehunt.', error);
-				if (isActive) {
-					setSessionError(
-						error instanceof Error ? error.message : String(error)
-					);
-				}
-			});
-		}
-		return () => {
-			isActive = false;
-			disposeFn?.();
-		};
-	}, [forceRerender, fluidFileId, store]);
-
-	const loadError =
-		sessionError ??
-		(isError
-			? error && 'status' in error && error.status === 404
-				? 'Puzzlehunt not found.'
-				: `Error loading puzzlehunt content: ${
-						error && 'message' in error
-							? error.message
-							: JSON.stringify(error)
-				  }`
-			: undefined);
-	return { puzzlehunt, loadError, googleFolderId, name };
-}
-
 export const Puzzles: React.FC = () => {
 	const { guildId } = useParams();
-	const { puzzlehunt, loadError, googleFolderId, name } =
-		useHuntSession(guildId);
+	const { puzzlehunt, loadError, googleFolderId, name } = useHuntSession();
 	const [sortByStatus, setSortByStatus] = React.useState(false);
 
 	const rounds = Array.from(puzzlehunt?.rounds ?? []);
@@ -606,11 +500,6 @@ const MostRecentlyUsed: React.FC<{
 		</>
 	);
 };
-
-function useForceRerender(): () => void {
-	const [, setVal] = React.useState(0);
-	return React.useCallback(() => setVal((prev) => prev + 1), []);
-}
 
 const LoadingSkeleton: React.FC = () => {
 	const [visibility, setVisibility] = React.useState<'hidden' | undefined>(
