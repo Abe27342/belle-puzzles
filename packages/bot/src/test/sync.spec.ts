@@ -883,9 +883,9 @@ describe('Sync', () => {
 			const puzzle = Array.from(webPuzzlehunt.puzzles).find(
 				(p) => p.name === name
 			);
-			return `[Open workspace](https://belle-puzzles.com/workspace/${
+			return `[Open sheet in Belle](https://belle-puzzles.com/hunt/${
 				mockDiscord.getGuild().id
-			}/${puzzle.id})`;
+			}/puzzle/${puzzle.id})`;
 		}
 		it('on round add', () => {
 			const round1d2Channel = serverState.findChannelBy(
@@ -922,7 +922,7 @@ describe('Sync', () => {
 								value: '[Link](puzzle-1d1d1-url)',
 							},
 							{
-								name: 'Workspace',
+								name: 'Belle',
 								value: workspaceLink('puzzle 1d1d1'),
 							},
 							{
@@ -983,7 +983,7 @@ describe('Sync', () => {
 							name: 'Puzzle Page',
 							value: '[Link](puzzle-1-url)',
 						},
-						{ name: 'Workspace', value: workspaceLink('puzzle 1') },
+						{ name: 'Belle', value: workspaceLink('puzzle 1') },
 						{
 							name: 'Spreadsheet',
 							value: '[Link](https://docs.google.com/spreadsheets/d/mock-google-sheet-id)',

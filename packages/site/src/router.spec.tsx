@@ -81,8 +81,8 @@ it('reliably gates repeat viewer visits and replaces the protected history entry
 	}
 });
 
-it('preserves the protected workspace destination at login', async () => {
-	const path = '/workspace/123/puzzle-a';
+it('preserves the protected sheet destination at login', async () => {
+	const path = '/hunt/123/puzzle/puzzle-a';
 	window.history.replaceState(null, '', path);
 	render(
 		<Provider store={store}>

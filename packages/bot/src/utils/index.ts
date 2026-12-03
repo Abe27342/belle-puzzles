@@ -28,10 +28,10 @@ export function generatePuzzleEmbed(
 		inline: true,
 	});
 	embed.addFields({
-		name: 'Workspace',
-		value: `[Open workspace](https://belle-puzzles.com/workspace/${encodeURIComponent(
+		name: 'Belle',
+		value: `[Open sheet in Belle](https://belle-puzzles.com/hunt/${encodeURIComponent(
 			guildId
-		)}/${encodeURIComponent(puzzle.id)})`,
+		)}/puzzle/${encodeURIComponent(puzzle.id)})`,
 		inline: true,
 	});
 	if (puzzle.sheetId) {

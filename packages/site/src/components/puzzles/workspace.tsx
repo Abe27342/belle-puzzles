@@ -1,4 +1,3 @@
-import * as React from 'react';
 import { useParams } from 'react-router-dom';
 import { useHuntSession } from './puzzles';
 import './workspace.css';
@@ -18,18 +17,6 @@ function httpsUrl(value: string) {
 export function WorkspaceRoute() {
 	const { guildId, puzzleId } = useParams();
 	const { puzzlehunt, loadError } = useHuntSession(guildId);
-	// A client-side return from login can retain the original document's
-	// isolation headers. A document request applies the workspace policy.
-	React.useEffect(function loadWorkspaceDocument() {
-		if (!window.crossOriginIsolated) return;
-		const navigation = performance.getEntriesByType('navigation')[0];
-		if (
-			navigation &&
-			!new URL(navigation.name).pathname.startsWith('/workspace/')
-		) {
-			location.reload();
-		}
-	}, []);
 	if (loadError) return <p role="alert">{loadError}</p>;
 	if (!puzzlehunt) return <p role="status">Loading puzzlehunt...</p>;
 	const puzzle = Array.from(puzzlehunt.puzzles).find(

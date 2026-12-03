@@ -42,7 +42,7 @@ export const Router: React.FC = () => {
 					<Route path="/logout" element={<Logout />} />,
 					<Route path="/" loader={finishAuthReturn} />,
 					<Route
-						path="/workspace/:guildId/:puzzleId"
+						path="/hunt/:guildId/puzzle/:puzzleId"
 						loader={fetchLoginInfo}
 						element={
 							<LoginGate>

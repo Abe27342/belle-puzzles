@@ -522,12 +522,12 @@ const PuzzleListItems: React.FC<{
 		<>
 			<PuzzleObjCommonListItems puzzleObj={puzzleObj} guildId={guildId} />
 			<Anchor
-				href={`/workspace/${encodeURIComponent(
+				href={`/hunt/${encodeURIComponent(
 					guildId
-				)}/${encodeURIComponent(puzzleObj.id)}`}
+				)}/puzzle/${encodeURIComponent(puzzleObj.id)}`}
 				target="_blank"
 			>
-				Open workspace
+				Open sheet in Belle
 			</Anchor>
 			{puzzleObj.sheetId && (
 				<Anchor

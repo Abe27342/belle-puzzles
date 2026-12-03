@@ -25,10 +25,10 @@ vi.mock('./puzzles', () => ({
 
 function open(id: string) {
 	render(
-		<MemoryRouter initialEntries={[`/workspace/team/${id}`]}>
+		<MemoryRouter initialEntries={[`/hunt/team/puzzle/${id}`]}>
 			<Routes>
 				<Route
-					path="/workspace/:guildId/:puzzleId"
+					path="/hunt/:guildId/puzzle/:puzzleId"
 					element={<WorkspaceRoute />}
 				/>
 			</Routes>

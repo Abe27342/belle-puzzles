@@ -7,13 +7,18 @@ import type { Connect } from 'vite';
 
 const setPageHeaders: Connect.NextHandleFunction = (req, res, next) => {
 	const path = req.url?.split('?')[0];
-	const allowsFrames = path?.startsWith('/workspace/');
-	for (const [name, value] of Object.entries(isolationHeaders)) {
+	if (path === '/solvers' || path?.startsWith('/solvers/')) {
+		for (const [name, value] of Object.entries(isolationHeaders)) {
+			res.setHeader(name, value);
+		}
+	} else if (
+		path?.startsWith('/assets/bootstrap-') ||
+		path?.startsWith('/solver-assets/z3/') ||
+		path === '/solver-assets/penpa/host.html'
+	) {
 		res.setHeader(
-			name,
-			allowsFrames && name === 'Cross-Origin-Embedder-Policy'
-				? 'unsafe-none'
-				: value
+			'Cross-Origin-Embedder-Policy',
+			isolationHeaders['Cross-Origin-Embedder-Policy']
 		);
 	}
 	next();
