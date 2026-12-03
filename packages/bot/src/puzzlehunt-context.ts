@@ -1,23 +1,134 @@
-import type { IPuzzlehunt } from '@belle-puzzles/puzzlehunt-model';
+import {
+	snowflake,
+	HuntCommandError,
+	type HuntSnapshot,
+} from '@belle-puzzles/puzzlehunt-model/document';
+import {
+	parsePuzzlehuntPin,
+	parsePuzzlehuntDescriptor,
+	HuntHttpError,
+	type PuzzlehuntDescriptor,
+	type FluidHuntPin,
+} from '@belle-puzzles/puzzlehunt-model/http';
 import { queue } from 'async';
 import type { Message } from 'discord.js';
 import { Guild, Interaction } from 'discord.js';
-import { assert, getHuntContextMessage } from './utils/index.js';
+import { getHuntContextMessage } from './utils/index.js';
 import { makeViewChangeHandler } from './sync/viewChangeHandler.js';
 import type { BelleBotClient } from './client.js';
+import type { IPuzzlehunt } from '@belle-puzzles/puzzlehunt-model';
+import type { HuntAddress } from './puzzlehunt-provider.js';
 
-// TODO: Throw a version field in here.
-export interface SerializedPuzzlehuntContext {
-	fluidFileId: string;
+export type SerializedPuzzlehuntContext = FluidHuntPin;
+
+export interface PuzzlehuntContext {
+	address: HuntAddress;
+	puzzlehunt: IPuzzlehunt;
+	huntContextMessage: Message<true>;
+	name: string;
 	googleFolderId: string;
 	indexId: string;
-	name: string;
 	allPuzzlesRoleId: string;
 }
 
-export interface PuzzlehuntContext extends SerializedPuzzlehuntContext {
-	puzzlehunt: IPuzzlehunt;
-	huntContextMessage: Message<true>;
+/** PostgreSQL's worker owns provisioning and event logs; Fluid's bot listener does both. */
+export function botOwnsIntegrations(context: PuzzlehuntContext): boolean {
+	return context.address.backend === 'fluid';
+}
+
+export class HuntContextError extends Error {
+	constructor(
+		public readonly status: number,
+		message: string,
+		options?: ErrorOptions
+	) {
+		super(message, options);
+	}
+}
+
+/** Resolves public metadata without loading a model or subscribing to Fluid changes. */
+export async function resolveHuntDescriptor(
+	client: BelleBotClient,
+	guild: Guild,
+	interaction?: Interaction
+): Promise<
+	{ descriptor: PuzzlehuntDescriptor; message: Message<true> } | undefined
+> {
+	const message = await getHuntContextMessage(guild, interaction);
+	if (!message) {
+		if (
+			guild.channels.cache.some(
+				(channel) => channel.name === 'belle-bot-admin'
+			)
+		) {
+			throw new HuntContextError(
+				409,
+				'Incomplete or ambiguous hunt setup: no unique backend pin. Inspect the admin channel; do not rerun /create.'
+			);
+		}
+		return undefined;
+	}
+	let pin: ReturnType<typeof parsePuzzlehuntPin>;
+	try {
+		pin = parsePuzzlehuntPin(JSON.parse(message.content));
+	} catch (error) {
+		throw new HuntContextError(
+			409,
+			'Invalid or incomplete backend pin; inspect the admin channel. Do not rerun /create.',
+			{ cause: error }
+		);
+	}
+	if (!('backend' in pin)) {
+		return { descriptor: { backend: 'fluid', ...pin }, message };
+	}
+	if (pin.guildId !== guild.id) {
+		throw new HuntContextError(
+			409,
+			'PostgreSQL backend pin belongs to another guild.'
+		);
+	}
+	const postgres = client.getPostgresHuntForGuild(guild.id);
+	if (!postgres || !client.isGuildAllowed(guild.id)) {
+		throw new HuntContextError(
+			403,
+			'PostgreSQL is disabled for this guild; the existing hunt will not be replaced or loaded as Fluid.'
+		);
+	}
+	let snapshot: HuntSnapshot;
+	try {
+		snapshot = await postgres.documents.readActive(guild.id);
+	} catch (error) {
+		if (
+			(error instanceof HuntCommandError && error.code === 'not-found') ||
+			(error instanceof HuntHttpError && error.status === 404)
+		) {
+			throw new HuntContextError(
+				404,
+				'No active PostgreSQL hunt exists for this guild.'
+			);
+		}
+		throw new HuntContextError(
+			503,
+			'The puzzlehunt service could not resolve the active hunt.',
+			{ cause: error }
+		);
+	}
+	try {
+		const descriptor = parsePuzzlehuntDescriptor({
+			backend: 'postgres',
+			guildId: snapshot.guildId,
+			huntId: snapshot.huntId,
+			name: snapshot.document.name,
+			configuration: snapshot.document.configuration,
+		});
+		return { descriptor, message };
+	} catch (error) {
+		throw new HuntContextError(
+			409,
+			'PostgreSQL hunt setup is incomplete. Inspect the database and Discord resources; do not rerun /create.',
+			{ cause: error }
+		);
+	}
 }
 
 // undefined indicates hunt context could not be found / erroneous state that was communicated
@@ -27,26 +138,46 @@ export async function getHuntContext(
 	guild: Guild,
 	interaction?: Interaction
 ): Promise<PuzzlehuntContext | undefined> {
-	const adminMessage = await getHuntContextMessage(guild, interaction);
-	const context: SerializedPuzzlehuntContext = JSON.parse(
-		adminMessage.content
-	);
-	assert(
-		context.name !== undefined && context.fluidFileId !== undefined,
-		"Admin message didn't provide the correct context."
-	);
+	const resolved = await resolveHuntDescriptor(client, guild, interaction);
+	if (!resolved) return undefined;
+	return openHuntContext(client, resolved.descriptor, resolved.message);
+}
+
+/** Called for command opens, and for website polls that need a live Fluid listener. */
+export async function openHuntContext(
+	client: BelleBotClient,
+	descriptor: PuzzlehuntDescriptor,
+	adminMessage: Message<true>
+): Promise<PuzzlehuntContext> {
+	const address: HuntAddress =
+		descriptor.backend === 'fluid'
+			? { backend: 'fluid', fluidFileId: descriptor.fluidFileId }
+			: {
+					backend: 'postgres',
+					guildId: snowflake(descriptor.guildId),
+					huntId: descriptor.huntId,
+			  };
+	const { googleFolderId, indexId, allPuzzlesRoleId } =
+		descriptor.backend === 'fluid' ? descriptor : descriptor.configuration;
+	const context = {
+		address,
+		name: descriptor.name,
+		googleFolderId,
+		indexId,
+		allPuzzlesRoleId,
+		huntContextMessage: adminMessage,
+	};
 	const puzzlehunt = await client.puzzlehuntProvider.getPuzzlehunt(
-		context.fluidFileId,
-		(puzzlehunt: IPuzzlehunt) => {
+		address,
+		(puzzlehunt) => {
 			console.log(
-				`Opening file ${context.fluidFileId} and listening for changes.`
+				`Listening for Fluid changes in hunt ${descriptor.name}.`
 			);
 			const getGuild = () => client.guilds.cache.get(puzzlehunt.guildId);
 			const viewChangeHandler = makeViewChangeHandler(
 				{
 					...context,
 					puzzlehunt,
-					huntContextMessage: adminMessage,
 				},
 				getGuild
 			);
@@ -82,5 +213,5 @@ export async function getHuntContext(
 			});
 		}
 	);
-	return { ...context, puzzlehunt, huntContextMessage: adminMessage };
+	return { ...context, puzzlehunt };
 }

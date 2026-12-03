@@ -32,9 +32,8 @@ export const unsolve: Command = {
 			return;
 		}
 
-		let [puzzle] = matchingPuzzles;
-		puzzlehunt.solve(puzzle.id, undefined);
-
+		const [puzzle] = matchingPuzzles;
+		puzzlehunt.unsolve(puzzle.id);
 		await puzzlehunt.flush();
 		await interaction.editReply('Success!');
 	},
