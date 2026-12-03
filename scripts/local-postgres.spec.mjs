@@ -164,7 +164,8 @@ it('rejects missing opt-in, inconsistent local identities/tokens and browser sec
 	]);
 	for (const [override, message] of [
 		[{ LOCAL_POSTGRES_STACK: '0' }, 'dedicated test'],
-		[{ GUILD_ALLOW_LIST: '789' }, 'explicitly allowed'],
+		[{ POSTGRES_HUNT_GUILD_IDS: undefined }, 'POSTGRES_HUNT_GUILD_IDS is required'],
+		[{ GUILD_ALLOW_LIST: '789' }, 'explicit guild authorization'],
 		[{ VITE_BELLE_BOT_CLIENT_ID: '789' }, 'must match'],
 		[{ DISCORD_TOKEN: 'another-token' }, 'same local DISCORD_TOKEN'],
 		[{ VITE_DATABASE_URL: 'must-not-be-published' }, 'browser-visible'],
