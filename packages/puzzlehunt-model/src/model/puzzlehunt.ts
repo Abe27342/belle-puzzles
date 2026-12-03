@@ -107,7 +107,7 @@ export class PuzzlehuntModel implements IPuzzlehuntModel {
 		) {
 			throw new Error('Puzzlehunt read returned a different scope.');
 		}
-		return new PuzzlehuntModel(client, snapshot, integrations);
+		return new this(client, snapshot, integrations);
 	}
 
 	get committedSnapshot(): HuntSnapshot {
