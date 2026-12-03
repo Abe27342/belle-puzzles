@@ -81,6 +81,20 @@ it('reliably gates repeat viewer visits and replaces the protected history entry
 	}
 });
 
+it('preserves the protected sheet destination at login', async () => {
+	const path = '/hunt/123/puzzle/puzzle-a';
+	window.history.replaceState(null, '', path);
+	render(
+		<Provider store={store}>
+			<Router />
+		</Provider>
+	);
+	await screen.findByRole('heading', { name: 'Login' });
+	expect(
+		new URLSearchParams(window.location.search).get('postLoginPathname')
+	).toBe(path);
+});
+
 it('returns from OAuth to the stored viewer path once, after auth is available', async () => {
 	setPostRedirectPath('/servers');
 	window.history.replaceState(null, '', '/?code=test&state=test');

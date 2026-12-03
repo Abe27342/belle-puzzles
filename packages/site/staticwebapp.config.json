@@ -10,14 +10,31 @@
 	"platform": {
 		"apiRuntime": "node:20"
 	},
-	"globalHeaders": {
-		"Cross-Origin-Opener-Policy": "same-origin",
-		"Cross-Origin-Embedder-Policy": "require-corp"
-	},
 	"routes": [
+		{
+			"route": "/solvers",
+			"rewrite": "/index.html",
+			"headers": {
+				"Cross-Origin-Opener-Policy": "same-origin",
+				"Cross-Origin-Embedder-Policy": "require-corp"
+			}
+		},
+		{
+			"route": "/solvers/*",
+			"rewrite": "/index.html",
+			"headers": {
+				"Cross-Origin-Opener-Policy": "same-origin",
+				"Cross-Origin-Embedder-Policy": "require-corp"
+			}
+		},
+		{
+			"route": "/assets/bootstrap-*",
+			"headers": { "Cross-Origin-Embedder-Policy": "require-corp" }
+		},
 		{
 			"route": "/solver-assets/z3/*",
 			"headers": {
+				"Cross-Origin-Embedder-Policy": "require-corp",
 				"Cache-Control": "public, max-age=31536000, immutable"
 			}
 		},
@@ -31,7 +48,10 @@
 		},
 		{
 			"route": "/solver-assets/penpa/host.html",
-			"headers": { "Cache-Control": "no-cache" }
+			"headers": {
+				"Cross-Origin-Embedder-Policy": "require-corp",
+				"Cache-Control": "no-cache"
+			}
 		},
 		{
 			"route": "/solver-assets/penpa/bridge.js",

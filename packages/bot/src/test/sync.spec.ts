@@ -879,6 +879,14 @@ describe('Sync', () => {
 	// Assert that embeds for the above scenario are all in a reasonable state after executing
 	// all synchronization.
 	describe('updates embeds', () => {
+		function workspaceLink(name: string) {
+			const puzzle = Array.from(webPuzzlehunt.puzzles).find(
+				(p) => p.name === name
+			);
+			return `[Open sheet in Belle](https://belle-puzzles.com/hunt/${
+				mockDiscord.getGuild().id
+			}/puzzle/${puzzle.id})`;
+		}
 		it('on round add', () => {
 			const round1d2Channel = serverState.findChannelBy(
 				'name',
@@ -912,6 +920,10 @@ describe('Sync', () => {
 							{
 								name: 'Puzzle Page',
 								value: '[Link](puzzle-1d1d1-url)',
+							},
+							{
+								name: 'Belle',
+								value: workspaceLink('puzzle 1d1d1'),
 							},
 							{
 								name: 'Spreadsheet',
@@ -971,6 +983,7 @@ describe('Sync', () => {
 							name: 'Puzzle Page',
 							value: '[Link](puzzle-1-url)',
 						},
+						{ name: 'Belle', value: workspaceLink('puzzle 1') },
 						{
 							name: 'Spreadsheet',
 							value: '[Link](https://docs.google.com/spreadsheets/d/mock-google-sheet-id)',

@@ -3,6 +3,26 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { isolationHeaders, solverAssets } from './solver-assets';
 import { penpaAssets } from './penpa-assets';
+import type { Connect } from 'vite';
+
+const setPageHeaders: Connect.NextHandleFunction = (req, res, next) => {
+	const path = req.url?.split('?')[0];
+	if (path === '/solvers' || path?.startsWith('/solvers/')) {
+		for (const [name, value] of Object.entries(isolationHeaders)) {
+			res.setHeader(name, value);
+		}
+	} else if (
+		path?.startsWith('/assets/bootstrap-') ||
+		path?.startsWith('/solver-assets/z3/') ||
+		path === '/solver-assets/penpa/host.html'
+	) {
+		res.setHeader(
+			'Cross-Origin-Embedder-Policy',
+			isolationHeaders['Cross-Origin-Embedder-Policy']
+		);
+	}
+	next();
+};
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -18,16 +38,27 @@ export default defineConfig({
 			'@belle-puzzles/solver > z3-solver/build/kill-threads.js',
 		],
 	},
-	plugins: [!process.env.VITEST && react(), solverAssets(), penpaAssets()],
+	plugins: [
+		!process.env.VITEST && react(),
+		{
+			name: 'page-isolation',
+			configureServer(server) {
+				server.middlewares.use(setPageHeaders);
+			},
+			configurePreviewServer(server) {
+				server.middlewares.use(setPageHeaders);
+			},
+		},
+		solverAssets(),
+		penpaAssets(),
+	],
 	server: {
 		port: 5173,
 		strictPort: true,
-		headers: isolationHeaders,
 	},
 	preview: {
 		port: 5173,
 		strictPort: true,
-		headers: isolationHeaders,
 	},
 	test: {
 		globals: true,

@@ -17,7 +17,7 @@ export const NavBar: React.FC = () => {
 	const solverLayout = useMatch('/solvers/*');
 	const content = (
 		<>
-			<SiteHeader />
+			<SiteHeader onSolverPage={!!solverLayout} />
 			<Outlet />
 		</>
 	);
@@ -74,7 +74,7 @@ function useNavigationDisclosure<T extends HTMLElement>() {
 	return { open, setOpen, container, trigger };
 }
 
-function SiteHeader() {
+function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
 	const {
 		open,
 		setOpen,
@@ -104,7 +104,11 @@ function SiteHeader() {
 	);
 	return (
 		<header className="site-header" ref={header}>
-			<Link className="site-brand" to="/home">
+			<Link
+				className="site-brand"
+				to="/home"
+				reloadDocument={onSolverPage}
+			>
 				Belle Puzzles Bot
 			</Link>
 			<button
@@ -140,6 +144,9 @@ function SiteHeader() {
 						<NavLink
 							key={path}
 							to={path}
+							reloadDocument={
+								onSolverPage !== (path === '/solvers')
+							}
 							onClick={() => setOpen(false)}
 						>
 							{label}
@@ -153,11 +160,16 @@ function SiteHeader() {
 }
 
 function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
+	const onSolverPage = !!useMatch('/solvers/*');
 	const discordConnected = useAppSelector(isLoggedInToDiscord);
 	const user = useAppSelector(getMicrosoftUser);
 	if (!discordConnected || !user) {
 		return (
-			<NavLink to="/login" onClick={onNavigate}>
+			<NavLink
+				to="/login"
+				reloadDocument={onSolverPage}
+				onClick={onNavigate}
+			>
 				{discordConnected || user ? 'Finish sign-in' : 'Sign in'}
 			</NavLink>
 		);
@@ -165,6 +177,7 @@ function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
 	return (
 		<AccountsDisplay
 			microsoftName={user.userDetails}
+			reloadDocument={onSolverPage}
 			onNavigate={onNavigate}
 		/>
 	);
@@ -172,9 +185,11 @@ function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
 
 function AccountsDisplay({
 	microsoftName,
+	reloadDocument,
 	onNavigate,
 }: {
 	microsoftName: string;
+	reloadDocument: boolean;
 	onNavigate: () => void;
 }) {
 	const { open, setOpen, container, trigger } =
@@ -215,7 +230,11 @@ function AccountsDisplay({
 					<dt>Microsoft</dt>
 					<dd>{microsoftName}</dd>
 				</dl>
-				<Link to="/logout" onClick={onNavigate}>
+				<Link
+					to="/logout"
+					reloadDocument={reloadDocument}
+					onClick={onNavigate}
+				>
 					Sign out
 				</Link>
 			</div>

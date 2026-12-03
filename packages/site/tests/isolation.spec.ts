@@ -3,8 +3,16 @@ import { expect, it } from 'vitest';
 import deploymentConfig from '../staticwebapp.config.json';
 import { isolationHeaders, z3AssetCacheControl } from '../solver-assets';
 
-it('uses the same site-wide isolation policies in development and deployment', () => {
-	expect(deploymentConfig.globalHeaders).toEqual(isolationHeaders);
+it('isolates the solver documents without imposing isolation on hunt pages', () => {
+	expect(deploymentConfig).not.toHaveProperty('globalHeaders');
+	for (const path of ['/solvers', '/solvers/*']) {
+		expect(
+			deploymentConfig.routes.find(({ route }) => route === path)
+		).toMatchObject({
+			rewrite: '/index.html',
+			headers: isolationHeaders,
+		});
+	}
 	expect(isolationHeaders).toEqual({
 		'Cross-Origin-Opener-Policy': 'same-origin',
 		'Cross-Origin-Embedder-Policy': 'require-corp',
@@ -19,7 +27,11 @@ it('keeps API authentication restrictions without adding restrictions to public 
 });
 
 it('caches only versioned Z3 assets with a long immutable lifetime', () => {
-	expect(deploymentConfig.routes.find((route) => route.headers)).toEqual({
+	expect(
+		deploymentConfig.routes.find(
+			({ route }) => route === '/solver-assets/z3/*'
+		)
+	).toMatchObject({
 		route: '/solver-assets/z3/*',
 		headers: { 'Cache-Control': z3AssetCacheControl },
 	});
