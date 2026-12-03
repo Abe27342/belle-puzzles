@@ -134,6 +134,9 @@ export function exposeBelleBotApi(client: BelleBotClient) {
 	return createBelleBotApi(client).listen(
 		port,
 		client.postgresHunt ? '127.0.0.1' : '0.0.0.0',
-		() => console.log(`Belle-puzzle API listening on port ${port}.`)
+		() => {
+			console.log(`Belle-puzzle API listening on port ${port}.`);
+			if (client.postgresHunt) process.send?.('local-stack-ready');
+		}
 	);
 }
