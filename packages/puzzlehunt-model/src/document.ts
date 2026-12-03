@@ -395,7 +395,7 @@ export interface HuntCollectionClient {
 /** Trusted worker capability; keep separate from the user-facing document client. */
 export interface HuntIntegrationClient {
 	/** Atomically record a result and complete its persisted task, deduplicating by task ID. */
-	completeWork(
+	completeJob(
 		scope: HuntScope,
 		durableTaskId: string,
 		result?: HuntIntegrationCommand

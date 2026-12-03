@@ -36,7 +36,9 @@ export interface LocalPostgres {
 /**
  * Start a locally running postgres service initialized with the current puzzlehunt schema.
  */
-export async function startLocalPostgres(): Promise<LocalPostgres> {
+export async function startLocalPostgres(
+	maxConnections = 5
+): Promise<LocalPostgres> {
 	const databaseDir = await mkdtemp(
 		join(tmpdir(), 'belle-puzzles-postgres-')
 	);
@@ -59,7 +61,7 @@ export async function startLocalPostgres(): Promise<LocalPostgres> {
 		user: 'postgres',
 		password,
 		database: 'postgres',
-		max: 5,
+		max: maxConnections,
 		connectionTimeoutMillis: 10000,
 	});
 	const connections = new Set<Promise<void>>();

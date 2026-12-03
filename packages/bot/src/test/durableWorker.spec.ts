@@ -1,0 +1,838 @@
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from 'vitest';
+import { ChannelType, PermissionsBitField } from 'discord.js';
+import {
+	snowflake,
+	type HuntCommand,
+	type HuntScope,
+} from '@belle-puzzles/puzzlehunt-model/document';
+import { PostgresHuntIntegrationStore } from '@belle-puzzles/puzzlehunt-model/postgres';
+import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/postgres';
+import { MockDiscord } from './mockDiscord.js';
+import {
+	createDurableIntegrationWorker,
+	type DurableIntegrationWorker,
+	type DurableIntegrationWorkerOptions,
+} from '../sync/durableWorker.js';
+
+vi.mock('../integrations/google.js');
+
+let database: Awaited<ReturnType<typeof startLocalPostgres>>;
+let integrations: PostgresHuntIntegrationStore;
+let discord: MockDiscord;
+let scope: HuntScope;
+let rootId: string;
+let roundId: string;
+let puzzleId: string;
+let createSheet: ReturnType<
+	typeof vi.fn<DurableIntegrationWorkerOptions['createSheet']>
+>;
+let errors: Error[];
+let workers: DurableIntegrationWorker[];
+
+beforeAll(async () => {
+	database = await startLocalPostgres(1);
+}, 60000);
+afterAll(async () => {
+	await database?.close();
+}, 30000);
+beforeEach(async () => {
+	await database.reset();
+	discord = new MockDiscord();
+	integrations = new PostgresHuntIntegrationStore(database.pool);
+	errors = [];
+	workers = [];
+	let sheets = 0;
+	createSheet = vi.fn(async () => `sheet-${++sheets}`);
+	const guild = discord.getGuild();
+	const index = await guild.channels.create({
+		name: 'Index',
+		type: ChannelType.GuildCategory,
+	});
+	const role = await guild.roles.create({ name: 'All puzzles' });
+	const logs = await guild.channels.create({ name: 'Log' });
+	scope = await database.store.create(guild.id, {
+		name: 'Durable hunt',
+		configuration: {
+			googleFolderId: 'folder',
+			indexId: snowflake(index.id),
+			allPuzzlesRoleId: snowflake(role.id),
+			loggingChannelIds: {
+				puzzleAdd: snowflake(logs.id),
+				puzzleSolve: snowflake(logs.id),
+				puzzleStatusUpdate: snowflake(logs.id),
+			},
+		},
+	});
+	rootId = crypto.randomUUID();
+	roundId = crypto.randomUUID();
+	puzzleId = crypto.randomUUID();
+	await submit({
+		type: 'add',
+		nodes: [
+			{ id: rootId, type: 'round', name: 'Root', url: '' },
+			{
+				id: roundId,
+				type: 'round',
+				name: 'Round',
+				url: '',
+				parentId: rootId,
+			},
+			{
+				id: puzzleId,
+				type: 'puzzle',
+				name: 'Puzzle',
+				url: '',
+				parentId: roundId,
+			},
+		],
+	});
+});
+afterEach(async () => {
+	await Promise.all(workers.map((worker) => worker.stop()));
+	vi.restoreAllMocks();
+});
+
+async function submit(command: HuntCommand): Promise<void> {
+	await database.store.submit(scope, {
+		commandId: crypto.randomUUID(),
+		command,
+	});
+}
+
+function worker(
+	overrides: Partial<DurableIntegrationWorkerOptions> = {}
+): DurableIntegrationWorker {
+	const instance = createDurableIntegrationWorker({
+		integrations,
+		documents: database.store,
+		authorizedGuildIds: [scope.guildId],
+		getGuild: () => discord.getGuild(),
+		onError: (error) => errors.push(error),
+		createSheet,
+		retryBaseMs: 10000,
+		...overrides,
+	});
+	workers.push(instance);
+	return instance;
+}
+
+async function makeDue(): Promise<void> {
+	await database.pool.query(
+		"UPDATE integration_jobs SET available_at = now() - interval '1 second'"
+	);
+	await database.pool.query(
+		"UPDATE integration_events SET available_at = now() - interval '1 second'"
+	);
+}
+
+function messages(): string[] {
+	return [...discord.serverState.messages.values()]
+		.flat()
+		.map((message) => message.content)
+		.filter(Boolean);
+}
+
+describe('Durable integration worker', () => {
+	it('catches up from committed state on startup without opening a website or cached model', async () => {
+		await submit({
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'name',
+			value: 'Latest puzzle',
+		});
+		const instance = worker();
+		await instance.start();
+		await instance.stop();
+		const snapshot = await database.store.read(scope);
+		const puzzle = snapshot.document.nodes[puzzleId];
+		expect(puzzle).toMatchObject({
+			sheetId: 'sheet-1',
+			discord: { channelId: expect.any(String) },
+		});
+		expect(createSheet).toHaveBeenCalledExactlyOnceWith(
+			'Latest puzzle',
+			'folder',
+			{ timeout: 30000 }
+		);
+		const channel = discord.serverState.findChannelBy(
+			'id',
+			puzzle.discord!.channelId
+		);
+		expect(channel.parent_id).toBe(
+			snapshot.document.nodes[roundId].discord!.channelId
+		);
+		expect(
+			channel.permission_overwrites!.map((entry) => entry.id)
+		).toContain(snapshot.document.nodes[rootId].discord!.roleId);
+		expect(messages()).toEqual([
+			'New puzzle unlocked in round "Round": "Puzzle".',
+		]);
+		expect(errors).toEqual([]);
+		const counts = [
+			discord.serverState.roles.length,
+			discord.serverState.channels.length,
+		];
+		await worker().reconcile();
+		expect([
+			discord.serverState.roles.length,
+			discord.serverState.channels.length,
+		]).toEqual(counts);
+		expect(createSheet).toHaveBeenCalledTimes(1);
+		expect(
+			(
+				await database.pool.query(
+					'SELECT id FROM integration_jobs WHERE completed_at IS NULL AND cancelled_at IS NULL'
+				)
+			).rows
+		).toEqual([]);
+	});
+
+	it('honors scan bounds and never touches an unauthorized guild', async () => {
+		await database.store.create('unrelated', {
+			name: 'Unconfigured unrelated hunt',
+		});
+		const instance = worker({
+			jobsPerHunt: 1,
+			nodesPerHunt: 1,
+			eventsPerHunt: 1,
+		});
+		await instance.reconcile();
+		expect(
+			(
+				await database.pool.query(
+					'SELECT id FROM integration_jobs WHERE completed_at IS NOT NULL'
+				)
+			).rows.length
+		).toBeLessThanOrEqual(1);
+		for (let i = 0; i < 10; i++) {
+			await makeDue();
+			await instance.reconcile();
+		}
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toHaveProperty('sheetId');
+		expect(createSheet).toHaveBeenCalledTimes(1);
+	});
+
+	it('defers unconfigured seed hunts without provisioning', async () => {
+		await database.pool.query(
+			"UPDATE hunts SET configuration = '{}'::jsonb WHERE id = $1",
+			[scope.huntId]
+		);
+		const before = discord.serverState.channels.length;
+		await worker().reconcile();
+		expect(discord.serverState.channels).toHaveLength(before);
+		expect(createSheet).not.toHaveBeenCalled();
+		expect(
+			errors.some((error) => error.message.includes('not configured'))
+		).toBe(true);
+		expect(
+			(
+				await database.pool.query(
+					"SELECT id FROM integration_jobs WHERE confirmed <> '{}'::jsonb"
+				)
+			).rows
+		).toEqual([]);
+	});
+
+	it('joins an in-flight pass, leaves the single connection free, and drains on shutdown', async () => {
+		let finish!: (value: string) => void;
+		createSheet.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = resolve;
+				})
+		);
+		const first = worker();
+		const pass = first.reconcile();
+		await vi.waitFor(() => expect(createSheet).toHaveBeenCalledTimes(1));
+		expect(first.reconcile()).toBe(pass);
+		expect(database.pool.idleCount).toBe(1);
+		let stopped = false;
+		const stopping = first.stop().then(() => {
+			stopped = true;
+		});
+		await Promise.resolve();
+		expect(stopped).toBe(false);
+		finish('confirmed-sheet');
+		await pass;
+		await stopping;
+		expect(createSheet).toHaveBeenCalledTimes(1);
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toHaveProperty('sheetId', 'confirmed-sheet');
+	});
+
+	it('retries lost Discord create responses and reuses independently confirmed IDs after restart', async () => {
+		const guild = discord.getGuild();
+		const original = guild.channels.create.bind(guild.channels);
+		const rejected = new Error('Response lost after creation');
+		vi.spyOn(guild.channels, 'create')
+			.mockImplementationOnce(async (options) => {
+				await original(options);
+				throw rejected;
+			})
+			.mockImplementation(original);
+		const first = worker();
+		await first.reconcile();
+		const { rows: failed } = await database.pool.query(
+			`SELECT attempts, last_error, available_at > now() AS delayed FROM integration_jobs
+			 WHERE node_id = $1 AND target = 'discord'`,
+			[rootId]
+		);
+		expect(failed[0]).toMatchObject({
+			attempts: 1,
+			delayed: true,
+			last_error: expect.stringContaining('Response lost'),
+		});
+		const {
+			rows: [{ confirmed }],
+		} = await database.pool.query<{ confirmed: Record<string, string> }>(
+			"SELECT confirmed FROM integration_jobs WHERE node_id = $1 AND target = 'discord'",
+			[rootId]
+		);
+		expect(confirmed).toHaveProperty('role');
+		expect(confirmed).toHaveProperty('indexChannel');
+		const roles = discord.serverState.roles.length;
+		await first.reconcile();
+		expect(discord.serverState.roles).toHaveLength(roles);
+		await makeDue();
+		await worker().reconcile();
+		const root = (await database.store.read(scope)).document.nodes[rootId];
+		expect(root.discord!.roleId).toBe(confirmed.role);
+		expect(root.discord!.indexChannelId).toBe(confirmed.indexChannel);
+		expect(
+			discord.serverState.roles.filter((role) => role.name === 'Root')
+		).toHaveLength(1);
+		const categories = discord.serverState.channels.filter(
+			(channel) =>
+				channel.type === ChannelType.GuildCategory &&
+				channel.name === 'root'
+		);
+		expect(categories).toHaveLength(2);
+		expect(
+			categories.filter(
+				(channel) => channel.id === root.discord!.channelId
+			)
+		).toHaveLength(1);
+	});
+
+	it('retries an unknown sheet creation outcome after restart, without letting later jobs bypass backoff', async () => {
+		const copied: string[] = [];
+		createSheet.mockImplementation(async () => {
+			const id = `sheet-${copied.length + 1}`;
+			copied.push(id);
+			if (copied.length === 1)
+				throw new Error('Response lost after copying');
+			return id;
+		});
+		await worker().reconcile();
+		await submit({
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'name',
+			value: 'Changed later',
+		});
+		await worker().reconcile();
+		expect(copied).toEqual(['sheet-1']);
+		await makeDue();
+		await worker().reconcile();
+		expect(copied).toEqual(['sheet-1', 'sheet-2']);
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toHaveProperty('sheetId', 'sheet-2');
+		expect(createSheet).toHaveBeenLastCalledWith(
+			'Changed later',
+			'folder',
+			{ timeout: 30000 }
+		);
+	});
+
+	it('retries a successful creation whose result could not be checkpointed', async () => {
+		const checkpoint = integrations.markResourceProvisioned.bind(integrations);
+		vi.spyOn(integrations, 'markResourceProvisioned').mockImplementation(
+			async (...args) => {
+				if (args[2] === 'sheet')
+					throw new Error('Checkpoint connection failed');
+				return checkpoint(...args);
+			}
+		);
+		await worker().reconcile();
+		vi.restoreAllMocks();
+		await makeDue();
+		await worker().reconcile();
+		expect(createSheet).toHaveBeenCalledTimes(2);
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toHaveProperty('sheetId', 'sheet-2');
+		expect(
+			errors.some((error) =>
+				error.message.includes('Checkpoint connection failed')
+			)
+		).toBe(true);
+	});
+
+	it('retries embed creation after a pin failure, accepting an unpinned duplicate', async () => {
+		const put = vi
+			.mocked(discord.getClient().rest.put)
+			.getMockImplementation()!;
+		vi.spyOn(discord.getClient().rest, 'put')
+			.mockRejectedValueOnce(new Error('Pin unavailable'))
+			.mockImplementation(put);
+		await worker().reconcile();
+		const messageCount = [...discord.serverState.messages.values()].flat()
+			.length;
+		expect(
+			errors.some((error) => error.message.includes('Pin unavailable'))
+		).toBe(true);
+		await worker().reconcile();
+		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
+			messageCount + 1
+		);
+		expect(errors.map((error) => error.message)).toEqual([
+			expect.stringContaining('Pin unavailable'),
+		]);
+		const embeds = [...discord.serverState.messages.values()]
+			.flat()
+			.filter((message) => message.embeds?.length);
+		expect(embeds.filter((message) => message.pinned)).toHaveLength(3);
+		expect(embeds.filter((message) => !message.pinned)).toHaveLength(1);
+		await worker().reconcile();
+		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
+			messageCount + 1
+		);
+	});
+
+	it('reuses a confirmed sheet after completion fails before committing', async () => {
+		const complete = integrations.completeJob.bind(integrations);
+		let reject = true;
+		vi.spyOn(integrations, 'completeJob').mockImplementation(
+			async (scope, workId, result) => {
+				if (reject && result?.property === 'sheetId') {
+					reject = false;
+					throw new Error('Completion unavailable');
+				}
+				return complete(scope, workId, result);
+			}
+		);
+		await worker().reconcile();
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).not.toHaveProperty('sheetId');
+		await makeDue();
+		await worker().reconcile();
+		expect(createSheet).toHaveBeenCalledTimes(1);
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toHaveProperty('sheetId', 'sheet-1');
+	});
+
+	it('periodically discovers commands committed after startup without notification hints', async () => {
+		const instance = worker({ intervalMs: 20 });
+		await instance.start();
+		const laterId = crypto.randomUUID();
+		await submit({
+			type: 'add',
+			nodes: [
+				{
+					id: laterId,
+					type: 'puzzle',
+					name: 'Later',
+					url: '',
+					parentId: roundId,
+				},
+			],
+		});
+		await vi.waitFor(async () => {
+			expect(
+				(await database.store.read(scope)).document.nodes[laterId]
+			).toHaveProperty('sheetId');
+		});
+		await instance.stop();
+		expect(createSheet).toHaveBeenCalledTimes(2);
+	});
+
+	it('preserves confirmed results when a manual association races sheet creation', async () => {
+		createSheet.mockImplementationOnce(async () => {
+			await submit({
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'sheetId',
+				value: 'manual-sheet',
+			});
+			return 'created-sheet';
+		});
+		await worker().reconcile();
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toHaveProperty('sheetId', 'manual-sheet');
+		const { rows } = await database.pool.query(
+			"SELECT id, confirmed, last_error FROM integration_jobs WHERE node_id = $1 AND target = 'google' ORDER BY source_revision",
+			[puzzleId]
+		);
+		expect(rows[0]).toMatchObject({
+			confirmed: { sheet: 'created-sheet' },
+			last_error: expect.stringContaining('association changed'),
+		});
+		await makeDue();
+		await worker().reconcile();
+		expect(createSheet).toHaveBeenCalledTimes(1);
+		expect(
+			(
+				await database.pool.query(
+					'SELECT completed_at IS NOT NULL AS completed FROM integration_jobs WHERE id = $1',
+					[rows[0].id]
+				)
+			).rows
+		).toEqual([{ completed: true }]);
+	});
+
+	it('cannot attach cancelled results to a replacement node and retains their diagnostics', async () => {
+		createSheet.mockImplementationOnce(async () => {
+			await submit({ type: 'delete', nodeId: puzzleId });
+			await submit({
+				type: 'add',
+				nodes: [
+					{
+						id: puzzleId,
+						type: 'puzzle',
+						parentId: roundId,
+						name: 'Replacement',
+						url: '',
+					},
+				],
+			});
+			return 'orphan-sheet';
+		});
+		await worker().reconcile();
+		await worker().reconcile();
+		expect(
+			(await database.store.read(scope)).document.nodes[puzzleId]
+		).toHaveProperty('sheetId', 'sheet-1');
+		const { rows } = await database.pool.query(
+			"SELECT confirmed, cancelled_at IS NOT NULL AS cancelled, last_error FROM integration_jobs WHERE node_id = $1 AND target = 'google' ORDER BY source_revision",
+			[puzzleId]
+		);
+		expect(rows[0]).toMatchObject({
+			confirmed: { sheet: 'orphan-sheet' },
+			cancelled: true,
+			last_error: expect.stringContaining('no longer pending'),
+		});
+		expect(rows[1]).toMatchObject({
+			confirmed: { sheet: 'sheet-1' },
+			cancelled: false,
+		});
+		expect(createSheet).toHaveBeenCalledTimes(2);
+	});
+
+	it('delivers a puzzle-add log even when the queued event has no parent name', async () => {
+		await database.pool.query(
+			`UPDATE integration_events SET payload = payload - 'parentName'
+			 WHERE hunt_id = $1 AND payload->'event'->>'type' = 'node-added'`,
+			[scope.huntId]
+		);
+		await worker().reconcile();
+		expect(messages()).toContain('New puzzle unlocked in round "unknown round": "Puzzle".');
+	});
+
+	it('delivers distinct historical logs in order, and deletes tombstone IDs without deleting sheets', async () => {
+		await worker().reconcile();
+		const puzzle = (await database.store.read(scope)).document.nodes[
+			puzzleId
+		];
+		await submit({
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'status',
+			value: 'First status',
+		});
+		await submit({
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'status',
+			value: 'Second status',
+		});
+		await submit({
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'answer',
+			value: 'ANSWER',
+		});
+		await submit({ type: 'delete', nodeId: puzzleId });
+		await worker().reconcile();
+		expect(messages()).toEqual([
+			'New puzzle unlocked in round "Round": "Puzzle".',
+			'Status updated for Puzzle: "First status".',
+			'Status updated for Puzzle: "Second status".',
+			'Puzzle solved! Answer: "ANSWER".',
+		]);
+		expect(
+			discord.serverState.channels.some(
+				(value) => value.id === puzzle.discord!.channelId
+			)
+		).toBe(false);
+		expect(
+			discord.serverState.roles.some(
+				(value) => value.id === puzzle.discord!.roleId
+			)
+		).toBe(false);
+		expect(createSheet).toHaveBeenCalledTimes(1);
+		await worker().reconcile();
+		expect(messages()).toHaveLength(4);
+		expect(
+			(
+				await database.pool.query(
+					'SELECT * FROM integration_events WHERE delivered_at IS NULL'
+				)
+			).rows
+		).toEqual([]);
+	});
+
+	it.each(['send response', 'acknowledgement'] as const)(
+		'retries a log after a lost %s, accepting duplicate delivery',
+		async (failure) => {
+			const snapshot = await database.store.read(scope);
+			const channel = discord
+				.getGuild()
+				.channels.cache.get(
+					snapshot.document.configuration.loggingChannelIds!.puzzleAdd
+				)!;
+			if (!channel.isTextBased())
+				throw new Error('Expected logging channel');
+			if (failure === 'send response') {
+				const send = channel.send.bind(channel);
+				vi.spyOn(channel, 'send').mockImplementationOnce(
+					async (content) => {
+						await send(content);
+						throw new Error('Response lost after delivery');
+					}
+				);
+			} else {
+				const complete = integrations.completeEvent.bind(integrations);
+				let fail = true;
+				vi.spyOn(integrations, 'completeEvent').mockImplementation(
+					async (scope, event, messageId) => {
+						if (fail && messageId !== undefined) {
+							fail = false;
+							throw new Error('Response lost after delivery');
+						}
+						return complete(scope, event, messageId);
+					}
+				);
+			}
+
+			await worker().reconcile();
+			expect(messages()).toHaveLength(1);
+			await worker().reconcile();
+			expect(messages()).toHaveLength(1);
+			await makeDue();
+			await worker().reconcile();
+			expect(messages()).toEqual([
+				'New puzzle unlocked in round "Round": "Puzzle".',
+				'New puzzle unlocked in round "Round": "Puzzle".',
+			]);
+			const { rows } = await database.pool.query(
+				`SELECT last_error, attempts, delivered_at IS NOT NULL AS delivered FROM integration_events WHERE attempts > 1`
+			);
+			expect(rows).toHaveLength(1);
+			expect(rows[0]).toMatchObject({
+				last_error: expect.stringContaining(
+					'Response lost after delivery'
+				),
+				attempts: 2,
+				delivered: true,
+			});
+		}
+	);
+
+	it('counts and backs off event attempts even when the logging channel is unavailable before sending', async () => {
+		const snapshot = await database.store.read(scope);
+		const guild = discord.getGuild();
+		const channelId =
+			snapshot.document.configuration.loggingChannelIds!.puzzleAdd;
+		const channel = guild.channels.cache.get(channelId)!;
+		guild.channels.cache.delete(channelId);
+		const instance = worker();
+		await instance.reconcile();
+		await makeDue();
+		await instance.reconcile();
+		const { rows } = await database.pool.query(
+			`SELECT attempts, last_error, available_at > now() + interval '15 seconds' AS backed_off
+			 FROM integration_events WHERE delivered_at IS NULL`
+		);
+		expect(rows).toEqual([
+			{
+				attempts: 2,
+				last_error: expect.stringContaining('unavailable'),
+				backed_off: true,
+			},
+		]);
+		guild.channels.cache.set(channelId, channel);
+		await makeDue();
+		await instance.reconcile();
+		expect(messages()).toEqual([
+			'New puzzle unlocked in round "Round": "Puzzle".',
+		]);
+	});
+
+	it('releases later queued logs after three failed sends, even across a worker restart', async () => {
+		await worker().reconcile();
+		for (const value of ['First', 'Second']) {
+			await submit({
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'status',
+				value,
+			});
+		}
+		const { configuration } = (await database.store.read(scope)).document;
+		const channel = discord
+			.getGuild()
+			.channels.cache.get(
+				configuration.loggingChannelIds!.puzzleStatusUpdate
+			)!;
+		if (!channel.isTextBased()) throw new Error('Expected logging channel');
+		const send = vi.spyOn(channel, 'send');
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			send.mockRejectedValueOnce(new Error(`Failed send ${attempt}`));
+			await makeDue();
+			await worker({ eventsPerHunt: 1 }).reconcile();
+			expect(send).toHaveBeenNthCalledWith(
+				attempt,
+				'Status updated for Puzzle: "First".'
+			);
+			if (attempt < 3)
+				expect(await integrations.dueEvents(scope)).toEqual([]);
+		}
+		const { rows } = await database.pool.query(
+			`SELECT attempts, last_error, payload, delivered_at, message_id
+			 FROM integration_events WHERE skipped_at IS NOT NULL`
+		);
+		expect(rows).toMatchObject([
+			{
+				attempts: 3,
+				last_error: expect.stringContaining('Failed send 3'),
+				payload: { event: { node: { status: 'First' } } },
+				delivered_at: null,
+				message_id: null,
+			},
+		]);
+		expect(errors.at(-1)?.message).toContain('skipped after 3 failures');
+		await makeDue();
+		await worker().reconcile();
+		expect(send).toHaveBeenCalledTimes(4);
+		expect(send).toHaveBeenLastCalledWith(
+			'Status updated for Puzzle: "Second".'
+		);
+		expect(await integrations.dueEvents(scope)).toEqual([]);
+	});
+
+	it('retries partially completed tombstone deletion idempotently beyond three failures', async () => {
+		await worker().reconcile();
+		const puzzle = (await database.store.read(scope)).document.nodes[
+			puzzleId
+		];
+		await submit({ type: 'delete', nodeId: puzzleId });
+		const guild = discord.getGuild();
+		const remove = vi.spyOn(guild.channels, 'delete');
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			remove.mockRejectedValueOnce(
+				new Error('Channel deletion unavailable')
+			);
+			await makeDue();
+			await worker().reconcile();
+		}
+		expect(remove).toHaveBeenCalledTimes(3);
+		expect(
+			discord.serverState.roles.some(
+				(value) => value.id === puzzle.discord!.roleId
+			)
+		).toBe(false);
+		expect(
+			discord.serverState.channels.some(
+				(value) => value.id === puzzle.discord!.channelId
+			)
+		).toBe(true);
+		await makeDue();
+		await worker().reconcile();
+		expect(
+			discord.serverState.channels.some(
+				(value) => value.id === puzzle.discord!.channelId
+			)
+		).toBe(false);
+		expect(
+			(
+				await database.pool.query(
+					'SELECT * FROM integration_events WHERE delivered_at IS NULL'
+				)
+			).rows
+		).toEqual([]);
+	});
+
+	it('reconciles derived state after completed jobs, including old/new parent embeds and descendant permissions', async () => {
+		await worker().reconcile();
+		const secondId = crypto.randomUUID();
+		await submit({
+			type: 'add',
+			nodes: [{ id: secondId, type: 'round', name: 'Second', url: '' }],
+		});
+		await worker().reconcile();
+		await submit({ type: 'move', nodeId: roundId, parentId: secondId });
+		await submit({
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'name',
+			value: 'Renamed',
+		});
+		// Simulate completed desired work with no derived-sync hint surviving the crash.
+		for (const job of await integrations.dueJobs(scope))
+			await integrations.completeJob(scope, job.id);
+		await worker().reconcile();
+		const snapshot = await database.store.read(scope);
+		const puzzle = snapshot.document.nodes[puzzleId];
+		const channel = discord.serverState.findChannelBy(
+			'id',
+			puzzle.discord!.channelId
+		);
+		expect(channel.name).toBe('renamed');
+		const allowed = channel
+			.permission_overwrites!.filter(
+				(entry) =>
+					BigInt(entry.allow) & PermissionsBitField.Flags.ViewChannel
+			)
+			.map((entry) => entry.id);
+		expect(allowed).toContain(
+			snapshot.document.nodes[secondId].discord!.roleId
+		);
+		expect(allowed).not.toContain(
+			snapshot.document.nodes[rootId].discord!.roleId
+		);
+		const embeds = (id: string) =>
+			JSON.stringify(
+				discord.serverState.messages.get(
+					snapshot.document.nodes[id].discord!.indexChannelId!
+				)
+			);
+		expect(embeds(roundId)).toContain(
+			`<#${snapshot.document.nodes[secondId].discord!.indexChannelId}>`
+		);
+		await submit({ type: 'move', nodeId: puzzleId, parentId: secondId });
+		await worker().reconcile();
+		expect(
+			discord.serverState.findChannelBy('id', puzzle.discord!.channelId)
+				.parent_id
+		).toBe(snapshot.document.nodes[secondId].discord!.channelId);
+		expect(embeds(secondId)).toContain('Renamed');
+		expect(embeds(roundId)).not.toContain('Renamed');
+		expect(createSheet).toHaveBeenCalledTimes(1);
+	});
+});
