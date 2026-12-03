@@ -26,41 +26,33 @@ import {
 	puzzleStatusMessage,
 } from './logs.js';
 
-/**
- * Caller-owned dependencies and bounds for the opt-in PostgreSQL worker.
- *
- * @remarks
- * Use the model package's `/postgres` exports for the stores and a caller-owned `pg`
- * pool. No connection is held across Discord or Google calls. Stop the worker
- * before closing the pool.
- *
- * {@link getGuild} must return the authorized guild with role/channel caches populated.
- * Google copies use a 30-second request timeout.
- *
- * Batch sizes are 1-1000. Defaults per pass are 10 hunts per guild, 50 jobs, 50 events,
- * and 50 reconciliation nodes per hunt, at 30-second intervals. Failed jobs/events
- * use persisted attempts/errors/due times with a 30-second retry base and one-hour cap.
- * Unknown external outcomes are retried too; unrecorded duplicate resources/messages
- * are accepted and can be cleaned up manually.
- *
- * {@link createSheet} is injectable for tests. Worker tests use disposable native
- * PostgreSQL and mocked Discord/Google operations, not real services or secrets.
- */
+/** Configures the worker's dependencies, the guilds it serves, and how much work each pass performs. */
 export interface DurableIntegrationWorkerOptions {
+	/** Stores pending work and its outcomes. Keep its database pool open until the worker stops. */
 	readonly integrations: PostgresHuntIntegrationStore;
-	/** Must read committed state; never pass a mutable/optimistic model. */
+	/** Supplies committed hunt snapshots from the same database, not optimistic client state. */
 	readonly documents: HuntDocumentClient;
+	/** Lists the Discord guilds whose hunts the worker may process, including inactive hunts. */
 	readonly authorizedGuildIds: readonly string[];
-	/** Return a loaded guild from the caller's authorized client. */
+	/** Returns the authorized guild with its role and channel caches populated. */
 	readonly getGuild: (guildId: string) => Guild | Promise<Guild>;
+	/** Receives worker errors and, when the error is specific to a hunt, its scope. */
 	readonly onError: (error: Error, scope?: HuntScope) => void;
+	/** Delay between the end of one scheduled pass and the start of the next. Defaults to 30,000 ms. */
 	readonly intervalMs?: number;
+	/** Maximum hunts to visit per guild in one pass (1-1000). Defaults to 10. */
 	readonly huntsPerGuild?: number;
+	/** Maximum provisioning jobs to process per hunt in one pass (1-1000). Defaults to 50. */
 	readonly jobsPerHunt?: number;
+	/** Maximum historical events to process per hunt in one pass (1-1000). Defaults to 50. */
 	readonly eventsPerHunt?: number;
+	/** Maximum hunt nodes to inspect for Discord repairs per hunt in one pass (1-1000). Defaults to 50. */
 	readonly nodesPerHunt?: number;
+	/** Base delay for exponential backoff after a job or event fails. Defaults to 30,000 ms. */
 	readonly retryBaseMs?: number;
+	/** Maximum delay before failed work becomes eligible for retry. Defaults to 3,600,000 ms (one hour). */
 	readonly retryMaxMs?: number;
+	/** Creates a puzzle's Google Sheet. Defaults to {@link createGoogleSheet}; tests can supply a substitute. */
 	readonly createSheet?: typeof createGoogleSheet;
 }
 
@@ -68,47 +60,18 @@ const asError = (error: unknown): Error =>
 	error instanceof Error ? error : new Error(String(error));
 
 /**
- * Explicitly constructed/started by the backend owner; importing this starts no work.
+ * Carries out the Discord and Google Sheets work recorded when a PostgreSQL hunt
+ * changes. If someone adds a puzzle while the bot is offline, the worker can create
+ * its channel and sheet when the bot comes back.
+ *
+ * The worker also periodically checks existing Discord channels, embeds, and
+ * permissions against the current hunt and repairs differences. This is separate
+ * from delivering historical events, such as posting that a puzzle was solved.
  *
  * @remarks
- * Construction leaves default startup and deployed Fluid behavior unchanged. The worker
- * discovers all stored hunts in explicitly authorized guilds, including inactive hunts:
- * selection does not cancel committed work. It does not depend on browser access, model
- * caches, SSE, or notification hints. Passes are serialized within this instance only.
- * Run one active worker per database, including during deployments: stop and drain the
- * old worker before starting its replacement. Overlap can duplicate external operations.
- *
- * Round-robin hunt/node cursors cover larger hunts across bounded passes. Cursors may
- * restart from the beginning after a process restart, but committed work is not discarded.
- * Each desired-state job reads fresh committed node/configuration state, not an optimistic
- * model or historical job payload. Ancestors are selected before dependents, and subsequent
- * work reads acknowledged associations. Hunts need nonempty `googleFolderId`, `indexId`,
- * and `allPuzzlesRoleId`, plus an available index category and all-puzzles role in that
- * guild, before node provisioning or derived sends. Resource setup is outside this worker.
- *
- * Provisioning reuses {@link provisionDiscordResources} with confirmed-ID checkpoints
- * and {@link createGoogleSheet}. Confirmed associations complete through
- * the trusted store, not general document writes. Periodic {@link syncCurrentNode} calls
- * share full Fluid resync's channel/embed/permission logic, including old/new parent
- * membership, puzzle category movement, ancestor permissions, and repair after a crash
- * between completion and derived sync. These passes neither create missing associations
- * themselves nor synthesize historical logs.
- *
- * Add/solve/status events retain distinct payloads and delivery acknowledgements in order.
- * The third recorded failure skips a log and releases later logs; provisioning and
- * deletion retry independently without an attempt limit.
- * Puzzle-add events retain the enqueue-time parent name even if the round is later removed.
- * Events without configured logging are acknowledged without sending. Solve/status logging
- * remains in the Fluid commands; PostgreSQL command wiring must not also send those direct
- * logs. Deletion tombstones proceed independently of backed-off log delivery: recorded Discord
- * IDs are deleted idempotently, while Google Sheets are always retained.
- *
- * External effects are not exactly-once. Confirmed resource IDs belong to their job and
- * are reused on retries. Timeouts, lost responses, and missing checkpoints are retried
- * with backoff; duplicate resources/messages without a recorded result are acceptable.
- * Humans can clean them up. Stale completions cannot overwrite manual/newer associations;
- * rejected results remain recorded on the original job. Deletion cancels its jobs, and a
- * replacement node's jobs never reuse their results. There is no setup ledger or resume CLI.
+ * Run only one active worker per database. Stop and drain the old worker before
+ * starting its replacement. If an external operation succeeds but the bot stops
+ * before recording the result, a retry can create a duplicate resource or message.
  *
  * @example
  * ```ts
@@ -119,10 +82,15 @@ const asError = (error: unknown): Error =>
  *     getGuild: loadAuthorizedGuild,
  *     onError: (error, scope) => console.error(scope, error),
  * });
- * await worker.start(); // One bounded startup pass, then non-overlapping periodic passes.
- * // await worker.reconcile(); // Explicit bounded catch-up; joins an in-flight pass.
- * await worker.stop(); // Stop admission and settle current work before replacement.
+ * await worker.start(); // Run the first pass, then schedule periodic passes.
+ * // await worker.reconcile(); // Request an extra pass or join the one in progress.
+ * await worker.stop(); // Drain the worker before closing the pool.
  * ```
+ *
+ * @privateRemarks
+ * The hunt and node cursors only distribute work across bounded passes; they are
+ * not delivery checkpoints. Restarting a scan from the beginning is safe because
+ * job progress and event outcomes are stored in PostgreSQL, not in the cursors.
  */
 export class DurableIntegrationWorker {
 	private readonly guilds: readonly string[];
@@ -207,6 +175,7 @@ export class DurableIntegrationWorker {
 		return this.current;
 	}
 
+	/** Include inactive hunts in authorized guilds: selecting a new hunt does not cancel existing work. */
 	private async scan(): Promise<void> {
 		for (const guildId of this.guilds) {
 			if (this.stopping) break;
@@ -303,6 +272,7 @@ export class DurableIntegrationWorker {
 		if (!this.stopping) await this.reconcileNodes(scope, guild);
 	}
 
+	/** Read the committed node before provisioning so a retry respects deletions and manual associations. */
 	private async processJob(
 		scope: HuntScope,
 		guild: Guild,
@@ -416,6 +386,10 @@ export class DurableIntegrationWorker {
 		};
 	}
 
+	/**
+	 * Deliver the recorded change. A log is skipped after three recorded failures so
+	 * later logs can proceed. Discord deletion retries independently and leaves Google Sheets intact.
+	 */
 	private async processEvent(
 		scope: HuntScope,
 		guild: Guild,
@@ -503,6 +477,7 @@ export class DurableIntegrationWorker {
 		}
 	}
 
+	/** Repair existing Discord resources without provisioning missing ones or replaying historical logs. */
 	private async reconcileNodes(
 		scope: HuntScope,
 		guild: Guild

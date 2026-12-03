@@ -12,7 +12,14 @@ import type { HuntDatabasePool } from './database.js';
 import type { HuntIntegrationTarget } from './integrations.js';
 import { commitHuntCommand } from './store.js';
 
-/** Work to ensure a hunt node has its Discord resources or a puzzle has its Google Sheet. */
+/**
+ * A provisioning job ensures that a hunt node has its Discord resources or a puzzle has its Google Sheet.
+ *
+ * @remarks
+ * The node's current state determines whether the work is still needed. If someone
+ * attaches a sheet before the worker runs, the worker should not create another.
+ * Deleting the puzzle cancels its pending jobs.
+ */
 export type IntegrationJob = {
 	/** Identifies this job across retries, even if another job later targets the same node. */
 	id: string;
@@ -25,7 +32,14 @@ export type IntegrationJob = {
 	confirmed: Record<string, string>;
 };
 
-/** A committed hunt change to act on, e.g. log a solve or delete a removed node's Discord resources. */
+/**
+ * An integration event records a committed hunt change, such as a puzzle solve or deletion.
+ *
+ * @remarks
+ * Unlike an {@link IntegrationJob}, an event describes what happened, not what the
+ * node needs now. For example, a deletion event retains the Discord IDs needed for
+ * cleanup even though the deleted node can no longer be read from the hunt.
+ */
 export type IntegrationEvent = {
 	commandId: string;
 	/** Zero-based position among events emitted by this command; together with commandId identifies the event. */
