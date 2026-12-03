@@ -55,8 +55,13 @@ describe('PostgreSQL opt-in', () => {
 		).toBeUndefined();
 	});
 
-	it('requires explicit compatible guild authorization and loopback endpoints', () => {
-		expect(readPostgresHuntConfiguration(environment)).toEqual({
+	it('needs no allowlist to opt in', () => {
+		expect(
+			readPostgresHuntConfiguration({
+				...environment,
+				GUILD_ALLOW_LIST: undefined,
+			})
+		).toEqual({
 			guildIds: ['123', '456'],
 			databaseUrl: environment.DATABASE_URL,
 			serviceBaseUrl: environment.PUZZLEHUNT_SERVICE_BASE_URL,
@@ -64,11 +69,30 @@ describe('PostgreSQL opt-in', () => {
 	});
 
 	it.each([
+		[undefined, '123', ['456']],
+		['123', undefined, ['123']],
+		['123', '123', ['123']],
+		['789', undefined, undefined],
+	] as const)(
+		'scopes the backend and worker to the guilds this instance handles',
+		async (allow, block, expected) => {
+			const backend = createPostgresHuntBackend(
+				{
+					...environment,
+					GUILD_ALLOW_LIST: allow,
+					GUILD_BLOCK_LIST: block,
+				},
+				vi.fn(),
+				vi.fn()
+			);
+			expect(backend?.guildIds).toEqual(expected);
+			await backend?.close();
+		}
+	);
+
+	it.each([
 		{ POSTGRES_HUNT_GUILD_IDS: '' },
 		{ POSTGRES_HUNT_GUILD_IDS: '123,' },
-		{ GUILD_ALLOW_LIST: undefined },
-		{ GUILD_ALLOW_LIST: '123' },
-		{ GUILD_BLOCK_LIST: '456' },
 		{ DATABASE_URL: 'postgres://remote.example/local_hunts' },
 		{ DATABASE_URL: 'postgres://127.0.0.1/local?host=remote.example' },
 		{ DATABASE_URL: 'https://127.0.0.1/local' },

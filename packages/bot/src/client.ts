@@ -18,10 +18,8 @@ import {
 } from './puzzlehunt-context.js';
 import { IPuzzlehuntProvider } from './puzzlehunt-provider.js';
 import type { PostgresHuntBackend } from './postgres-hunt.js';
-import {
-	postgresHuntForGuild,
-	requirePostgresGuildAuthorization,
-} from './postgres-hunt-config.js';
+import { postgresHuntForGuild } from './postgres-hunt-config.js';
+import { guildRoute } from './guild-routing.js';
 
 const debugTaskqueue = registerDebug('belle-bot:taskqueue');
 
@@ -128,15 +126,12 @@ export function createClient({
 	client.commands = getCommandsCollection();
 	client.interactions = getInteractionsCollection();
 	client.puzzlehuntProvider = puzzlehuntProvider;
-	if (postgresHunt)
-		requirePostgresGuildAuthorization(
-			postgresHunt.guildIds,
-			allowList,
-			blockList
-		);
+	const shouldProcessInteraction = guildRoute(allowList, blockList);
 	client.postgresHunt = postgresHunt;
 	client.getPostgresHuntForGuild = (guildId) =>
-		postgresHuntForGuild(client.postgresHunt, guildId);
+		shouldProcessInteraction(guildId)
+			? postgresHuntForGuild(client.postgresHunt, guildId)
+			: undefined;
 
 	const remainingWork: Map<Promise<unknown>, string> = new Map();
 
@@ -169,14 +164,6 @@ export function createClient({
 		console.log('Ready!');
 	});
 
-	const allowListSet = new Set(allowList);
-	const blockListSet = new Set(blockList);
-	function shouldProcessInteraction(guildId: string): boolean {
-		if (allowListSet.size > 0) {
-			return allowListSet.has(guildId);
-		}
-		return !blockListSet.has(guildId);
-	}
 	client.isGuildAllowed = shouldProcessInteraction;
 
 	client.on('channelUpdate', (oldChannel, newChannel) => {

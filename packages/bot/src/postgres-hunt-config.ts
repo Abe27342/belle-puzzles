@@ -1,3 +1,5 @@
+import { guildRoute } from './guild-routing.js';
+
 export interface PostgresHuntConfiguration {
 	readonly guildIds: readonly string[];
 	readonly databaseUrl: string;
@@ -8,20 +10,6 @@ export function postgresHuntForGuild<
 	T extends { readonly guildIds: readonly string[] }
 >(backend: T | undefined, guildId: string): T | undefined {
 	return backend?.guildIds.includes(guildId) ? backend : undefined;
-}
-
-export function requirePostgresGuildAuthorization(
-	guildIds: readonly string[],
-	allowed?: readonly string[],
-	blocked?: readonly string[]
-): void {
-	if (
-		guildIds.some((id) => !allowed?.includes(id) || blocked?.includes(id))
-	) {
-		throw new Error(
-			'POSTGRES_HUNT_GUILD_IDS requires explicit guild authorization: every entry must be allowed and not blocked.'
-		);
-	}
 }
 
 function ids(value: string | undefined, name: string): string[] {
@@ -76,11 +64,13 @@ export function readPostgresHuntConfiguration(
 	const guildIds = ids(
 		environment.POSTGRES_HUNT_GUILD_IDS,
 		'POSTGRES_HUNT_GUILD_IDS'
+	).filter(
+		guildRoute(
+			environment.GUILD_ALLOW_LIST?.split(',').map((id) => id.trim()),
+			environment.GUILD_BLOCK_LIST?.split(',').map((id) => id.trim())
+		)
 	);
-	const allowed = ids(environment.GUILD_ALLOW_LIST, 'GUILD_ALLOW_LIST');
-	const blocked =
-		environment.GUILD_BLOCK_LIST?.split(',').map((id) => id.trim()) ?? [];
-	requirePostgresGuildAuthorization(guildIds, allowed, blocked);
+	if (!guildIds.length) return undefined;
 	loopbackUrl(environment.DATABASE_URL, 'DATABASE_URL', [
 		'postgres:',
 		'postgresql:',
