@@ -43,13 +43,6 @@ async function settleResources<T extends readonly unknown[] | []>(work: T) {
  * complete folder/index/all-role/log-channel configuration is saved with one
  * document command and acknowledged before the backend pin and success
  * reply. A changed active selection before pin publication is an incomplete create.
- *
- * Only one untouched initializer seed (revision zero, no nodes, empty configuration)
- * may precede creation; it remains as the sole prior hunt. Existing admin setup,
- * configured/nonempty/modified documents, or multiple prior hunts prevent replacement.
- * The initial document records its folder so a partial/response-lost create cannot
- * masquerade as an initializer seed on retry. Failures require inspection, not
- * automatic setup replay; there is no setup ledger, seed adoption/deletion, or resume.
  */
 export const create: Command = {
 	requiresSerializedContext: false,
@@ -132,33 +125,8 @@ export const create: Command = {
 		let scope: HuntScope | undefined;
 		let configurationCommandId: string | undefined;
 		if (postgres) {
-			const listing = await postgres.documents.list(guild.id);
-			if (listing.hunts.length > 1) {
-				throw new Error(
-					'Existing or partial PostgreSQL hunts require inspection; refusing replacement.'
-				);
-			}
-			for (const hunt of listing.hunts) {
-				const existing = await postgres.documents.read({
-					guildId: snowflake(guild.id),
-					huntId: hunt.huntId,
-				});
-				if (
-					!hunt.active ||
-					existing.revision !== 0 ||
-					Object.keys(existing.document.nodes).length ||
-					Object.keys(existing.document.configuration).length
-				) {
-					throw new Error(
-						'Only one untouched, unconfigured empty initializer seed may precede /create.'
-					);
-				}
-			}
-			// Recording the folder in the initial document distinguishes a partial create
-			// from the initializer's untouched seed, even if the HTTP response is lost.
 			scope = await postgres.documents.create(guild.id, {
 				name: interaction.options.getString(NAME_ARG),
-				configuration: { googleFolderId },
 			});
 		}
 

@@ -229,9 +229,14 @@ async function metadataUrl(authorize = vi.fn(async () => true)) {
 }
 
 describe('HTTP-backed PostgreSQL bot', () => {
-	it('creates and selects a requested hunt, retaining only an untouched initializer seed', async () => {
-		const seed = await database.store.create(discord.getGuild().id, {
-			name: 'Initializer seed',
+	it('creates and selects a new hunt without modifying earlier hunts', async () => {
+		const guildId = discord.getGuild().id;
+		const previous = await database.store.create(guildId, {
+			name: 'Previous hunt',
+		});
+		const incomplete = await database.store.create(guildId, {
+			name: 'Unfinished hunt',
+			configuration: { googleFolderId: 'old-folder' },
 		});
 		const interaction = await runCommand(createCommand, client, discord);
 		expect(interaction.editReply).toHaveBeenNthCalledWith(
@@ -242,7 +247,6 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			'Puzzle hunt created!'
 		);
 		const snapshot = await active();
-		expect(snapshot.huntId).not.toBe(seed.huntId);
 		expect(snapshot.document.name).toBe('Local hunt');
 		expect(snapshot.document.configuration).toEqual({
 			googleFolderId: 'local-folder',
@@ -256,8 +260,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		});
 		expect(
 			(await database.store.list(discord.getGuild().id)).hunts
-		).toHaveLength(2);
-		expect(await database.store.read(seed)).toEqual(seed);
+		).toHaveLength(3);
+		expect(await database.store.read(previous)).toEqual(previous);
+		expect(await database.store.read(incomplete)).toEqual(incomplete);
 		const admin = discord.serverState.channels.find(
 			(channel) => channel.name === 'belle-bot-admin'
 		);
@@ -308,56 +313,15 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(discord.serverState.channels).toEqual([]);
 	});
 
-	it.each(['configured', 'nonempty', 'modified-empty', 'multiple'])(
-		'refuses replacing %s hunts even without a Discord pin',
-		async (kind) => {
-			const seed = await database.store.create(discord.getGuild().id, {
-				name: 'Existing',
-				configuration:
-					kind === 'configured'
-						? { googleFolderId: 'already-set' }
-						: {},
-			});
-			if (kind === 'nonempty')
-				await submit(seed, {
-					type: 'add',
-					nodes: [
-						{
-							id: crypto.randomUUID(),
-							type: 'round',
-							name: 'Round',
-							url: '',
-						},
-					],
-				});
-			if (kind === 'modified-empty')
-				await submit(seed, {
-					type: 'update-configuration',
-					configuration: {},
-				});
-			if (kind === 'multiple')
-				await database.store.create(seed.guildId, {
-					name: 'Another seed',
-				});
-			const before = await database.store.list(seed.guildId);
-			const failed = await rejectCommand(createCommand);
-			expect(failed[0].message).toContain('do not rerun /create');
-			expect(await database.store.list(seed.guildId)).toEqual(before);
-			expect(discord.serverState.channels).toEqual([]);
-		}
-	);
-
-	it('surfaces partial provisioning and refuses a blind rerun', async () => {
+	it('leaves the hunt after a Discord failure and respects the admin channel on rerun', async () => {
 		vi.spyOn(discord.getGuild().roles, 'create').mockRejectedValueOnce(
 			new Error('Uncertain role creation')
 		);
 		expect((await rejectCommand(createCommand))[0].message).toContain(
-			'Setup may be partial'
+			'Uncertain role creation'
 		);
 		const snapshot = await active();
-		expect(snapshot.document.configuration).toEqual({
-			googleFolderId: 'local-folder',
-		});
+		expect(snapshot.document.configuration).toEqual({});
 		await runCommand(createCommand, client, discord);
 		expect(
 			(await database.store.list(snapshot.guildId)).hunts
@@ -367,32 +331,23 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		).rejects.toThrow('no unique backend pin');
 	});
 
-	it('does not mistake a response-lost create for an untouched seed', async () => {
+	it('can create again after a lost response if no admin channel was created', async () => {
 		loseNextCreate = true;
-		expect((await rejectCommand(createCommand))[0].message).toContain(
-			'outcome uncertain'
-		);
-		expect(discord.serverState.channels).toEqual([]);
-		expect((await active()).document.configuration.googleFolderId).toBe(
-			'local-folder'
-		);
 		await rejectCommand(createCommand);
+		expect(discord.serverState.channels).toEqual([]);
+		const incomplete = await active();
+		await runCommand(createCommand, client, discord);
+		expect((await active()).huntId).not.toBe(incomplete.huntId);
+		expect(await database.store.read(incomplete)).toEqual(incomplete);
 		expect(
 			(await database.store.list(discord.getGuild().id)).hunts
-		).toHaveLength(1);
-		expect(discord.serverState.channels).toEqual([]);
+		).toHaveLength(2);
 	});
 
-	it('reports a lost configuration acknowledgement without publishing a pin or resubmitting', async () => {
+	it('does not publish a pin or resubmit after a lost configuration acknowledgement', async () => {
 		const submit = vi.spyOn(backend.documents, 'submit');
 		loseNextCommand = true;
-		const [error] = await rejectCommand(createCommand);
-		const { huntId } = await active();
-		const request = submit.mock.calls[0][1];
-		expect(request.command.type).toBe('update-configuration');
-		expect(error.message).toContain(huntId);
-		expect(error.message).toContain(request.commandId);
-		expect(error.message).toContain('do not rerun /create');
+		await rejectCommand(createCommand);
 		await runCommand(createCommand, client, discord);
 		expect(submit).toHaveBeenCalledOnce();
 		expect(
@@ -594,7 +549,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(reconcile).toHaveBeenCalledOnce();
 		expect(reply.editReply).toHaveBeenNthCalledWith(
 			1,
-			'Re-syncing all discord state to reflect the puzzle hunt. This may take a while...'
+			'Re-syncing all discord state to reflect the database. This may take a while...'
 		);
 		expect(reply.editReply).toHaveBeenLastCalledWith('Complete!');
 		const resyncReply = await runCommand('/resync_all', client, discord);

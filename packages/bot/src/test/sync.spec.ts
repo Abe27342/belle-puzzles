@@ -96,7 +96,7 @@ describe('Resource provisioning', () => {
 		const interaction = await runCommand('/sync_all', client, discord);
 		expect(interaction.editReply).toHaveBeenNthCalledWith(
 			1,
-			'Re-syncing all discord state to reflect the puzzle hunt. This may take a while...'
+			'Re-syncing all discord state to reflect the database. This may take a while...'
 		);
 		expect(interaction.editReply).toHaveBeenLastCalledWith('Complete!');
 	});

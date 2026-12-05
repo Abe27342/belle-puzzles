@@ -28,21 +28,19 @@ the Discord application ID.
 
 ### Set up a new database
 
-Create an empty database, then initialize it for your Discord guild. Replace the
-guild ID and hunt name below with your own:
+Create an empty database, then initialize its schema:
 
 ```powershell
 createdb --host=127.0.0.1 --username=postgres belle_puzzles
-pnpm init:puzzlehunt-service 123456789012345678 "My puzzlehunt"
+pnpm init:puzzlehunt-service
 ```
 
 The initializer uses `DATABASE_URL` from `.env`. It applies
-`packages/puzzlehunt-model/src/postgres/schema.sql`, creates an empty hunt, and
-selects it as the guild's active hunt in one transaction. It prints the new hunt
-ID. Run it once per fresh database; an already initialized database is rejected
-without changing its data.
-After initialization, create further hunts (including for other authorized
-guilds) through the API below; do not rerun the initializer.
+`packages/puzzlehunt-model/src/postgres/schema.sql` in one transaction. It takes
+no arguments and creates no hunts or active selections. Run it once per fresh
+database; rerunning it on an initialized database fails without changing its data.
+After starting the service, create the first hunt for a guild with an authorized
+`POST /guilds/:guildId/hunts`. That request also selects the hunt as active.
 
 ### Use an existing database
 
@@ -281,9 +279,9 @@ pnpm --filter @belle-puzzles/puzzlehunt-service test
 ```
 
 The suites cover initialization, configuration, authorization, synchronization
-routes, and the LISTEN connection lifecycle. `initializePuzzlehuntDatabase` applies
-the schema and seeds an active hunt against a supplied pool, so local test
-fixtures can use the same initialization as the command-line tool. Both the
+routes, and the LISTEN connection lifecycle. `initializePuzzlehuntDatabase` takes
+a database pool and applies only the schema, so local test fixtures can use
+the same initialization as the command-line tool. Both the
 initializer and its CLI entry point live in the package's `scripts/` directory.
 
 `createPuzzlehuntApp` is the app used by the executable. Constructing it has no
