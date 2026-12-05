@@ -40,12 +40,6 @@ export function HuntRoute() {
 		);
 	}
 	if (currentData.backend === 'postgres') {
-		if (import.meta.env.MODE !== 'local-postgres' || import.meta.env.PROD)
-			return (
-				<p role="alert">
-					HTTP puzzlehunts require local-postgres development mode.
-				</p>
-			);
 		if (!owner || !hasToken)
 			return <p role="alert">Sign in to open this hunt.</p>;
 		return (

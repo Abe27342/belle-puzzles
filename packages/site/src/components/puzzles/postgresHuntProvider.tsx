@@ -7,7 +7,7 @@ import {
 	type PostgresHuntDescriptor,
 } from '@belle-puzzles/puzzlehunt-model/http';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
-import { getLocalHuntServiceUrl } from '../../services/localHuntConfig';
+import { readHuntEndpoints } from '../../services/huntEndpoints';
 import { getDiscordToken } from '../../store/auth';
 import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
@@ -34,8 +34,16 @@ export function PostgresHuntProvider({
 		let closed = false;
 		let unsubscribe: (() => void) | undefined;
 		async function open() {
+			const { documentBaseUrl } = readHuntEndpoints(
+				import.meta.env,
+				window.location
+			);
+			if (!documentBaseUrl)
+				throw new Error(
+					'No PostgreSQL document service configured for this website build.'
+				);
 			const client = new HttpHuntDocumentClient({
-				baseUrl: getLocalHuntServiceUrl(),
+				baseUrl: documentBaseUrl,
 				getToken: () => {
 					const state = store.getState();
 					if (closed || state.auth.aad?.userId !== owner)

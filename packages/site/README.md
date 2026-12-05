@@ -6,11 +6,50 @@ The public `/solvers/:puzzle` route provides a client-side logic puzzle solver
 powered by Z3. Puzzle input and solving stay in the browser.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
+## Run or build against the combined bot and PostgreSQL service
+
+Use the `combined-host` Vite mode for a site served against the combined App Service.
+Supply these public settings **at build time**, either in CI or in the ignored
+`packages/site/.env.combined-host.local`:
+
+```dotenv
+VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
+VITE_BELLE_BOT_CLIENT_ID=<Discord application ID configured on the combined host>
+```
+
+Run `pnpm --filter @belle-puzzles/site build:combined-host` from the repository
+root. The build rejects a missing application ID or invalid API origin; use the
+HTTPS origin, **not** a URL ending in `/puzzlehunt`. The browser gets guild
+metadata from this origin and opens PostgreSQL hunts under its `/puzzlehunt`
+path, including edits and live updates. The bot descriptor selects the backend,
+never the server that receives the user's token. Keep `DATABASE_URL`,
+`DISCORD_TOKEN`, and `PUZZLEHUNT_SERVICE_TOKEN` out of the frontend build.
+
+To run the website locally against that same deployed host, use the same settings
+and run this from the repository root:
+
+```powershell
+pnpm --filter @belle-puzzles/site start:combined-host
+```
+
+Open **http://localhost:9000** (the SWA emulator, not Vite's port). Register that
+exact origin as a Discord OAuth redirect and include it in the combined host's
+`PUZZLEHUNT_ALLOWED_ORIGINS`. For guild discovery, set `Values.DISCORD_TOKEN` in
+the ignored `packages/site-api/local.settings.json` to the matching bot token.
+Only the website and SWA functions run locally; hunt edits go to the deployed
+service's database.
+
+For deployment, register the site's exact HTTPS origin as a Discord OAuth redirect
+and add it to `PUZZLEHUNT_ALLOWED_ORIGINS` on the combined host. The SWA
+`site-api` guild discovery function still needs the matching server-side
+`DISCORD_TOKEN`. PostgreSQL hunts do not use a Fluid Relay key. The ordinary
+`build` command and existing production SWA remain on the Fluid configuration.
+
 ## Local PostgreSQL hunts (opt-in)
 
-Local PostgreSQL hunts require the `local-postgres` Vite development mode on a
-loopback HTTP page. Production builds (including `vite build --mode local-postgres`)
-do not enable them. The default/production website still uses Fluid.
+To use separate local bot and document service processes, run the `local-postgres`
+Vite development mode on a loopback HTTP page. Building with `--mode local-postgres`
+does not enable local PostgreSQL access in production.
 
 Create `packages/site/.env.local-postgres.local` (ignored by Git) with:
 
