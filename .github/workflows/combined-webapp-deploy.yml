@@ -1,0 +1,45 @@
+name: Deploy combined bot and puzzlehunt service
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+concurrency:
+    group: combined-webapp-deploy
+    cancel-in-progress: false
+
+jobs:
+    publish:
+        if: github.ref == 'refs/heads/main' && vars.COMBINED_ACR_NAME != ''
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            id-token: write
+        env:
+            REGISTRY: ${{ vars.COMBINED_ACR_NAME }}
+            RESOURCE_GROUP: ${{ vars.COMBINED_RESOURCE_GROUP }}
+            WEB_APP: ${{ vars.COMBINED_WEB_APP }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: azure/login@v2
+              with:
+                  client-id: ${{ vars.COMBINED_CLIENT_ID }}
+                  tenant-id: ${{ vars.COMBINED_TENANT_ID }}
+                  subscription-id: ${{ vars.COMBINED_SUBSCRIPTION_ID }}
+            - name: Build and push combined image
+              run: |
+                  host=$(az acr show -g "$RESOURCE_GROUP" -n "$REGISTRY" --query loginServer -o tsv)
+                  az acr login -g "$RESOURCE_GROUP" -n "$REGISTRY"
+                  image="$host/belle-combined:$GITHUB_SHA"
+                  docker build --target combined --tag "$image" .
+                  docker push "$image"
+                  echo "COMBINED_IMAGE=$image" >> "$GITHUB_ENV"
+                  echo "Published \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+            - name: Roll out image on App Service
+              if: vars.COMBINED_WEB_APP != ''
+              run: |
+                  az webapp config set -g "$RESOURCE_GROUP" -n "$WEB_APP" \
+                    --linux-fx-version "DOCKER|$COMBINED_IMAGE" --output none
