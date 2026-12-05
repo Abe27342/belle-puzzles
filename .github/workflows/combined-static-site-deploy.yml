@@ -1,0 +1,68 @@
+name: Deploy Postgres puzzlehunt website
+
+on:
+    push:
+        branches: [main]
+    # Allow manual triggering as well.
+    workflow_dispatch:
+
+concurrency:
+    group: combined-static-site-deploy-${{ github.ref }}
+    queue: max
+
+jobs:
+    deploy:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            id-token: write
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  submodules: true
+                  persist-credentials: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+            - uses: pnpm/action-setup@v4
+            - name: Build website for the combined host
+              env:
+                  VITE_COMBINED_HOST_ORIGIN: ${{ vars.COMBINED_HOST_ORIGIN }}
+                  VITE_BELLE_BOT_CLIENT_ID: ${{ vars.COMBINED_DISCORD_CLIENT_ID }}
+              run: |
+                  pnpm --filter '@belle-puzzles/site...' install --frozen-lockfile
+                  pnpm --filter '@belle-puzzles/site^...' run build
+                  pnpm --filter @belle-puzzles/site build:combined-host
+                  cp packages/site/staticwebapp.config.json packages/site/dist/
+            - uses: azure/login@v2
+              with:
+                  client-id: ${{ vars.COMBINED_CLIENT_ID }}
+                  tenant-id: ${{ vars.COMBINED_TENANT_ID }}
+                  subscription-id: ${{ vars.COMBINED_SUBSCRIPTION_ID }}
+            - name: Get deployment token
+              id: swa
+              env:
+                  RESOURCE_GROUP: ${{ vars.COMBINED_RESOURCE_GROUP }}
+                  STATIC_SITE: ${{ vars.COMBINED_STATIC_SITE }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  token=$(az staticwebapp secrets list -g "${RESOURCE_GROUP:?}" -n "${STATIC_SITE:?}" --query properties.apiKey -o tsv --only-show-errors)
+                  if [[ -z "$token" || "$token" == null ]]; then
+                    echo "::error::Azure returned no Static Web App deployment token."
+                    exit 1
+                  fi
+                  echo "::add-mask::$token"
+                  echo "token=$token" >> "$GITHUB_OUTPUT"
+            - name: Upload website and build managed Functions
+              uses: Azure/static-web-apps-deploy@v1
+              with:
+                  action: upload
+                  production_branch: main
+                  azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+                  app_location: packages/site/dist
+                  skip_app_build: true
+                  output_location: ''
+                  api_location: packages/site-api
+                  api_build_command: npm run build
