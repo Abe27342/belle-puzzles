@@ -50,9 +50,9 @@ export interface PostgresHuntBackend {
 export function createPostgresHuntBackend(
 	environment: Readonly<Record<string, string | undefined>>,
 	getGuild: (guildId: string) => Promise<Guild>,
-	onError: (error: Error, scope?: HuntScope) => void
+	onError: (error: Error, scope?: HuntScope) => void,
+	config = readPostgresHuntConfiguration(environment)
 ): PostgresHuntBackend | undefined {
-	const config = readPostgresHuntConfiguration(environment);
 	if (!config) return undefined;
 	const pool = new Pool({
 		connectionString: config.databaseUrl,

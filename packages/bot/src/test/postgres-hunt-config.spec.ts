@@ -68,6 +68,43 @@ describe('PostgreSQL opt-in', () => {
 		});
 	});
 
+	it('uses verified TLS for the hosted database and keeps bot HTTP on the shared listener', () => {
+		const databaseUrl = 'postgresql://db.example/hunts?sslmode=verify-full';
+		const hosted = {
+			...environment,
+			DATABASE_URL: databaseUrl,
+			PUZZLEHUNT_SERVICE_BASE_URL: 'https://unused.example',
+		};
+		expect(readPostgresHuntConfiguration(hosted, 3100)).toEqual({
+			guildIds: ['123', '456'],
+			databaseUrl,
+			serviceBaseUrl: 'http://127.0.0.1:3100/puzzlehunt',
+		});
+		expect(() => readPostgresHuntConfiguration(hosted)).toThrow(
+			/DATABASE_URL/
+		);
+	});
+
+	it.each([
+		'',
+		'?sslmode=require',
+		'?sslmode=disable',
+		'?sslmode=verify-full&host=elsewhere',
+	])(
+		'rejects a hosted database without verified TLS or with query overrides: %s',
+		(query) => {
+			expect(() =>
+				readPostgresHuntConfiguration(
+					{
+						...environment,
+						DATABASE_URL: `postgresql://db.example/hunts${query}`,
+					},
+					3000
+				)
+			).toThrow(/DATABASE_URL/);
+		}
+	);
+
 	it.each([
 		[undefined, '123', ['456']],
 		['123', undefined, ['123']],

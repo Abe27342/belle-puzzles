@@ -1,0 +1,58 @@
+import express from 'express';
+import {
+	readServiceConfiguration,
+	startPuzzlehuntService,
+} from '@belle-puzzles/puzzlehunt-service/host';
+import { createBelleBotApi } from './api.js';
+import type { BelleBotClient } from './client.js';
+import { createConfiguredBot } from './configured-bot.js';
+import {
+	hostedServicePath,
+	readPostgresHuntConfiguration,
+} from './postgres-hunt-config.js';
+
+export async function startCombinedHost() {
+	const config = readServiceConfiguration({
+		...process.env,
+		PORT: process.env.PORT ?? '3000',
+		VITE_BELLE_BOT_CLIENT_ID:
+			process.env.VITE_BELLE_BOT_CLIENT_ID ?? process.env.CLIENT_ID,
+	});
+	if (!['0.0.0.0', '127.0.0.1'].includes(config.host))
+		throw new Error(
+			'The combined HOST must accept IPv4 loopback connections (0.0.0.0 or 127.0.0.1).'
+		);
+	if (config.port === 0)
+		throw new Error('The combined host needs a fixed PORT.');
+	const postgres = readPostgresHuntConfiguration(process.env, config.port);
+	if (!postgres)
+		throw new Error(
+			'The combined host needs at least one routed POSTGRES_HUNT_GUILD_IDS guild.'
+		);
+
+	const app = express();
+	let client: BelleBotClient | undefined;
+	let stopping = false;
+	const service = await startPuzzlehuntService(config, {
+		app,
+		path: hostedServicePath,
+		beforeClose: async () => {
+			stopping = true;
+			await client?.shutdown();
+		},
+	});
+	try {
+		client = createConfiguredBot(postgres);
+		let ready = false;
+		app.use((_req, res, next) =>
+			ready && !stopping ? next() : res.sendStatus(503)
+		);
+		app.use(createBelleBotApi(client, undefined, config.allowedOrigins));
+		await client.postgresStartup;
+		ready = true;
+		return service;
+	} catch (error) {
+		await service.close();
+		throw error;
+	}
+}
