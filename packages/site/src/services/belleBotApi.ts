@@ -6,7 +6,6 @@ import {
 	parsePuzzlehuntDescriptor,
 	type PuzzlehuntDescriptor,
 } from '@belle-puzzles/puzzlehunt-model/http';
-import { getLocalHuntServiceUrl } from './localHuntConfig';
 
 export type PuzzlehuntContext = PuzzlehuntDescriptor;
 
@@ -19,19 +18,10 @@ export function parsePuzzlehuntContext(value: unknown): PuzzlehuntContext {
 	);
 }
 
-const legacyFetch = createFetchFn(authorizeToDiscord);
-
 export const belleBotApi = createApi({
 	reducerPath: 'belleBotApi',
 	baseQuery: fetchBaseQuery({
-		fetchFn: (input, init) => {
-			if (import.meta.env.MODE === 'local-postgres') {
-				getLocalHuntServiceUrl();
-				// Display local auth failures without redirecting away from pending edits.
-				return fetch(input, init);
-			}
-			return legacyFetch(input, init);
-		},
+		fetchFn: createFetchFn(authorizeToDiscord),
 		prepareHeaders: (headers, { getState }) => {
 			const token = getDiscordToken(getState());
 			headers.set('authorization', `Bearer ${token}`);
@@ -44,37 +34,15 @@ export const belleBotApi = createApi({
 			PuzzlehuntContext,
 			{ guildId: string }
 		>({
-			async queryFn({ guildId }, _api, _options, baseQuery) {
-				const result = await baseQuery({
-					url: `/guilds/${encodeURIComponent(guildId)}/puzzlehunt`,
-					cache: 'no-store',
-					redirect: 'error',
-				});
-				if (result.error) {
-					return { error: result.error };
+			query: ({ guildId }) => `/guilds/${guildId}/puzzlehunt`,
+			transformResponse(value: unknown, _meta, { guildId }) {
+				const hunt = parsePuzzlehuntContext(value);
+				if (hunt.backend === 'postgres' && hunt.guildId !== guildId) {
+					throw new Error(
+						'Puzzlehunt metadata returned a different guild.'
+					);
 				}
-				try {
-					const data = parsePuzzlehuntContext(result.data);
-					if (
-						data.backend === 'postgres' &&
-						data.guildId !== guildId
-					) {
-						throw new Error(
-							'Puzzlehunt metadata returned a different guild.'
-						);
-					}
-					return { data };
-				} catch (error) {
-					return {
-						error: {
-							status: 'CUSTOM_ERROR',
-							error:
-								error instanceof Error
-									? error.message
-									: String(error),
-						},
-					};
-				}
+				return hunt;
 			},
 		}),
 	}),

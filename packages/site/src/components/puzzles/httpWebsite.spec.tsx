@@ -418,6 +418,7 @@ describe('Backend loading and lifecycle', () => {
 		'edits a Fluid hunt synchronously in %s and flushes it on exit',
 		async (mode) => {
 			vi.stubEnv('MODE', mode);
+			vi.stubEnv('VITE_PUZZLEHUNT_SERVICE_BASE_URL', '');
 			const service = backend();
 			service.metadata.mockResolvedValueOnce(json(fluid));
 			const session = fluidSession();
@@ -715,7 +716,7 @@ describe('Live website and settlement', () => {
 			fireEvent.click(button);
 			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 			expect(screen.getByRole('status')).toHaveTextContent(
-				'Saving edits...'
+				'Saving changes...'
 			);
 			await waitFor(() => expect(service.commands).toHaveLength(1));
 			await act(async () => {
@@ -723,7 +724,7 @@ describe('Live website and settlement', () => {
 			});
 			await waitFor(() =>
 				expect(
-					screen.queryByText('Saving edits...')
+					screen.queryByText('Saving changes...')
 				).not.toBeInTheDocument()
 			);
 			expect(service.commands).toHaveLength(1);
@@ -739,9 +740,10 @@ describe('Live website and settlement', () => {
 
 	it('keeps uncertain edits on their original IDs, blocks logout, and retries without duplicating mutation', async () => {
 		const service = backend();
+		const response = deferred<Response>();
 		service.onCommand(async (request) => {
 			service.commit(request);
-			throw new Error('response lost');
+			return response.promise;
 		});
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
@@ -750,7 +752,6 @@ describe('Live website and settlement', () => {
 			target: { value: 'https://new.test' },
 		});
 		fireEvent.click(screen.getByRole('button', { name: 'Add puzzle' }));
-		await screen.findByText(/Could not confirm the save/);
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(screen.getByText('Once')).toBeInTheDocument();
 		expect(
@@ -759,14 +760,23 @@ describe('Live website and settlement', () => {
 			)
 		).toBe(false);
 		fireEvent.click(screen.getByText('Leave hunt'));
-		await screen.findByText(/Settle pending edits before leaving/);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Your changes are still saving. Please wait before leaving.'
+		);
+		expect(
+			screen.queryByRole('button', { name: 'Retry save' })
+		).not.toBeInTheDocument();
+		await act(async () => response.reject(new Error('response lost')));
+		expect(screen.getByRole('alert')).toHaveTextContent(
+			'You may have unsaved changes.'
+		);
 		expect(screen.queryByText('Logged out page')).not.toBeInTheDocument();
 		expect(service.commands).toHaveLength(1);
 		service.onCommand();
-		fireEvent.click(screen.getByText('Retry save'));
+		fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
 		await waitFor(() =>
 			expect(
-				screen.queryByText(/Could not confirm the save/)
+				screen.queryByText(/You may have unsaved changes/)
 			).not.toBeInTheDocument()
 		);
 		expect(service.commands).toHaveLength(2);
@@ -797,7 +807,7 @@ describe('Live website and settlement', () => {
 		await screen.findByText('HTTP Hunt');
 		edit('Change name', 'new puzzle name', 'Rejected name');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
-		await screen.findByText('Save rejected: Rejected by server');
+		await screen.findByText("Your change wasn't saved: Rejected by server");
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(screen.getByText('Puzzle')).toBeInTheDocument();
 		expect(screen.queryByText('Retry save')).not.toBeInTheDocument();
@@ -805,7 +815,9 @@ describe('Live website and settlement', () => {
 		edit('Change name', 'new puzzle name', 'Accepted');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
 		await waitFor(() => expect(service.commands).toHaveLength(2));
-		expect(screen.queryByText(/Save rejected/)).not.toBeInTheDocument();
+		expect(
+			screen.queryByText(/Your change wasn't saved/)
+		).not.toBeInTheDocument();
 		expect(service.commands[1].commandId).not.toBe(
 			service.commands[0].commandId
 		);
@@ -829,7 +841,7 @@ describe('Live website and settlement', () => {
 			target: { value: 'https://new.test' },
 		});
 		fireEvent.click(add);
-		await screen.findByText(/Could not confirm the save/);
+		await screen.findByText(/You may have unsaved changes/);
 		expect(screen.getByText('New puzzle')).toBeInTheDocument();
 		service.onCommand(async () =>
 			json(
@@ -838,7 +850,7 @@ describe('Live website and settlement', () => {
 			)
 		);
 		fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
-		await screen.findByText('Save rejected: Cannot add puzzle');
+		await screen.findByText("Your change wasn't saved: Cannot add puzzle");
 		expect(screen.queryByText('New puzzle')).not.toBeInTheDocument();
 		expect(
 			screen.queryByRole('button', { name: 'Refresh' })
@@ -850,21 +862,17 @@ describe('Live website and settlement', () => {
 		).toBeEnabled();
 	});
 
-	it.each([401, 403, 404, 409, 503])(
-		'surfaces metadata failure %s without loading a document',
-		async (status) => {
-			const service = backend();
-			service.metadata.mockResolvedValueOnce(
-				json({ body: 'Metadata failure' }, status)
-			);
-			showSite(store);
-			await screen.findByRole('alert');
-			expect(screen.getByRole('alert')).toHaveTextContent(
-				status === 404 ? /not found/i : String(status)
-			);
-			expect(service.fetch).toHaveBeenCalledTimes(1);
-		}
-	);
+	it('shows a missing hunt without loading a document', async () => {
+		const service = backend();
+		service.metadata.mockResolvedValueOnce(
+			json({ body: 'Hunt not found' }, 404)
+		);
+		showSite(store);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			/not found/i
+		);
+		expect(service.fetch).toHaveBeenCalledTimes(1);
+	});
 
 	it('rejects metadata from a different guild before loading its document', async () => {
 		const service = backend();

@@ -60,20 +60,21 @@ export const Puzzles: React.FC = () => {
 					<img id="libralogo" src={libraLogoUrl} />
 					{!puzzlehunt && !loadError && <LoadingSkeleton />}
 					{loadError && <p role="alert">{loadError}</p>}
-					{navigationBlocked && (
-						<p role="alert">
-							Settle pending edits before leaving this hunt or
-							logging out. Retry uncertain edits below, then
-							navigate again.
-						</p>
-					)}
 					{postgresModel && (
 						<>
 							{postgresModel.isPending && (
-								<p role={uncertain ? 'alert' : 'status'}>
+								<p
+									role={
+										uncertain || navigationBlocked
+											? 'alert'
+											: 'status'
+									}
+								>
 									{uncertain
-										? 'Could not confirm the save. Keep this tab open and retry the save instead of submitting the edit again.'
-										: 'Saving edits...'}
+										? 'You may have unsaved changes. Try again before leaving the page.'
+										: navigationBlocked
+										? 'Your changes are still saving. Please wait before leaving.'
+										: 'Saving changes...'}
 								</p>
 							)}
 							{uncertain && (
@@ -96,8 +97,8 @@ export const Puzzles: React.FC = () => {
 							{failure && (
 								<p role="alert">
 									{failure.request
-										? 'Save rejected: '
-										: 'Refresh failed: '}
+										? "Your change wasn't saved: "
+										: "Couldn't refresh the hunt: "}
 									{failure.error.message}
 								</p>
 							)}
