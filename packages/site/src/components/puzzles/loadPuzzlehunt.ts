@@ -3,6 +3,8 @@ import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { snowflake } from '@belle-puzzles/puzzlehunt-model/document';
 import {
 	HttpHuntDocumentClient,
+	type HuntModelSyncOptions,
+	type HuntChangeSubscription,
 	type PuzzlehuntDescriptor,
 	type PostgresHuntDescriptor,
 } from '@belle-puzzles/puzzlehunt-model/http';
@@ -11,14 +13,13 @@ import type { AppStore } from '../../store/store';
 import { getLocalHuntServiceUrl } from '../../services/localHuntConfig';
 
 /**
- * Owns one non-live HTTP model without pretending it is a Fluid session.
+ * Owns one HTTP model shared by the hunt and puzzle routes.
  *
  * @remarks
  * Loading uses the descriptor's exact guild/hunt scope, never a separate active-hunt
  * lookup. The HTTP client reads the current Redux Discord OAuth token per request;
  * this path neither accesses PostgreSQL directly nor requests Fluid tokens.
- * Model subscriptions observe optimistic and authoritative changes and save status,
- * not remote notifications: no SSE, observer, or document polling is installed.
+ * The owning route synchronizes this model with the service while it is open.
  *
  * Disposal suspends requests; the owning hook releases subscriptions and guards late
  * loads/callbacks. An unsettled model is retained only in memory for the original
@@ -30,6 +31,7 @@ export interface HttpPuzzlehunt {
 	descriptor: PostgresHuntDescriptor;
 	readonly model: PuzzlehuntModel;
 	readonly serviceUrl: string;
+	sync(options: HuntModelSyncOptions): HuntChangeSubscription;
 	isActive(): boolean;
 	resume(isCurrent: () => boolean): void;
 	dispose(): void;
@@ -132,6 +134,7 @@ export async function loadPuzzlehunt(
 			descriptor,
 			model,
 			serviceUrl: baseUrl,
+			sync: (options) => client.syncModel(model, options),
 			isActive: () =>
 				active &&
 				current() &&

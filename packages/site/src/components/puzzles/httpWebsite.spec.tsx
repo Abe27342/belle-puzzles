@@ -214,6 +214,7 @@ function backend() {
 		| ((request: HuntCommandRequest) => Promise<Response>)
 		| undefined;
 	let readOverride: (() => Promise<Response>) | undefined;
+	let stream: ReadableStreamDefaultController<Uint8Array>;
 	const commit = (request: HuntCommandRequest) => {
 		const replayed = receipts.has(request.commandId);
 		if (!replayed) {
@@ -247,6 +248,18 @@ function backend() {
 		);
 		if (url.port === '3000')
 			return metadataOverride ? metadataOverride() : json(selected);
+		if (
+			url.pathname === `/guilds/${guildId}/hunts/${state.huntId}/changes`
+		) {
+			return new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						stream = controller;
+					},
+				}),
+				{ headers: { 'Content-Type': 'text/event-stream' } }
+			);
+		}
 		if (url.pathname.endsWith('/commands')) {
 			const request: HuntCommandRequest = JSON.parse(String(init.body));
 			commands.push(request);
@@ -263,6 +276,15 @@ function backend() {
 		fetch,
 		commands,
 		commit,
+		notify() {
+			const data = JSON.stringify({
+				huntId: state.huntId,
+				revision: state.revision,
+			});
+			stream.enqueue(
+				new TextEncoder().encode(`event: revision\ndata: ${data}\n\n`)
+			);
+		},
 		get state() {
 			return state;
 		},
@@ -514,26 +536,51 @@ describe('Backend loading and lifecycle', () => {
 	});
 });
 
-describe('Non-live website and settlement', () => {
-	it('shares the HTTP snapshot with the puzzle workspace without refreshing on navigation', async () => {
+describe('Live website and settlement', () => {
+	it('shares one authenticated stream across the hunt and puzzle workspace and renders a remote solve', async () => {
 		const service = backend();
 		const { router } = showSite(store);
 		const link = await screen.findByText('Open sheet in Belle');
+		const streams = () =>
+			service.fetch.mock.calls.filter(([url]) =>
+				String(url).endsWith('/changes')
+			);
+		await waitFor(() => expect(streams()).toHaveLength(1));
+		const { headers, signal } = streams()[0][1];
+		expect(new Headers(headers).get('authorization')).toBe(
+			'Bearer first-token'
+		);
 		const calls = service.fetch.mock.calls.length;
 		await act(() => router.navigate(link.getAttribute('href')!));
 		expect(await screen.findByText('Open puzzle')).toHaveAttribute(
 			'href',
 			'https://hunt.test/puzzle'
 		);
+		expect(service.fetch).toHaveBeenCalledTimes(calls);
+		await act(async () => {
+			service.commit({
+				commandId: id(10),
+				command: {
+					type: 'set-property',
+					nodeId: puzzleId,
+					property: 'answer',
+					value: 'BINGO',
+				},
+			});
+			service.notify();
+		});
+		await screen.findByText('Solved: BINGO');
 		fireEvent.click(screen.getByRole('link', { name: 'Back to hunt' }));
 		await screen.findByText('Refresh hunt');
-		expect(service.fetch).toHaveBeenCalledTimes(calls);
+		expect(streams()).toHaveLength(1);
+		expect(signal.aborted).toBe(false);
+		fireEvent.click(screen.getByText('Leave hunt'));
+		await screen.findByText('Logged out page');
+		expect(signal.aborted).toBe(true);
 	});
 
-	it('ignores persisted metadata until a fresh response arrives and does not poll HTTP documents', async () => {
+	it('ignores persisted metadata until a fresh response arrives', async () => {
 		const service = backend();
-		const eventSource = vi.fn();
-		vi.stubGlobal('EventSource', eventSource);
 		service.select(fluid);
 		const cached = store.dispatch(
 			belleBotApi.endpoints.getPuzzlehuntContext.initiate({ guildId })
@@ -557,13 +604,6 @@ describe('Non-live website and settlement', () => {
 		expect(screen.getAllByText('Discord pending')).toHaveLength(2);
 		expect(screen.getByText('Spreadsheet pending')).toBeInTheDocument();
 		expect(document.querySelector('a[href*="undefined"]')).toBeNull();
-		const count = service.fetch.mock.calls.length;
-		vi.useFakeTimers();
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
-		});
-		expect(service.fetch).toHaveBeenCalledTimes(count);
-		expect(eventSource).not.toHaveBeenCalled();
 	});
 
 	it('unsubscribes on unmount and restores retained edits even if metadata is unavailable', async () => {
@@ -589,7 +629,7 @@ describe('Non-live website and settlement', () => {
 		await screen.findByText(/Save outcome uncertain\. Retry/);
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		view.unmount();
-		expect(unsubscribe).toHaveBeenCalledOnce();
+		expect(unsubscribe).toHaveBeenCalledTimes(2); // UI and live sync
 		service.onMetadata(async () => json({}, 503));
 		showSite(store);
 		await screen.findByText('Retry pending edits');
@@ -871,6 +911,10 @@ describe('Non-live website and settlement', () => {
 			store.dispatch(logout());
 		});
 		await screen.findByText(/Sign in before reopening/);
+		const previousStream = service.fetch.mock.calls.find(([url]) =>
+			String(url).endsWith('/changes')
+		);
+		expect(previousStream[1].signal.aborted).toBe(true);
 		const count = service.fetch.mock.calls.length;
 		act(() => {
 			store.dispatch(
@@ -884,7 +928,14 @@ describe('Non-live website and settlement', () => {
 			setToken(store, 'renewed-token');
 		});
 		await screen.findByText('Retry pending edits');
-		expect(service.fetch).toHaveBeenCalledTimes(count);
+		await waitFor(() => {
+			expect(service.fetch.mock.calls.slice(count)).toMatchObject([
+				[
+					`http://localhost:3001/guilds/${guildId}/hunts/${postgres.huntId}/changes`,
+					{ headers: { Authorization: 'Bearer renewed-token' } },
+				],
+			]);
+		});
 		service.onCommand();
 		fireEvent.click(screen.getByText('Retry pending edits'));
 		await waitFor(() =>

@@ -54,9 +54,8 @@ interface HuntControls {
 export function usePuzzlehunt(guildId: string) {
 	const store: AppStore = useStore();
 	const owner = useSelector((state: RootState) => state.auth.aad?.userId);
-	const hasToken = useSelector((state: RootState) =>
-		Boolean(getDiscordToken(state))
-	);
+	const token = useSelector(getDiscordToken);
+	const hasToken = Boolean(token);
 	const [loaded, setLoaded] = React.useState<LoadedPuzzlehunt>();
 	const [selected, setSelected] = React.useState<PuzzlehuntDescriptor>();
 	const [error, setError] = React.useState<string>();
@@ -256,6 +255,19 @@ export function usePuzzlehunt(guildId: string) {
 			release();
 		};
 	}, [guildId, store, owner, hasToken]);
+
+	React.useEffect(() => {
+		if (loaded?.backend !== 'postgres' || !token || !loaded.isActive())
+			return;
+		const controller = new AbortController();
+		const onError = (error: unknown) => {
+			if (!controller.signal.aborted)
+				console.warn('Could not synchronize live hunt changes.', error);
+		};
+		const stream = loaded.sync({ signal: controller.signal, onError });
+		void stream.done.catch(onError);
+		return () => controller.abort();
+	}, [loaded, token]);
 
 	React.useEffect(() => {
 		if (blocker.state === 'blocked' && !loaded?.model.isPending) {

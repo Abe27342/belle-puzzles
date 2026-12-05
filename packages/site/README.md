@@ -6,7 +6,7 @@ The public `/solvers/:puzzle` route provides a client-side logic puzzle solver
 powered by Z3. Puzzle input and solving stay in the browser.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
-## Local PostgreSQL hunts (opt-in, non-live)
+## Local PostgreSQL hunts (opt-in)
 
 Local PostgreSQL hunts require the `local-postgres` Vite development mode on a
 loopback HTTP page. Production builds (including `vite build --mode local-postgres`)
@@ -51,10 +51,9 @@ The persistent full-stack VS Code launch recipe is a separate layer.
 
 ### Refreshing and saving
 
-Local PostgreSQL hunts are **not live views**. Use **Refresh hunt** after pending
-edits finish to see other users' edits and newly created Discord/Google resources.
-These updates can also appear when you save another edit or reopen the page.
-Resources that are not ready yet are shown as pending. Fluid hunts remain live.
+The open hunt updates live, including solves and newly provisioned channels and
+spreadsheets. **Refresh hunt** also checks whether the guild's active hunt has changed;
+live updates never switch you to a different hunt.
 
 Add, delete, solve, rename, URL, and sheet-ID edits appear immediately, but the
 dialog stays open until saving finishes. Rejected edits are undone and the error

@@ -104,11 +104,6 @@ export const Puzzles: React.FC = () => {
 					)}
 					{hunt && http && (
 						<>
-							<p>
-								This is a non-live view. Refresh to see other
-								edits and newly provisioned Discord or Google
-								resources.
-							</p>
 							{!hunt.metadataVerified &&
 								!hunt.busy &&
 								!hunt.selected && (
