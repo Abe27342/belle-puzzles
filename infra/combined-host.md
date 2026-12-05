@@ -188,4 +188,19 @@ Look for the `ContainerStream` application error just before the `ContainerStatu
 
 Once both endpoints return HTTP 200, set the GitHub repository variable `COMBINED_WEB_APP` to the `webAppName` output. Each push to `main` now publishes a SHA-tagged image and updates the app to use it. The workflow changes only the image; App Service handles the rollout. For later Web App infrastructure changes, pass the currently deployed image SHA unless you intend to roll back.
 
-To connect a browser frontend, pass its exact HTTPS origin as `allowedOrigins` in the Web App deployment. Verify an authenticated puzzle edit and SSE reconnect through the public hostname.
+## Deployment 3: Create the Static Web App
+
+Create the Free site in the same resource group. Its template defaults to `centralus`; do not pass the Web App's `$LOCATION`. The template also defines a custom deployment-token reader role and assigns it to `belle-combined-github` on this site only. The operator needs permission to create role definitions and assignments in the group.
+
+```powershell
+az deployment group create --subscription $SUBSCRIPTION -g $RESOURCE_GROUP -n combined-static-site `
+  -f infra\combined-static-site.bicep --confirm-with-what-if --what-if-result-format ResourceIdOnly `
+  --query properties.outputs
+```
+
+- Register the `siteOrigin` output as a Discord OAuth redirect and append it to `PUZZLEHUNT_ALLOWED_ORIGINS` on the combined Web App. Keep that list in `allowedOrigins` on future Web App deployments.
+- In the new Static Web App's production environment settings, set `DISCORD_TOKEN` for the `site-api` managed functions. Use the matching bot token, not a Key Vault reference or a `VITE_` variable.
+- Set three GitHub **repository Actions variables**: `COMBINED_STATIC_SITE` to the `staticSiteName` output, `COMBINED_HOST_ORIGIN` to the **Web App** HTTPS origin (`$appUrl`, not `siteOrigin`), and `COMBINED_DISCORD_CLIENT_ID` to the bot's Discord application ID (`$discordId`, not the Azure identity).
+- [Deploy Postgres puzzlehunt website](../.github/workflows/combined-static-site-deploy.yml) deploys on every push to `main` and can also be run manually on `main`. It reuses the `COMBINED_*` Azure login variables and retrieves the deployment token at runtime; no GitHub secret or portal connection is needed.
+
+Test sign-in, an authenticated puzzle edit, and live updates on `siteOrigin` before adding a custom domain.
