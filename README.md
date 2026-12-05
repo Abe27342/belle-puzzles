@@ -17,7 +17,7 @@ puzzle solving with Z3.
 
 ## Bot Infrastructure
 
-The bot-only deployment uses Azure Container Apps. The [combined App Service deployment](infra/combined-host.md) runs the bot and PostgreSQL puzzlehunt service together.
+The discord bot is hosted on Azure using a container app. Deployment details can be found in the github workflows folder.
 
 ## Website Infrastructure
 
