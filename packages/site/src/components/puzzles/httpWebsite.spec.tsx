@@ -24,7 +24,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/document';
 import type { PuzzlehuntDescriptor } from '@belle-puzzles/puzzlehunt-model/http';
 import { Router } from '../../router';
-import { getLocalHuntServiceUrl } from '../../services/localHuntConfig';
+import { readHuntEndpoints } from '../../services/huntEndpoints';
 import {
 	belleBotApi,
 	parsePuzzlehuntContext,
@@ -208,7 +208,10 @@ function fluidSession(): IPuzzlehuntSession {
 	};
 }
 
-function backend() {
+function backend(
+	botOrigin = localEnv.VITE_BELLE_BOT_BASE_URL,
+	documentBase = localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL
+) {
 	const metadata = vi.fn(async () => json(postgres));
 	let state = snapshot();
 	const receipts = new Map<string, number>();
@@ -249,8 +252,12 @@ function backend() {
 				? input.href
 				: input.url
 		);
-		if (url.origin === localEnv.VITE_BELLE_BOT_BASE_URL) return metadata();
-		const huntUrl = `${localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL}/guilds/${state.guildId}/hunts/${state.huntId}`;
+		if (
+			url.origin === botOrigin &&
+			/^\/guilds\/\d+\/puzzlehunt$/.test(url.pathname)
+		)
+			return metadata();
+		const huntUrl = `${documentBase}/guilds/${state.guildId}/hunts/${state.huntId}`;
 		if (url.href === `${huntUrl}/changes`) {
 			return new Response(
 				new ReadableStream<Uint8Array>({
@@ -352,6 +359,7 @@ let store: AppStore;
 beforeEach(() => {
 	vi.stubEnv('MODE', 'local-postgres');
 	vi.stubEnv('PROD', false);
+	vi.stubEnv('VITE_BELLE_BOT_BASE_URL', localEnv.VITE_BELLE_BOT_BASE_URL);
 	vi.stubEnv('VITE_BELLE_BOT_CLIENT_ID', localEnv.VITE_BELLE_BOT_CLIENT_ID);
 	vi.stubEnv(
 		'VITE_PUZZLEHUNT_SERVICE_BASE_URL',
@@ -367,6 +375,7 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
 });
 
 describe('Local website configuration and metadata', () => {
@@ -380,16 +389,13 @@ describe('Local website configuration and metadata', () => {
 				token: 'untrusted',
 			})
 		).toEqual(postgres);
-		expect(getLocalHuntServiceUrl(localEnv, page)).toBe(
+		expect(readHuntEndpoints(localEnv, page).documentBaseUrl).toBe(
 			'http://localhost:3001'
 		);
 	});
 
 	it.each([
 		{ PROD: true },
-		{ MODE: 'production' },
-		{ MODE: 'remote-bot' },
-		{ MODE: 'local-bot' },
 		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'https://localhost:3001' },
 		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'http://untrusted.test' },
 		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'http://user:pass@localhost:3001' },
@@ -399,17 +405,91 @@ describe('Local website configuration and metadata', () => {
 		{ VITE_BELLE_BOT_CLIENT_ID: '' },
 	])('rejects unsafe or non-opt-in configuration %j', (overrides) => {
 		expect(() =>
-			getLocalHuntServiceUrl({ ...localEnv, ...overrides }, page)
+			readHuntEndpoints({ ...localEnv, ...overrides }, page)
 		).toThrow();
 	});
 
 	it('does not enable HTTP on a deployed page even with local build variables', () => {
 		expect(() =>
-			getLocalHuntServiceUrl(localEnv, {
+			readHuntEndpoints(localEnv, {
 				hostname: 'deployed.test',
 				protocol: 'http:',
 			})
 		).toThrow();
+	});
+});
+
+describe('Combined host website configuration', () => {
+	const origin = 'https://combined.example.test';
+	const env = {
+		...localEnv,
+		PROD: true,
+		MODE: 'combined-host',
+		VITE_COMBINED_HOST_ORIGIN: origin,
+	};
+	it.each(['production', 'remote-bot', 'local-bot'])(
+		'keeps %s Fluid-only even if a combined origin is set',
+		(MODE) => {
+			expect(readHuntEndpoints({ ...env, MODE }, page)).toEqual({
+				botBaseUrl: localEnv.VITE_BELLE_BOT_BASE_URL,
+			});
+		}
+	);
+	it.each([
+		'',
+		'http://combined.example.test',
+		`${origin}/puzzlehunt`,
+		`${origin}/?query`,
+		`${origin}/#fragment`,
+		'https://user@combined.example.test',
+	])('rejects an invalid hosted origin (%s)', (value) => {
+		expect(() =>
+			readHuntEndpoints(
+				{ ...env, VITE_COMBINED_HOST_ORIGIN: value },
+				page
+			)
+		).toThrow('VITE_COMBINED_HOST_ORIGIN');
+	});
+	it('requires a public Discord application ID', () => {
+		expect(() =>
+			readHuntEndpoints({ ...env, VITE_BELLE_BOT_CLIENT_ID: '' }, page)
+		).toThrow('VITE_BELLE_BOT_CLIENT_ID');
+	});
+	it('uses the configured HTTPS document service for snapshots, streams, and edits from cached metadata', async () => {
+		vi.stubEnv('PROD', true);
+		vi.stubEnv('MODE', 'combined-host');
+		vi.stubEnv('VITE_COMBINED_HOST_ORIGIN', origin);
+		const service = backend(origin, `${origin}/puzzlehunt`);
+		await store.dispatch(
+			belleBotApi.util.upsertQueryData(
+				'getPuzzlehuntContext',
+				{ guildId },
+				postgres
+			)
+		);
+		showSite(store);
+		await screen.findByText('Puzzle');
+		await waitFor(() => expect(service.streams()).toHaveLength(1));
+		expect(service.metadata).not.toHaveBeenCalled();
+		const huntUrl = `${origin}/puzzlehunt/guilds/${guildId}/hunts/${postgres.huntId}`;
+		edit('Change name', 'new puzzle name', 'Hosted rename');
+		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		for (const url of [
+			huntUrl,
+			`${huntUrl}/changes`,
+			`${huntUrl}/commands?since=0`,
+		]) {
+			expect(service.fetch).toHaveBeenCalledWith(
+				url,
+				expect.objectContaining({
+					headers: expect.objectContaining({
+						Authorization: 'Bearer first-token',
+					}),
+					redirect: 'error',
+				})
+			);
+		}
 	});
 });
 
@@ -482,7 +562,9 @@ describe('Backend loading and lifecycle', () => {
 			vi.stubEnv('PROD', prod);
 			showSite(store);
 			expect(await screen.findByRole('alert')).toHaveTextContent(
-				'HTTP puzzlehunts require local-postgres development mode.'
+				prod
+					? 'Local PostgreSQL hunts require a loopback HTTP development page.'
+					: 'No PostgreSQL document service configured'
 			);
 			expect(service.fetch).not.toHaveBeenCalled();
 		}

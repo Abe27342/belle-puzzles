@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { isolationHeaders, solverAssets } from './solver-assets';
 import { penpaAssets } from './penpa-assets';
+import { combinedHostEndpoints } from './src/services/huntEndpoints';
 import type { Connect } from 'vite';
 
 const setPageHeaders: Connect.NextHandleFunction = (req, res, next) => {
@@ -39,6 +40,16 @@ export default defineConfig({
 		],
 	},
 	plugins: [
+		{
+			name: 'validate-combined-host',
+			configResolved({ mode, env }) {
+				if (mode === 'combined-host')
+					combinedHostEndpoints(
+						env.VITE_COMBINED_HOST_ORIGIN,
+						env.VITE_BELLE_BOT_CLIENT_ID
+					);
+			},
+		},
 		!process.env.VITEST && react(),
 		{
 			name: 'page-isolation',

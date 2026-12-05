@@ -6,11 +6,26 @@ The public `/solvers/:puzzle` route provides a client-side logic puzzle solver
 powered by Z3. Puzzle input and solving stay in the browser.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
+
+## Use the deployed combined host
+
+Set these in `packages/site/.env.combined-host.local` or the CI build environment:
+
+```dotenv
+VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
+VITE_BELLE_BOT_CLIENT_ID=<Discord application ID configured on the combined host>
+```
+
+Register the website's origin (`http://localhost:9000` locally) as a Discord OAuth redirect
+and add it to the host's `PUZZLEHUNT_ALLOWED_ORIGINS`. For guild discovery, set `DISCORD_TOKEN`
+on `site-api` (`Values.DISCORD_TOKEN` in `packages/site-api/local.settings.json` locally).
+
+- **Run locally:** `pnpm --filter @belle-puzzles/site start:combined-host`, then open `http://localhost:9000`. Edits affect the deployed database.
+- **Build:** `pnpm --filter @belle-puzzles/site build:combined-host`.
+
 ## Local PostgreSQL hunts (opt-in)
 
-Local PostgreSQL hunts require the `local-postgres` Vite development mode on a
-loopback HTTP page. Production builds (including `vite build --mode local-postgres`)
-do not enable them. The default/production website still uses Fluid.
+For a local bot and document service, use `local-postgres` development mode on a loopback HTTP page.
 
 Create `packages/site/.env.local-postgres.local` (ignored by Git) with:
 

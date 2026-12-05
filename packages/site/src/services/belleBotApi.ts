@@ -2,6 +2,7 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { REHYDRATE } from 'redux-persist';
 import { authorizeToDiscord, getDiscordToken } from '../store/auth';
 import { createFetchFn } from './createFetch';
+import { readHuntEndpoints } from './huntEndpoints';
 import {
 	parsePuzzlehuntDescriptor,
 	type PuzzlehuntDescriptor,
@@ -21,13 +22,15 @@ export function parsePuzzlehuntContext(value: unknown): PuzzlehuntContext {
 export const belleBotApi = createApi({
 	reducerPath: 'belleBotApi',
 	baseQuery: fetchBaseQuery({
+		baseUrl: readHuntEndpoints(import.meta.env, window.location).botBaseUrl,
+		credentials: 'omit',
+		redirect: 'error',
 		fetchFn: createFetchFn(authorizeToDiscord),
 		prepareHeaders: (headers, { getState }) => {
 			const token = getDiscordToken(getState());
 			headers.set('authorization', `Bearer ${token}`);
 			return headers;
 		},
-		baseUrl: import.meta.env.VITE_BELLE_BOT_BASE_URL,
 	}),
 	endpoints: (builder) => ({
 		getPuzzlehuntContext: builder.query<
