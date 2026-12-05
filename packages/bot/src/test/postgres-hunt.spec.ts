@@ -11,17 +11,19 @@ import {
 	vi,
 } from 'vitest';
 import { type Client, type TextChannel } from 'discord.js';
-import {
-	createPuzzlehuntApp,
-	type HuntChangeFeed,
-} from '@belle-puzzles/puzzlehunt-service/app';
+import { Client as PgClient } from 'pg';
+import { createPuzzlehuntApp } from '@belle-puzzles/puzzlehunt-service/app';
 import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
+import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
 	snowflake,
 	type HuntCommand,
 	type HuntScope,
 } from '@belle-puzzles/puzzlehunt-model/document';
-import { PostgresHuntIntegrationStore } from '@belle-puzzles/puzzlehunt-model/postgres';
+import {
+	PostgresHuntChangeFeed,
+	PostgresHuntIntegrationStore,
+} from '@belle-puzzles/puzzlehunt-model/postgres';
 import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/postgres';
 import { createClient, type BelleBotClient } from '../client.js';
 import { createPuzzlehuntProvider } from '../puzzlehunt-provider.js';
@@ -46,6 +48,7 @@ let discord: MockDiscord;
 let backend: PostgresHuntBackend;
 let client: BelleBotClient;
 let service: Server;
+let baseUrl: string;
 let metadata: Server | undefined;
 let errors: Error[];
 let requests: string[];
@@ -53,7 +56,7 @@ let token: string;
 let loseNextCommand: boolean;
 let loseNextCreate: boolean;
 let expectedPendingId: string | undefined;
-let changes: ReturnType<typeof vi.fn<HuntChangeFeed['subscribe']>>;
+let changes: PostgresHuntChangeFeed;
 const createCommand =
 	'/create name: Local hunt folder_link: https://drive.google.com/drive/folders/local-folder?usp=sharing';
 
@@ -71,10 +74,18 @@ async function close(server: Server | undefined): Promise<void> {
 }
 beforeAll(async () => {
 	database = await startLocalPostgres();
+	changes = new PostgresHuntChangeFeed(
+		() => new PgClient(database.pool.options)
+	);
+	await changes.start();
 }, 60000);
 afterAll(async () => {
 	vi.unstubAllEnvs();
-	await database?.close();
+	try {
+		await changes?.close();
+	} finally {
+		await database?.close();
+	}
 }, 30000);
 beforeEach(async () => {
 	await database.reset();
@@ -85,20 +96,19 @@ beforeEach(async () => {
 	loseNextCommand = false;
 	loseNextCreate = false;
 	expectedPendingId = undefined;
-	changes = vi.fn(() => {
-		throw new Error('No SSE subscriptions expected');
-	});
 	service = createServer(
 		createPuzzlehuntApp({
 			store: database.store,
-			changes: { subscribe: changes },
+			changes,
 			authorize: async (authorization, guildId) => {
-				expect(authorization).toBe(`Service ${token}`);
+				expect([`Service ${token}`, 'Bearer browser-token']).toContain(
+					authorization
+				);
 				expect(guildId).toBe(discord.getGuild().id);
 			},
 		})
 	);
-	const baseUrl = await listen(service);
+	baseUrl = await listen(service);
 	const documents = new HttpHuntDocumentClient({
 		baseUrl,
 		authScheme: 'Service',
@@ -144,7 +154,6 @@ afterEach(async () => {
 	await close(metadata);
 	metadata = undefined;
 	await close(service);
-	expect(changes).not.toHaveBeenCalled();
 	expect(requests.every((url) => !url.includes('/changes'))).toBe(true);
 	expect(errors).toEqual([]);
 	vi.restoreAllMocks();
@@ -588,6 +597,92 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			second.id
 		);
 	});
+
+	it('syncs browser edits over SSE and provisions edits made while the bot was stopped', async () => {
+		const { hunt, puzzle } = await createPuzzle();
+		const scope = await active();
+		async function openTab() {
+			const http = new HttpHuntDocumentClient({
+				baseUrl,
+				getToken: () => 'browser-token',
+			});
+			return { http, model: await PuzzlehuntModel.load(http, scope) };
+		}
+		const [first, second] = await Promise.all([openTab(), openTab()]);
+		const onError = vi.fn();
+		const streams = [first, second].map(({ http, model }) =>
+			http.syncModel(model, { onError })
+		);
+		try {
+			first.model.updateStatus(
+				first.model.getPuzzle(puzzle.id),
+				'Thinking'
+			);
+			await first.model.flush();
+			await expect
+				.poll(() => second.model.getPuzzle(puzzle.id).status)
+				.toBe('Thinking');
+
+			const log = hunt.loggingChannelIds.puzzleSolve;
+			const solveMessages = () =>
+				discord.serverState.messages
+					.get(log)
+					.filter((m) => m.content.includes('ANSWER'));
+			await runCommand(
+				'/solve answer: ANSWER',
+				client,
+				discord,
+				channelData(puzzle.discord.channelId)
+			);
+			await backend.worker.reconcile();
+			await expect
+				.poll(() => second.model.getPuzzle(puzzle.id).answer)
+				.toBe('ANSWER');
+			expect(second.model.getPuzzle(puzzle.id).status).toBeUndefined();
+			expect(solveMessages()).toHaveLength(1);
+
+			await client.shutdown();
+			const { id } = second.model.addPuzzle(
+				'While offline',
+				'https://example.test/offline',
+				second.model.rounds[0]
+			);
+			await second.model.flush();
+			await expect
+				.poll(() => first.model.getPuzzle(id).name)
+				.toBe('While offline');
+			const pending = (await database.store.read(scope)).document.nodes[
+				id
+			];
+			expect(pending).not.toHaveProperty('discord');
+			expect(pending).not.toHaveProperty('sheetId');
+
+			backend = { ...backend, worker: makeWorker() };
+			client = makeClient();
+			const load = vi.spyOn(client.puzzlehuntProvider, 'getPuzzlehunt');
+			client.emit('clientReady', client as Client<true>);
+			await client.postgresStartup;
+			const recovered = (await database.store.read(scope)).document.nodes[
+				id
+			];
+			expect(recovered).toMatchObject({
+				discord: { channelId: expect.any(String) },
+				sheetId: expect.any(String),
+			});
+			for (const tab of [first, second]) {
+				await expect
+					.poll(() => tab.model.getPuzzle(id))
+					.toEqual(recovered);
+			}
+			expect(load).not.toHaveBeenCalled();
+			await backend.worker.reconcile();
+			expect(solveMessages()).toHaveLength(1);
+			expect(onError).not.toHaveBeenCalled();
+		} finally {
+			for (const stream of streams) stream.close();
+			await Promise.all(streams.map((stream) => stream.done));
+		}
+	}, 15000);
 
 	it('starts independently of lazy model loads and catches up inactive hunts after a worker restart', async () => {
 		await runCommand(createCommand, client, discord);
