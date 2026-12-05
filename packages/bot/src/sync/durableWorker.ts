@@ -1,5 +1,9 @@
 import { ChannelType, type Guild } from 'discord.js';
-import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
+import {
+	diffPuzzlehuntViews,
+	PuzzlehuntModel,
+	type PuzzlehuntView,
+} from '@belle-puzzles/puzzlehunt-model/model';
 import {
 	snowflake,
 	type DocumentNode,
@@ -11,15 +15,19 @@ import {
 import {
 	type IntegrationEvent,
 	type IntegrationJob,
+	type PostgresHuntChangeFeed,
 	type PostgresHuntIntegrationStore,
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { createGoogleSheet } from '../integrations/google.js';
 import {
 	provisionDiscordResources,
 	removeDiscordAssociation,
+	syncChannel,
 	syncCurrentNode,
+	syncRoles,
 	type PuzzlehuntSyncContext,
 } from './sync.js';
+import { calculateChangeWork } from './viewChangeHandler.js';
 import {
 	puzzleAddedMessage,
 	puzzleSolvedMessage,
@@ -38,6 +46,10 @@ export interface DurableIntegrationWorkerOptions {
 	readonly getGuild: (guildId: string) => Guild | Promise<Guild>;
 	/** Receives worker errors and, when the error is specific to a hunt, its scope. */
 	readonly onError: (error: Error, scope?: HuntScope) => void;
+	/** Optional low-latency hints. The periodic scan remains authoritative for retries and missed changes. */
+	readonly createChangeFeed?: (
+		wake: (scope: HuntScope) => void
+	) => Pick<PostgresHuntChangeFeed, 'start' | 'close'>;
 	/** Delay between the end of one scheduled pass and the start of the next. Defaults to 30,000 ms. */
 	readonly intervalMs?: number;
 	/** Maximum hunts to visit per guild in one pass (1-1000). Defaults to 10. */
@@ -46,7 +58,7 @@ export interface DurableIntegrationWorkerOptions {
 	readonly jobsPerHunt?: number;
 	/** Maximum historical events to process per hunt in one pass (1-1000). Defaults to 50. */
 	readonly eventsPerHunt?: number;
-	/** Maximum hunt nodes to inspect for Discord repairs per hunt in one pass (1-1000). Defaults to 50. */
+	/** Maximum nodes to inspect for periodic Discord repairs per hunt per pass (1-1000). Defaults to 50. */
 	readonly nodesPerHunt?: number;
 	/** Base delay for exponential backoff after a job or event fails. Defaults to 30,000 ms. */
 	readonly retryBaseMs?: number;
@@ -63,6 +75,7 @@ const asError = (error: unknown): Error =>
  * Carries out the Discord and Google Sheets work recorded when a PostgreSQL hunt
  * changes. If someone adds a puzzle while the bot is offline, the worker can create
  * its channel and sheet when the bot comes back.
+ * While online, PostgreSQL revision hints wake pending work for just the changed hunt.
  *
  * The worker also periodically checks existing Discord channels, embeds, and
  * permissions against the current hunt and repairs differences. This is separate
@@ -96,7 +109,15 @@ export class DurableIntegrationWorker {
 	private readonly guilds: readonly string[];
 	private readonly huntCursors = new Map<string, string>();
 	private readonly nodeCursors = new Map<string, string>();
+	/** Last observed committed views; also retain old parents across coalesced notifications. */
+	private readonly lastViews = new Map<
+		string,
+		{ revision: number; view: PuzzlehuntView }
+	>();
 	private current: Promise<void> | undefined;
+	private tail?: Promise<void>;
+	private readonly queuedHunts = new Set<string>();
+	private feed: Pick<PostgresHuntChangeFeed, 'start' | 'close'> | undefined;
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private running = false;
 	private stopping = false;
@@ -135,9 +156,16 @@ export class DurableIntegrationWorker {
 		this.running = true;
 		this.stopping = false;
 		try {
+			this.feed = this.options.createChangeFeed?.((scope) =>
+				this.wake(scope)
+			);
+			// Listen before scanning so a concurrent commit can't fall between the two.
+			await this.feed?.start();
+			if (this.stopping) return;
 			await this.reconcile();
 		} catch (error) {
 			this.running = false;
+			await this.feed?.close();
 			throw error;
 		}
 		this.schedule();
@@ -157,7 +185,37 @@ export class DurableIntegrationWorker {
 		this.running = false;
 		this.stopping = true;
 		if (this.timer !== undefined) clearTimeout(this.timer);
-		await this.current;
+		try {
+			await this.feed?.close();
+		} finally {
+			await this.tail;
+		}
+	}
+
+	private enqueue(work: () => Promise<void>): Promise<void> {
+		// Serialize hinted work with both manual and scheduled scans, even if the preceding pass failed.
+		const next = (this.tail ?? Promise.resolve())
+			.then(work, work)
+			.finally(() => {
+				if (this.tail === next) this.tail = undefined;
+			});
+		this.tail = next;
+		return next;
+	}
+
+	private wake(scope: HuntScope): void {
+		if (
+			!this.running ||
+			!this.guilds.includes(scope.guildId) ||
+			this.queuedHunts.has(scope.huntId)
+		)
+			return;
+		this.queuedHunts.add(scope.huntId);
+		void this.enqueue(async () => {
+			// A commit during this pass must be able to queue one follow-up.
+			this.queuedHunts.delete(scope.huntId);
+			if (!this.stopping) await this.processHunt(scope, false);
+		}).catch((error) => this.options.onError(asError(error), scope));
 	}
 
 	/** A bounded one-shot pass; overlapping calls join the same pass. No hints/cache are required. */
@@ -169,7 +227,7 @@ export class DurableIntegrationWorker {
 					'Worker stopped; call start before reconciling again.'
 				)
 			);
-		this.current = this.scan().finally(() => {
+		this.current = this.enqueue(() => this.scan()).finally(() => {
 			this.current = undefined;
 		});
 		return this.current;
@@ -187,7 +245,7 @@ export class DurableIntegrationWorker {
 			for (const scope of scopes) {
 				if (this.stopping) break;
 				try {
-					await this.processHunt(scope);
+					await this.processHunt(scope, true);
 				} catch (error) {
 					this.options.onError(asError(error), scope);
 				}
@@ -245,31 +303,54 @@ export class DurableIntegrationWorker {
 		return true;
 	}
 
-	private async processHunt(scope: HuntScope): Promise<void> {
+	private async processHunt(
+		scope: HuntScope,
+		repairNodes: boolean
+	): Promise<void> {
+		const jobs = await this.options.integrations.dueJobs(scope, this.jobs);
+		let events = await this.options.integrations.dueEvents(
+			scope,
+			this.events
+		);
+		// Our own provisioning writes can wake us again for a revision already rendered.
+		const snapshot =
+			!jobs.length && !events.length
+				? await this.options.documents.read(scope)
+				: undefined;
+		if (
+			!repairNodes &&
+			snapshot &&
+			this.lastViews.get(scope.huntId)?.revision === snapshot.revision
+		) return;
 		const guild = await this.options.getGuild(scope.guildId);
 		if (guild.id !== scope.guildId)
 			throw new Error(
 				'Discord guild does not match the authorized scope.'
 			);
-		const jobs = await this.options.integrations.dueJobs(scope, this.jobs);
 		for (const job of jobs) {
 			if (this.stopping) break;
 			await this.processJob(scope, guild, job);
 		}
 		let processed = 0;
-		while (processed < this.events && !this.stopping) {
-			const events = await this.options.integrations.dueEvents(
-				scope,
-				this.events - processed
-			);
-			if (events.length === 0) break;
+		while (events.length && !this.stopping) {
 			for (const event of events) {
 				if (this.stopping) break;
 				await this.processEvent(scope, guild, event);
 				processed++;
 			}
+			if (processed >= this.events || this.stopping) break;
+			events = await this.options.integrations.dueEvents(
+				scope,
+				this.events - processed
+			);
 		}
-		if (!this.stopping) await this.reconcileNodes(scope, guild);
+		if (!this.stopping)
+			await this.reconcileNodes(
+				scope,
+				guild,
+				snapshot ?? (await this.options.documents.read(scope)),
+				repairNodes
+			);
 	}
 
 	/** Read the committed node before provisioning so a retry respects deletions and manual associations. */
@@ -480,31 +561,60 @@ export class DurableIntegrationWorker {
 	/** Repair existing Discord resources without provisioning missing ones or replaying historical logs. */
 	private async reconcileNodes(
 		scope: HuntScope,
-		guild: Guild
+		guild: Guild,
+		snapshot: HuntSnapshot,
+		periodic: boolean
 	): Promise<void> {
-		const snapshot = await this.options.documents.read(scope);
-		// Incomplete seed hunts must not start external work, including derived sends.
-		this.context(snapshot, guild);
-		const cursor = this.nodeCursors.get(scope.huntId);
-		const ids = Object.keys(snapshot.document.nodes)
-			.sort()
-			.filter((id) => cursor === undefined || id > cursor)
-			.slice(0, this.nodes);
-		for (const id of ids) {
+		const context = this.context(snapshot, guild);
+		const previous = this.lastViews.get(scope.huntId);
+		const channels = new Set<string>();
+		const roles = new Set<string>();
+		if (previous?.revision !== snapshot.revision) {
+			const view = context.puzzlehunt.view;
+			// On a cold full scan, the bounded repair below establishes the baseline.
+			// A hunt first seen via a notification may already contain newly provisioned nodes.
+			if (previous || !periodic) {
+				const changes = diffPuzzlehuntViews(
+					previous?.view ?? { rounds: [], puzzles: [] },
+					view
+				);
+				const work = calculateChangeWork(changes);
+				for (const node of work.channelsToSync) channels.add(node.id);
+				for (const node of work.rolesToSync) roles.add(node.id);
+			}
+			this.lastViews.set(scope.huntId, {
+				revision: snapshot.revision,
+				view,
+			});
+		}
+		if (periodic) {
+			const cursor = this.nodeCursors.get(scope.huntId);
+			const batch = Object.keys(snapshot.document.nodes)
+				.sort()
+				.filter((id) => cursor === undefined || id > cursor)
+				.slice(0, this.nodes);
+			for (const id of batch) {
+				channels.add(id);
+				roles.add(id);
+			}
+			if (batch.length < this.nodes) this.nodeCursors.delete(scope.huntId);
+			else this.nodeCursors.set(scope.huntId, batch[batch.length - 1]);
+		}
+		for (const id of new Set([...channels, ...roles])) {
 			if (this.stopping) break;
 			try {
 				const fresh = await this.options.documents.read(scope);
 				const node = fresh.document.nodes[id];
 				if (!node?.discord || !this.ancestorsReady(fresh, node))
 					continue;
-				const context = this.context(fresh, guild);
-				await syncCurrentNode(
-					context,
-					guild,
-					node.type === 'round'
-						? context.puzzlehunt.getRound(id)
-						: context.puzzlehunt.getPuzzle(id)
-				);
+				const current = this.context(fresh, guild);
+				const obj = node.type === 'round'
+					? current.puzzlehunt.getRound(id)
+					: current.puzzlehunt.getPuzzle(id);
+				if (channels.has(id) && roles.has(id))
+					await syncCurrentNode(current, guild, obj);
+				else if (channels.has(id)) await syncChannel(current, guild, obj);
+				else await syncRoles(current, guild, obj);
 			} catch (error) {
 				this.options.onError(
 					new Error(
@@ -515,11 +625,8 @@ export class DurableIntegrationWorker {
 					),
 					scope
 				);
-			} finally {
-				this.nodeCursors.set(scope.huntId, id);
 			}
 		}
-		if (ids.length < this.nodes) this.nodeCursors.delete(scope.huntId);
 	}
 }
 

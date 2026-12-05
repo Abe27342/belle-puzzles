@@ -9,12 +9,16 @@ import {
 	vi,
 } from 'vitest';
 import { ChannelType, PermissionsBitField } from 'discord.js';
+import { Client } from 'pg';
 import {
 	snowflake,
 	type HuntCommand,
 	type HuntScope,
 } from '@belle-puzzles/puzzlehunt-model/document';
-import { PostgresHuntIntegrationStore } from '@belle-puzzles/puzzlehunt-model/postgres';
+import {
+	PostgresHuntChangeFeed,
+	PostgresHuntIntegrationStore,
+} from '@belle-puzzles/puzzlehunt-model/postgres';
 import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/postgres';
 import { MockDiscord } from './mockDiscord.js';
 import {
@@ -141,7 +145,124 @@ function messages(): string[] {
 		.filter(Boolean);
 }
 
+function createChangeFeed(wake: (scope: HuntScope) => void) {
+	return new PostgresHuntChangeFeed(
+		() => new Client(database.pool.options),
+		(error) => errors.push(error instanceof Error ? error : new Error(String(error))),
+		wake
+	);
+}
+
 describe('Durable integration worker', () => {
+	it('provisions a committed round from LISTEN without a poll or manual reconcile', async () => {
+		const getGuild = vi.fn((_guildId: string) => discord.getGuild());
+		const instance = worker({
+			intervalMs: 2_147_483_647,
+			getGuild,
+			createChangeFeed,
+		});
+		await instance.start();
+		const id = crypto.randomUUID();
+		const other = await database.store.create('other-guild', {
+			name: 'Not routed here',
+		});
+		for (const hunt of [other, scope]) {
+			await database.store.submit(hunt, {
+				commandId: crypto.randomUUID(),
+				command: {
+					type: 'add',
+					nodes: [{ id, type: 'round', name: 'Next round', url: '' }],
+				},
+			});
+		}
+		await vi.waitFor(
+			async () => {
+				expect(
+					(await database.store.read(scope)).document.nodes[id]
+						.discord
+				).toBeDefined();
+			},
+			{ timeout: 3000 }
+		);
+		expect(
+			(await database.store.read(other)).document.nodes[id].discord
+		).toBeUndefined();
+		expect(getGuild).not.toHaveBeenCalledWith(other.guildId);
+		expect(errors).toEqual([]);
+	});
+
+	it('coalesces hints during a pass without missing the next commit', async () => {
+		let wake: (scope: HuntScope) => void;
+		const instance = worker({
+			createChangeFeed: (notify) => {
+				wake = notify;
+				return { start: async () => {}, close: async () => {} };
+			},
+		});
+		await instance.start();
+		let release: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const due = vi
+			.spyOn(integrations, 'dueJobs')
+			.mockImplementationOnce(async () => {
+				await gate;
+				return [];
+			});
+		const pass = instance.reconcile();
+		try {
+			await vi.waitFor(() => expect(due).toHaveBeenCalledOnce());
+			for (let i = 0; i < 5; i++) wake(scope);
+		} finally {
+			release();
+			await pass;
+		}
+		await vi.waitFor(() => expect(due).toHaveBeenCalledTimes(2));
+		await instance.stop();
+		wake(scope);
+		expect(due).toHaveBeenCalledTimes(2);
+	});
+
+	it('updates affected embeds on commit, including both round indexes on a move', async () => {
+		const instance = worker({
+			intervalMs: 2_147_483_647,
+			createChangeFeed,
+		});
+		await instance.start();
+		const { nodes } = (await database.store.read(scope)).document;
+		const embeds = (channelId: string) =>
+			JSON.stringify(discord.serverState.messages.get(channelId)?.filter((message) => message.pinned));
+		const puzzle = nodes[puzzleId].discord!.channelId;
+		const oldIndex = nodes[roundId].discord!.indexChannelId!;
+		const newIndex = nodes[rootId].discord!.indexChannelId!;
+		const rootChannel = discord.getGuild().channels.cache.get(newIndex);
+		if (rootChannel?.type !== ChannelType.GuildText) throw new Error('Expected round index.');
+		const fetchPinned = vi.spyOn(rootChannel.messages, 'fetchPinned');
+
+		await submit({
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'answer',
+			value: 'BINGO',
+		});
+		await vi.waitFor(() => {
+			expect(embeds(puzzle)).toContain('BINGO');
+			expect(embeds(oldIndex)).toContain('SOLVED: BINGO');
+		});
+		expect(fetchPinned).not.toHaveBeenCalled();
+
+		await submit({ type: 'move', nodeId: puzzleId, parentId: rootId });
+		await vi.waitFor(() => {
+			expect(embeds(oldIndex)).not.toContain('SOLVED: BINGO');
+			expect(embeds(newIndex)).toContain('SOLVED: BINGO');
+		});
+		await submit({ type: 'delete', nodeId: puzzleId });
+		await vi.waitFor(() => expect(embeds(newIndex)).not.toContain('SOLVED: BINGO'));
+		expect(createSheet).toHaveBeenCalledOnce();
+		expect(errors).toEqual([]);
+	});
+
 	it('catches up from committed state on startup without opening a website or cached model', async () => {
 		await submit({
 			type: 'set-property',

@@ -1,9 +1,10 @@
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import type { Guild } from 'discord.js';
 import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
 import type { HuntScope } from '@belle-puzzles/puzzlehunt-model/document';
 import {
 	PostgresPuzzlehuntStore,
+	PostgresHuntChangeFeed,
 	PostgresHuntIntegrationStore,
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import {
@@ -30,8 +31,8 @@ import type { DurableIntegrationWorker } from './sync/durableWorker.js';
  * unknown outcomes, retry with persisted backoff; unrecorded duplicate resources
  * or messages may result. The worker does not retry uncertain HTTP model writes.
  *
- * The five-connection pool requires session-affine advisory locks. Stop and settle
- * the worker before closing the pool. The service owns schema initialization;
+ * A dedicated LISTEN connection wakes the worker on commits, separate from its query pool.
+ * Stop and settle the worker before closing the pool. The service owns schema initialization;
  * construction does not initialize schema or start worker scans.
  */
 export interface PostgresHuntBackend {
@@ -65,6 +66,22 @@ export function createPostgresHuntBackend(
 		getToken: () => readPuzzlehuntServiceToken(environment),
 	});
 	const worker = createDurableIntegrationWorker({
+		createChangeFeed: (wake) =>
+			new PostgresHuntChangeFeed(
+				() =>
+					new Client({
+						connectionString: config.databaseUrl,
+						connectionTimeoutMillis: 10000,
+						keepAlive: true,
+					}),
+				(error) =>
+					onError(
+						error instanceof Error
+							? error
+							: new Error(String(error))
+					),
+				wake
+			),
 		documents: new PostgresPuzzlehuntStore(pool),
 		integrations: new PostgresHuntIntegrationStore(pool),
 		authorizedGuildIds: config.guildIds,

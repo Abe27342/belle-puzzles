@@ -639,6 +639,7 @@ export async function commitHuntCommand(
 		if (command !== undefined) {
 			await connection.query(`SELECT pg_notify('hunt_changed', $1)`, [
 				JSON.stringify({
+					guildId: scope.guildId,
 					huntId: scope.huntId,
 					revision: committed.revision,
 				}),
