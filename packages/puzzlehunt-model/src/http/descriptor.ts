@@ -10,8 +10,13 @@ const fluidFields = {
 	allPuzzlesRoleId: text,
 };
 
-/** Legacy Fluid pins remain readable; a PostgreSQL pin is not an active-hunt pointer. */
+/**
+ * Data stored in a pinned message in the Admin channel by a Fluid-backed hunt.
+ */
 const fluidPin = z.object(fluidFields);
+/**
+ * Data stored in a pinned message in the Admin channel by a Postgres-backed hunt.
+ */
 const postgresPin = z.strictObject({
 	version: z.literal(1),
 	backend: z.literal('postgres'),
@@ -20,13 +25,6 @@ const postgresPin = z.strictObject({
 export type FluidHuntPin = z.infer<typeof fluidPin>;
 /**
  * Versioned PostgreSQL backend marker for the bot's admin pin.
- *
- * @remarks
- * Version 1 identifies only the backend and guild, never a hunt ID, credential,
- * or service URL. The service's `active_hunts` selection, read through
- * `readActive(guildId)`, is the sole active-hunt pointer. A disabled or mismatched
- * PostgreSQL marker must fail explicitly, not fall back to Fluid or a new hunt.
- * Legacy {@link FluidHuntPin} values still select Fluid in opted-in guilds.
  */
 export type PostgresHuntPin = z.infer<typeof postgresPin>;
 export type PuzzlehuntPin = FluidHuntPin | PostgresHuntPin;
@@ -80,6 +78,9 @@ export type PostgresHuntDescriptor = Extract<
 	{ backend: 'postgres' }
 >;
 
+/**
+ * Parse an opaque hunt metadata response into a {@link PuzzlehuntDescriptor}.
+ */
 export function parsePuzzlehuntDescriptor(
 	value: unknown
 ): PuzzlehuntDescriptor {
