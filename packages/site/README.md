@@ -56,10 +56,10 @@ The open hunt updates live, including solves and newly provisioned channels and
 spreadsheets. Returning to the tab checks whether the guild's active hunt has changed;
 live updates never switch you to a different hunt.
 
-Add, delete, solve, rename, URL, and sheet-ID edits appear immediately, but the
-dialog stays open until saving finishes. Rejected edits are undone and the error
-stays visible. If a save's outcome is uncertain, use **Retry pending edit** rather
-than submitting the edit again.
+Valid edits appear immediately and the dialog closes. The hunt page shows save
+status. If the service rejects an edit, the change is undone and the reason is
+shown. If the save can't be confirmed, the change stays visible: use **Retry save**
+to retry the original command rather than submitting the edit again.
 
 Pending edits block in-app navigation/logout and warn before closing or reloading
 the tab. **Keep the tab open**: confirming a reload/close loses the ability to retry

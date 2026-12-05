@@ -241,7 +241,14 @@ export function usePuzzlehunt(guildId: string) {
 			retry: () =>
 				run(async () => {
 					if (resource?.backend === 'postgres') {
-						await resource.model.retryPending();
+						const { model } = resource;
+						try {
+							await model.retryPending();
+						} catch (error) {
+							// The page shows these as save outcomes, not hunt-load errors.
+							if (!model.isPending && !model.failures.length)
+								throw error;
+						}
 					}
 				}),
 		});

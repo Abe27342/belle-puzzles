@@ -1,17 +1,16 @@
 import * as React from 'react';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
-import { SingleInputModal } from './singleInputModal';
+import { SingleInputModal, type EditDialogActions } from './singleInputModal';
 
-export interface EditNameModalProps {
+export interface EditNameModalProps extends EditDialogActions {
 	puzzleObj: Round | Puzzle;
 	puzzlehunt: IPuzzlehunt;
-	close: () => void;
 }
 
 export const EditNameModal: React.FC<EditNameModalProps> = ({
 	puzzleObj,
 	puzzlehunt,
-	close,
+	...dialog
 }) => {
 	return (
 		<SingleInputModal
@@ -19,7 +18,7 @@ export const EditNameModal: React.FC<EditNameModalProps> = ({
 			description={`Enter a new name for "${puzzleObj.name}"`}
 			placeholderText={`new ${puzzleObj.type} name`}
 			confirmText={'Change Name'}
-			close={close}
+			{...dialog}
 			processInput={(input) => {
 				if (!input) {
 					return {

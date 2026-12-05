@@ -1,18 +1,23 @@
 import * as React from 'react';
 import { Card, Button, Dialog, TextField } from '../../../fast';
-import { useMutationSubmission } from './useMutationSubmission';
 
 export type InputResult =
 	| { type: 'success' }
 	// displayMessage will be propagated to the user.
 	| { type: 'error'; displayMessage: string };
 
-export interface SingleInputModalProps {
+export interface EditDialogActions {
+	close(): void;
+	canSubmit: boolean;
+	/** Close on local acceptance; otherwise return the error to show in the form. */
+	submitEdit(edit: () => InputResult | void): string | undefined;
+}
+
+export interface SingleInputModalProps extends EditDialogActions {
 	title: string;
 	description: string;
 	placeholderText: string;
 	confirmText: string;
-	close: () => void;
 	processInput(input: string): InputResult;
 }
 
@@ -23,8 +28,9 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 	confirmText,
 	processInput,
 	close,
+	canSubmit,
+	submitEdit,
 }) => {
-	const submission = useMutationSubmission(close);
 	const [errorText, setErrorText] = React.useState<string | undefined>(
 		undefined
 	);
@@ -47,7 +53,7 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 			style={
 				{
 					'--dialog-width': '480px',
-					'--dialog-height': submission.dialogHeight ?? '320px',
+					'--dialog-height': '320px',
 				} as any /* these are custom properties on fast components */
 			}
 		>
@@ -60,7 +66,6 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 				<p>{description}</p>
 				<TextField
 					required={true}
-					disabled={submission.disabled}
 					style={{
 						...(!content && errorText ? errorStyles : {}),
 					}}
@@ -71,7 +76,6 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 					placeholder={placeholderText}
 					{...(content ? { value: content } : {})}
 				/>
-				{submission.status}
 				{errorText && (
 					<p
 						style={{
@@ -91,7 +95,6 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 						left: 'var(--card-padding)',
 					}}
 					onClick={close}
-					disabled={submission.dismissDisabled}
 				>
 					Cancel
 				</Button>
@@ -102,15 +105,10 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 						bottom: 'var(--card-padding)',
 						right: 'var(--card-padding)',
 					}}
-					onClick={() => {
-						submission.submit(() => {
-							const result = processInput(content);
-							if (result.type === 'error')
-								setErrorText(result.displayMessage);
-							return result;
-						});
-					}}
-					disabled={submission.disabled}
+					onClick={() =>
+						setErrorText(submitEdit(() => processInput(content)))
+					}
+					disabled={!canSubmit}
 				>
 					{confirmText}
 				</Button>

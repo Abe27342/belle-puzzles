@@ -37,7 +37,6 @@ import { loadPuzzlehunt } from './loadPuzzlehunt';
 import { Puzzles } from './puzzles';
 import { HuntRoute } from './huntRoute';
 import { WorkspaceRoute } from './workspace';
-import { EditNameModal } from './modals';
 
 vi.hoisted(() => {
 	vi.stubEnv('VITE_BELLE_BOT_BASE_URL', 'http://localhost:3000');
@@ -440,26 +439,24 @@ describe('Backend loading and lifecycle', () => {
 		await waitFor(() => expect(session.close).toHaveBeenCalledOnce());
 	});
 
-	it('retains the synchronous Fluid modal submission UX without awaiting flush', () => {
+	it('retains the synchronous Fluid modal submission UX without awaiting flush', async () => {
+		const service = backend();
+		service.select(fluid);
 		const session = fluidSession();
-		const close = vi.fn();
+		const { loadExistingPuzzlehunt } = await import(
+			'@belle-puzzles/puzzlehunt-model/fluid'
+		);
+		vi.mocked(loadExistingPuzzlehunt).mockResolvedValue(session);
 		const change = vi
 			.spyOn(session.puzzlehunt, 'changeName')
 			.mockImplementation(() => {});
 		const flush = vi.spyOn(session.puzzlehunt, 'flush');
-		render(
-			<EditNameModal
-				puzzleObj={session.puzzlehunt.getPuzzle(puzzleId)}
-				puzzlehunt={session.puzzlehunt}
-				close={close}
-			/>
-		);
-		fireEvent.change(screen.getByPlaceholderText('new puzzle name'), {
-			target: { value: 'Fluid rename' },
-		});
+		showSite(store);
+		await screen.findByText('Fluid Hunt');
+		edit('Change name', 'new puzzle name', 'Fluid rename');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
 		expect(change).toHaveBeenCalledOnce();
-		expect(close).toHaveBeenCalledOnce();
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(flush).not.toHaveBeenCalled();
 	});
 
@@ -664,19 +661,17 @@ describe('Live website and settlement', () => {
 		await screen.findByText('HTTP Hunt');
 		edit('Change name', 'new puzzle name', 'Retained rename');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
-		await screen.findByText(/Save outcome uncertain\. Retry/);
+		await screen.findByText(/Could not confirm the save/);
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		view.unmount();
 		expect(unsubscribe).toHaveBeenCalledTimes(2); // UI and live sync
 		service.onMetadata(async () => json({}, 503));
 		showSite(store);
-		await screen.findByText('Retry pending edits');
+		await screen.findByText('Retry save');
 		service.onCommand();
-		fireEvent.click(screen.getByText('Retry pending edits'));
+		fireEvent.click(screen.getByText('Retry save'));
 		await waitFor(() =>
-			expect(
-				screen.queryByText('Retry pending edits')
-			).not.toBeInTheDocument()
+			expect(screen.queryByText('Retry save')).not.toBeInTheDocument()
 		);
 		expect(service.commands).toHaveLength(2);
 		expect(service.commands[1]).toEqual(service.commands[0]);
@@ -723,9 +718,16 @@ describe('Live website and settlement', () => {
 		const service = backend();
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
+		edit('Change name', 'new puzzle name', 'Stale rename');
 		service.select({ ...postgres, name: 'Next hunt', huntId: id(9) });
 		fireEvent.focus(window);
 		await screen.findByText('Open selected hunt');
+		const submit = screen.getByRole('button', { name: 'Change Name' });
+		expect(submit).toBeDisabled();
+		fireEvent.click(submit);
+		expect(service.commands).toHaveLength(0);
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(screen.queryByText('Next hunt')).not.toBeInTheDocument();
 		expect(
 			service.fetch.mock.calls.filter(([url]) =>
@@ -769,7 +771,7 @@ describe('Live website and settlement', () => {
 		['Delete this puzzle', undefined, undefined, 'Delete'],
 		['Add a sibling puzzle', 'name', 'Added', 'Add puzzle'],
 	])(
-		'waits for settlement and disables duplicate %s submissions',
+		'closes %s immediately and reports saving on the hunt page',
 		async (menu, placeholder, value, submit) => {
 			const service = backend();
 			const response = deferred<Response>();
@@ -784,19 +786,20 @@ describe('Live website and settlement', () => {
 			const button = screen.getByRole('button', { name: submit });
 			fireEvent.click(button);
 			fireEvent.click(button);
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+			expect(screen.getByRole('status')).toHaveTextContent(
+				'Saving edits...'
+			);
 			await waitFor(() => expect(service.commands).toHaveLength(1));
-			expect(screen.getByRole('dialog')).toBeInTheDocument();
-			expect(button).toBeDisabled();
-			expect(screen.getByText('Cancel')).toBeDisabled();
 			fireEvent.focus(window);
 			expect(service.commands).toHaveLength(1);
-			fireEvent.keyUp(document, { key: 'Escape' });
-			expect(screen.getByRole('dialog')).toBeInTheDocument();
 			await act(async () => {
 				response.resolve(service.commit(service.commands[0]));
 			});
 			await waitFor(() =>
-				expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+				expect(
+					screen.queryByText('Saving edits...')
+				).not.toBeInTheDocument()
 			);
 			expect(service.commands).toHaveLength(1);
 			if (submit === 'Change Sheet ID') {
@@ -822,15 +825,19 @@ describe('Live website and settlement', () => {
 			target: { value: 'https://new.test' },
 		});
 		fireEvent.click(screen.getByRole('button', { name: 'Add puzzle' }));
-		await screen.findByText(/Save outcome uncertain\. Retry/);
+		await screen.findByText(/Could not confirm the save/);
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(screen.getByText('Once')).toBeInTheDocument();
 		fireEvent.click(screen.getByText('Leave hunt'));
 		await screen.findByText(/Settle pending edits before leaving/);
 		expect(screen.queryByText('Logged out page')).not.toBeInTheDocument();
 		expect(service.commands).toHaveLength(1);
 		service.onCommand();
-		fireEvent.click(screen.getByText('Retry pending edit'));
+		fireEvent.click(screen.getByText('Retry save'));
 		await waitFor(() =>
-			expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+			expect(
+				screen.queryByText(/Could not confirm the save/)
+			).not.toBeInTheDocument()
 		);
 		expect(service.commands).toHaveLength(2);
 		expect(service.commands[1]).toEqual(service.commands[0]);
@@ -855,22 +862,57 @@ describe('Live website and settlement', () => {
 		await screen.findByText('HTTP Hunt');
 		edit('Change name', 'new puzzle name', 'Rejected name');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
-		await screen.findByText('Save rejected. Rejected by server');
+		await screen.findByText('Save rejected: Rejected by server');
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(screen.getByText('Puzzle')).toBeInTheDocument();
-		expect(
-			screen.queryByText('Retry pending edit')
-		).not.toBeInTheDocument();
+		expect(screen.queryByText('Retry save')).not.toBeInTheDocument();
 		service.onCommand();
-		fireEvent.change(screen.getByPlaceholderText('new puzzle name'), {
-			target: { value: 'Accepted' },
-		});
+		edit('Change name', 'new puzzle name', 'Accepted');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
-		await waitFor(() =>
-			expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-		);
+		await waitFor(() => expect(service.commands).toHaveLength(2));
+		expect(screen.queryByText(/Save rejected/)).not.toBeInTheDocument();
 		expect(service.commands[1].commandId).not.toBe(
 			service.commands[0].commandId
 		);
+	});
+
+	it('removes an optimistic add if its retry is rejected, without requiring a hunt refresh', async () => {
+		const service = backend();
+		service.onCommand(async () => {
+			throw new Error('offline');
+		});
+		showSite(store);
+		await screen.findByText('HTTP Hunt');
+		edit('Add a sibling puzzle', 'name', 'New puzzle');
+		const add = screen.getByRole('button', { name: 'Add puzzle' });
+		fireEvent.click(add);
+		expect(
+			screen.getByText('All fields must be filled.')
+		).toBeInTheDocument();
+		expect(service.commands).toHaveLength(0);
+		fireEvent.change(screen.getByPlaceholderText('url'), {
+			target: { value: 'https://new.test' },
+		});
+		fireEvent.click(add);
+		await screen.findByText(/Could not confirm the save/);
+		expect(screen.getByText('New puzzle')).toBeInTheDocument();
+		service.onCommand(async () =>
+			json(
+				{ error: { code: 'conflict', message: 'Cannot add puzzle' } },
+				409
+			)
+		);
+		fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
+		await screen.findByText('Save rejected: Cannot add puzzle');
+		expect(screen.queryByText('New puzzle')).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', { name: 'Refresh' })
+		).not.toBeInTheDocument();
+		expect(service.commands[1]).toEqual(service.commands[0]);
+		edit('Change name', 'new puzzle name', 'Another edit');
+		expect(
+			screen.getByRole('button', { name: 'Change Name' })
+		).toBeEnabled();
 	});
 
 	it.each([401, 403, 404, 409, 503])(
@@ -944,7 +986,7 @@ describe('Live website and settlement', () => {
 		await screen.findByText('HTTP Hunt');
 		edit('Change name', 'new puzzle name', 'Retained rename');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
-		await screen.findByText(/Save outcome uncertain\. Retry/);
+		await screen.findByText(/Could not confirm the save/);
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		act(() => {
 			store.dispatch(logout());
@@ -966,7 +1008,7 @@ describe('Live website and settlement', () => {
 			);
 			setToken(store, 'renewed-token');
 		});
-		await screen.findByText('Retry pending edits');
+		await screen.findByText('Retry save');
 		await waitFor(() => {
 			expect(service.fetch.mock.calls.slice(count)).toMatchObject([
 				[
@@ -976,11 +1018,9 @@ describe('Live website and settlement', () => {
 			]);
 		});
 		service.onCommand();
-		fireEvent.click(screen.getByText('Retry pending edits'));
+		fireEvent.click(screen.getByText('Retry save'));
 		await waitFor(() =>
-			expect(
-				screen.queryByText('Retry pending edits')
-			).not.toBeInTheDocument()
+			expect(screen.queryByText('Retry save')).not.toBeInTheDocument()
 		);
 		expect(service.commands[1]).toEqual(service.commands[0]);
 		expect(service.fetch.mock.calls.at(-1)[1].headers).toMatchObject({

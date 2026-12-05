@@ -1,20 +1,20 @@
 import * as React from 'react';
 import { Card, Button, Dialog, TextField } from '../../../fast';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
-import { useMutationSubmission } from './useMutationSubmission';
+import type { EditDialogActions } from './singleInputModal';
 
-export interface EditNameModalProps {
+export interface EditNameModalProps extends EditDialogActions {
 	puzzleObj: Round | Puzzle;
 	puzzlehunt: IPuzzlehunt;
-	close: () => void;
 }
 
 export const SolveModal: React.FC<EditNameModalProps> = ({
 	puzzleObj,
 	puzzlehunt,
 	close,
+	canSubmit,
+	submitEdit,
 }) => {
-	const submission = useMutationSubmission(close);
 	const [errorText, setErrorText] = React.useState<string | undefined>(
 		undefined
 	);
@@ -37,7 +37,7 @@ export const SolveModal: React.FC<EditNameModalProps> = ({
 			style={
 				{
 					'--dialog-width': '480px',
-					'--dialog-height': submission.dialogHeight ?? '320px',
+					'--dialog-height': '320px',
 				} as any /* these are custom properties on fast components */
 			}
 		>
@@ -50,7 +50,6 @@ export const SolveModal: React.FC<EditNameModalProps> = ({
 				<p>Solve "{puzzleObj.name}"</p>
 				<TextField
 					required={true}
-					disabled={submission.disabled}
 					style={{
 						...(!content && errorText ? errorStyles : {}),
 					}}
@@ -61,7 +60,6 @@ export const SolveModal: React.FC<EditNameModalProps> = ({
 					placeholder={'Answer'}
 					{...(content ? { value: content } : {})}
 				/>
-				{submission.status}
 				{errorText && (
 					<p
 						style={{
@@ -81,7 +79,6 @@ export const SolveModal: React.FC<EditNameModalProps> = ({
 						left: 'var(--card-padding)',
 					}}
 					onClick={close}
-					disabled={submission.dismissDisabled}
 				>
 					Cancel
 				</Button>
@@ -97,11 +94,13 @@ export const SolveModal: React.FC<EditNameModalProps> = ({
 							setErrorText('Name must be filled.');
 							return;
 						}
-						submission.submit(() => {
-							puzzlehunt.solve(puzzleObj.id, content);
-						});
+						setErrorText(
+							submitEdit(() => {
+								puzzlehunt.solve(puzzleObj.id, content);
+							})
+						);
 					}}
-					disabled={submission.disabled}
+					disabled={!canSubmit}
 				>
 					Solve puzzle
 				</Button>
