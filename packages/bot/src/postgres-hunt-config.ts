@@ -20,29 +20,35 @@ function ids(value: string | undefined, name: string): string[] {
 	return [...new Set(result)];
 }
 
-function loopbackUrl(
+function connectionUrl(
 	value: string | undefined,
 	name: string,
-	protocols: string[]
+	protocols: string[],
+	allowRemoteDatabase = false
 ): URL {
 	let url: URL;
 	try {
 		url = new URL(value ?? '');
 	} catch {
-		throw new Error(`${name} must be an explicit loopback URL.`);
+		throw new Error(`${name} must be an explicit URL.`);
 	}
-	if (
-		!protocols.includes(url.protocol) ||
-		!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
-		url.search ||
-		url.hash
-	) {
-		throw new Error(
-			`${name} must use loopback without query overrides or fragments.`
-		);
+	if (protocols.includes(url.protocol) && url.hostname && !url.hash) {
+		if (allowRemoteDatabase && url.search === '?sslmode=verify-full')
+			return url;
+		if (
+			['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+			!url.search
+		)
+			return url;
 	}
-	return url;
+	throw new Error(
+		allowRemoteDatabase
+			? `${name} must use PostgreSQL on loopback or specify only ?sslmode=verify-full.`
+			: `${name} must use loopback without query overrides or fragments.`
+	);
 }
+
+export const hostedServicePath = '/puzzlehunt';
 
 export function readPuzzlehuntServiceToken(
 	environment: Readonly<Record<string, string | undefined>>
@@ -58,7 +64,8 @@ export function readPuzzlehuntServiceToken(
 
 /** DATABASE_URL alone never opts a bot into PostgreSQL. */
 export function readPostgresHuntConfiguration(
-	environment: Readonly<Record<string, string | undefined>>
+	environment: Readonly<Record<string, string | undefined>>,
+	cohostedPort?: number
 ): PostgresHuntConfiguration | undefined {
 	if (environment.POSTGRES_HUNT_GUILD_IDS === undefined) return undefined;
 	const guildIds = ids(
@@ -71,12 +78,16 @@ export function readPostgresHuntConfiguration(
 		)
 	);
 	if (!guildIds.length) return undefined;
-	loopbackUrl(environment.DATABASE_URL, 'DATABASE_URL', [
-		'postgres:',
-		'postgresql:',
-	]);
-	const service = loopbackUrl(
-		environment.PUZZLEHUNT_SERVICE_BASE_URL,
+	connectionUrl(
+		environment.DATABASE_URL,
+		'DATABASE_URL',
+		['postgres:', 'postgresql:'],
+		cohostedPort !== undefined
+	);
+	const service = connectionUrl(
+		cohostedPort === undefined
+			? environment.PUZZLEHUNT_SERVICE_BASE_URL
+			: `http://127.0.0.1:${cohostedPort}${hostedServicePath}`,
 		'PUZZLEHUNT_SERVICE_BASE_URL',
 		['http:', 'https:']
 	);

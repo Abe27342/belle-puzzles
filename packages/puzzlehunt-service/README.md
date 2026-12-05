@@ -89,20 +89,19 @@ connections on shutdown.
 
 ## Hosting with the Discord bot
 
-The service supports standalone hosting and co-hosting with the Discord bot in
-one container app instance. Separate processes or containers can share that
-instance using distinct listen ports: the bot defaults to `3000` and this service
-to `3001`. If setting `PORT`, scope it to each process/container rather than giving
-both listeners the same value. Ingress or a reverse proxy routes public requests
-to the appropriate listener.
+Build the bot and service into one image from the repository root:
 
-A combined Node host can instead mount `createPuzzlehuntApp` as an Express
-sub-application under a dedicated path on a shared HTTP server. The
-`@belle-puzzles/puzzlehunt-service/app` entry point exports the app factory,
-`createDiscordHuntAuthorizer`, and `PostgresHuntChangeFeed`. The host supplies the
-store, authorizer, change feed, and allowed origins, and owns listening and
-shutdown. This keeps domain and authorization behavior consistent across either
-hosting arrangement.
+```sh
+docker build --target combined -t belle-combined .
+```
+
+The combined host listens on `PORT` (default `3000`). Use the host origin for
+the bot metadata API and `/puzzlehunt` on that origin for the document API and
+SSE. Use `/liveness` to check that both the service and bot have started.
+
+Run one bot instance per guild. Set `POSTGRES_HUNT_GUILD_IDS` to the guilds
+that use PostgreSQL. For a remote database, `DATABASE_URL` must specify
+`?sslmode=verify-full` with no other query parameters.
 
 ## API and authorization
 

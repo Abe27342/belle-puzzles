@@ -10,3 +10,6 @@ vendor/penpa-edit
 
 **/local.settings.json
 .env
+**/*.local
+**/*.log
+infra/

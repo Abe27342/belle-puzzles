@@ -26,6 +26,9 @@ importers:
       '@belle-puzzles/puzzlehunt-model':
         specifier: workspace:0.0.1
         version: link:../puzzlehunt-model
+      '@belle-puzzles/puzzlehunt-service':
+        specifier: workspace:0.0.1
+        version: link:../puzzlehunt-service
       '@discordjs/rest':
         specifier: ^1.1.0
         version: 1.7.1
@@ -78,9 +81,6 @@ importers:
         specifier: ^9.0.0
         version: 9.0.1
     devDependencies:
-      '@belle-puzzles/puzzlehunt-service':
-        specifier: workspace:0.0.1
-        version: link:../puzzlehunt-service
       '@types/async':
         specifier: ^3.2.20
         version: 3.2.25

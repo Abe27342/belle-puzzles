@@ -22,6 +22,7 @@
 	},
 	"dependencies": {
 		"@belle-puzzles/puzzlehunt-model": "workspace:0.0.1",
+		"@belle-puzzles/puzzlehunt-service": "workspace:0.0.1",
 		"@discordjs/rest": "^1.1.0",
 		"@fluid-experimental/tree": "^1.2.7",
 		"@fluidframework/azure-client": "^1.0.1",
@@ -41,7 +42,6 @@
 		"uuid": "^9.0.0"
 	},
 	"devDependencies": {
-		"@belle-puzzles/puzzlehunt-service": "workspace:0.0.1",
 		"@types/async": "^3.2.20",
 		"@types/debug": "^4.1.5",
 		"@types/cors": "^2.8.13",

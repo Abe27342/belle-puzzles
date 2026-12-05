@@ -1,28 +1,9 @@
 import './register-env/index.js';
-import { createClient } from './client.js';
-import { createPuzzlehuntProvider } from './puzzlehunt-provider.js';
+import { createConfiguredBot } from './configured-bot.js';
 import { exposeBelleBotApi } from './api.js';
 import { bootBot } from './startup.js';
-import { createPostgresHuntBackend } from './postgres-hunt.js';
 
-const postgresHunt = createPostgresHuntBackend(
-	process.env,
-	async (guildId) => {
-		const guild = await client.guilds.fetch(guildId);
-		await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
-		return guild;
-	},
-	(error, scope) =>
-		console.error('Durable integration worker failed.', scope, error)
-);
-const puzzlehuntProvider = createPuzzlehuntProvider(postgresHunt?.documents);
-const client = createClient({
-	token: process.env.DISCORD_TOKEN,
-	puzzlehuntProvider,
-	postgresHunt,
-	allowList: process.env.GUILD_ALLOW_LIST?.split(',').map((id) => id.trim()),
-	blockList: process.env.GUILD_BLOCK_LIST?.split(',').map((id) => id.trim()),
-});
+const client = createConfiguredBot();
 
 // Error Handling
 process.on('uncaughtException', (err) => {

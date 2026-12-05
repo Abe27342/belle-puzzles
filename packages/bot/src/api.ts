@@ -48,17 +48,18 @@ export function createBelleBotApi(
 	authorize: (
 		token: string,
 		guild: Guild
-	) => Promise<boolean> = authorizeMember
+	) => Promise<boolean> = authorizeMember,
+	allowedOrigins: readonly string[] = [
+		'https://localhost:9000',
+		'http://localhost:9000',
+		'https://purple-smoke-08a64b310.1.azurestaticapps.net',
+		'https://belle-puzzles.com',
+	]
 ): express.Express {
 	const app = express();
 	app.use(
 		cors({
-			origin: [
-				'https://localhost:9000',
-				'http://localhost:9000',
-				'https://purple-smoke-08a64b310.1.azurestaticapps.net',
-				'https://belle-puzzles.com',
-			],
+			origin: [...allowedOrigins],
 		})
 	);
 	// See https://learn.microsoft.com/en-us/azure/container-apps/health-probes?tabs=arm-template
