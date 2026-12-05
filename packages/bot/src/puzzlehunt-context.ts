@@ -125,7 +125,7 @@ export async function resolveHuntDescriptor(
 	} catch (error) {
 		throw new HuntContextError(
 			409,
-			'PostgreSQL hunt setup is incomplete. Inspect the database and Discord resources; do not rerun /create.',
+			'PostgreSQL hunt setup is incomplete. Inspect the database and Discord resources to troubleshoot.',
 			{ cause: error }
 		);
 	}
@@ -171,7 +171,9 @@ export async function openHuntContext(
 		address,
 		(puzzlehunt) => {
 			console.log(
-				`Listening for Fluid changes in hunt ${descriptor.name}.`
+				`Opening file ${JSON.stringify(
+					address
+				)} and listening for changes.`
 			);
 			const getGuild = () => client.guilds.cache.get(puzzlehunt.guildId);
 			const viewChangeHandler = makeViewChangeHandler(

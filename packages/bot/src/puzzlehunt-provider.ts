@@ -18,18 +18,17 @@ export type HuntAddress =
  * Owns cached models and their backend-specific resources.
  *
  * @remarks
- * Fluid sessions and HTTP `PuzzlehuntModel`s remain distinct: an HTTP model is
- * not an `IPuzzlehuntSession`. HTTP cache keys include backend, guild, and hunt;
- * concurrent initial loads share a promise. Before commands/channel events,
- * settlement and refresh use the model's existing queue, without SSE.
+ * This helps ensure the bot process maintains a single puzzlehunt model instance per hunt.
+ * That's important for Fluid in order to make sure discord/google sheets sync happens at most once,
+ * since those synchronizations involve listening to model state changes.
  *
- * Uncertain HTTP writes retain their original command IDs and block later
- * mutations on that model. They are never automatically evicted or reconstructed
- * as new commands. The cache is process-local, not a persisted command queue.
+ * Once migration to the postgres model is complete, this wouldn't really be necessary, since the bot
+ * could directly subscribe to Postgres backend updates on the relevant tables.
  *
- * Closing stops new loads, flushes models, and releases owned Fluid sessions.
- * Settlement failures are surfaced, including retained IDs for uncertain writes;
- * shutdown never automatically retries an uncertain command.
+ * However it'll probably still be useful to keep around so that bot edits are quicker: commands like /add_puzzle
+ * are still most naturally implemented using an open puzzlehunt model rather than work directly with the database
+ * (as that is the value of the abstraction), and creating a new puzzlehunt model repeatedly rather than just keeping
+ * one tracked in memory and updating it is more efficient.
  */
 export interface IPuzzlehuntProvider {
 	getPuzzlehunt(

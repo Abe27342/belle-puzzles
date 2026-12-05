@@ -36,11 +36,13 @@ export const syncAll: Command = {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 		}
 		await interaction.editReply(
-			'Re-syncing all discord state to reflect the puzzle hunt. This may take a while...'
+			'Re-syncing all discord state to reflect the database. This may take a while...'
 		);
 		if (context.address.backend === 'postgres') {
 			const client = interaction.client as BelleBotClient;
-			const postgres = client.getPostgresHuntForGuild(interaction.guildId);
+			const postgres = client.getPostgresHuntForGuild(
+				interaction.guildId
+			);
 			if (!postgres || !client.isGuildAllowed(interaction.guildId)) {
 				throw new HuntContextError(
 					403,

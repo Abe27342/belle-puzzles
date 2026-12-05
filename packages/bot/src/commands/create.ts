@@ -131,180 +131,164 @@ export const create: Command = {
 		const [, googleFolderId] = match;
 		let scope: HuntScope | undefined;
 		let configurationCommandId: string | undefined;
-		try {
-			if (postgres) {
-				const listing = await postgres.documents.list(guild.id);
-				if (listing.hunts.length > 1) {
+		if (postgres) {
+			const listing = await postgres.documents.list(guild.id);
+			if (listing.hunts.length > 1) {
+				throw new Error(
+					'Existing or partial PostgreSQL hunts require inspection; refusing replacement.'
+				);
+			}
+			for (const hunt of listing.hunts) {
+				const existing = await postgres.documents.read({
+					guildId: snowflake(guild.id),
+					huntId: hunt.huntId,
+				});
+				if (
+					!hunt.active ||
+					existing.revision !== 0 ||
+					Object.keys(existing.document.nodes).length ||
+					Object.keys(existing.document.configuration).length
+				) {
 					throw new Error(
-						'Existing or partial PostgreSQL hunts require inspection; refusing replacement.'
+						'Only one untouched, unconfigured empty initializer seed may precede /create.'
 					);
 				}
-				for (const hunt of listing.hunts) {
-					const existing = await postgres.documents.read({
-						guildId: snowflake(guild.id),
-						huntId: hunt.huntId,
-					});
-					if (
-						!hunt.active ||
-						existing.revision !== 0 ||
-						Object.keys(existing.document.nodes).length ||
-						Object.keys(existing.document.configuration).length
-					) {
-						throw new Error(
-							'Only one untouched, unconfigured empty initializer seed may precede /create.'
-						);
-					}
-				}
-				// Recording the folder in the initial document distinguishes a partial create
-				// from the initializer's untouched seed, even if the HTTP response is lost.
-				scope = await postgres.documents.create(guild.id, {
-					name: interaction.options.getString(NAME_ARG),
-					configuration: { googleFolderId },
-				});
 			}
+			// Recording the folder in the initial document distinguishes a partial create
+			// from the initializer's untouched seed, even if the HTTP response is lost.
+			scope = await postgres.documents.create(guild.id, {
+				name: interaction.options.getString(NAME_ARG),
+				configuration: { googleFolderId },
+			});
+		}
 
-			const [adminChannel, indexChannel, logCategory, allPuzzlesRole] =
-				await settleResources([
-					guild.channels.create({
-						name: PUZZLE_ADMIN_CHANNEL,
-						permissionOverwrites: [
-							{
-								id: interaction.guild.id,
-								deny: [PermissionsBitField.Flags.ViewChannel],
-								type: OverwriteType.Role,
-							},
-							{
-								id: interaction.client.user,
-								allow: [PermissionsBitField.Flags.ViewChannel],
-								type: OverwriteType.Member,
-							},
-						],
-					}),
-					guild.channels.create({
-						type: ChannelType.GuildCategory,
-						name: 'Puzzle Index',
-					}),
-					guild.channels.create({
-						type: ChannelType.GuildCategory,
-						name: 'Logs',
-					}),
-					guild.roles.create({
-						name: 'All Puzzles',
-						mentionable: false,
-					}),
-				]);
-
-			const [addSolveChannel, updateChannel] = await settleResources([
+		const [adminChannel, indexChannel, logCategory, allPuzzlesRole] =
+			await settleResources([
 				guild.channels.create({
-					name: 'puzzle-add-solves',
+					name: PUZZLE_ADMIN_CHANNEL,
 					permissionOverwrites: [
 						{
 							id: interaction.guild.id,
-							deny: [PermissionsBitField.Flags.SendMessages],
+							deny: [PermissionsBitField.Flags.ViewChannel],
 							type: OverwriteType.Role,
 						},
 						{
 							id: interaction.client.user,
-							allow: [PermissionsBitField.Flags.SendMessages],
+							allow: [PermissionsBitField.Flags.ViewChannel],
 							type: OverwriteType.Member,
 						},
 					],
-					parent: logCategory,
 				}),
 				guild.channels.create({
-					name: 'puzzle-updates',
-					permissionOverwrites: [
-						{
-							id: interaction.guild.id,
-							deny: [PermissionsBitField.Flags.SendMessages],
-							type: OverwriteType.Role,
-						},
-						{
-							id: interaction.client.user,
-							allow: [PermissionsBitField.Flags.SendMessages],
-							type: OverwriteType.Member,
-						},
-					],
-					parent: logCategory,
+					type: ChannelType.GuildCategory,
+					name: 'Puzzle Index',
+				}),
+				guild.channels.create({
+					type: ChannelType.GuildCategory,
+					name: 'Logs',
+				}),
+				guild.roles.create({
+					name: 'All Puzzles',
+					mentionable: false,
 				}),
 			]);
 
-			if (postgres) {
-				configurationCommandId = crypto.randomUUID();
-				await postgres.documents.submit(scope, {
-					commandId: configurationCommandId,
-					command: {
-						type: 'update-configuration',
-						configuration: {
-							googleFolderId,
-							indexId: snowflake(indexChannel.id),
-							allPuzzlesRoleId: snowflake(allPuzzlesRole.id),
-							loggingChannelIds: {
-								puzzleAdd: snowflake(addSolveChannel.id),
-								puzzleSolve: snowflake(addSolveChannel.id),
-								puzzleStatusUpdate: snowflake(updateChannel.id),
-							},
+		const [addSolveChannel, updateChannel] = await settleResources([
+			guild.channels.create({
+				name: 'puzzle-add-solves',
+				permissionOverwrites: [
+					{
+						id: interaction.guild.id,
+						deny: [PermissionsBitField.Flags.SendMessages],
+						type: OverwriteType.Role,
+					},
+					{
+						id: interaction.client.user,
+						allow: [PermissionsBitField.Flags.SendMessages],
+						type: OverwriteType.Member,
+					},
+				],
+				parent: logCategory,
+			}),
+			guild.channels.create({
+				name: 'puzzle-updates',
+				permissionOverwrites: [
+					{
+						id: interaction.guild.id,
+						deny: [PermissionsBitField.Flags.SendMessages],
+						type: OverwriteType.Role,
+					},
+					{
+						id: interaction.client.user,
+						allow: [PermissionsBitField.Flags.SendMessages],
+						type: OverwriteType.Member,
+					},
+				],
+				parent: logCategory,
+			}),
+		]);
+
+		if (postgres) {
+			configurationCommandId = crypto.randomUUID();
+			await postgres.documents.submit(scope, {
+				commandId: configurationCommandId,
+				command: {
+					type: 'update-configuration',
+					configuration: {
+						googleFolderId,
+						indexId: snowflake(indexChannel.id),
+						allPuzzlesRoleId: snowflake(allPuzzlesRole.id),
+						loggingChannelIds: {
+							puzzleAdd: snowflake(addSolveChannel.id),
+							puzzleSolve: snowflake(addSolveChannel.id),
+							puzzleStatusUpdate: snowflake(updateChannel.id),
 						},
 					},
-				});
-				const active = await postgres.documents.readActive(guild.id);
-				if (active.huntId !== scope.huntId) {
-					throw new Error(
-						'Active selection changed during creation; inspect before publishing a pin.'
-					);
-				}
-				const marker: PostgresHuntPin = {
-					version: 1,
-					backend: 'postgres',
-					guildId: guild.id,
-				};
-				const message = await adminChannel.send(JSON.stringify(marker));
-				await message.pin();
-				await interaction.editReply('Puzzle hunt created!');
-				return;
+				},
+			});
+			const active = await postgres.documents.readActive(guild.id);
+			if (active.huntId !== scope.huntId) {
+				throw new Error(
+					'Active selection changed during creation; inspect before publishing a pin.'
+				);
 			}
-
-			const { id, session } = await createNewPuzzlehunt(
-				makeFluidClient(),
-				interaction.guild.id,
-				{
-					puzzleAdd: addSolveChannel.id,
-					puzzleSolve: addSolveChannel.id,
-					puzzleStatusUpdate: updateChannel.id,
-				}
-			);
-			try {
-				await session.puzzlehunt.flush();
-			} finally {
-				session.close();
-			}
-
-			const context: SerializedPuzzlehuntContext = {
-				name: interaction.options.getString(NAME_ARG),
-				indexId: indexChannel.id,
-				fluidFileId: id,
-				googleFolderId,
-				allPuzzlesRoleId: allPuzzlesRole.id,
+			const marker: PostgresHuntPin = {
+				version: 1,
+				backend: 'postgres',
+				guildId: guild.id,
 			};
-			// TODO: Maybe explain this better with starter message.
-			const message = await adminChannel.send(JSON.stringify(context));
+			const message = await adminChannel.send(JSON.stringify(marker));
 			await message.pin();
-
 			await interaction.editReply('Puzzle hunt created!');
-		} catch (error) {
-			if (!postgres) throw error;
-			throw new HuntContextError(
-				409,
-				`PostgreSQL creation did not complete${
-					scope ? ` (hunt ${scope.huntId})` : ''
-				}. ` +
-					(configurationCommandId
-						? `Configuration command ID: ${configurationCommandId}. `
-						: '') +
-					'Setup may be partial or the service outcome uncertain. Inspect the database, admin channel, and bot logs; do not rerun /create. ' +
-					(error instanceof Error ? error.message : ''),
-				{ cause: error }
-			);
+			return;
 		}
+
+		const { id, session } = await createNewPuzzlehunt(
+			makeFluidClient(),
+			interaction.guild.id,
+			{
+				puzzleAdd: addSolveChannel.id,
+				puzzleSolve: addSolveChannel.id,
+				puzzleStatusUpdate: updateChannel.id,
+			}
+		);
+		try {
+			await session.puzzlehunt.flush();
+		} finally {
+			session.close();
+		}
+
+		const context: SerializedPuzzlehuntContext = {
+			name: interaction.options.getString(NAME_ARG),
+			indexId: indexChannel.id,
+			fluidFileId: id,
+			googleFolderId,
+			allPuzzlesRoleId: allPuzzlesRole.id,
+		};
+		// TODO: Maybe explain this better with starter message.
+		const message = await adminChannel.send(JSON.stringify(context));
+		await message.pin();
+
+		await interaction.editReply('Puzzle hunt created!');
 	},
 };

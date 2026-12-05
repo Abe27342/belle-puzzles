@@ -82,7 +82,7 @@ export function createBelleBotApi(
 		const guild = client.guilds.cache.get(req.params.guildId);
 		if (!guild || !client.isGuildAllowed(guild.id)) {
 			res.status(404).json({
-				body: 'Puzzlehunt not found: no matching authorized guild',
+				body: 'Puzzlehunt not found: no matching guild',
 			});
 			return;
 		}
