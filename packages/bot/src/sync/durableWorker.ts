@@ -69,7 +69,7 @@ export interface DurableIntegrationWorkerOptions {
 	readonly createSheet?: typeof createGoogleSheet;
 }
 
-const maxConcurrentSheetJobs = 3;
+export const maxConcurrentSheetJobs = 5;
 
 const asError = (error: unknown): Error =>
 	error instanceof Error ? error : new Error(String(error));

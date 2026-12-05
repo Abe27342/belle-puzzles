@@ -23,6 +23,7 @@ import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/post
 import { MockDiscord } from './mockDiscord.js';
 import {
 	createDurableIntegrationWorker,
+	maxConcurrentSheetJobs,
 	type DurableIntegrationWorker,
 	type DurableIntegrationWorkerOptions,
 } from '../sync/durableWorker.js';
@@ -398,10 +399,10 @@ describe('Durable integration worker', () => {
 		).toEqual([]);
 	});
 
-	it('runs up to three sheet copies alongside Discord and saves out-of-order results to their puzzles', async () => {
+	it('limits concurrent sheet copies alongside Discord and saves out-of-order results to their puzzles', async () => {
 		const instance = worker();
 		await instance.reconcile();
-		const batch = await queueSheetBatch(4);
+		const batch = await queueSheetBatch(maxConcurrentSheetJobs + 1);
 		const pass = instance.reconcile();
 		try {
 			await vi.waitFor(async () => {
@@ -409,15 +410,15 @@ describe('Durable integration worker', () => {
 				for (const { id } of batch.nodes) {
 					expect(nodes[id].discord).toBeDefined();
 				}
-				expect(batch.copies.size).toBe(3);
+				expect(batch.copies.size).toBe(maxConcurrentSheetJobs);
 			});
 			expect(database.pool.idleCount).toBe(1);
 			expect(messages()).toHaveLength(1); // Only the pre-batch puzzle.
-			const [first, second, third] = [...batch.copies.values()];
-			third.finish();
-			await vi.waitFor(() => expect(batch.copies.size).toBe(4));
-			second.finish();
-			first.finish();
+			const started = [...batch.copies.values()];
+			started[started.length - 1].finish();
+			await vi.waitFor(() =>
+				expect(batch.copies.size).toBe(batch.nodes.length)
+			);
 		} finally {
 			batch.releaseAll();
 			await pass;
@@ -426,7 +427,7 @@ describe('Durable integration worker', () => {
 		for (const { id, name } of batch.nodes) {
 			expect(nodes[id]).toHaveProperty('sheetId', `sheet-${name}`);
 		}
-		expect(createSheet).toHaveBeenCalledTimes(4);
+		expect(createSheet).toHaveBeenCalledTimes(batch.nodes.length);
 		expect(messages().slice(1)).toEqual(
 			batch.nodes.map(
 				({ name }) => `New puzzle unlocked in round "Round": "${name}".`
@@ -438,12 +439,14 @@ describe('Durable integration worker', () => {
 	it('joins a running pass and drains every started copy on shutdown without admitting another', async () => {
 		const instance = worker();
 		await instance.reconcile();
-		const batch = await queueSheetBatch(4);
+		const batch = await queueSheetBatch(maxConcurrentSheetJobs + 1);
 		const retryError = new Error('Retry bookkeeping unavailable');
 		vi.spyOn(integrations, 'failJob').mockRejectedValueOnce(retryError);
 		const pass = instance.reconcile();
 		try {
-			await vi.waitFor(() => expect(batch.copies.size).toBe(3));
+			await vi.waitFor(() =>
+				expect(batch.copies.size).toBe(maxConcurrentSheetJobs)
+			);
 			expect(instance.reconcile()).toBe(pass);
 			let stopped = false;
 			const stopping = instance.stop().then(() => {
@@ -465,7 +468,7 @@ describe('Durable integration worker', () => {
 			batch.releaseAll();
 			await pass;
 		}
-		expect(createSheet).toHaveBeenCalledTimes(3);
+		expect(createSheet).toHaveBeenCalledTimes(maxConcurrentSheetJobs);
 		expect(errors).toContain(retryError);
 	});
 
