@@ -1,6 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PostgresPuzzlehuntStore } from '@belle-puzzles/puzzlehunt-model/postgres';
 import type { HuntDatabasePool } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { initializePuzzlehuntDatabase } from '../../scripts/initialize.js';
 
@@ -12,13 +11,12 @@ afterEach(async () => {
 	await database.close();
 });
 
-function fixture(onQuery?: (text: string) => void) {
+function fixture() {
 	const connection = {
 		async query<Row extends Record<string, unknown>>(
 			text: string,
 			values?: unknown[]
 		) {
-			onQuery?.(text);
 			// PGlite uses a separate batch API for the schema's multiple statements.
 			if (text.includes('CREATE TABLE')) {
 				await database.exec(text);
@@ -31,80 +29,56 @@ function fixture(onQuery?: (text: string) => void) {
 	const pool = {
 		connect: vi.fn(async () => connection),
 	} satisfies HuntDatabasePool;
-	return { connection, pool, store: new PostgresPuzzlehuntStore(pool) };
+	return { connection, pool };
 }
 
 describe('Puzzlehunt database initialization', { timeout: 10000 }, () => {
-	it('creates a selected empty hunt ready for commands and revision reads', async () => {
-		const { pool, store } = fixture();
-		const scope = await initializePuzzlehuntDatabase(
-			pool,
-			'123456789012345678',
-			"My guild's hunt"
-		);
-		expect(await store.readActive(scope.guildId)).toEqual({
-			...scope,
-			schemaVersion: 1,
-			revision: 0,
-			document: { name: "My guild's hunt", configuration: {}, nodes: {} },
-		});
-		const node = {
-			id: '00000000-0000-4000-8000-000000000001',
-			type: 'round' as const,
-			name: 'Round',
-			url: '',
-		};
-		const result = await store.submit(scope, {
-			commandId: '00000000-0000-4000-8000-000000000002',
-			command: { type: 'add', nodes: [node] },
-		});
-		expect(result.snapshot.document.nodes[node.id]).toMatchObject(node);
-		expect(await store.readRevision(scope)).toBe(1);
-		expect(await store.readUpdates(scope, 0)).toMatchObject({
-			type: 'delta',
-			delta: {
-				revision: 1,
-				upsertNodes: [expect.objectContaining(node)],
-			},
-		});
+	it('creates the schema without seeding a hunt or an active selection', async () => {
+		const { pool, connection } = fixture();
+		await initializePuzzlehuntDatabase(pool);
+
+		expect((await database.query('SELECT * FROM hunts')).rows).toEqual([]);
+		expect(
+			(await database.query('SELECT * FROM active_hunts')).rows
+		).toEqual([]);
+		expect(connection.release).toHaveBeenCalledOnce();
 	});
 
 	it('rejects reinitialization without changing existing hunts or selection', async () => {
-		const { pool, store } = fixture();
-		const scope = await initializePuzzlehuntDatabase(pool, '123', 'Hunt');
-		await store.submit(scope, {
-			commandId: '00000000-0000-4000-8000-000000000002',
-			command: {
-				type: 'add',
-				nodes: [
-					{
-						id: '00000000-0000-4000-8000-000000000001',
-						type: 'round',
-						name: 'Existing round',
-						url: '',
-					},
-				],
-			},
-		});
-		const before = await store.readActive(scope.guildId);
-		await expect(
-			initializePuzzlehuntDatabase(pool, '456', 'Another hunt')
-		).rejects.toThrow('already exists');
-		expect(await store.readActive(scope.guildId)).toEqual(before);
-		expect((await database.query('SELECT id FROM hunts')).rows).toEqual([
-			{ id: scope.huntId },
-		]);
+		const { pool } = fixture();
+		await initializePuzzlehuntDatabase(pool);
+		const huntId = '00000000-0000-4000-8000-000000000001';
+		await database.query(
+			'INSERT INTO hunts (id, guild_id, name, schema_version) VALUES ($1, $2, $3, 1)',
+			[huntId, '123', 'Existing hunt']
+		);
+		await database.query(
+			'INSERT INTO active_hunts (guild_id, hunt_id) VALUES ($1, $2)',
+			['123', huntId]
+		);
+		const before = (await database.query('SELECT * FROM hunts')).rows;
+
+		await expect(initializePuzzlehuntDatabase(pool)).rejects.toThrow(
+			'already exists'
+		);
+		expect((await database.query('SELECT * FROM hunts')).rows).toEqual(
+			before
+		);
+		expect(
+			(await database.query('SELECT * FROM active_hunts')).rows
+		).toEqual([{ guild_id: '123', hunt_id: huntId }]);
 	});
 
-	it('rolls back schema and hunt creation together if selection fails', async () => {
-		const { pool, connection } = fixture((text) => {
-			if (text.startsWith('INSERT INTO active_hunts')) {
-				throw new Error('Selection failed.');
-			}
-		});
-		await expect(
-			initializePuzzlehuntDatabase(pool, '123', 'Hunt')
-		).rejects.toThrow('Selection failed.');
+	it('rolls back earlier DDL if a later table already exists', async () => {
+		const { pool, connection } = fixture();
+		await database.exec(`
+			CREATE TABLE active_hunts (marker text);
+			INSERT INTO active_hunts VALUES ('keep');
+		`);
+
+		await expect(initializePuzzlehuntDatabase(pool)).rejects.toThrow(
+			'already exists'
+		);
 		expect(connection.release).toHaveBeenCalledOnce();
 		expect(
 			(
@@ -113,27 +87,9 @@ describe('Puzzlehunt database initialization', { timeout: 10000 }, () => {
 					 WHERE table_schema = 'public'`
 				)
 			).rows
-		).toEqual([]);
-		const retry = fixture();
-		const scope = await initializePuzzlehuntDatabase(
-			retry.pool,
-			'123',
-			'Hunt'
-		);
-		expect(await retry.store.readActive('123')).toMatchObject(scope);
+		).toEqual([{ table_name: 'active_hunts' }]);
+		expect(
+			(await database.query('SELECT * FROM active_hunts')).rows
+		).toEqual([{ marker: 'keep' }]);
 	});
-
-	it.each([
-		['not-a-guild', 'Hunt'],
-		['123', ' '],
-	])(
-		'rejects invalid setup arguments before connecting (%s, %s)',
-		async (guildId, name) => {
-			const { pool } = fixture();
-			await expect(
-				initializePuzzlehuntDatabase(pool, guildId, name)
-			).rejects.toThrow();
-			expect(pool.connect).not.toHaveBeenCalled();
-		}
-	);
 });

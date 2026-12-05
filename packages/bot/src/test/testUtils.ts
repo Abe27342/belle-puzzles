@@ -202,10 +202,10 @@ export function loadPuzzlehunt(
 		adminMessage.content
 	);
 	expect(puzzlehuntContext.fluidFileId).toBeDefined();
-	return puzzlehuntProvider.getPuzzlehunt(
-		puzzlehuntContext.fluidFileId,
-		() => {}
-	);
+	return puzzlehuntProvider.getPuzzlehunt({
+		backend: 'fluid',
+		fluidFileId: puzzlehuntContext.fluidFileId,
+	});
 }
 
 export function expectParentChild(parent: Round, child: DocumentNode) {
