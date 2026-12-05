@@ -22,3 +22,6 @@ CLIENT_ID=<local-discord-application-id>
 VITE_BELLE_BOT_CLIENT_ID=<same-local-discord-application-id>
 DISCORD_TOKEN=<local-test-bot-token>
 ```
+
+With PostgreSQL running and the [database initialized](../puzzlehunt-service/README.md#set-up-a-new-database),
+select **Launch Discord Bot + Puzzlehunt Service (PostgreSQL)** in VS Code and press F5.

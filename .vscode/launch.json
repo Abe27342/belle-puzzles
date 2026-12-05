@@ -23,6 +23,16 @@
 		{
 			"type": "node",
 			"request": "launch",
+			"name": "Local puzzlehunt-service",
+			"preLaunchTask": "npm: build:puzzlehunt-service",
+			"program": "${workspaceFolder}/packages/puzzlehunt-service/dist/src/index.js",
+			"env": { "HOST": "127.0.0.1", "PORT": "3001" },
+			"skipFiles": ["<node_internals>/**"],
+			"presentation": { "hidden": true }
+		},
+		{
+			"type": "node",
+			"request": "launch",
 			"name": "Deploy Commands",
 			"skipFiles": ["<node_internals>/**"],
 			"program": "${workspaceFolder}\\packages\\bot\\scripts\\deploy-commands.js",
@@ -120,6 +130,11 @@
 		}
 	],
 	"compounds": [
+		{
+			"name": "Launch Discord Bot + Puzzlehunt Service (PostgreSQL)",
+			"configurations": ["Local puzzlehunt-service", "Launch Discord Bot"],
+			"stopAll": true
+		},
 		{
 			"name": "Debug Current Test File (puzzlehunt-model)",
 			"configurations": [
