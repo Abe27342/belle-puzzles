@@ -422,7 +422,10 @@ describe('Backend loading and lifecycle', () => {
 			const service = backend();
 			service.metadata.mockResolvedValueOnce(json(fluid));
 			const session = fluidSession();
-			vi.mocked(loadExistingPuzzlehunt).mockResolvedValue(session);
+			const loaded = deferred<IPuzzlehuntSession>();
+			vi.mocked(loadExistingPuzzlehunt)
+				.mockClear()
+				.mockReturnValue(loaded.promise);
 			const change = vi
 				.spyOn(session.puzzlehunt, 'changeName')
 				.mockImplementation(() => {});
@@ -431,16 +434,25 @@ describe('Backend loading and lifecycle', () => {
 				.spyOn(session.puzzlehunt, 'flush')
 				.mockReturnValue(flushed.promise);
 			const view = showSite(store);
-			await screen.findByText('Fluid Hunt');
-			expect(loadExistingPuzzlehunt).toHaveBeenCalledWith(
-				{},
-				fluid.fluidFileId
+			await waitFor(() =>
+				expect(loadExistingPuzzlehunt).toHaveBeenCalledWith(
+					{},
+					fluid.fluidFileId
+				)
 			);
+			expect(screen.getByText('Loading hunt')).toBeInTheDocument();
+			expect(screen.queryByText('Fluid Hunt')).not.toBeInTheDocument();
+			// Settle the model-change effect that resets editing UI before opening it.
+			await act(async () => loaded.resolve(session));
+			expect(screen.getByText('Fluid Hunt')).toBeInTheDocument();
 			edit('Change name', 'new puzzle name', 'Fluid rename');
 			fireEvent.click(
 				screen.getByRole('button', { name: 'Change Name' })
 			);
-			expect(change).toHaveBeenCalledOnce();
+			expect(change).toHaveBeenCalledExactlyOnceWith(
+				session.puzzlehunt.getPuzzle(puzzleId),
+				'Fluid rename'
+			);
 			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 			expect(flush).not.toHaveBeenCalled();
 			view.unmount();
