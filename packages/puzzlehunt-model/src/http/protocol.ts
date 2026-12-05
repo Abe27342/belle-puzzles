@@ -233,6 +233,7 @@ export const huntCommandUpdateResultSchema: z.ZodType<HuntCommandUpdateResult> =
 		);
 
 export const huntRevisionNotificationSchema = z.object({
+	guildId: snowflake.optional(),
 	huntId: id,
 	revision: integer,
 });
