@@ -25,7 +25,3 @@ DISCORD_TOKEN=<local-test-bot-token>
 
 With PostgreSQL running and the [database initialized](../puzzlehunt-service/README.md#set-up-a-new-database),
 select **Launch Discord Bot + Puzzlehunt Service (PostgreSQL)** in VS Code and press F5.
-
-When a command adds several puzzles, the PostgreSQL worker provisions up to five
-Google Sheets at a time alongside serial, parent-first Discord provisioning. It
-waits for those jobs before delivering the hunt's ordered log messages.
