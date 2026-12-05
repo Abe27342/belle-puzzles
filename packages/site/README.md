@@ -52,9 +52,9 @@ The persistent full-stack VS Code launch recipe is a separate layer.
 
 ### Refreshing and saving
 
-The open hunt updates live, including solves and newly provisioned channels and
-spreadsheets. Returning to the tab checks whether the guild's active hunt has changed;
-live updates never switch you to a different hunt.
+The site opens the active hunt for the guild in the URL, using the same cached
+bot lookup for both backends. The open hunt updates live, including solves and
+newly provisioned channels and spreadsheets.
 
 Valid edits appear immediately and the dialog closes. The hunt page shows save
 status. If the service rejects an edit, the change is undone and the reason is
@@ -62,12 +62,9 @@ shown. If the save can't be confirmed, the change stays visible: use **Retry sav
 to retry the original command rather than submitting the edit again.
 
 Pending edits block in-app navigation/logout and warn before closing or reloading
-the tab. **Keep the tab open**: confirming a reload/close loses the ability to retry
-an uncertain save safely. If you need to sign in again, use the same account and
-reopen the original guild in the same tab to retry pending edits. Do not reload to
-resolve an uncertain save.
-When the active hunt changes, use **Open selected hunt** after pending edits finish.
-Login and service errors are displayed on the page.
+the tab. **Keep the hunt open** to retry an uncertain save. The retry is kept
+only in the open model; it does not survive a reload, logout, or switch to
+another hunt. Reopening reads the server's state.
 
 ## Running against a local belle-bot
 

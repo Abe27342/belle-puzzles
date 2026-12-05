@@ -5,43 +5,16 @@ import type { IPuzzlehunt } from '@belle-puzzles/puzzlehunt-model';
 import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import { useGetPuzzlehuntContextQuery } from '../../services/belleBotApi';
 import type { AppStore } from '../../store/store';
+import { getDiscordToken } from '../../store/auth';
+import { useAppSelector } from '../../store/hooks';
 import { createClient } from './connection';
 import { HuntContext, type HuntData } from './huntSession';
-import { usePuzzlehunt } from './usePuzzlehunt';
+import { PostgresHuntProvider } from './postgresHuntProvider';
 
 export function HuntRoute() {
-	return import.meta.env.MODE === 'local-postgres' &&
-		!import.meta.env.PROD ? (
-		<LocalHuntRoute />
-	) : (
-		<FluidHuntRoute />
-	);
-}
-
-function LocalHuntRoute() {
 	const { guildId } = useParams();
-	const hunt = usePuzzlehunt(guildId);
-	const descriptor = hunt.loaded?.descriptor;
-	return (
-		<HuntContext.Provider
-			value={{
-				local: hunt,
-				puzzlehunt: hunt.loaded?.model,
-				loadError: hunt.error,
-				name: descriptor?.name,
-				googleFolderId:
-					descriptor?.backend === 'postgres'
-						? descriptor.configuration.googleFolderId
-						: descriptor?.googleFolderId,
-			}}
-		>
-			<Outlet />
-		</HuntContext.Provider>
-	);
-}
-
-function FluidHuntRoute() {
-	const { guildId } = useParams();
+	const owner = useAppSelector((state) => state.auth.aad?.userId);
+	const hasToken = useAppSelector((state) => Boolean(getDiscordToken(state)));
 	const { currentData, isError, error } = useGetPuzzlehuntContextQuery(
 		{ guildId },
 		{
@@ -59,28 +32,45 @@ function FluidHuntRoute() {
 						: JSON.stringify(error)
 			  }`
 		: undefined;
-	if (currentData?.backend === 'postgres') {
+	if (!currentData) {
 		return (
-			<HuntSessionProvider loadError="HTTP puzzlehunts require local-postgres development mode." />
+			<HuntContext.Provider value={{ loadError }}>
+				<Outlet />
+			</HuntContext.Provider>
+		);
+	}
+	if (currentData.backend === 'postgres') {
+		if (import.meta.env.MODE !== 'local-postgres' || import.meta.env.PROD)
+			return (
+				<p role="alert">
+					HTTP puzzlehunts require local-postgres development mode.
+				</p>
+			);
+		if (!owner || !hasToken)
+			return <p role="alert">Sign in to open this hunt.</p>;
+		return (
+			<PostgresHuntProvider
+				key={`${owner}:${guildId}:${currentData.huntId}`}
+				descriptor={currentData}
+				owner={owner}
+			/>
 		);
 	}
 	return (
-		<HuntSessionProvider
-			key={currentData?.fluidFileId}
-			fileId={currentData?.fluidFileId}
-			name={currentData?.name}
-			googleFolderId={currentData?.googleFolderId}
-			loadError={loadError}
+		<FluidHuntProvider
+			key={`${owner}:${guildId}:${currentData.fluidFileId}`}
+			fileId={currentData.fluidFileId}
+			name={currentData.name}
+			googleFolderId={currentData.googleFolderId}
 		/>
 	);
 }
 
-function HuntSessionProvider({
+function FluidHuntProvider({
 	fileId,
 	name,
 	googleFolderId,
-	loadError,
-}: Omit<HuntData, 'puzzlehunt'> & { fileId?: string }) {
+}: Pick<HuntData, 'name' | 'googleFolderId'> & { fileId: string }) {
 	const store: AppStore = useStore();
 	const [puzzlehunt, setPuzzlehunt] = React.useState<IPuzzlehunt>();
 	const [sessionError, setSessionError] = React.useState<string>();
@@ -91,7 +81,6 @@ function HuntSessionProvider({
 
 	React.useEffect(
 		function openHuntSession() {
-			if (!fileId) return;
 			let active = true;
 			let dispose: (() => void) | undefined;
 			async function open() {
@@ -156,7 +145,7 @@ function HuntSessionProvider({
 				puzzlehunt,
 				name,
 				googleFolderId,
-				loadError: sessionError ?? loadError,
+				loadError: sessionError,
 			}}
 		>
 			<Outlet />

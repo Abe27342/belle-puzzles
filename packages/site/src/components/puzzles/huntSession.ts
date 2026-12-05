@@ -1,9 +1,10 @@
 import { createContext, useContext } from 'react';
 import type { IPuzzlehunt } from '@belle-puzzles/puzzlehunt-model';
-import type { usePuzzlehunt } from './usePuzzlehunt';
+import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 
 export interface HuntData {
-	local?: ReturnType<typeof usePuzzlehunt>;
+	postgresModel?: PuzzlehuntModel;
+	navigationBlocked?: boolean;
 	puzzlehunt?: IPuzzlehunt;
 	loadError?: string;
 	googleFolderId?: string;

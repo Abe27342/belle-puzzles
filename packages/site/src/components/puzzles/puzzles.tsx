@@ -22,7 +22,6 @@ import {
 	EditUrlModal,
 } from './modals';
 import { useHuntSession } from './huntSession';
-import { errorMessage } from './usePuzzlehunt';
 import type { EditDialogActions } from './modals/singleInputModal';
 import TimeAgo from './timeAgo';
 import loadingPuzzlehuntUrl from './assets/loading-puzzlehunt.svg';
@@ -36,23 +35,14 @@ export const Puzzles: React.FC = () => {
 		name,
 		googleFolderId,
 		loadError,
-		local: hunt,
+		postgresModel,
+		navigationBlocked,
 	} = useHuntSession();
-	const http = hunt?.loaded?.backend === 'postgres' ? hunt.loaded : undefined;
-	const uncertain = http?.model.pendingChanges.some(
+	const uncertain = postgresModel?.pendingChanges.some(
 		(change) => change.status === 'uncertain'
 	);
-	const failure = http?.model.failures.at(-1);
-	const canEdit = () =>
-		!!puzzlehunt &&
-		(!hunt || hunt.isCurrent()) &&
-		(!http ||
-			(http.isActive() &&
-				hunt.metadataVerified &&
-				!http.model.isPending &&
-				!hunt.busy &&
-				!hunt.selected &&
-				!hunt.error));
+	const failure = postgresModel?.failures.at(-1);
+	const canEdit = () => !!puzzlehunt && !postgresModel?.isPending;
 
 	const [sortByStatus, setSortByStatus] = React.useState(false);
 
@@ -61,7 +51,7 @@ export const Puzzles: React.FC = () => {
 	const { onContextMenu, ui } = useEditingUI(
 		puzzlehunt,
 		canEdit,
-		http?.model
+		postgresModel
 	);
 	return (
 		<>
@@ -69,56 +59,17 @@ export const Puzzles: React.FC = () => {
 				<Card>
 					<img id="libralogo" src={libraLogoUrl} />
 					{!puzzlehunt && !loadError && <LoadingSkeleton />}
-					{loadError && (
-						<div role="alert">
-							{loadError}
-							{hunt && (
-								<Button
-									disabled={
-										hunt.busy || http?.model.isPending
-									}
-									onClick={hunt.refresh}
-								>
-									Refresh
-								</Button>
-							)}
-						</div>
-					)}
-					{hunt?.navigationBlocked && (
+					{loadError && <p role="alert">{loadError}</p>}
+					{navigationBlocked && (
 						<p role="alert">
 							Settle pending edits before leaving this hunt or
 							logging out. Retry uncertain edits below, then
 							navigate again.
 						</p>
 					)}
-					{hunt?.selected && (
-						<p role="alert">
-							The active hunt has changed. This view still shows
-							the original hunt; pending edits stay with it.
-							<Button
-								disabled={hunt.busy || http?.model.isPending}
-								onClick={hunt.reopen}
-							>
-								Open selected hunt
-							</Button>
-						</p>
-					)}
-					{hunt && http && (
+					{postgresModel && (
 						<>
-							{!hunt.metadataVerified &&
-								!hunt.busy &&
-								!http.model.isPending &&
-								!loadError &&
-								!hunt.selected && (
-									<p>
-										Verify the selected hunt before making
-										further edits.{' '}
-										<Button onClick={hunt.refresh}>
-											Verify hunt
-										</Button>
-									</p>
-								)}
-							{http.model.isPending && (
+							{postgresModel.isPending && (
 								<p role={uncertain ? 'alert' : 'status'}>
 									{uncertain
 										? 'Could not confirm the save. Keep this tab open and retry the save instead of submitting the edit again.'
@@ -127,8 +78,17 @@ export const Puzzles: React.FC = () => {
 							)}
 							{uncertain && (
 								<Button
-									disabled={hunt.busy}
-									onClick={hunt.retry}
+									onClick={() => {
+										// The model publishes the outcome for the status above and error below.
+										void postgresModel
+											.retryPending()
+											.catch((error) =>
+												console.warn(
+													'Could not confirm puzzlehunt save.',
+													error
+												)
+											);
+									}}
 								>
 									Retry save
 								</Button>
@@ -138,7 +98,7 @@ export const Puzzles: React.FC = () => {
 									{failure.request
 										? 'Save rejected: '
 										: 'Refresh failed: '}
-									{errorMessage(failure.error)}
+									{failure.error.message}
 								</p>
 							)}
 						</>
@@ -318,7 +278,7 @@ function useEditingUI(
 				if (result && result.type === 'error')
 					return result.displayMessage;
 			} catch (error) {
-				return errorMessage(error);
+				return error instanceof Error ? error.message : String(error);
 			}
 			if (httpModel?.failures.length) httpModel.clearFailures();
 			dialog.close();
@@ -513,7 +473,7 @@ const PuzzleObjCommonListItems: React.FC<{
 	guildId: string;
 }> = ({ puzzleObj, guildId }) => {
 	const { name, url, type, discord: discordInfo } = puzzleObj;
-	const isPostgres = useHuntSession().local?.loaded?.backend === 'postgres';
+	const { postgresModel } = useHuntSession();
 	const channelId =
 		type === 'puzzle'
 			? discordInfo?.channelId
@@ -533,7 +493,7 @@ const PuzzleObjCommonListItems: React.FC<{
 					Discord
 				</Anchor>
 			)}
-			{isPostgres && !channelId && <span>Discord pending</span>}
+			{postgresModel && !channelId && <span>Discord pending</span>}
 		</>
 	);
 };
@@ -542,7 +502,7 @@ const PuzzleListItems: React.FC<{
 	puzzleObj: Puzzle;
 	guildId: string;
 }> = ({ puzzleObj, guildId }) => {
-	const isPostgres = useHuntSession().local?.loaded?.backend === 'postgres';
+	const { postgresModel } = useHuntSession();
 	return (
 		<>
 			<PuzzleObjCommonListItems puzzleObj={puzzleObj} guildId={guildId} />
@@ -561,7 +521,7 @@ const PuzzleListItems: React.FC<{
 					Spreadsheet
 				</Anchor>
 			)}
-			{isPostgres && !puzzleObj.sheetId && (
+			{postgresModel && !puzzleObj.sheetId && (
 				<span>Spreadsheet pending</span>
 			)}
 			{puzzleObj.answer && (
