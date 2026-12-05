@@ -6,12 +6,18 @@ export type InputResult =
 	// displayMessage will be propagated to the user.
 	| { type: 'error'; displayMessage: string };
 
-export interface SingleInputModalProps {
+export interface EditDialogActions {
+	close(): void;
+	canSubmit: boolean;
+	/** Close on local acceptance; otherwise return the error to show in the form. */
+	submitEdit(edit: () => InputResult | void): string | undefined;
+}
+
+export interface SingleInputModalProps extends EditDialogActions {
 	title: string;
 	description: string;
 	placeholderText: string;
 	confirmText: string;
-	close: () => void;
 	processInput(input: string): InputResult;
 }
 
@@ -22,6 +28,8 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 	confirmText,
 	processInput,
 	close,
+	canSubmit,
+	submitEdit,
 }) => {
 	const [errorText, setErrorText] = React.useState<string | undefined>(
 		undefined
@@ -97,14 +105,10 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 						bottom: 'var(--card-padding)',
 						right: 'var(--card-padding)',
 					}}
-					onClick={() => {
-						const result = processInput(content);
-						if (result.type === 'error') {
-							setErrorText(result.displayMessage);
-						} else {
-							close();
-						}
-					}}
+					onClick={() =>
+						setErrorText(submitEdit(() => processInput(content)))
+					}
+					disabled={!canSubmit}
 				>
 					{confirmText}
 				</Button>

@@ -1,0 +1,107 @@
+import * as React from 'react';
+import { useStore } from 'react-redux';
+import { Outlet, useBeforeUnload, useBlocker } from 'react-router-dom';
+import { snowflake } from '@belle-puzzles/puzzlehunt-model/document';
+import {
+	HttpHuntDocumentClient,
+	type PostgresHuntDescriptor,
+} from '@belle-puzzles/puzzlehunt-model/http';
+import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
+import { getLocalHuntServiceUrl } from '../../services/localHuntConfig';
+import { getDiscordToken } from '../../store/auth';
+import { useAppSelector } from '../../store/hooks';
+import type { AppStore } from '../../store/store';
+import { HuntContext } from './huntSession';
+
+export function PostgresHuntProvider({
+	descriptor,
+	owner,
+}: {
+	descriptor: PostgresHuntDescriptor;
+	owner: string;
+}) {
+	const store: AppStore = useStore();
+	const token = useAppSelector(getDiscordToken);
+	const { guildId, huntId } = descriptor;
+	const [session, setSession] = React.useState<{
+		client: HttpHuntDocumentClient;
+		model: PuzzlehuntModel;
+	}>();
+	const [loadError, setLoadError] = React.useState<string>();
+	const [, notify] = React.useReducer((n: number) => n + 1, 0);
+
+	React.useEffect(() => {
+		let closed = false;
+		let unsubscribe: (() => void) | undefined;
+		async function open() {
+			const client = new HttpHuntDocumentClient({
+				baseUrl: getLocalHuntServiceUrl(),
+				getToken: () => {
+					const state = store.getState();
+					if (closed || state.auth.aad?.userId !== owner)
+						throw new Error('This hunt session is closed.');
+					return getDiscordToken(state) ?? '';
+				},
+			});
+			const model = await PuzzlehuntModel.load(client, {
+				guildId: snowflake(guildId),
+				huntId,
+			});
+			if (closed) return;
+			unsubscribe = model.subscribe(notify);
+			setSession({ client, model });
+		}
+		open().catch((error: unknown) => {
+			if (!closed)
+				setLoadError(
+					error instanceof Error ? error.message : String(error)
+				);
+		});
+		return () => {
+			closed = true;
+			unsubscribe?.();
+		};
+	}, [store, guildId, huntId, owner]);
+
+	// Renew the authenticated stream without replacing the open document or its edits.
+	React.useEffect(() => {
+		if (!session || !token) return;
+		const onError = (error: unknown) =>
+			console.warn('Could not synchronize live hunt changes.', error);
+		const stream = session.client.syncModel(session.model, { onError });
+		void stream.done.catch(onError);
+		return () => stream.close();
+	}, [session, token]);
+
+	const model = session?.model;
+	const blocker = useBlocker(() => !!model?.isPending);
+	React.useEffect(() => {
+		if (blocker.state === 'blocked' && !model?.isPending) blocker.reset();
+	}, [blocker, model?.isPending]);
+	useBeforeUnload(
+		React.useCallback(
+			(event) => {
+				if (model?.isPending) {
+					event.preventDefault();
+					event.returnValue = '';
+				}
+			},
+			[model]
+		)
+	);
+
+	return (
+		<HuntContext.Provider
+			value={{
+				puzzlehunt: model,
+				postgresModel: model,
+				navigationBlocked: blocker.state === 'blocked',
+				loadError,
+				name: descriptor.name,
+				googleFolderId: descriptor.configuration.googleFolderId,
+			}}
+		>
+			<Outlet />
+		</HuntContext.Provider>
+	);
+}

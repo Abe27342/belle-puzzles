@@ -1,18 +1,21 @@
 import * as React from 'react';
 import { Card, Button, Dialog } from '../../../fast';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import type { EditDialogActions } from './singleInputModal';
 
-export interface DeleteModalProps {
+export interface DeleteModalProps extends EditDialogActions {
 	puzzleObj: Round | Puzzle;
 	puzzlehunt: IPuzzlehunt;
-	close: () => void;
 }
 
 export const DeleteModal: React.FC<DeleteModalProps> = ({
 	puzzleObj,
 	puzzlehunt,
 	close,
+	canSubmit,
+	submitEdit,
 }) => {
+	const [error, setError] = React.useState<string>();
 	return (
 		<Dialog
 			modal
@@ -31,6 +34,7 @@ export const DeleteModal: React.FC<DeleteModalProps> = ({
 			>
 				<h1>Delete "{puzzleObj.name}"</h1>
 				<p>Are you sure you want to delete this {puzzleObj.type}?</p>
+				{error && <p role="alert">{error}</p>}
 				<Button
 					appearance={'neutral'}
 					style={{
@@ -49,10 +53,10 @@ export const DeleteModal: React.FC<DeleteModalProps> = ({
 						bottom: 'var(--card-padding)',
 						right: 'var(--card-padding)',
 					}}
-					onClick={() => {
-						puzzlehunt.delete(puzzleObj);
-						close();
-					}}
+					onClick={() =>
+						setError(submitEdit(() => puzzlehunt.delete(puzzleObj)))
+					}
+					disabled={!canSubmit}
 				>
 					Delete
 				</Button>

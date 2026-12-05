@@ -6,6 +6,65 @@ The public `/solvers/:puzzle` route provides a client-side logic puzzle solver
 powered by Z3. Puzzle input and solving stay in the browser.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
+## Local PostgreSQL hunts (opt-in)
+
+Local PostgreSQL hunts require the `local-postgres` Vite development mode on a
+loopback HTTP page. Production builds (including `vite build --mode local-postgres`)
+do not enable them. The default/production website still uses Fluid.
+
+Create `packages/site/.env.local-postgres.local` (ignored by Git) with:
+
+```dotenv
+VITE_BELLE_BOT_CLIENT_ID=<the local bot's CLIENT_ID>
+```
+
+`packages/site/.env.local-postgres` supplies
+`VITE_BELLE_BOT_BASE_URL=http://localhost:3000`,
+`VITE_PUZZLEHUNT_SERVICE_BASE_URL=http://localhost:3001`, and the existing local
+Fluid fallback. Both API URLs must be loopback HTTP **origins**, without paths,
+credentials, query strings, or fragments. Never put `DATABASE_URL`, `DISCORD_TOKEN`, or
+`PUZZLEHUNT_SERVICE_TOKEN` in a `VITE_` variable.
+
+With the local bot and puzzlehunt service configured and running, start the site
+from the repository root:
+
+```powershell
+pnpm --filter @belle-puzzles/site start:local-postgres
+```
+
+Use **http://localhost:9000**, not Vite's port directly. The script runs Vite on
+5173 behind the SWA emulator on 9000 and starts the `site-api` Azure Functions.
+The existing SWA/Microsoft and Discord OAuth login shell remains. Register
+`http://localhost:9000` as the local Discord application's OAuth redirect.
+Use that same application's ID for the site, bot `CLIENT_ID`, and service
+`VITE_BELLE_BOT_CLIENT_ID`. The VS Code launch target allows the site's
+`http://localhost:9000` origin. If starting the service manually, set
+`PUZZLEHUNT_ALLOWED_ORIGINS=http://localhost:9000` in the root `.env`. In the ignored
+`packages/site-api/local.settings.json`, `Values.DISCORD_TOKEN` must be the same
+**local** bot's token so server discovery finds the right guilds. The
+`FLUID_RELAY_KEY` is needed only for remote Fluid hunts, not local PostgreSQL hunts.
+
+See [the bot's opt-in settings](../bot/README.md#local-postgresql-bot-opt-in) for
+`POSTGRES_HUNT_GUILD_IDS`, `GUILD_ALLOW_LIST`, the loopback database/service,
+and server-only credentials. Create the hunt through Discord `/create` and its
+first root round with `/add_round`; there is no browser creation/root-round flow.
+The persistent full-stack VS Code launch recipe is a separate layer.
+
+### Refreshing and saving
+
+The site opens the active hunt for the guild in the URL, using the same cached
+bot lookup for both backends. The open hunt updates live, including solves and
+newly provisioned channels and spreadsheets.
+
+Valid edits appear immediately and the dialog closes. The hunt page shows save
+status. If the service rejects an edit, the change is undone and the reason is
+shown. If the save can't be confirmed, the change stays visible: use **Retry save**
+to retry the original command rather than submitting the edit again.
+
+Pending edits block in-app navigation/logout and warn before closing or reloading
+the tab. **Keep the hunt open** to retry an uncertain save. The retry is kept
+only in the open model; it does not survive a reload, logout, or switch to
+another hunt. Reopening reads the server's state.
 
 ## Running against a local belle-bot
 

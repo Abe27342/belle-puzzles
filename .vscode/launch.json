@@ -26,7 +26,11 @@
 			"name": "Local puzzlehunt-service",
 			"preLaunchTask": "npm: build:puzzlehunt-service",
 			"program": "${workspaceFolder}/packages/puzzlehunt-service/dist/src/index.js",
-			"env": { "HOST": "127.0.0.1", "PORT": "3001" },
+			"env": {
+				"HOST": "127.0.0.1",
+				"PORT": "3001",
+				"PUZZLEHUNT_ALLOWED_ORIGINS": "http://localhost:9000"
+			},
 			"skipFiles": ["<node_internals>/**"],
 			"presentation": { "hidden": true }
 		},

@@ -2,12 +2,12 @@ import * as React from 'react';
 import { v4 as uuid } from 'uuid';
 import { Card, TextField, Button, Dialog } from '../../../fast';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import type { EditDialogActions } from './singleInputModal';
 
-export interface AddModalProps {
+export interface AddModalProps extends EditDialogActions {
 	puzzleObj: Round | Puzzle;
 	puzzlehunt: IPuzzlehunt;
 	createType: 'puzzle' | 'round';
-	close: () => void;
 }
 
 type PuzzleFormData = {
@@ -21,11 +21,14 @@ export const AddModal: React.FC<AddModalProps> = ({
 	puzzlehunt,
 	createType,
 	close,
+	canSubmit,
+	submitEdit,
 }) => {
-	const parent =
+	const [parent] = React.useState(() =>
 		puzzleObj.type === 'round'
 			? puzzleObj
-			: puzzlehunt.getRound(puzzleObj.parentId);
+			: puzzlehunt.getRound(puzzleObj.parentId)
+	);
 
 	const [puzzleData, setPuzzleData] = React.useState<PuzzleFormData[]>([
 		{ key: uuid() },
@@ -185,13 +188,23 @@ export const AddModal: React.FC<AddModalProps> = ({
 								validatedData.push({ name, url });
 							}
 
-							if (createType === 'puzzle') {
-								puzzlehunt.addPuzzles(validatedData, parent);
-							} else {
-								puzzlehunt.addRounds(validatedData, parent);
-							}
-							close();
+							setErrorText(
+								submitEdit(() => {
+									if (createType === 'puzzle') {
+										puzzlehunt.addPuzzles(
+											validatedData,
+											parent
+										);
+									} else {
+										puzzlehunt.addRounds(
+											validatedData,
+											parent
+										);
+									}
+								})
+							);
 						}}
+						disabled={!canSubmit}
 					>
 						Add {`${createType}${puzzleData.length > 1 ? 's' : ''}`}
 					</Button>

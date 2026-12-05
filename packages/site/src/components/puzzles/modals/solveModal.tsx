@@ -1,17 +1,19 @@
 import * as React from 'react';
 import { Card, Button, Dialog, TextField } from '../../../fast';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import type { EditDialogActions } from './singleInputModal';
 
-export interface EditNameModalProps {
+export interface EditNameModalProps extends EditDialogActions {
 	puzzleObj: Round | Puzzle;
 	puzzlehunt: IPuzzlehunt;
-	close: () => void;
 }
 
 export const SolveModal: React.FC<EditNameModalProps> = ({
 	puzzleObj,
 	puzzlehunt,
 	close,
+	canSubmit,
+	submitEdit,
 }) => {
 	const [errorText, setErrorText] = React.useState<string | undefined>(
 		undefined
@@ -92,9 +94,13 @@ export const SolveModal: React.FC<EditNameModalProps> = ({
 							setErrorText('Name must be filled.');
 							return;
 						}
-						puzzlehunt.solve(puzzleObj.id, content);
-						close();
+						setErrorText(
+							submitEdit(() => {
+								puzzlehunt.solve(puzzleObj.id, content);
+							})
+						);
 					}}
+					disabled={!canSubmit}
 				>
 					Solve puzzle
 				</Button>

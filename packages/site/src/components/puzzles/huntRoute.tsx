@@ -5,25 +5,16 @@ import type { IPuzzlehunt } from '@belle-puzzles/puzzlehunt-model';
 import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import { useGetPuzzlehuntContextQuery } from '../../services/belleBotApi';
 import type { AppStore } from '../../store/store';
+import { getDiscordToken } from '../../store/auth';
+import { useAppSelector } from '../../store/hooks';
 import { createClient } from './connection';
-
-interface HuntData {
-	puzzlehunt?: IPuzzlehunt;
-	loadError?: string;
-	googleFolderId?: string;
-	name?: string;
-}
-
-const HuntContext = React.createContext<HuntData | undefined>(undefined);
-
-export function useHuntSession() {
-	const hunt = React.useContext(HuntContext);
-	if (!hunt) throw new Error('useHuntSession requires a hunt route.');
-	return hunt;
-}
+import { HuntContext, type HuntData } from './huntSession';
+import { PostgresHuntProvider } from './postgresHuntProvider';
 
 export function HuntRoute() {
 	const { guildId } = useParams();
+	const owner = useAppSelector((state) => state.auth.aad?.userId);
+	const hasToken = useAppSelector((state) => Boolean(getDiscordToken(state)));
 	const { currentData, isError, error } = useGetPuzzlehuntContextQuery(
 		{ guildId },
 		{
@@ -41,23 +32,45 @@ export function HuntRoute() {
 						: JSON.stringify(error)
 			  }`
 		: undefined;
+	if (!currentData) {
+		return (
+			<HuntContext.Provider value={{ loadError }}>
+				<Outlet />
+			</HuntContext.Provider>
+		);
+	}
+	if (currentData.backend === 'postgres') {
+		if (import.meta.env.MODE !== 'local-postgres' || import.meta.env.PROD)
+			return (
+				<p role="alert">
+					HTTP puzzlehunts require local-postgres development mode.
+				</p>
+			);
+		if (!owner || !hasToken)
+			return <p role="alert">Sign in to open this hunt.</p>;
+		return (
+			<PostgresHuntProvider
+				key={`${owner}:${guildId}:${currentData.huntId}`}
+				descriptor={currentData}
+				owner={owner}
+			/>
+		);
+	}
 	return (
-		<HuntSessionProvider
-			key={currentData?.fluidFileId}
-			fileId={currentData?.fluidFileId}
-			name={currentData?.name}
-			googleFolderId={currentData?.googleFolderId}
-			loadError={loadError}
+		<FluidHuntProvider
+			key={`${owner}:${guildId}:${currentData.fluidFileId}`}
+			fileId={currentData.fluidFileId}
+			name={currentData.name}
+			googleFolderId={currentData.googleFolderId}
 		/>
 	);
 }
 
-function HuntSessionProvider({
+function FluidHuntProvider({
 	fileId,
 	name,
 	googleFolderId,
-	loadError,
-}: Omit<HuntData, 'puzzlehunt'> & { fileId?: string }) {
+}: Pick<HuntData, 'name' | 'googleFolderId'> & { fileId: string }) {
 	const store: AppStore = useStore();
 	const [puzzlehunt, setPuzzlehunt] = React.useState<IPuzzlehunt>();
 	const [sessionError, setSessionError] = React.useState<string>();
@@ -68,7 +81,6 @@ function HuntSessionProvider({
 
 	React.useEffect(
 		function openHuntSession() {
-			if (!fileId) return;
 			let active = true;
 			let dispose: (() => void) | undefined;
 			async function open() {
@@ -133,7 +145,7 @@ function HuntSessionProvider({
 				puzzlehunt,
 				name,
 				googleFolderId,
-				loadError: sessionError ?? loadError,
+				loadError: sessionError,
 			}}
 		>
 			<Outlet />
