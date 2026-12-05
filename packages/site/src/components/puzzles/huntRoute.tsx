@@ -6,23 +6,8 @@ import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import { useGetPuzzlehuntContextQuery } from '../../services/belleBotApi';
 import type { AppStore } from '../../store/store';
 import { createClient } from './connection';
+import { HuntContext, type HuntData } from './huntSession';
 import { usePuzzlehunt } from './usePuzzlehunt';
-
-interface HuntData {
-	local?: ReturnType<typeof usePuzzlehunt>;
-	puzzlehunt?: IPuzzlehunt;
-	loadError?: string;
-	googleFolderId?: string;
-	name?: string;
-}
-
-const HuntContext = React.createContext<HuntData | undefined>(undefined);
-
-export function useHuntSession() {
-	const hunt = React.useContext(HuntContext);
-	if (!hunt) throw new Error('useHuntSession requires a hunt route.');
-	return hunt;
-}
 
 export function HuntRoute() {
 	return import.meta.env.MODE === 'local-postgres' &&

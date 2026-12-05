@@ -22,6 +22,7 @@ import {
 	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import type { PuzzlehuntDescriptor } from '@belle-puzzles/puzzlehunt-model/http';
+import { Router } from '../../router';
 import { getLocalHuntServiceUrl } from '../../services/localHuntConfig';
 import {
 	belleBotApi,
@@ -43,6 +44,10 @@ vi.hoisted(() => {
 });
 
 vi.mock('./connection', () => ({ createClient: vi.fn(async () => ({})) }));
+vi.mock('../../loaders', () => ({
+	fetchLoginInfo: async () => null,
+	finishAuthReturn: async () => null,
+}));
 vi.mock('@belle-puzzles/puzzlehunt-model/fluid', () => ({
 	loadExistingPuzzlehunt: vi.fn(),
 }));
@@ -537,6 +542,36 @@ describe('Backend loading and lifecycle', () => {
 });
 
 describe('Live website and settlement', () => {
+	it('opens a Postgres puzzle URL directly and renders the associated sheet', async () => {
+		const service = backend();
+		service.commit({
+			commandId: id(10),
+			command: {
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'sheetId',
+				value: 'team-sheet',
+			},
+		});
+		window.history.replaceState(
+			null,
+			'',
+			`/hunt/${guildId}/puzzle/${puzzleId}`
+		);
+		render(
+			<Provider store={store}>
+				<Router />
+			</Provider>
+		);
+		expect(await screen.findByTitle('Puzzle spreadsheet')).toHaveAttribute(
+			'src',
+			'https://docs.google.com/spreadsheets/d/team-sheet/edit'
+		);
+		expect(
+			screen.getByRole('link', { name: 'Back to hunt' })
+		).toHaveAttribute('href', `/hunt/${guildId}`);
+	});
+
 	it('shares one authenticated stream across the hunt and puzzle workspace and renders a remote solve', async () => {
 		const service = backend();
 		const { router } = showSite(store);
@@ -571,7 +606,10 @@ describe('Live website and settlement', () => {
 		});
 		await screen.findByText('Solved: BINGO');
 		fireEvent.click(screen.getByRole('link', { name: 'Back to hunt' }));
-		await screen.findByText('Refresh hunt');
+		await screen.findByText('HTTP Hunt');
+		expect(
+			screen.queryByRole('button', { name: /refresh/i })
+		).not.toBeInTheDocument();
 		expect(streams()).toHaveLength(1);
 		expect(signal.aborted).toBe(false);
 		fireEvent.click(screen.getByText('Leave hunt'));
@@ -642,11 +680,11 @@ describe('Live website and settlement', () => {
 		);
 		expect(service.commands).toHaveLength(2);
 		expect(service.commands[1]).toEqual(service.commands[0]);
-		fireEvent.click(screen.getByText('Refresh hunt'));
+		fireEvent.click(screen.getByRole('button', { name: 'Verify hunt' }));
 		await screen.findByText(/503/);
 	});
 
-	it('refreshes metadata and associations explicitly and shows refresh failures', async () => {
+	it('updates associations live and offers a retry only when checking the selection fails', async () => {
 		const service = backend();
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
@@ -665,17 +703,17 @@ describe('Live website and settlement', () => {
 			).document,
 		};
 		expect(screen.queryByText('Spreadsheet')).not.toBeInTheDocument();
-		fireEvent.click(screen.getByText('Refresh hunt'));
+		await act(async () => service.notify());
 		await screen.findByText('Spreadsheet');
 		expect(screen.getByText('Spreadsheet')).toHaveAttribute(
 			'href',
 			'https://docs.google.com/spreadsheets/d/new-sheet'
 		);
-		service.onRead(async () => json({}, 503));
-		fireEvent.click(screen.getByText('Refresh hunt'));
+		service.onMetadata(async () => json({}, 503));
+		fireEvent.focus(window);
 		await screen.findAllByText(/503/);
-		service.onRead();
-		fireEvent.click(screen.getByText('Refresh hunt'));
+		service.onMetadata();
+		fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 		await waitFor(() =>
 			expect(screen.queryAllByText(/503/)).toHaveLength(0)
 		);
@@ -686,7 +724,7 @@ describe('Live website and settlement', () => {
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		service.select({ ...postgres, name: 'Next hunt', huntId: id(9) });
-		fireEvent.click(screen.getByText('Refresh hunt'));
+		fireEvent.focus(window);
 		await screen.findByText('Open selected hunt');
 		expect(screen.queryByText('Next hunt')).not.toBeInTheDocument();
 		expect(
@@ -710,7 +748,7 @@ describe('Live website and settlement', () => {
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		service.select(fluid);
-		fireEvent.click(screen.getByText('Refresh hunt'));
+		fireEvent.focus(window);
 		await screen.findByText('Open selected hunt');
 		expect(loadExistingPuzzlehunt).not.toHaveBeenCalled();
 		fireEvent.click(screen.getByText('Open selected hunt'));
@@ -750,7 +788,8 @@ describe('Live website and settlement', () => {
 			expect(screen.getByRole('dialog')).toBeInTheDocument();
 			expect(button).toBeDisabled();
 			expect(screen.getByText('Cancel')).toBeDisabled();
-			expect(screen.getByText('Refresh hunt')).toBeDisabled();
+			fireEvent.focus(window);
+			expect(service.commands).toHaveLength(1);
 			fireEvent.keyUp(document, { key: 'Escape' });
 			expect(screen.getByRole('dialog')).toBeInTheDocument();
 			await act(async () => {

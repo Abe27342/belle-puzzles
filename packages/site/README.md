@@ -37,8 +37,9 @@ Use **http://localhost:9000**, not Vite's port directly. The script runs Vite on
 The existing SWA/Microsoft and Discord OAuth login shell remains. Register
 `http://localhost:9000` as the local Discord application's OAuth redirect.
 Use that same application's ID for the site, bot `CLIENT_ID`, and service
-`VITE_BELLE_BOT_CLIENT_ID`. Configure the service with
-`PUZZLEHUNT_ALLOWED_ORIGINS=http://localhost:9000`. In the ignored
+`VITE_BELLE_BOT_CLIENT_ID`. The VS Code launch target allows the site's
+`http://localhost:9000` origin. If starting the service manually, set
+`PUZZLEHUNT_ALLOWED_ORIGINS=http://localhost:9000` in the root `.env`. In the ignored
 `packages/site-api/local.settings.json`, `Values.DISCORD_TOKEN` must be the same
 **local** bot's token so server discovery finds the right guilds. The
 `FLUID_RELAY_KEY` is needed only for remote Fluid hunts, not local PostgreSQL hunts.
@@ -52,7 +53,7 @@ The persistent full-stack VS Code launch recipe is a separate layer.
 ### Refreshing and saving
 
 The open hunt updates live, including solves and newly provisioned channels and
-spreadsheets. **Refresh hunt** also checks whether the guild's active hunt has changed;
+spreadsheets. Returning to the tab checks whether the guild's active hunt has changed;
 live updates never switch you to a different hunt.
 
 Add, delete, solve, rename, URL, and sheet-ID edits appear immediately, but the

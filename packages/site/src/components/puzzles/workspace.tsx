@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { useHuntSession } from './huntRoute';
+import { useHuntSession } from './huntSession';
 import './workspace.css';
 
 function httpsUrl(value: string) {

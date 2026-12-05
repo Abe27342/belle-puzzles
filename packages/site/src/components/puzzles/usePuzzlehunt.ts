@@ -157,7 +157,9 @@ export function usePuzzlehunt(guildId: string) {
 				if (isActive) setBusy(false);
 			}
 		};
-		const refresh = (reopen = false) =>
+		const refresh = (
+			action: 'refresh' | 'reopen' | 'check-selection' = 'refresh'
+		) =>
 			run(async () => {
 				setMetadataVerified(false);
 				if (!resource) {
@@ -201,7 +203,7 @@ export function usePuzzlehunt(guildId: string) {
 						huntIdentity(descriptor)
 				) {
 					setSelected(descriptor);
-					if (!reopen) return;
+					if (action !== 'reopen') return;
 					if (resource.model.isPending) {
 						await resource.model.flush();
 						if (!isCurrent()) return;
@@ -219,8 +221,10 @@ export function usePuzzlehunt(guildId: string) {
 						descriptor.backend === 'postgres'
 					) {
 						resource.descriptor = descriptor;
-						resource.model.clearFailures();
-						await resource.model.refresh();
+						if (action !== 'check-selection') {
+							resource.model.clearFailures();
+							await resource.model.refresh();
+						}
 					} else if (
 						resource.backend === 'fluid' &&
 						descriptor.backend === 'fluid'
@@ -233,7 +237,7 @@ export function usePuzzlehunt(guildId: string) {
 			});
 		setControls({
 			refresh: () => refresh(),
-			reopen: () => refresh(true),
+			reopen: () => refresh('reopen'),
 			retry: () =>
 				run(async () => {
 					if (resource?.backend === 'postgres') {
@@ -249,8 +253,15 @@ export function usePuzzlehunt(guildId: string) {
 			);
 			setBusy(false);
 		}
+		// SSE follows the opened document, not the guild's active selection.
+		const checkSelection = () => {
+			if (resource?.backend === 'postgres' && !resource.model.isPending)
+				void refresh('check-selection');
+		};
+		window.addEventListener('focus', checkSelection);
 		return () => {
 			isActive = false;
+			window.removeEventListener('focus', checkSelection);
 			cancelMetadata?.();
 			release();
 		};

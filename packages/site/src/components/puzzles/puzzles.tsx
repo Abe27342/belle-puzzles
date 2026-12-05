@@ -21,7 +21,7 @@ import {
 	EditSheetIdModal,
 	EditUrlModal,
 } from './modals';
-import { useHuntSession } from './huntRoute';
+import { useHuntSession } from './huntSession';
 import { errorMessage } from './usePuzzlehunt';
 import { MutationSettlementContext } from './modals/useMutationSubmission';
 import TimeAgo from './timeAgo';
@@ -106,19 +106,17 @@ export const Puzzles: React.FC = () => {
 						<>
 							{!hunt.metadataVerified &&
 								!hunt.busy &&
+								!http.model.isPending &&
+								!loadError &&
 								!hunt.selected && (
 									<p>
-										After settling pending edits, refresh to
-										verify the selected hunt before making
-										further edits.
+										Verify the selected hunt before making
+										further edits.{' '}
+										<Button onClick={hunt.refresh}>
+											Verify hunt
+										</Button>
 									</p>
 								)}
-							<Button
-								disabled={hunt.busy || http.model.isPending}
-								onClick={hunt.refresh}
-							>
-								Refresh hunt
-							</Button>
 							{http.model.isPending && (
 								<p role={uncertain ? 'alert' : 'status'}>
 									{uncertain
