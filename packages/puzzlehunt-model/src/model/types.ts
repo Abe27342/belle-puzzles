@@ -108,8 +108,7 @@ export interface IPuzzlehunt {
 	 * association and task completion. Retrying the same task and result is idempotent;
 	 * cancelled, mismatched, or differently completed tasks are rejected.
 	 * Task-backed results become visible after durable acknowledgement.
-	 * Backends requiring durable bookkeeping reject calls without a task ID.
-	 * Fluid has no durable task records and ignores this parameter.
+	 * Discord provisioning requires a task ID.
 	 * A task ID does not grant permission to complete work.
 	 */
 	augmentWithDiscord(
@@ -127,7 +126,7 @@ export interface IPuzzlehunt {
 	 * Record a puzzle's Google Sheet association.
 	 * @param durableTaskId Identifies persisted provisioning work to complete atomically
 	 * with this association, with the same validation and retry semantics as augmentWithDiscord.
-	 * Omit for a direct sheet edit or a backend without durable tasks; Fluid ignores it.
+	 * Omit for a direct sheet edit.
 	 */
 	augmentWithGoogleSheet(
 		puzzle: DocumentPuzzle,
@@ -144,31 +143,6 @@ export interface IPuzzlehuntModel extends IPuzzlehunt {
 	/** UI invalidation, including pending/error-only changes. */
 	subscribe(listener: () => void): () => void;
 	refresh(): Promise<void>;
-}
-
-export type PuzzlehuntSessionState =
-	| { readonly status: 'open' | 'closed' }
-	| { readonly status: 'failed'; readonly error: Error };
-
-/** Owns a loaded model and its backend resources, without exposing SDK objects. */
-export interface IPuzzlehuntSession {
-	readonly puzzlehunt: IPuzzlehuntModel;
-	readonly state: PuzzlehuntSessionState;
-	/**
-	 * Observe future lifecycle transitions; inspect state for the current status.
-	 * Terminal notifications release all subscriptions, including model
-	 * subscriptions; the returned cleanup is always safe to call.
-	 */
-	subscribeLifecycle(
-		listener: (state: PuzzlehuntSessionState) => void
-	): () => void;
-	/**
-	 * Stop accepting mutations and release resources. Does not save pending edits;
-	 * await puzzlehunt.flush() first when persistence is required.
-	 * Repeated calls are safe, including after failure.
-	 * Model flush/refresh reject after closure or failure, including in-flight calls.
-	 */
-	close(): void;
 }
 
 /** Reuse parent-pointer ordering; child lists are read-only view values. */
