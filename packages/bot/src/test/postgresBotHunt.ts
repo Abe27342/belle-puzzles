@@ -84,7 +84,7 @@ export function usePostgresBotHunts() {
 			reconcile,
 			async getContext() {
 				const context = await getHuntContext(client, guild);
-				if (context?.address.backend !== 'postgres')
+				if (!context)
 					throw new Error(
 						'Expected /create to publish a PostgreSQL hunt.'
 					);

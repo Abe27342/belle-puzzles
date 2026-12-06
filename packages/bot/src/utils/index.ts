@@ -5,13 +5,8 @@ import {
 	CacheType,
 	CategoryChannel,
 	ChatInputCommandInteraction,
-	Collection,
 	EmbedBuilder,
 	Guild,
-	Interaction,
-	Message,
-	MessageFlags,
-	MessageManager,
 	StringSelectMenuBuilder,
 	TextBasedChannel,
 } from 'discord.js';
@@ -250,54 +245,11 @@ export function getAncestorRounds(
 	return ancestorRounds;
 }
 
-const PUZZLE_ADMIN_CHANNEL = 'belle-bot-admin';
+export const PUZZLE_ADMIN_CHANNEL = 'belle-bot-admin';
 
-export async function getHuntContextMessage(
-	guild: Guild,
-	interaction?: Interaction
-): Promise<Message<true> | undefined> {
-	const metadataChannels = guild.channels.cache.filter(
-		(value) => value.name === PUZZLE_ADMIN_CHANNEL && value.isTextBased()
-	) as Collection<string, TextBasedChannel>;
-	if (metadataChannels.size === 0) {
-		if (interaction?.isRepliable()) {
-			const content =
-				'No puzzle hunt was found on this server. Create one with "/create".';
-			if (interaction.deferred) await interaction.editReply(content);
-			else await interaction.reply(content);
-		}
-		return;
-	}
-	if (metadataChannels.size > 1) {
-		if (interaction?.isRepliable()) {
-			const content = `Multiple candidate admin channels were found. Please delete any excess channels named "${PUZZLE_ADMIN_CHANNEL}.`;
-			if (interaction.deferred) await interaction.editReply(content);
-			else await interaction.reply(content);
-		}
-		return;
-	}
-	const channel = metadataChannels.first();
-	const getAdminMessage = () => {
-		// cast is necessary due to bad typescript expansion of boolean type.
-		const messages = (
-			channel.messages as MessageManager<true>
-		).cache.filter(
-			(message) =>
-				message.author.id === process.env.CLIENT_ID && message.pinned
-		);
-		return messages.size === 1 ? messages.first() : undefined;
-	};
-	let adminMessage = getAdminMessage();
-	if (!adminMessage) {
-		await Promise.all([
-			interaction?.isRepliable() &&
-			!interaction.deferred &&
-			!interaction.replied
-				? interaction.deferReply({ flags: MessageFlags.Ephemeral })
-				: Promise.resolve(),
-			channel.messages.fetchPins(),
-		]);
-		adminMessage = getAdminMessage();
-	}
-	return adminMessage;
+/** Include non-text name collisions so they cannot be mistaken for a clean setup. */
+export function getHuntAdminChannels(guild: Guild) {
+	return guild.channels.cache.filter(
+		(channel) => channel.name === PUZZLE_ADMIN_CHANNEL
+	);
 }

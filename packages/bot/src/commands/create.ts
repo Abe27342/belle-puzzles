@@ -11,16 +11,16 @@ import { Command } from './types.js';
 import {
 	type PuzzlehuntContext,
 	HuntContextError,
+	getSetupDocuments,
+	resolveHuntDescriptor,
 } from '../puzzlehunt-context.js';
 import type { BelleBotClient } from '../client.js';
-import { snowflake } from '@belle-puzzles/puzzlehunt-model/document';
 import {
-	parsePuzzlehuntPin,
-	type PostgresHuntPin,
-} from '@belle-puzzles/puzzlehunt-model/http';
-import { getHuntContextMessage } from '../utils/index.js';
+	snowflake,
+	type HuntScope,
+} from '@belle-puzzles/puzzlehunt-model/document';
+import { getHuntAdminChannels, PUZZLE_ADMIN_CHANNEL } from '../utils/index.js';
 
-const PUZZLE_ADMIN_CHANNEL = 'belle-bot-admin';
 const NAME_ARG = 'name';
 const FOLDER_LINK_ARG = 'folder_link';
 
@@ -33,10 +33,11 @@ async function settleResources<T extends readonly unknown[] | []>(work: T) {
  * Creates a PostgreSQL hunt and provisions its Discord resources.
  *
  * @remarks
- * PostgreSQL collection creation precedes hunt-level resource provisioning. The
+ * With no admin channel, create selects a new hunt and leaves earlier hunts
+ * intact. PostgreSQL creation precedes Discord resource provisioning. The
  * complete folder/index/all-role/log-channel configuration is saved with one
- * document command and acknowledged before the backend pin and success
- * reply. A changed active selection before pin publication is an incomplete create.
+ * document command and acknowledged before reporting success. Failed creates
+ * leave their resources for inspection rather than attempting unsafe retries.
  */
 export const create: Command = {
 	requiresSerializedContext: false,
@@ -73,43 +74,6 @@ export const create: Command = {
 		}
 		const { guild } = interaction;
 		const client = interaction.client as BelleBotClient;
-		const postgres = client.getPostgresHuntForGuild(guild.id);
-		if (!client.isGuildAllowed(guild.id)) {
-			throw new HuntContextError(
-				403,
-				'PostgreSQL is not authorized for this guild.'
-			);
-		}
-		const metadataChannels = guild.channels.cache.filter(
-			(value) => value.name === PUZZLE_ADMIN_CHANNEL
-		);
-		if (metadataChannels.size !== 0) {
-			const pin = await getHuntContextMessage(guild);
-			if (
-				pin &&
-				'backend' in parsePuzzlehuntPin(JSON.parse(pin.content))
-			) {
-				throw new HuntContextError(
-					postgres ? 409 : 403,
-					postgres
-						? 'An existing PostgreSQL hunt or partial setup was found. Inspect it; do not rerun /create.'
-						: 'PostgreSQL is disabled for this existing backend pin. It cannot be replaced with a Fluid hunt.'
-				);
-			}
-			await interaction.editReply(
-				'Existing puzzle hunt was found on this server.\n' +
-					(pin
-						? 'The existing Fluid pin will not be replaced.'
-						: 'Inspect the existing pin and database; deleting the channel is not a PostgreSQL reset or resume.')
-			);
-			return;
-		}
-		if (!postgres) {
-			throw new HuntContextError(
-				503,
-				'A PostgreSQL backend is required to create a puzzle hunt. Configure it before running /create.'
-			);
-		}
 		const match = interaction.options
 			.getString(FOLDER_LINK_ARG)
 			.match(
@@ -122,14 +86,31 @@ export const create: Command = {
 			return;
 		}
 		const [, googleFolderId] = match;
-		const scope = await postgres.documents.create(guild.id, {
-			name: interaction.options.getString(NAME_ARG),
-		});
+		const documents = getSetupDocuments(client, guild);
+		let scope: HuntScope;
+		try {
+			scope = await documents.create(guild.id, {
+				name: interaction.options.getString(NAME_ARG),
+			});
+		} catch (error) {
+			throw new HuntContextError(
+				503,
+				'Could not confirm PostgreSQL hunt creation. No Discord resources were created; check the active hunt before retrying.',
+				{ cause: error }
+			);
+		}
+		if (scope.guildId !== guild.id) {
+			throw new HuntContextError(
+				409,
+				'The created hunt belongs to another guild.'
+			);
+		}
 
 		const [adminChannel, indexChannel, logCategory, allPuzzlesRole] =
 			await settleResources([
 				guild.channels.create({
 					name: PUZZLE_ADMIN_CHANNEL,
+					type: ChannelType.GuildText,
 					permissionOverwrites: [
 						{
 							id: interaction.guild.id,
@@ -192,7 +173,7 @@ export const create: Command = {
 			}),
 		]);
 
-		await postgres.documents.submit(scope, {
+		await documents.submit(scope, {
 			commandId: crypto.randomUUID(),
 			command: {
 				type: 'update-configuration',
@@ -208,19 +189,20 @@ export const create: Command = {
 				},
 			},
 		});
-		const active = await postgres.documents.readActive(guild.id);
-		if (active.huntId !== scope.huntId) {
-			throw new Error(
-				'Active selection changed during creation; inspect before publishing a pin.'
+		const active = await resolveHuntDescriptor(client, guild);
+		if (active?.huntId !== scope.huntId) {
+			throw new HuntContextError(
+				409,
+				'Active selection changed during creation; inspect the setup before proceeding.'
 			);
 		}
-		const marker: PostgresHuntPin = {
-			version: 1,
-			backend: 'postgres',
-			guildId: guild.id,
-		};
-		const message = await adminChannel.send(JSON.stringify(marker));
-		await message.pin();
+		const channels = getHuntAdminChannels(guild);
+		if (channels.size !== 1 || !channels.has(adminChannel.id)) {
+			throw new HuntContextError(
+				409,
+				'Admin channel changed during creation; inspect the Discord setup before proceeding.'
+			);
+		}
 
 		await interaction.editReply('Puzzle hunt created!');
 	},

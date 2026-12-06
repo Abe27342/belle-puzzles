@@ -13,12 +13,10 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
 
 `/create` uses PostgreSQL for every guild the bot handles. `GUILD_ALLOW_LIST` and
 `GUILD_BLOCK_LIST` control which guilds the bot serves, not how hunts are stored.
-Commands and the website metadata endpoint prefer the guild's active PostgreSQL
-hunt, even if the admin pin still names a Fluid file. If PostgreSQL confirms
-there is no active hunt, they use the pinned Fluid file. A service failure or
-incomplete PostgreSQL configuration is an error, not a reason to write to Fluid.
-The pin is still required and is not edited by this lookup. A standalone bot
-without PostgreSQL configured can open Fluid pins but cannot create a new hunt.
+Commands and the website metadata endpoint use the guild's active PostgreSQL
+hunt. Keep the `belle-bot-admin` text channel for commands such as `/resync`;
+it can be empty. The bot does not read or write setup pins. Existing pins can
+be left in place, and the bot will not open a legacy file if no hunt is active.
 
 Older hunts can omit the Discord log channels. In that case the bot sends no
 puzzle-add, solve, or status announcements. If logging is configured, all three
@@ -38,7 +36,7 @@ select **Launch Discord Bot + Puzzlehunt Service (PostgreSQL)** in VS Code and p
 
 ## Tests
 
-`pnpm --filter @belle-puzzles/bot test` needs neither Fluid Relay nor a configured
-database. Command and sync tests use PGlite (in-process PostgreSQL) with the real
+`pnpm --filter @belle-puzzles/bot test` needs no configured database.
+Command and sync tests use PGlite (in-process PostgreSQL) with the real
 hunt schema and mock Discord and Google services. The HTTP, SSE, and `LISTEN`
 integration tests still start their own disposable native PostgreSQL server.

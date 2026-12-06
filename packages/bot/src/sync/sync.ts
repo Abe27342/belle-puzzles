@@ -17,17 +17,9 @@ import {
 	generateRoundEmbed,
 	getAncestorRounds,
 } from '../utils/index.js';
-import type {
-	DiscordPuzzleInfo,
-	DiscordRoundInfo,
-	DocumentNode,
-	Puzzle,
-	Round,
-} from '@belle-puzzles/puzzlehunt-model';
+import type { DocumentNode, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
 import { PermissionsBitField, Role } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
-import { createGoogleSheet } from '../integrations/google.js';
-import { puzzleAddedMessage } from './logs.js';
+import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 
 export type PuzzlehuntSyncContext = Pick<
 	PuzzlehuntContext,
@@ -44,93 +36,8 @@ export async function settleSync(
 	if (failed?.status === 'rejected') throw failed.reason;
 }
 
-export const createDiscordAssociation = async (
-	context: PuzzlehuntSyncContext,
-	guild: Guild,
-	puzzleObj: Puzzle | Round
-): Promise<void> => {
-	const { puzzlehunt } = context;
-	if (puzzleObj.type === 'puzzle') {
-		const parent = puzzlehunt.getRound(puzzleObj.parentId);
-		const discordInfo = await provisionDiscordResources(
-			context,
-			guild,
-			puzzleObj
-		);
-		if (puzzlehunt.loggingChannelIds) {
-			const { puzzleAdd } = puzzlehunt.loggingChannelIds;
-			const channel = guild.channels.cache.get(puzzleAdd);
-			if (channel?.isTextBased()) {
-				await channel.send(
-					puzzleAddedMessage(parent.name, puzzleObj.name)
-				);
-			}
-		}
-
-		puzzlehunt.augmentWithDiscord(puzzleObj, discordInfo);
-	} else {
-		puzzlehunt.augmentWithDiscord(
-			puzzleObj,
-			await provisionDiscordResources(context, guild, puzzleObj)
-		);
-	}
-};
-
-export async function createGoogleSheetAssociation(
-	context: PuzzlehuntSyncContext,
-	puzzle: Puzzle
-): Promise<void> {
-	const sheetId = await createGoogleSheet(
-		puzzle.name,
-		context.googleFolderId
-	);
-	context.puzzlehunt.augmentWithGoogleSheet(puzzle, sheetId);
-}
-
-/**
- * Provisioning and association persistence for change execution.
- *
- * @remarks
- * Callbacks must finish persistence and make associations visible in the model before
- * resolving, so puzzle provisioning can use round associations. The default callbacks
- * from {@link createSyncProvisioning} retain Fluid's direct augmentation and puzzle-add
- * logging. Solve/status logging remains in the Fluid commands.
- *
- * Durable callers must supply callbacks that complete associations through their trusted
- * task boundary rather than using the Fluid-facing wrappers.
- */
-export interface SyncProvisioning {
-	/**
-	 * Provision and associate a node's Discord resources.
-	 *
-	 * @remarks
-	 * {@link provisionDiscordResources} returns association data without writing the model
-	 * or emitting puzzle-add logs. Use {@link DiscordProvisioningOptions} to persist
-	 * confirmed external IDs and reuse them on retries.
-	 */
-	discord(node: Puzzle | Round): Promise<void>;
-	/**
-	 * Provision and associate a puzzle's Google Sheet.
-	 *
-	 * @remarks
-	 * {@link createGoogleSheet} copies the sheet separately from persistence. A durable
-	 * caller must save its returned ID and reuse it rather than copying again on retry,
-	 * then complete the association through its trusted task boundary.
-	 * {@link createGoogleSheetAssociation} is the Fluid-facing wrapper.
-	 */
-	googleSheet(puzzle: Puzzle): Promise<void>;
-}
-
-/** Fluid-facing persistence and puzzle-add logging; workers supply their own callbacks. */
-export function createSyncProvisioning(
-	context: PuzzlehuntSyncContext,
-	guild: Guild
-): SyncProvisioning {
-	return {
-		discord: (node) => createDiscordAssociation(context, guild, node),
-		googleSheet: (puzzle) => createGoogleSheetAssociation(context, puzzle),
-	};
-}
+type DiscordPuzzleIds = { channel: string; role: string };
+type DiscordRoundIds = DiscordPuzzleIds & { indexChannel: string };
 
 /**
  * Checkpointing for external Discord resource creation.
@@ -143,12 +50,12 @@ export function createSyncProvisioning(
  */
 export interface DiscordProvisioningOptions {
 	/** Previously confirmed resources to reuse, without creating replacements. */
-	readonly existing?: Partial<Record<keyof DiscordRoundInfo, string>>;
+	readonly existing?: Partial<DiscordRoundIds>;
 	/**
 	 * Await persistence of each confirmed external ID before proceeding.
 	 */
 	readonly onCreated?: (
-		resource: keyof DiscordRoundInfo,
+		resource: keyof DiscordRoundIds,
 		id: string
 	) => Promise<void>;
 }
@@ -159,32 +66,32 @@ export function provisionDiscordResources(
 	guild: Guild,
 	node: Puzzle,
 	options?: DiscordProvisioningOptions
-): Promise<DiscordPuzzleInfo>;
+): Promise<DiscordPuzzleIds>;
 export function provisionDiscordResources(
 	context: PuzzlehuntSyncContext,
 	guild: Guild,
 	node: Round,
 	options?: DiscordProvisioningOptions
-): Promise<DiscordRoundInfo>;
+): Promise<DiscordRoundIds>;
 export function provisionDiscordResources(
 	context: PuzzlehuntSyncContext,
 	guild: Guild,
 	node: Puzzle | Round,
 	options?: DiscordProvisioningOptions
-): Promise<DiscordPuzzleInfo | DiscordRoundInfo>;
+): Promise<DiscordPuzzleIds | DiscordRoundIds>;
 export function provisionDiscordResources(
 	context: PuzzlehuntSyncContext,
 	guild: Guild,
 	node: Puzzle | Round,
 	options: DiscordProvisioningOptions = {}
-): Promise<DiscordPuzzleInfo | DiscordRoundInfo> {
+): Promise<DiscordPuzzleIds | DiscordRoundIds> {
 	return node.type === 'puzzle'
 		? createPuzzleChannel(context, guild, node, options)
 		: createRoundChannels(context, guild, node, options);
 }
 
 async function provisionDiscordResource(
-	resource: keyof DiscordRoundInfo,
+	resource: keyof DiscordRoundIds,
 	options: DiscordProvisioningOptions,
 	create: () => Promise<{ id: string }>
 ): Promise<string> {
@@ -235,7 +142,7 @@ const createPuzzleChannel = async (
 	guild: Guild,
 	puzzle: Puzzle,
 	options: DiscordProvisioningOptions
-): Promise<DiscordPuzzleInfo> => {
+): Promise<DiscordPuzzleIds> => {
 	const { puzzlehunt } = context;
 	const { name, parentId } = puzzle;
 	const parent = puzzlehunt.getRound(parentId);
@@ -262,7 +169,7 @@ const createRoundChannels = async (
 	guild: Guild,
 	round: Round,
 	options: DiscordProvisioningOptions
-): Promise<DiscordRoundInfo> => {
+): Promise<DiscordRoundIds> => {
 	const { puzzlehunt, allPuzzlesRoleId, indexId } = context;
 	const { name } = round;
 

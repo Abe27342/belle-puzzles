@@ -4,12 +4,8 @@ import {
 	MessageFlags,
 	SlashCommandBuilder,
 } from 'discord.js';
-import {
-	botOwnsIntegrations,
-	type PuzzlehuntContext,
-} from '../puzzlehunt-context.js';
+import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 import { Command } from './types.js';
-import { puzzleSolvedMessage } from '../sync/logs.js';
 
 const ANSWER_ARG = 'answer';
 
@@ -46,18 +42,7 @@ export const solve: Command = {
 		let [puzzle] = matchingPuzzles;
 		const answer = interaction.options.getString(ANSWER_ARG);
 		puzzlehunt.solve(puzzle.id, answer);
-		if (botOwnsIntegrations(context) && puzzle.status !== undefined) {
-			puzzlehunt.clearStatus(puzzle);
-		}
-
 		await puzzlehunt.flush();
-		if (botOwnsIntegrations(context) && puzzlehunt.loggingChannelIds) {
-			const { puzzleSolve } = puzzlehunt.loggingChannelIds;
-			const channel = interaction.guild.channels.cache.get(puzzleSolve);
-			if (channel?.isTextBased()) {
-				await channel.send(puzzleSolvedMessage(puzzle.name, answer));
-			}
-		}
 
 		await interaction.editReply(`Puzzle solved with "${answer}".`);
 	},

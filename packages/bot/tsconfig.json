@@ -4,7 +4,6 @@
 	"references": [
 		{ "path": "./src/integrations/" },
 		{ "path": "./src/register-env/" },
-		{ "path": "./src/utils/" },
-		{ "path": "./src/fluid/" }
+		{ "path": "./src/utils/" }
 	]
 }

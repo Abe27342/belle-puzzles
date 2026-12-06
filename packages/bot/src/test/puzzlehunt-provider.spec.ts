@@ -1,10 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-	PuzzlehuntModel,
-	type IPuzzlehuntSession,
-	type PuzzlehuntSessionState,
-} from '@belle-puzzles/puzzlehunt-model/model';
-import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
+import { describe, expect, it, vi } from 'vitest';
 import { createPuzzlehuntProvider } from '../puzzlehunt-provider.js';
 import {
 	applyHuntCommand,
@@ -13,11 +7,6 @@ import {
 	type HuntDocumentClient,
 	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
-
-vi.mock('../fluid/client.js', () => ({ makeFluidClient: vi.fn() }));
-vi.mock('@belle-puzzles/puzzlehunt-model/fluid', () => ({
-	loadExistingPuzzlehunt: vi.fn(),
-}));
 
 function documentFixture() {
 	let snapshot: HuntSnapshot = {
@@ -61,7 +50,6 @@ describe('HTTP model ownership', () => {
 		return {
 			snapshot,
 			address: {
-				backend: 'postgres' as const,
 				guildId: snapshot.guildId,
 				huntId: snapshot.huntId,
 			},
@@ -79,14 +67,12 @@ describe('HTTP model ownership', () => {
 			});
 			return snapshot;
 		});
-		const listener = vi.fn();
-		const first = provider.getPuzzlehunt(address, listener);
-		const second = provider.getPuzzlehunt(address, listener);
+		const first = provider.getPuzzlehunt(address);
+		const second = provider.getPuzzlehunt(address);
 		expect(documents.read).toHaveBeenCalledOnce();
 		release();
 		const [a, b] = await Promise.all([first, second]);
 		expect(a).toBe(b);
-		expect(listener).not.toHaveBeenCalled();
 		expect(
 			await provider.getPuzzlehunt({
 				...address,
@@ -153,129 +139,13 @@ describe('HTTP model ownership', () => {
 		]);
 		await provider.close();
 	});
-});
-
-describe('Puzzlehunt provider lifecycle', () => {
-	const address = { backend: 'fluid' as const, fluidFileId: 'legacy-file' };
-	let provider: ReturnType<typeof createPuzzlehuntProvider>;
-
-	function sessionDouble(): IPuzzlehuntSession {
-		const { documents, snapshot } = documentFixture();
-		let state: PuzzlehuntSessionState = { status: 'open' };
-		const listeners = new Set<(state: PuzzlehuntSessionState) => void>();
-		return {
-			puzzlehunt: new PuzzlehuntModel(documents, snapshot),
-			get state() {
-				return state;
-			},
-			subscribeLifecycle(listener) {
-				listeners.add(listener);
-				return () => listeners.delete(listener);
-			},
-			close() {
-				state = { status: 'closed' };
-				for (const listener of listeners) listener(state);
-				listeners.clear();
-			},
-		};
-	}
-
-	beforeEach(() => {
-		provider = createPuzzlehuntProvider();
-		vi.mocked(loadExistingPuzzlehunt).mockReset();
-	});
-
-	afterEach(async () => {
+	it('allows a new load after an initial read failure', async () => {
+		const { provider, address, documents } = fixture();
+		const error = new Error('Service unavailable');
+		documents.read.mockRejectedValueOnce(error);
+		await expect(provider.getPuzzlehunt(address)).rejects.toBe(error);
+		const model = await provider.getPuzzlehunt(address);
+		expect(model.guildId).toBe(address.guildId);
 		await provider.close();
-		vi.restoreAllMocks();
-	});
-
-	it('closes a duplicate load and returns the cached live model', async () => {
-		const first = sessionDouble();
-		const duplicate = sessionDouble();
-		vi.mocked(loadExistingPuzzlehunt)
-			.mockResolvedValueOnce(first)
-			.mockResolvedValueOnce(duplicate);
-		const listener = vi.fn();
-		const models = await Promise.all([
-			provider.getPuzzlehunt(address, listener),
-			provider.getPuzzlehunt(address, listener),
-		]);
-		expect(listener).toHaveBeenCalledOnce();
-		expect(models[0]).toBe(first.puzzlehunt);
-		expect(models[1]).toBe(first.puzzlehunt);
-		expect(duplicate.state.status).toBe('closed');
-		expect(first.state.status).toBe('open');
-	});
-
-	it('evicts a terminal session so subsequent requests load a new one', async () => {
-		const first = sessionDouble();
-		const replacement = sessionDouble();
-		vi.mocked(loadExistingPuzzlehunt)
-			.mockResolvedValueOnce(first)
-			.mockResolvedValueOnce(replacement);
-		await provider.getPuzzlehunt(address);
-		first.close();
-		expect(await provider.getPuzzlehunt(address)).toBe(
-			replacement.puzzlehunt
-		);
-		expect(loadExistingPuzzlehunt).toHaveBeenCalledTimes(2);
-	});
-
-	it('closes the session when initial setup throws', async () => {
-		const session = sessionDouble();
-		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce(session);
-		const error = new Error('Initial setup failed');
-		await expect(
-			provider.getPuzzlehunt(address, (puzzlehunt) => {
-				puzzlehunt.addRound('Incomplete setup', '');
-				throw error;
-			})
-		).rejects.toBe(error);
-		expect(session.state.status).toBe('closed');
-	});
-
-	it('flushes before closing during inactivity cleanup', async () => {
-		const session = sessionDouble();
-		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce(session);
-		const flush = vi.spyOn(session.puzzlehunt, 'flush');
-		const close = vi.spyOn(session, 'close');
-		const timers = vi.spyOn(globalThis, 'setTimeout');
-		await provider.getPuzzlehunt(address);
-		const index = timers.mock.calls.findIndex(
-			([, delay]) => delay === 1000 * 60 * 10
-		);
-		expect(index).toBeGreaterThanOrEqual(0);
-		clearTimeout(timers.mock.results[index].value);
-		timers.mock.calls[index][0]();
-		expect(flush).toHaveBeenCalledOnce();
-		expect(close).not.toHaveBeenCalled();
-		await vi.waitFor(() => {
-			expect(close).toHaveBeenCalledOnce();
-			expect(session.state.status).toBe('closed');
-		});
-	});
-
-	it('reports a flush rejection and still closes during inactivity cleanup', async () => {
-		const session = sessionDouble();
-		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce(session);
-		const error = new Error('Save failed during flush');
-		vi.spyOn(session.puzzlehunt, 'flush').mockRejectedValueOnce(error);
-		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const timers = vi.spyOn(globalThis, 'setTimeout');
-		await provider.getPuzzlehunt(address);
-		const index = timers.mock.calls.findIndex(
-			([, delay]) => delay === 1000 * 60 * 10
-		);
-		expect(index).toBeGreaterThanOrEqual(0);
-		clearTimeout(timers.mock.results[index].value);
-		timers.mock.calls[index][0]();
-		await vi.waitFor(() => {
-			expect(log).toHaveBeenCalledWith(
-				`Failed to save puzzlehunt ${address.fluidFileId}.`,
-				error
-			);
-			expect(session.state.status).toBe('closed');
-		});
 	});
 });

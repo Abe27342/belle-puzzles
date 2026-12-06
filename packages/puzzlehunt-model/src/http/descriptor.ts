@@ -10,32 +10,6 @@ const fluidFields = {
 	allPuzzlesRoleId: text,
 };
 
-/**
- * Data stored in a pinned message in the Admin channel by a Fluid-backed hunt.
- */
-const fluidPin = z.object(fluidFields);
-/**
- * Data stored in a pinned message in the Admin channel by a Postgres-backed hunt.
- */
-const postgresPin = z.strictObject({
-	version: z.literal(1),
-	backend: z.literal('postgres'),
-	guildId: text,
-});
-export type FluidHuntPin = z.infer<typeof fluidPin>;
-/**
- * Versioned PostgreSQL backend marker for the bot's admin pin.
- */
-export type PostgresHuntPin = z.infer<typeof postgresPin>;
-export type PuzzlehuntPin = FluidHuntPin | PostgresHuntPin;
-
-export function parsePuzzlehuntPin(value: unknown): PuzzlehuntPin {
-	if (typeof value === 'object' && value !== null && 'backend' in value) {
-		return postgresPin.parse(value);
-	}
-	return fluidPin.parse(value);
-}
-
 export const configuredHuntSchema = z.object({
 	googleFolderId: text,
 	indexId: text,
@@ -65,7 +39,7 @@ const descriptor = z.discriminatedUnion('backend', [
  *
  * @remarks
  * The bot's metadata route returns this browser-safe discriminated DTO, not a
- * live model or Discord message. Fluid retains its legacy file/name/folder/index/
+ * live model or Discord message. Older bots use the legacy file/name/folder/index/
  * role fields. PostgreSQL supplies the exact guild/hunt ID, name, and configured
  * folder/index/role/log-channel display metadata.
  *
