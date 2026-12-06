@@ -5,6 +5,7 @@ import {
 	Message,
 	OverwriteData,
 	OverwriteType,
+	StringSelectMenuBuilder,
 	StringSelectMenuComponent,
 	TextChannel,
 } from 'discord.js';
@@ -479,13 +480,17 @@ const updateEmbedFactory =
 		const message = findEmbed(channel);
 		if (message !== undefined) {
 			const component = message.resolveComponent('makePuzzleVisible');
-			// Note: ideally this check would be better, but for now it's only necessary for it to be good
-			// enough to detect edits need to happen after exceeding capacity. If no component found,
+			const expected = embedData.components?.[0]?.components[0];
+			// At the menu cap, a puzzle can be replaced without changing the option count.
 			const puzzleOptionsAreDifferent =
-				component instanceof StringSelectMenuComponent &&
-				component.options.length !==
-					(embedData.components[0].components[0] as any).options
-						?.length;
+				expected instanceof StringSelectMenuBuilder
+					? !(component instanceof StringSelectMenuComponent) ||
+					  component.options.length !== expected.options.length ||
+					  expected.options.some(({ data }, i) =>
+						  data.value !== component.options[i].value ||
+						  data.label !== component.options[i].label
+					  )
+					: component instanceof StringSelectMenuComponent;
 
 			if (
 				puzzleOptionsAreDifferent ||
