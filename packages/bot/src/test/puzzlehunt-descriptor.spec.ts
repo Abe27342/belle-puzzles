@@ -47,6 +47,11 @@ describe('Backend pins and public descriptors', () => {
 				},
 			},
 		};
+		const { loggingChannelIds, ...configuration } = descriptor.configuration;
+		const withoutLogs = { ...descriptor, configuration };
+		expect(parsePuzzlehuntDescriptor(withoutLogs)).toStrictEqual(
+			withoutLogs
+		);
 		expect(
 			parsePuzzlehuntDescriptor({
 				...descriptor,
@@ -56,6 +61,17 @@ describe('Backend pins and public descriptors', () => {
 		).toEqual(descriptor);
 		expect(() =>
 			parsePuzzlehuntDescriptor({ ...descriptor, configuration: {} })
+		).toThrow();
+		expect(() =>
+			parsePuzzlehuntDescriptor({
+				...descriptor,
+				configuration: {
+					...configuration,
+					loggingChannelIds: {
+						puzzleAdd: loggingChannelIds.puzzleAdd,
+					},
+				},
+			})
 		).toThrow();
 	});
 });

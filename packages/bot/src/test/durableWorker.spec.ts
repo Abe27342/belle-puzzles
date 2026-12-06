@@ -57,20 +57,29 @@ beforeEach(async () => {
 	workers = [];
 	let sheets = 0;
 	createSheet = vi.fn(async () => `sheet-${++sheets}`);
+});
+afterEach(async () => {
+	await Promise.all(workers.map((worker) => worker.stop()));
+	vi.restoreAllMocks();
+});
+
+async function seedHunt(withLogs: boolean) {
 	const guild = discord.getGuild();
 	const index = await guild.channels.create({
 		name: 'Index',
 		type: ChannelType.GuildCategory,
 	});
 	const role = await guild.roles.create({ name: 'All puzzles' });
-	const logs = await guild.channels.create({ name: 'Log' });
+	const logs = withLogs
+		? await guild.channels.create({ name: 'Log' })
+		: undefined;
 	scope = await database.store.create(guild.id, {
 		name: 'Durable hunt',
 		configuration: {
 			googleFolderId: 'folder',
 			indexId: snowflake(index.id),
 			allPuzzlesRoleId: snowflake(role.id),
-			loggingChannelIds: {
+			loggingChannelIds: logs && {
 				puzzleAdd: snowflake(logs.id),
 				puzzleSolve: snowflake(logs.id),
 				puzzleStatusUpdate: snowflake(logs.id),
@@ -100,11 +109,7 @@ beforeEach(async () => {
 			},
 		],
 	});
-});
-afterEach(async () => {
-	await Promise.all(workers.map((worker) => worker.stop()));
-	vi.restoreAllMocks();
-});
+}
 
 async function submit(command: HuntCommand): Promise<void> {
 	await database.store.submit(scope, {
@@ -187,7 +192,47 @@ function createChangeFeed(wake: (scope: HuntScope) => void) {
 	);
 }
 
+it('completes puzzle add, status and solve events without sending or retrying when log channels are absent', async () => {
+	await seedHunt(false);
+	await submit({
+		type: 'set-property',
+		nodeId: puzzleId,
+		property: 'status',
+		value: 'Working',
+	});
+	await submit({
+		type: 'set-property',
+		nodeId: puzzleId,
+		property: 'answer',
+		value: 'ANSWER',
+	});
+	await worker().reconcile();
+	const { rows } = await database.pool.query(
+		`SELECT payload->'event'->>'type' AS type, attempts,
+		        delivered_at IS NOT NULL AS delivered, message_id IS NOT NULL AS sent,
+		        last_error IS NOT NULL AS failed
+		 FROM integration_events WHERE hunt_id = $1 AND payload->'event'->'node'->>'id' = $2
+		 ORDER BY revision, ordinal`,
+		[scope.huntId, puzzleId]
+	);
+	expect(rows).toEqual(
+		['node-added', 'puzzle-status-updated', 'puzzle-solved'].map(
+			(type) => ({
+				type,
+				attempts: 1,
+				delivered: true,
+				sent: false,
+				failed: false,
+			})
+		)
+	);
+	expect(messages()).toEqual([]);
+	expect(errors).toEqual([]);
+});
+
 describe('Durable integration worker', () => {
+	beforeEach(() => seedHunt(true));
+
 	it('scans newly routed guilds and stops discovering them after removal', async () => {
 		let routed: string[] = [];
 		const discover = vi.spyOn(integrations, 'discover');

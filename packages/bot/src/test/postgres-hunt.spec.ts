@@ -766,12 +766,14 @@ describe('Authorized public bot metadata', () => {
 		expect(pin).not.toHaveBeenCalled();
 	});
 
-	it('returns only the exact active hunt descriptor, not a message, model, or credential', async () => {
+	it('returns only the exact active hunt descriptor even when it has no log channels', async () => {
 		await runCommand(createCommand, client, discord);
 		const original = await active();
+		const { loggingChannelIds: _, ...configuration } =
+			original.document.configuration;
 		const next = await database.store.create(original.guildId, {
 			name: 'Selected later',
-			configuration: original.document.configuration,
+			configuration,
 		});
 		const load = vi.spyOn(client.puzzlehuntProvider, 'getPuzzlehunt');
 		const response = await fetch(await metadataUrl(), {
@@ -783,7 +785,7 @@ describe('Authorized public bot metadata', () => {
 			guildId: next.guildId,
 			huntId: next.huntId,
 			name: 'Selected later',
-			configuration: original.document.configuration,
+			configuration,
 		});
 		expect(load).not.toHaveBeenCalled();
 	});
