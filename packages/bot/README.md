@@ -20,6 +20,10 @@ incomplete PostgreSQL configuration is an error, not a reason to write to Fluid.
 The pin is still required and is not edited by this lookup. A standalone bot
 without PostgreSQL configured can open Fluid pins but cannot create a new hunt.
 
+Older hunts can omit the Discord log channels. In that case the bot sends no
+puzzle-add, solve, or status announcements. If logging is configured, all three
+channel IDs are required.
+
 ```dotenv
 DATABASE_URL=postgresql://local_user:local_password@127.0.0.1:5432/local_hunts
 PUZZLEHUNT_SERVICE_BASE_URL=http://127.0.0.1:3001

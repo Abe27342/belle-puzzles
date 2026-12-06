@@ -394,6 +394,12 @@ describe('Local website configuration and metadata', () => {
 		);
 	});
 
+	it('accepts PostgreSQL metadata without log channels', () => {
+		const { loggingChannelIds: _, ...required } = configuration;
+		const withoutLogs = { ...postgres, configuration: required };
+		expect(parsePuzzlehuntContext(withoutLogs)).toStrictEqual(withoutLogs);
+	});
+
 	it.each([
 		{ PROD: true },
 		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'https://localhost:3001' },

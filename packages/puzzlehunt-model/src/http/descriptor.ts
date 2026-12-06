@@ -40,11 +40,13 @@ export const configuredHuntSchema = z.object({
 	googleFolderId: text,
 	indexId: text,
 	allPuzzlesRoleId: text,
-	loggingChannelIds: z.object({
-		puzzleAdd: text,
-		puzzleSolve: text,
-		puzzleStatusUpdate: text,
-	}),
+	loggingChannelIds: z
+		.object({
+			puzzleAdd: text,
+			puzzleSolve: text,
+			puzzleStatusUpdate: text,
+		})
+		.optional(),
 });
 
 const descriptor = z.discriminatedUnion('backend', [
