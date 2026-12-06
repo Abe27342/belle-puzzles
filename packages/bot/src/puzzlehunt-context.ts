@@ -78,17 +78,22 @@ export async function resolveHuntDescriptor(
 			{ cause: error }
 		);
 	}
-	if (!('backend' in pin)) {
-		return { descriptor: { backend: 'fluid', ...pin }, message };
-	}
-	if (pin.guildId !== guild.id) {
+	if ('backend' in pin && pin.guildId !== guild.id) {
 		throw new HuntContextError(
 			409,
 			'PostgreSQL backend pin belongs to another guild.'
 		);
 	}
+	const legacy =
+		'backend' in pin
+			? undefined
+			: { descriptor: { backend: 'fluid' as const, ...pin }, message };
 	const postgres = client.getPostgresHuntForGuild(guild.id);
-	if (!postgres || !client.isGuildAllowed(guild.id)) {
+	if (!client.isGuildAllowed(guild.id)) {
+		throw new HuntContextError(403, 'The bot is disabled for this guild.');
+	}
+	if (!postgres) {
+		if (legacy) return legacy; // Standalone Fluid-only bot.
 		throw new HuntContextError(
 			403,
 			'PostgreSQL is disabled for this guild; the existing hunt will not be replaced or loaded as Fluid.'
@@ -98,9 +103,13 @@ export async function resolveHuntDescriptor(
 	try {
 		snapshot = await postgres.documents.readActive(guild.id);
 	} catch (error) {
+		// Only a confirmed missing active hunt is safe to route back to Fluid.
+		const missing =
+			error instanceof HuntCommandError && error.code === 'not-found';
+		if (missing && legacy) return legacy;
 		if (
-			(error instanceof HuntCommandError && error.code === 'not-found') ||
-			(error instanceof HuntHttpError && error.status === 404)
+			missing ||
+			(!legacy && error instanceof HuntHttpError && error.status === 404)
 		) {
 			throw new HuntContextError(
 				404,
