@@ -15,10 +15,10 @@
 		"build:combined-host": "npm run build",
 		"preview": "swa start http://localhost:5173 --api-location ../site-api --port 9000 --run \"vite preview\"",
 		"format": "prettier --write src",
-		"start": "swa start http://localhost:5173 --api-location ../site-api --port 9000 --run \"vite --mode local-postgres\"",
+		"start": "swa start http://localhost:5173 --api-location ../site-api --port 9000 --run \"vite --mode remote-bot\"",
 		"start:combined-host": "swa start http://localhost:5173 --api-location ../site-api --port 9000 --run \"vite --mode combined-host\"",
-		"start:local-postgres": "npm start",
-		"start:debug-api": "swa start http://localhost:5173 --api-location=http://localhost:7071 --port 9000 --run \"vite --mode local-postgres\"",
+		"start:local-postgres": "swa start http://localhost:5173 --api-location ../site-api --port 9000 --run \"vite --mode local-postgres\"",
+		"start:debug-api": "swa start http://localhost:5173 --api-location=http://localhost:7071 --port 9000 --run \"vite --mode remote-bot\"",
 		"test": "vitest run",
 		"coverage": "vitest run --coverage"
 	},

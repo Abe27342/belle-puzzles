@@ -46,7 +46,7 @@ function requireClientId(value: string | undefined) {
 }
 
 export function isCombinedHostMode(mode: string): boolean {
-	return mode === 'combined-host' || mode === 'production';
+	return ['combined-host', 'production', 'remote-bot'].includes(mode);
 }
 
 /** The same validation is used by Vite before it emits a hosted build. */

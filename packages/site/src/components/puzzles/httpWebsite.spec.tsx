@@ -421,10 +421,11 @@ describe('Combined host website configuration', () => {
 		MODE: 'combined-host',
 		VITE_COMBINED_HOST_ORIGIN: origin,
 	};
-	it.each(['production', 'combined-host'])(
+	it.each(['production', 'combined-host', 'remote-bot'])(
 		'uses the hosted endpoints in %s',
 		(MODE) => {
-			expect(readHuntEndpoints({ ...env, MODE }, page)).toEqual({
+			const config = { ...env, MODE, PROD: MODE !== 'remote-bot' };
+			expect(readHuntEndpoints(config, page)).toEqual({
 				botBaseUrl: origin,
 				documentBaseUrl: `${origin}/puzzlehunt`,
 			});

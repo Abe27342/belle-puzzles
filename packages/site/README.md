@@ -13,9 +13,14 @@ are needed. Initialize the Penpa submodule first (see below).
 
 ## Use the deployed combined host
 
-Both `build` and `build:combined-host` build the website for the combined host.
-Set the host origin in `packages/site/.env.combined-host.local` (ignored by Git)
-or the deployment build environment:
+Run `pnpm start` from `packages/site` (or `pnpm --filter @belle-puzzles/site start`
+from the repository root), then open `http://localhost:9000`. This runs the website
+locally against the live PostgreSQL service configured in [`.env.remote-bot`](./.env.remote-bot).
+**Edits affect the production hunt.** No local database is needed. To point this
+command elsewhere, set `VITE_COMBINED_HOST_ORIGIN` in `.env.remote-bot.local`.
+
+For `start:combined-host`, `build`, and `build:combined-host`, set the origin
+in `packages/site/.env.combined-host.local` (ignored by Git) or the build environment:
 
 ```dotenv
 VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
@@ -29,7 +34,6 @@ when developing locally) as a Discord OAuth redirect and add it to the host's
 `PUZZLEHUNT_ALLOWED_ORIGINS`. For guild discovery, set `DISCORD_TOKEN` on
 `site-api` (`Values.DISCORD_TOKEN` in `packages/site-api/local.settings.json` locally).
 
-- **Run locally:** `pnpm --filter @belle-puzzles/site start:combined-host`, then open `http://localhost:9000`. Edits affect the deployed database.
 - **Build:** `pnpm --filter @belle-puzzles/site build`. A missing or malformed host origin fails the build. CI supplies a placeholder origin for its build check only.
 
 ## Local development
@@ -47,13 +51,12 @@ With the local bot and puzzlehunt service configured and running, start the site
 from the repository root:
 
 ```powershell
-pnpm --filter @belle-puzzles/site start
+pnpm --filter @belle-puzzles/site start:local-postgres
 ```
 
 Use **http://localhost:9000**, not Vite's port directly. The script runs Vite on
 5173 behind the SWA emulator on 9000 and starts the `site-api` Azure Functions.
-`start:local-postgres` is an alias for `start`. Register
-`http://localhost:9000` as the local Discord application's OAuth redirect.
+Register `http://localhost:9000` as the local Discord application's OAuth redirect.
 Use that same application's ID for the site, bot `CLIENT_ID`, and service
 `VITE_BELLE_BOT_CLIENT_ID`. The VS Code launch target allows the site's
 `http://localhost:9000` origin. If starting the service manually, set
