@@ -41,6 +41,32 @@ function guildDocuments(client: BelleBotClient, guild: Guild) {
 	return client.postgresHunt.documents;
 }
 
+function uniqueHuntAdminChannel(guild: Guild) {
+	const channels = getHuntAdminChannels(guild);
+	const admin = channels.first();
+	if (channels.size !== 1 || admin?.type !== ChannelType.GuildText) {
+		throw new HuntContextError(
+			409,
+			`Expected exactly one text channel named ${PUZZLE_ADMIN_CHANNEL}. Inspect the Discord setup; do not rerun /create.`
+		);
+	}
+	return admin;
+}
+
+/** Collection commands must also work when there is no usable active document. */
+export function getHuntAdminBackend(
+	client: BelleBotClient,
+	guild: Guild,
+	channelId: string
+) {
+	const backend = client.getPostgresHuntForGuild(guild.id);
+	if (!backend)
+		throw new HuntContextError(403, 'The bot is disabled for this guild.');
+	if (uniqueHuntAdminChannel(guild).id !== channelId)
+		throw new HuntContextError(403, 'Run /hunts from the admin channel.');
+	return backend;
+}
+
 /** Both create and reset preserve any existing or partial Discord setup. */
 export function getSetupDocuments(client: BelleBotClient, guild: Guild) {
 	const documents = guildDocuments(client, guild);
@@ -114,14 +140,7 @@ export async function getHuntContext(
 		}
 		return undefined;
 	}
-	const channels = getHuntAdminChannels(guild);
-	const admin = channels.first();
-	if (channels.size !== 1 || admin?.type !== ChannelType.GuildText) {
-		throw new HuntContextError(
-			409,
-			`Expected exactly one text channel named ${PUZZLE_ADMIN_CHANNEL}. Inspect the Discord setup; do not rerun /create.`
-		);
-	}
+	const admin = uniqueHuntAdminChannel(guild);
 	const address: HuntScope = {
 		guildId: snowflake(descriptor.guildId),
 		huntId: descriptor.huntId,

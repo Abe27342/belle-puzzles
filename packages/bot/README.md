@@ -16,6 +16,17 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
 Commands and the website metadata endpoint use the guild's active PostgreSQL
 hunt. Creating a hunt will create several starter channels, including those for logging and an admin channel. Some commands, like `/resync`, can only be run from the admin channel.
 
+Use `/create` for the first hunt. After that, run `/hunts` in the server's
+`#belle-bot-admin` text channel. Access to that channel is sufficient; Discord
+Administrator permission is not required.
+
+| Command | Effect |
+| --- | --- |
+| `/hunts list [page]` | Lists this server's hunts, marks the active one, and shows IDs to copy into the other commands. |
+| `/hunts create name folder_link` | Creates and activates a hunt. It reuses the admin channel but gets its own index category, logs, and All Puzzles role. |
+| `/hunts set_active hunt_id` | Selects the hunt used by normal bot commands and the website. Does not move Discord channels. |
+| `/hunts delete hunt_id` | Previews deletion. Add `confirm:True` to permanently delete the inactive hunt and its PostgreSQL history. The active hunt cannot be deleted. Discord channels, roles, and Google Drive files are left in place. |
+
 Older hunts can omit the Discord log channels. In that case the bot sends no
 puzzle-add, solve, or status announcements. If logging is configured, all three
 channel IDs are required.

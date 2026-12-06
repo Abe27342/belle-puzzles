@@ -82,8 +82,8 @@ async function complete(
 	);
 }
 
-async function seed() {
-	await submit(100, {
+async function seed(target = scope) {
+	const command: HuntCommand = {
 		type: 'add',
 		nodes: [
 			{
@@ -101,7 +101,26 @@ async function seed() {
 				parentId: rootId,
 			},
 		],
-	});
+	};
+	await store.submit(target, { commandId: id(100), command });
+}
+
+async function dependentCounts({ huntId }: HuntScope) {
+	const counts: number[] = [];
+	for (const table of [
+		'hunt_nodes',
+		'hunt_changes',
+		'command_receipts',
+		'integration_jobs',
+		'integration_events',
+	]) {
+		const { rows } = await database.query<{ count: number }>(
+			`SELECT count(*)::int AS count FROM ${table} WHERE hunt_id = $1`,
+			[huntId]
+		);
+		counts.push(rows[0].count);
+	}
+	return counts;
 }
 
 beforeAll(async () => {
@@ -251,6 +270,66 @@ describe('PostgreSQL hunt store', () => {
 		});
 		expect(await store.readActive(scope.guildId)).toEqual(current);
 		expect(await store.readActive(foreign.guildId)).toEqual(foreign);
+	});
+
+	it('deletes only the specified inactive hunt, including its history and pending integrations', async () => {
+		const current = await store.create(scope.guildId, { name: 'Current' });
+		const foreign = await store.create('another-guild', {
+			name: 'Private',
+		});
+		// Even before seeding dependent data the active pointer restricts deletion.
+		await expect(
+			database.query('DELETE FROM hunts WHERE id = $1', [current.huntId])
+		).rejects.toMatchObject({ code: '23503', table: 'active_hunts' });
+		for (const hunt of [scope, current, foreign]) await seed(hunt);
+		const counts = await dependentCounts(scope);
+		expect(counts.every((count) => count > 0)).toBe(true);
+		const currentBefore = await store.read(current);
+		const foreignBefore = await store.read(foreign);
+
+		await expect(
+			store.deleteInactive({ ...scope, guildId: foreign.guildId })
+		).rejects.toMatchObject({ code: 'not-found' });
+		await expect(
+			store.deleteInactive({ ...scope, huntId: 'bad' })
+		).rejects.toMatchObject({ code: 'invalid-command' });
+		await expect(store.deleteInactive(current)).rejects.toMatchObject({
+			code: 'conflict',
+		});
+		await store.deleteInactive(scope);
+		await expect(store.deleteInactive(scope)).rejects.toMatchObject({
+			code: 'not-found',
+		});
+		await expect(store.read(scope)).rejects.toMatchObject({ code: 'not-found' });
+		expect((await store.list(scope.guildId)).hunts).toEqual([
+			{ huntId: current.huntId, name: 'Current', active: true },
+		]);
+		expect(await dependentCounts(scope)).toEqual(counts.map(() => 0));
+		expect(await dependentCounts(current)).toEqual(counts);
+		expect(await dependentCounts(foreign)).toEqual(counts);
+		expect(await store.readActive(current.guildId)).toEqual(currentBefore);
+		expect(await store.readActive(foreign.guildId)).toEqual(foreignBefore);
+	});
+
+	it('rolls back the purge if a foreign key prevents the final hunt deletion', async () => {
+		await seed();
+		const before = await store.read(scope);
+		const counts = await dependentCounts(scope);
+		await database.exec(
+			'CREATE TABLE test_hold (hunt_id uuid REFERENCES hunts(id))'
+		);
+		try {
+			await database.query('INSERT INTO test_hold VALUES ($1)', [
+				scope.huntId,
+			]);
+			await expect(store.deleteInactive(scope)).rejects.toMatchObject({
+				code: '23503',
+			});
+			expect(await store.read(scope)).toEqual(before);
+			expect(await dependentCounts(scope)).toEqual(counts);
+		} finally {
+			await database.exec('DROP TABLE test_hold');
+		}
 	});
 
 	it('rolls back creation and selection together when the active pointer cannot be written', async () => {

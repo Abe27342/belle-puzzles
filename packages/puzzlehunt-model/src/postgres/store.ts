@@ -319,6 +319,7 @@ export class PostgresPuzzlehuntStore
 				`WITH selected AS (
 					INSERT INTO active_hunts (guild_id, hunt_id)
 					SELECT guild_id, id FROM hunts WHERE id = $1 AND guild_id = $2
+					FOR KEY SHARE
 					ON CONFLICT (guild_id) DO UPDATE SET hunt_id = EXCLUDED.hunt_id
 					RETURNING hunt_id, guild_id
 				 )
@@ -333,6 +334,45 @@ export class PostgresPuzzlehuntStore
 				);
 			}
 			return snapshotFromRow(rows[0]);
+		});
+	}
+
+	/** Permanently remove an inactive hunt's PG data after the bot drains in-flight integration work. */
+	public async deleteInactive(scope: HuntScope): Promise<void> {
+		validateScope(scope);
+		const { huntId, guildId } = scope;
+		await withLockedHunt(this.pool, scope, async (connection) => {
+			// A fresh statement sees any selection committed while we waited.
+			// selectActive takes KEY SHARE on this hunt before writing the pointer;
+			// create can only select its own new hunt. Never remove the pointer.
+			const { rows } = await connection.query(
+				'SELECT 1 FROM active_hunts WHERE hunt_id = $1 AND guild_id = $2',
+				[huntId, guildId]
+			);
+			if (rows.length > 0) {
+				throw new HuntCommandError(
+					'conflict',
+					'Cannot delete the active hunt.'
+				);
+			}
+			// Outbox rows reference receipts, not nodes. Delete them without
+			// emitting node-deletion events or touching external resources.
+			for (const table of [
+				'integration_jobs',
+				'integration_events',
+				'command_receipts',
+				'hunt_changes',
+				'hunt_nodes',
+			]) {
+				await connection.query(
+					`DELETE FROM ${table} WHERE hunt_id = $1`,
+					[huntId]
+				);
+			}
+			await connection.query(
+				'DELETE FROM hunts WHERE id = $1 AND guild_id = $2',
+				[huntId, guildId]
+			);
 		});
 	}
 
@@ -527,23 +567,7 @@ export async function commitHuntCommand(
 			'A user command is required.'
 		);
 	}
-	const connection = await pool.connect();
-	let transactionOpen = false;
-	let releaseError: Error | undefined;
-	try {
-		await connection.query('BEGIN');
-		transactionOpen = true;
-		const { rows } = await connection.query<{ id: string }>(
-			`SELECT id FROM hunts
-				 WHERE id = $1 AND guild_id = $2 FOR UPDATE`,
-			[scope.huntId, scope.guildId]
-		);
-		if (rows.length === 0) {
-			throw new HuntCommandError(
-				'not-found',
-				'Hunt not found in this guild.'
-			);
-		}
+	return withLockedHunt(pool, scope, async (connection) => {
 		// A new statement after the lock wait reads the winner's committed node changes.
 		const snapshot = await readSnapshot(connection, scope);
 
@@ -557,8 +581,6 @@ export async function commitHuntCommand(
 			connection
 		);
 		if (receipt !== undefined) {
-			await connection.query('COMMIT');
-			transactionOpen = false;
 			return {
 				receipt,
 				snapshot,
@@ -645,13 +667,39 @@ export async function commitHuntCommand(
 				}),
 			]);
 		}
-		await connection.query('COMMIT');
-		transactionOpen = false;
 		return {
 			receipt: { commandId, committedRevision: committed.revision },
 			snapshot: committed,
 			replayed: false,
 		};
+	});
+}
+
+async function withLockedHunt<T>(
+	pool: HuntDatabasePool,
+	{ huntId, guildId }: HuntScope,
+	operation: (connection: HuntDatabaseConnection) => Promise<T>
+): Promise<T> {
+	const connection = await pool.connect();
+	let transactionOpen = false;
+	let releaseError: Error | undefined;
+	try {
+		await connection.query('BEGIN');
+		transactionOpen = true;
+		const { rows } = await connection.query(
+			'SELECT id FROM hunts WHERE id = $1 AND guild_id = $2 FOR UPDATE',
+			[huntId, guildId]
+		);
+		if (rows.length === 0) {
+			throw new HuntCommandError(
+				'not-found',
+				'Hunt not found in this guild.'
+			);
+		}
+		const result = await operation(connection);
+		await connection.query('COMMIT');
+		transactionOpen = false;
+		return result;
 	} catch (error) {
 		if (transactionOpen) {
 			try {
@@ -659,7 +707,7 @@ export async function commitHuntCommand(
 			} catch (rollbackError) {
 				releaseError = new AggregateError(
 					[error, rollbackError],
-					'Hunt command failed and its transaction could not be rolled back.'
+					'Hunt transaction failed and could not be rolled back.'
 				);
 				throw releaseError;
 			}

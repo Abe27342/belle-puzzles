@@ -60,6 +60,8 @@ function getNestedOptions(options: any[]): any {
 }
 
 function castToType(value: string, typeId: number) {
+	if (typeId === ApplicationCommandOptionType.Boolean)
+		return value.toLowerCase() === 'true';
 	const typeCaster = optionType[typeId];
 	return typeCaster ? typeCaster(value) : value;
 }

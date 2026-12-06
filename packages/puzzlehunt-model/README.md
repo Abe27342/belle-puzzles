@@ -40,8 +40,16 @@ The PostgreSQL store assumes an initialized schema and caller-authorized guild
 access. The HTTP client uses the service's existing Bearer/Service authorization.
 Neither adapter automatically retries creation: an uncertain response may have
 committed an additional hunt. List hunts and inspect the active selection before
-retrying manually. Creation has no idempotency key, and these APIs do not delete
-hunts.
+retrying manually. Creation has no idempotency key.
+
+Only the native PostgreSQL store exposes `deleteInactive(scope): Promise<void>`.
+It permanently removes an inactive hunt's document, change history, receipts,
+and integration jobs and events in one transaction. It never changes the active
+selection or calls Discord or Google. The bot must serialize deletion with the
+integration worker: deleting queued work cannot recall an external request already
+in flight. An active target raises `HuntCommandError` with code `conflict`; a
+missing or foreign target raises `not-found`, and a malformed scope raises
+`invalid-command`. There is no HTTP deletion endpoint.
 
 ## Testing
 
