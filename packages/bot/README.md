@@ -12,15 +12,15 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
 ## PostgreSQL hunts
 
 `/create` uses PostgreSQL for every guild the bot handles. `GUILD_ALLOW_LIST` and
-`GUILD_BLOCK_LIST` control which guilds the bot serves, not how hunts are stored.
+`GUILD_BLOCK_LIST` control which guilds the bot serves.
 Commands and the website metadata endpoint use the guild's active PostgreSQL
-hunt. Keep the `belle-bot-admin` text channel for commands such as `/resync`;
-it can be empty. The bot does not read or write setup pins. Existing pins can
-be left in place, and the bot will not open a legacy file if no hunt is active.
+hunt. Creating a hunt will create several starter channels, including those for logging and an admin channel. Some commands, like `/resync`, can only be run from the admin channel.
 
 Older hunts can omit the Discord log channels. In that case the bot sends no
 puzzle-add, solve, or status announcements. If logging is configured, all three
 channel IDs are required.
+
+Sample required .env:
 
 ```dotenv
 DATABASE_URL=postgresql://local_user:local_password@127.0.0.1:5432/local_hunts
