@@ -562,7 +562,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		}
 	});
 
-	it('repairs only the selected Discord channel, even for the two halves of a round', async () => {
+	it('repairs the whole round by either channel ID, or just the selected puzzle', async () => {
 		const { puzzle, round } = await createPuzzle();
 		const scope = await active();
 		const category = round.discord.channelId;
@@ -578,9 +578,10 @@ describe('HTTP-backed PostgreSQL bot', () => {
 				property: 'name',
 				value,
 			});
-		const pins = (id: string) =>
-			discord.serverState.messages.get(id).filter((m) => m.pinned);
-		for (const id of [index, text]) pins(id)[0].pinned = false;
+		const channel = (id: string) =>
+			discord.getGuild().channels.cache.get(id) as TextChannel;
+		const indexPins = vi.spyOn(channel(index).messages, 'fetchPinned');
+		const puzzlePins = vi.spyOn(channel(text).messages, 'fetchPinned');
 		const run = async (id: string) => {
 			const reply = await runCommand(
 				`/resync channel: <#${id}>`,
@@ -589,18 +590,18 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			);
 			expect(reply.editReply).toHaveBeenNthCalledWith(
 				1,
-				`Resyncing <#${id}>…`
+				`Resyncing the puzzle or round for <#${id}>…`
 			);
 			expect(reply.editReply).toHaveBeenLastCalledWith(
-				`Resynced <#${id}>.`
+				`Resynced the puzzle or round for <#${id}>.`
 			);
 		};
 		await run(category);
 		expect(channelData(category).name).toBe('new-round');
-		expect(channelData(index).name).toBe('round-puzzles');
+		expect(channelData(index).name).toBe('new-round-puzzles');
 		expect(channelData(text).name).toBe('puzzle');
-		expect(pins(index)).toHaveLength(0);
-		expect(pins(text)).toHaveLength(0);
+		expect(indexPins).toHaveBeenCalledTimes(1);
+		expect(puzzlePins).not.toHaveBeenCalled();
 
 		await submit(scope, {
 			type: 'set-property',
@@ -609,16 +610,16 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			value: 'Another round',
 		});
 		await run(index);
-		expect(channelData(category).name).toBe('new-round');
+		expect(channelData(category).name).toBe('another-round');
 		expect(channelData(index).name).toBe('another-round-puzzles');
-		expect(pins(index)).toHaveLength(1);
-		expect(pins(text)).toHaveLength(0);
+		expect(indexPins).toHaveBeenCalledTimes(2);
+		expect(puzzlePins).not.toHaveBeenCalled();
 
-		pins(index)[0].pinned = false;
+		discord.serverState.messages.get(text).find((m) => m.pinned)!.pinned = false;
 		await run(text);
 		expect(channelData(text).name).toBe('new-puzzle');
-		expect(pins(text)).toHaveLength(1);
-		expect(pins(index)).toHaveLength(0);
+		expect(puzzlePins).toHaveBeenCalledOnce();
+		expect(indexPins).toHaveBeenCalledTimes(2);
 	});
 
 	it('refreshes only the active hunt without draining its jobs or historical logs', async () => {
@@ -772,7 +773,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			release();
 		}
 		expect((await pending)[0].message).toContain(
-			`1 of 3 channels failed. Could not resync <#${text.id}>`
+			`1 of 2 resync targets failed. Could not resync <#${text.id}>`
 		);
 	});
 

@@ -23,7 +23,7 @@ export const resync: Command = {
 			option
 				.setName('channel')
 				.setDescription(
-					'Only refresh this puzzle channel, round category, or round index.'
+					'Select a puzzle channel, or a round by its category or index channel.'
 				)
 				.addChannelTypes(
 					ChannelType.GuildText,
@@ -50,7 +50,7 @@ export const resync: Command = {
 		const option = interaction.options.get('channel');
 		const channelId = option ? String(option.value) : undefined;
 		const target = option
-			? `<#${channelId}>`
+			? `the puzzle or round for <#${channelId}>`
 			: 'all associated channels in the active hunt';
 		await interaction.editReply(`Resyncing ${target}…`);
 		try {

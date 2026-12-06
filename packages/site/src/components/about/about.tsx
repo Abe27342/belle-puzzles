@@ -103,7 +103,8 @@ export const About: React.FC = () => {
 					Administrators can run <code>/resync</code> in the admin
 					channel to refresh all associated Discord channels in this
 					server’s active hunt. Select a <code>channel</code> to refresh
-					only that puzzle channel, round category, or round index.
+					one puzzle or round. Selecting a round’s category or index
+					refreshes both, without refreshing its puzzle channels.
 					This updates existing channels and their pins or permissions
 					as applicable. It does not create missing channels, roles or
 					sheets, or replay log messages.
@@ -136,7 +137,7 @@ export const About: React.FC = () => {
 					If things go wrong, there are a couple options you have.
 					Changes to the hunt normally update the affected channels.
 					Belle does not periodically check Discord for drift. If an
-					update was missed or a pin removed, run <code>/resync</code>.
+					update was missed, run <code>/resync</code>.
 					PostgreSQL provisioning jobs and event logs still retry in
 					the background independently. To delete
 					puzzles or rounds, use the editing UI on the{' '}
