@@ -8,8 +8,8 @@ import {
 	REGISTER,
 	persistStore,
 	persistReducer,
+	type PersistConfig,
 } from 'redux-persist';
-// Default value here is localStorage, which should be fine as we're persisting a small amount of data (mostly just auth tokens)
 import storage from 'redux-persist/lib/storage';
 import { rootReducer } from './reducer';
 import { discordApi } from '../services/discordApi';
@@ -18,12 +18,12 @@ import { belleBotApi } from '../services/belleBotApi';
 
 const persistConfig = {
 	key: 'root',
-	// Note: query state is persisted cross-session. See https://redux-toolkit.js.org/rtk-query/usage/persistence-and-rehydration
-	// for more details. This requires care in some components to guard against stale data. Since most of the application data
-	// is from the fluid file and user's profile / discord servers, the invalidation model isn't too complex (and all of those
-	// values are reasonable enough to assume infrequent updates to). Generally using RTK-query's hook additional options suffices.
+	// Bump on incompatible changes to discard the entire saved Redux state.
+	version: 1,
+	migrate: async (saved, version) =>
+		saved?._persist?.version === version ? saved : undefined,
 	storage,
-};
+} satisfies PersistConfig<ReturnType<typeof rootReducer>>;
 
 export const store = configureStore({
 	reducer: persistReducer(persistConfig, rootReducer),
