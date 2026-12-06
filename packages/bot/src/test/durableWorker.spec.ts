@@ -404,6 +404,8 @@ describe('Durable integration worker', () => {
 		const getGuild = vi.fn(() => discord.getGuild());
 		const jobs = vi.spyOn(integrations, 'dueJobs');
 		const events = vi.spyOn(integrations, 'dueEvents');
+		const read = vi.spyOn(database.store, 'read');
+		const readRevision = vi.spyOn(database.store, 'readRevision');
 		let wake!: (scope: HuntScope) => void;
 		const instance = worker({
 			getGuild,
@@ -418,7 +420,11 @@ describe('Durable integration worker', () => {
 		wake(scope);
 		await instance.reconcile();
 		await instance.reconcile();
+		expect(read).toHaveBeenCalledExactlyOnceWith(scope); // Cold hint only.
+		expect(readRevision).toHaveBeenCalledTimes(2); // Both warm polls.
 		await worker({ getGuild }).reconcile(); // First observation via cold scan.
+		expect(read).toHaveBeenCalledTimes(2);
+		expect(readRevision).toHaveBeenCalledTimes(2);
 		expect(jobs).toHaveBeenCalledTimes(4);
 		expect(events).toHaveBeenCalledTimes(4);
 		expect(getGuild).not.toHaveBeenCalled();
@@ -998,8 +1004,10 @@ describe('Durable integration worker', () => {
 		guild.channels.cache.delete(channelId);
 		const instance = worker();
 		await instance.reconcile();
+		const readRevision = vi.spyOn(database.store, 'readRevision');
 		await makeDue();
 		await instance.reconcile();
+		expect(readRevision).not.toHaveBeenCalled(); // The event is due without a new revision.
 		const { rows } = await database.pool.query(
 			`SELECT attempts, last_error, available_at > now() + interval '15 seconds' AS backed_off
 			 FROM integration_events WHERE delivered_at IS NULL`

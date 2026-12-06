@@ -8,7 +8,6 @@ import {
 	snowflake,
 	type DocumentNode,
 	type HuntDocumentClient,
-	type HuntCollectionClient,
 	type HuntScope,
 	type HuntSnapshot,
 	type HuntIntegrationCommand,
@@ -18,6 +17,7 @@ import {
 	type IntegrationJob,
 	type PostgresHuntChangeFeed,
 	type PostgresHuntIntegrationStore,
+	type PostgresPuzzlehuntStore,
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { createGoogleSheet } from '../integrations/google.js';
 import {
@@ -43,7 +43,8 @@ export interface DurableIntegrationWorkerOptions {
 	/** Stores pending work and its outcomes. Keep its database pool open until the worker stops. */
 	readonly integrations: PostgresHuntIntegrationStore;
 	/** Supplies committed hunt snapshots from the same database, not optimistic client state. */
-	readonly documents: HuntDocumentClient & Pick<HuntCollectionClient, 'readActive'>;
+	readonly documents: HuntDocumentClient &
+		Pick<PostgresPuzzlehuntStore, 'readActive' | 'readRevision'>;
 	/** Returns the currently routed Discord guilds whose hunts the worker may process, including inactive hunts. */
 	readonly authorizedGuildIds: () => readonly string[];
 	/** Returns the authorized guild with its role and channel caches populated. */
@@ -332,22 +333,26 @@ export class DurableIntegrationWorker {
 			scope,
 			this.events
 		);
+		const idle = !jobs.length && !events.length;
+		const previous = this.lastViews.get(scope.huntId);
+		if (
+			idle &&
+			previous &&
+			(await this.options.documents.readRevision(scope)) === previous.revision
+		)
+			return;
+
 		// Baseline BEFORE provisioning, even on a cold hint. Only associations
 		// created by this pass (and other actual edits) need initial rendering.
 		const snapshot = await this.options.documents.read(scope);
-		if (!this.lastViews.has(scope.huntId)) {
+		if (!previous) {
 			this.lastViews.set(scope.huntId, {
 				revision: snapshot.revision,
 				view: new PuzzlehuntModel(this.options.documents, snapshot)
 					.view,
 			});
+			if (idle) return;
 		}
-		if (
-			!jobs.length &&
-			!events.length &&
-			this.lastViews.get(scope.huntId)?.revision === snapshot.revision
-		)
-			return;
 		const guild = await this.options.getGuild(scope.guildId);
 		if (guild.id !== scope.guildId)
 			throw new Error(
