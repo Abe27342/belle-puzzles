@@ -393,6 +393,39 @@ describe('Durable integration worker', () => {
 		expect(errors).toEqual([]);
 	});
 
+	it('baselines cold polls and hints without loading Discord, and leaves idle drift alone', async () => {
+		await worker().reconcile(); // Provision the fixture and drain its events.
+		const { nodes } = (await database.store.read(scope)).document;
+		const id = nodes[puzzleId].discord!.channelId;
+		const channel = discord.getGuild().channels.cache.get(id);
+		if (channel?.type !== ChannelType.GuildText)
+			throw new Error('Expected puzzle channel');
+		await channel.setName('drift');
+		const getGuild = vi.fn(() => discord.getGuild());
+		const jobs = vi.spyOn(integrations, 'dueJobs');
+		const events = vi.spyOn(integrations, 'dueEvents');
+		let wake!: (scope: HuntScope) => void;
+		const instance = worker({
+			getGuild,
+			createChangeFeed: (notify) => {
+				wake = notify;
+				return { start: async () => {}, close: async () => {} };
+			},
+		});
+		// A notification can be the first observation (e.g. beyond the discovery page).
+		vi.spyOn(integrations, 'discover').mockResolvedValueOnce([]);
+		await instance.start();
+		wake(scope);
+		await instance.reconcile();
+		await instance.reconcile();
+		await worker({ getGuild }).reconcile(); // First observation via cold scan.
+		expect(jobs).toHaveBeenCalledTimes(4);
+		expect(events).toHaveBeenCalledTimes(4);
+		expect(getGuild).not.toHaveBeenCalled();
+		expect(discord.serverState.findChannelBy('id', id).name).toBe('drift');
+		expect(errors).toEqual([]);
+	});
+
 	it('catches up from committed state on startup without opening a website or cached model', async () => {
 		await submit({
 			type: 'set-property',
@@ -453,7 +486,6 @@ describe('Durable integration worker', () => {
 		});
 		const instance = worker({
 			jobsPerHunt: 1,
-			nodesPerHunt: 1,
 			eventsPerHunt: 1,
 		});
 		await instance.reconcile();
@@ -677,7 +709,7 @@ describe('Durable integration worker', () => {
 		).toBe(true);
 	});
 
-	it('retries embed creation after a pin failure, accepting an unpinned duplicate', async () => {
+	it('leaves failed pins for manual repair instead of retrying unchanged nodes', async () => {
 		const put = vi
 			.mocked(discord.getClient().rest.put)
 			.getMockImplementation()!;
@@ -691,6 +723,13 @@ describe('Durable integration worker', () => {
 			errors.some((error) => error.message.includes('Pin unavailable'))
 		).toBe(true);
 		await worker().reconcile();
+		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
+			messageCount
+		);
+		const unpinned = [...discord.serverState.messages.values()]
+			.flat()
+			.find((message) => message.embeds?.length && !message.pinned)!;
+		await worker().resync(scope, discord.getGuild(), unpinned.channel_id);
 		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
 			messageCount + 1
 		);
@@ -1074,14 +1113,15 @@ describe('Durable integration worker', () => {
 		).toEqual([]);
 	});
 
-	it('reconciles derived state after completed jobs, including old/new parent embeds and descendant permissions', async () => {
-		await worker().reconcile();
+	it('uses revision differences on polls to refresh old/new parent embeds and descendant permissions', async () => {
+		const instance = worker();
+		await instance.reconcile();
 		const secondId = crypto.randomUUID();
 		await submit({
 			type: 'add',
 			nodes: [{ id: secondId, type: 'round', name: 'Second', url: '' }],
 		});
-		await worker().reconcile();
+		await instance.reconcile();
 		await submit({ type: 'move', nodeId: roundId, parentId: secondId });
 		await submit({
 			type: 'set-property',
@@ -1089,10 +1129,10 @@ describe('Durable integration worker', () => {
 			property: 'name',
 			value: 'Renamed',
 		});
-		// Simulate completed desired work with no derived-sync hint surviving the crash.
+		// No LISTEN hint or pending job is needed to observe this revision on a poll.
 		for (const job of await integrations.dueJobs(scope))
 			await integrations.completeJob(scope, job.id);
-		await worker().reconcile();
+		await instance.reconcile();
 		const snapshot = await database.store.read(scope);
 		const puzzle = snapshot.document.nodes[puzzleId];
 		const channel = discord.serverState.findChannelBy(
@@ -1122,7 +1162,7 @@ describe('Durable integration worker', () => {
 			`<#${snapshot.document.nodes[secondId].discord!.indexChannelId}>`
 		);
 		await submit({ type: 'move', nodeId: puzzleId, parentId: secondId });
-		await worker().reconcile();
+		await instance.reconcile();
 		expect(
 			discord.serverState.findChannelBy('id', puzzle.discord!.channelId)
 				.parent_id

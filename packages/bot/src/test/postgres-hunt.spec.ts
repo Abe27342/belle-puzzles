@@ -549,7 +549,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		]);
 	});
 
-	it('rejects Fluid migration/reset commands and routes sync through the durable worker', async () => {
+	it('rejects Fluid migration/reset commands', async () => {
 		await runCommand(createCommand, client, discord);
 		for (const command of [
 			'/copy_to_new_fluid_file',
@@ -560,17 +560,217 @@ describe('HTTP-backed PostgreSQL bot', () => {
 				'PostgreSQL'
 			);
 		}
-		const reconcile = vi.spyOn(backend.worker, 'reconcile');
-		const reply = await runCommand('/sync_all', client, discord);
-		expect(reconcile).toHaveBeenCalledOnce();
-		expect(reply.editReply).toHaveBeenNthCalledWith(
-			1,
-			'Re-syncing all discord state to reflect the database. This may take a while...'
+	});
+
+	it('repairs only the selected Discord channel, even for the two halves of a round', async () => {
+		const { puzzle, round } = await createPuzzle();
+		const scope = await active();
+		const category = round.discord.channelId;
+		const index = round.discord.indexChannelId;
+		const text = puzzle.discord.channelId;
+		for (const [nodeId, value] of [
+			[round.id, 'New round'],
+			[puzzle.id, 'New puzzle'],
+		])
+			await submit(scope, {
+				type: 'set-property',
+				nodeId,
+				property: 'name',
+				value,
+			});
+		const pins = (id: string) =>
+			discord.serverState.messages.get(id).filter((m) => m.pinned);
+		for (const id of [index, text]) pins(id)[0].pinned = false;
+		const run = async (id: string) => {
+			const reply = await runCommand(
+				`/resync channel: <#${id}>`,
+				client,
+				discord
+			);
+			expect(reply.editReply).toHaveBeenNthCalledWith(
+				1,
+				`Resyncing <#${id}>…`
+			);
+			expect(reply.editReply).toHaveBeenLastCalledWith(
+				`Resynced <#${id}>.`
+			);
+		};
+		await run(category);
+		expect(channelData(category).name).toBe('new-round');
+		expect(channelData(index).name).toBe('round-puzzles');
+		expect(channelData(text).name).toBe('puzzle');
+		expect(pins(index)).toHaveLength(0);
+		expect(pins(text)).toHaveLength(0);
+
+		await submit(scope, {
+			type: 'set-property',
+			nodeId: round.id,
+			property: 'name',
+			value: 'Another round',
+		});
+		await run(index);
+		expect(channelData(category).name).toBe('new-round');
+		expect(channelData(index).name).toBe('another-round-puzzles');
+		expect(pins(index)).toHaveLength(1);
+		expect(pins(text)).toHaveLength(0);
+
+		pins(index)[0].pinned = false;
+		await run(text);
+		expect(channelData(text).name).toBe('new-puzzle');
+		expect(pins(text)).toHaveLength(1);
+		expect(pins(index)).toHaveLength(0);
+	});
+
+	it('refreshes only the active hunt without draining its jobs or historical logs', async () => {
+		const { puzzle, round, hunt } = await createPuzzle();
+		const original = await active();
+		const guild = discord.getGuild();
+		const pending = crypto.randomUUID();
+		await submit(original, {
+			type: 'add',
+			nodes: [
+				{
+					id: pending,
+					type: 'puzzle',
+					name: 'Pending',
+					url: '',
+					parentId: round.id,
+				},
+			],
+		});
+		await submit(original, {
+			type: 'set-property',
+			nodeId: puzzle.id,
+			property: 'answer',
+			value: 'BINGO',
+		});
+		const text = puzzle.discord.channelId;
+		const index = round.discord.indexChannelId;
+		const run = () => runCommand('/resync', client, discord);
+		const before = await active();
+		const integrations = new PostgresHuntIntegrationStore(database.pool);
+		const jobs = await integrations.dueJobs(original);
+		const events = await integrations.dueEvents(original);
+		expect(jobs.length).toBeGreaterThan(0);
+		expect(events.length).toBeGreaterThan(0);
+		const other = await database.store.create(guild.id, {
+			name: 'Another hunt',
+			configuration: original.document.configuration,
+		});
+		await run();
+		expect(channelData(text).name).toBe('puzzle');
+		expect(
+			(await rejectCommand(`/resync channel: <#${text}>`))[0].message
+		).toContain('not associated');
+		await expect(backend.worker.resync(original, guild)).rejects.toThrow(
+			'active hunt changed'
 		);
-		expect(reply.editReply).toHaveBeenLastCalledWith('Complete!');
-		const resyncReply = await runCommand('/resync_all', client, discord);
-		expect(resyncReply.editReply).toHaveBeenLastCalledWith('Complete!');
-		expect(reconcile).toHaveBeenCalledTimes(2);
+		await database.store.selectActive(original);
+		const reply = await run();
+		expect(reply.editReply).toHaveBeenLastCalledWith(
+			'Resynced all associated channels in the active hunt.'
+		);
+		expect(channelData(text).name).toBe('solved-puzzle');
+		expect(
+			JSON.stringify(discord.serverState.messages.get(index))
+		).toContain('BINGO');
+		expect(await active()).toEqual(before);
+		expect(await database.store.read(other)).toEqual(other);
+		expect(await integrations.dueJobs(original)).toEqual(jobs);
+		expect(await integrations.dueEvents(original)).toEqual(events);
+		expect(
+			JSON.stringify(
+				discord.serverState.messages.get(
+					hunt.loggingChannelIds.puzzleSolve
+				)
+			)
+		).not.toContain('BINGO');
+	});
+
+	it('requires the admin channel and administrator, and reports missing channels without widening scope', async () => {
+		const { puzzle, round } = await createPuzzle();
+		const id = puzzle.discord.channelId;
+		const repair = vi.spyOn(backend.worker, 'resync');
+		const wrongSource = await runCommand(
+			'/resync',
+			client,
+			discord,
+			channelData(id)
+		);
+		expect(wrongSource.editReply).toHaveBeenLastCalledWith(
+			'Run /resync from the admin channel.'
+		);
+		const interaction = discord.createCommandInteraction({
+			name: 'resync',
+			id: 'resync',
+		});
+		Object.defineProperty(interaction, 'memberPermissions', {
+			value: null,
+		});
+		client.emit('interactionCreate', interaction);
+		await client.ensurePendingWorkProcessed();
+		expect(interaction.editReply).toHaveBeenLastCalledWith(
+			'Only administrators can run /resync.'
+		);
+		expect(repair).not.toHaveBeenCalled();
+
+		const index = discord
+			.getGuild()
+			.channels.cache.get(round.discord.indexChannelId) as TextChannel;
+		const pins = vi.spyOn(index.messages, 'fetchPinned');
+		discord.getGuild().channels.cache.delete(id);
+		// Discord sent an option ID but couldn't resolve it to a channel.
+		const missing = discord.createCommandInteraction({
+			name: 'resync',
+			id: 'resync',
+			options: [{ name: 'channel', type: 7, value: id }],
+		});
+		client.emit('interactionCreate', missing);
+		await expect(client.ensurePendingWorkProcessed()).rejects.toThrow();
+		expect(errors.splice(0)[0].message).toContain(
+			`Channel <#${id}> is missing`
+		);
+		expect(pins).not.toHaveBeenCalled();
+		expect(missing.editReply).toHaveBeenCalledTimes(1); // progress, not success (test error sink)
+	});
+
+	it('waits for the last channel before reporting a partial full-hunt failure', async () => {
+		const { puzzle, round } = await createPuzzle();
+		const guild = discord.getGuild();
+		const index = guild.channels.cache.get(
+			round.discord.indexChannelId
+		) as TextChannel;
+		const text = guild.channels.cache.get(
+			puzzle.discord.channelId
+		) as TextChannel;
+		vi.spyOn(index.messages, 'fetchPinned').mockRejectedValueOnce(
+			new Error('Unavailable')
+		);
+		const pins = await text.messages.fetchPinned();
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const last = vi
+			.spyOn(text.messages, 'fetchPinned')
+			.mockImplementationOnce(async () => {
+				await gate;
+				return pins;
+			});
+		const interactions = vi.spyOn(discord, 'createCommandInteraction');
+		const pending = rejectCommand('/resync');
+		try {
+			await vi.waitFor(() => expect(last).toHaveBeenCalledOnce());
+			expect(
+				interactions.mock.results[0].value.editReply
+			).toHaveBeenCalledTimes(1);
+			expect(errors).toEqual([]);
+		} finally {
+			release();
+		}
+		expect((await pending)[0].message).toContain(
+			`1 of 3 channels failed. Could not resync <#${index.id}>`
+		);
 	});
 
 	it('settles channel reparent moves after refreshing worker associations', async () => {
@@ -724,9 +924,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			)[0].discord
 		).toBeDefined();
 		expect(await database.store.read(seed)).toEqual(seed);
-		expect(errors.splice(0).map((error) => error.message)).toEqual([
-			'Hunt is not configured: googleFolderId, indexId and allPuzzlesRoleId are required.',
-		]);
+		expect(errors).toEqual([]); // The idle seed doesn't require Discord configuration.
 	});
 });
 

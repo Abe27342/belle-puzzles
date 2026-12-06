@@ -22,6 +22,7 @@ import {
 	TextChannel,
 	OverwriteType,
 	DiscordAPIError,
+	PermissionFlagsBits,
 } from 'discord.js';
 import { BELLE_USER_ID } from '../utils/index.js';
 
@@ -195,6 +196,7 @@ export class MockDiscord {
 				},
 				id: BigInt(1),
 				user: this.guildMember,
+				member: { permissions: PermissionFlagsBits.Administrator.toString() },
 				type: InteractionType.ApplicationCommand,
 				entitlements: [],
 				channel,

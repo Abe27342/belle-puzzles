@@ -98,11 +98,15 @@ export const About: React.FC = () => {
 				<img src={solveUrl} />
 				<h3>Unsolve</h3>
 				<p>Can be used to undo an erroneous solve.</p>
-				<h3>Sync All</h3>
+				<h3>Resync</h3>
 				<p>
-					This command re-syncs the discord server to reflect the
-					state of the backing Fluid file. It can be useful to recover
-					from failures.
+					Administrators can run <code>/resync</code> in the admin
+					channel to refresh all associated Discord channels in this
+					server’s active hunt. Select a <code>channel</code> to refresh
+					only that puzzle channel, round category, or round index.
+					This updates existing channels and their pins or permissions
+					as applicable. It does not create missing channels, roles or
+					sheets, or replay log messages.
 				</p>
 				<h2>Additional Features</h2>
 				<p>
@@ -130,8 +134,11 @@ export const About: React.FC = () => {
 				<h2>Fixup</h2>
 				<p>
 					If things go wrong, there are a couple options you have.
-					Running the <code>sync_all</code> command is always a safe
-					first step when the discord server gets desynced. To delete
+					Changes to the hunt normally update the affected channels.
+					Belle does not periodically check Discord for drift. If an
+					update was missed or a pin removed, run <code>/resync</code>.
+					PostgreSQL provisioning jobs and event logs still retry in
+					the background independently. To delete
 					puzzles or rounds, use the editing UI on the{' '}
 					<NavLink to="/servers">Puzzlehunt Viewer</NavLink>. Deleting
 					a puzzle object will remove the associated discord channels,
