@@ -586,51 +586,51 @@ export async function resyncHunt(
 	if (puzzlehunt.guildId !== guild.id)
 		throw new ResyncError('The active hunt belongs to another guild.');
 
-	let visited = 0;
-	const failures: Error[] = [];
-	const visit = async (id: string, sync: () => Promise<void>) => {
-		if (channelId !== undefined && channelId !== id) return;
-		visited++;
-		if (!guild.channels.cache.has(id)) {
-			failures.push(
-				new Error(
-					`Channel <#${id}> is missing or unavailable in this guild.`
-				)
-			);
-			return;
-		}
-		try {
-			await sync();
-		} catch (cause) {
-			failures.push(new Error(`Could not resync <#${id}>.`, { cause }));
-		}
+	const targets: { id: string; sync: () => Promise<void> }[] = [];
+	const add = (id: string, sync: () => Promise<void>) => {
+		if (channelId === undefined || channelId === id)
+			targets.push({ id, sync });
 	};
-	// One channel at a time, settling all of its operations before continuing.
 	for (const round of puzzlehunt.rounds) {
 		if (!round.discord) continue;
-		await visit(round.discord.channelId, () =>
+		add(round.discord.channelId, () =>
 			settleSync([
 				syncRoundCategory(guild, round),
 				syncRoles(context, guild, round),
 			])
 		);
-		await visit(round.discord.indexChannelId, () =>
+		add(round.discord.indexChannelId, () =>
 			syncRoundIndex(context, guild, round)
 		);
 	}
 	for (const puzzle of puzzlehunt.puzzles) {
 		if (!puzzle.discord) continue;
-		await visit(puzzle.discord.channelId, () =>
+		add(puzzle.discord.channelId, () =>
 			syncCurrentNode(context, guild, puzzle)
 		);
 	}
-	if (channelId !== undefined && !visited)
+	if (channelId !== undefined && !targets.length)
 		throw new ResyncError(
 			'That channel is not associated with the active hunt in this guild.'
 		);
+
+	const results = await Promise.all(
+		targets.map(async ({ id, sync }) => {
+			if (!guild.channels.cache.has(id))
+				return new Error(
+					`Channel <#${id}> is missing or unavailable in this guild.`
+				);
+			try {
+				await sync();
+			} catch (cause) {
+				return new Error(`Could not resync <#${id}>.`, { cause });
+			}
+		})
+	);
+	const failures = results.filter((e): e is Error => e !== undefined);
 	if (failures.length)
 		throw new ResyncError(
-			`${failures.length} of ${visited} channels failed. ${failures[0].message}`,
+			`${failures.length} of ${targets.length} channels failed. ${failures[0].message}`,
 			{ cause: new AggregateError(failures) }
 		);
 }

@@ -734,7 +734,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(missing.editReply).toHaveBeenCalledTimes(1); // progress, not success (test error sink)
 	});
 
-	it('waits for the last channel before reporting a partial full-hunt failure', async () => {
+	it('starts puzzle repairs while the round index is pending and waits to report failures', async () => {
 		const { puzzle, round } = await createPuzzle();
 		const guild = discord.getGuild();
 		const index = guild.channels.cache.get(
@@ -743,24 +743,27 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		const text = guild.channels.cache.get(
 			puzzle.discord.channelId
 		) as TextChannel;
-		vi.spyOn(index.messages, 'fetchPinned').mockRejectedValueOnce(
-			new Error('Unavailable')
-		);
-		const pins = await text.messages.fetchPinned();
+		const pins = await index.messages.fetchPinned();
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const last = vi
-			.spyOn(text.messages, 'fetchPinned')
+		const slow = vi
+			.spyOn(index.messages, 'fetchPinned')
 			.mockImplementationOnce(async () => {
 				await gate;
 				return pins;
 			});
+		const failed = vi
+			.spyOn(text.messages, 'fetchPinned')
+			.mockRejectedValueOnce(new Error('Unavailable'));
 		const interactions = vi.spyOn(discord, 'createCommandInteraction');
 		const pending = rejectCommand('/resync');
 		try {
-			await vi.waitFor(() => expect(last).toHaveBeenCalledOnce());
+			await vi.waitFor(() => {
+				expect(slow).toHaveBeenCalledOnce();
+				expect(failed).toHaveBeenCalledOnce();
+			});
 			expect(
 				interactions.mock.results[0].value.editReply
 			).toHaveBeenCalledTimes(1);
@@ -769,7 +772,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			release();
 		}
 		expect((await pending)[0].message).toContain(
-			`1 of 3 channels failed. Could not resync <#${index.id}>`
+			`1 of 3 channels failed. Could not resync <#${text.id}>`
 		);
 	});
 
