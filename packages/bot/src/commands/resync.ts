@@ -1,7 +1,6 @@
 import {
 	ChannelType,
 	MessageFlags,
-	PermissionFlagsBits,
 	SlashCommandBuilder,
 } from 'discord.js';
 import type { Command } from './types.js';
@@ -13,7 +12,6 @@ import { resyncHunt, ResyncError } from '../sync/sync.js';
 const resyncingFluidGuilds = new Set<string>();
 
 export const resync: Command = {
-	adminOnly: true,
 	data: new SlashCommandBuilder()
 		.setName('resync')
 		.setDescription(
@@ -33,14 +31,6 @@ export const resync: Command = {
 	async execute(context, interaction) {
 		if (!interaction.deferred)
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		if (
-			!interaction.memberPermissions?.has(
-				PermissionFlagsBits.Administrator
-			)
-		) {
-			await interaction.editReply('Only administrators can run /resync.');
-			return;
-		}
 		if (context.huntContextMessage.channelId !== interaction.channelId) {
 			await interaction.editReply('Run /resync from the admin channel.');
 			return;

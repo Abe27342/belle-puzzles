@@ -31,6 +31,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/postgres';
 import { createClient, type BelleBotClient } from '../client.js';
+import { resync } from '../commands/resync.js';
 import { createPuzzlehuntProvider } from '../puzzlehunt-provider.js';
 import {
 	getHuntContext,
@@ -688,7 +689,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		).not.toContain('BINGO');
 	});
 
-	it('requires the admin channel and administrator, and reports missing channels without widening scope', async () => {
+	it('requires the admin channel, not administrator permission, and reports missing channels without widening scope', async () => {
 		const { puzzle, round } = await createPuzzle();
 		const id = puzzle.discord.channelId;
 		const repair = vi.spyOn(backend.worker, 'resync');
@@ -701,19 +702,12 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(wrongSource.editReply).toHaveBeenLastCalledWith(
 			'Run /resync from the admin channel.'
 		);
-		const interaction = discord.createCommandInteraction({
-			name: 'resync',
-			id: 'resync',
-		});
-		Object.defineProperty(interaction, 'memberPermissions', {
-			value: null,
-		});
-		client.emit('interactionCreate', interaction);
-		await client.ensurePendingWorkProcessed();
-		expect(interaction.editReply).toHaveBeenLastCalledWith(
-			'Only administrators can run /resync.'
-		);
 		expect(repair).not.toHaveBeenCalled();
+		expect(resync.adminOnly).not.toBe(true);
+		const interaction = await runCommand('/resync', client, discord);
+		expect(interaction.editReply).toHaveBeenLastCalledWith(
+			'Resynced all associated channels in the active hunt.'
+		);
 
 		const index = discord
 			.getGuild()
