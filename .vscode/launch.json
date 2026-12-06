@@ -82,7 +82,7 @@
 		{
 			"type": "node",
 			"request": "launch",
-			"name": "Serverless: Debug Current Test File (bot)",
+			"name": "Debug Current Test File (bot)",
 			"autoAttachChildProcesses": true,
 			"skipFiles": [
 				"<node_internals>/**",
@@ -144,16 +144,6 @@
 			"configurations": [
 				"azure-local-service",
 				"Serverless: Debug Current Test File (puzzlehunt-model)"
-			],
-			"presentation": {
-				"group": "tests"
-			}
-		},
-		{
-			"name": "Debug Current Test File (bot)",
-			"configurations": [
-				"azure-local-service",
-				"Serverless: Debug Current Test File (bot)"
 			],
 			"presentation": {
 				"group": "tests"

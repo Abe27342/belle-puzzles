@@ -6,7 +6,5 @@ export * from './add-round.js';
 export * from './edit.js';
 export * from './resync.js';
 export * from './reset-server.js';
-export * from './change-backing-fluid-file.js';
-export * from './copy-to-new-fluid-file.js';
 export * from './update-status.js';
 export * from './populate-answers.js';

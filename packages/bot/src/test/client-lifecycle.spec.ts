@@ -12,7 +12,7 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-function fixture(postgres = true, login?: () => Promise<string>) {
+function fixture(login?: () => Promise<string>) {
 	const discord = new MockDiscord();
 	discord.getClient().user.id = '12345';
 	vi.stubEnv('CLIENT_ID', '12345');
@@ -49,8 +49,8 @@ function fixture(postgres = true, login?: () => Promise<string>) {
 		token: 'mock',
 		baseClient: discord.getClient(),
 		puzzlehuntProvider: provider,
-		postgresHunt: postgres ? backend : undefined,
-		allowList: postgres ? [discord.getGuild().id] : undefined,
+		postgresHunt: backend,
+		allowList: [discord.getGuild().id],
 		onError,
 	});
 	return { client, discord, backend, worker, provider, onError, order };
@@ -62,7 +62,6 @@ describe('Bot backend lifecycle', () => {
 		async (failure) => {
 			const error = new Error('injected startup failure');
 			const { client, worker, order } = fixture(
-				true,
 				failure === 'login' ? () => Promise.reject(error) : undefined
 			);
 			if (failure === 'identity') vi.stubEnv('CLIENT_ID', 'other');
@@ -133,7 +132,7 @@ describe('Bot backend lifecycle', () => {
 	});
 
 	it('cancels process boot on a signal before Discord is ready', async () => {
-		const { client, worker } = fixture(true, () => new Promise(() => {}));
+		const { client, worker } = fixture(() => new Promise(() => {}));
 		const listen = vi.fn(() => createServer());
 		const boot = bootBot(client, listen);
 		await Promise.resolve();
@@ -142,17 +141,6 @@ describe('Bot backend lifecycle', () => {
 		client.emit('clientReady', client as Client<true>);
 		expect(listen).not.toHaveBeenCalled();
 		expect(worker.start).not.toHaveBeenCalled();
-	});
-
-	it('can serve legacy Fluid hunts without a configured PostgreSQL backend', async () => {
-		const { client, worker, backend } = fixture(false);
-		expect(client.rest.options.retries).not.toBe(0);
-		client.emit('clientReady', client as Client<true>);
-		await client.ensurePendingWorkProcessed();
-		await client.shutdown();
-		expect(worker.start).not.toHaveBeenCalled();
-		expect(worker.stop).not.toHaveBeenCalled();
-		expect(backend.close).not.toHaveBeenCalled();
 	});
 
 	it('starts only on ready, once, and stops admission while settling work before the pool closes', async () => {

@@ -5,7 +5,6 @@ import { Routes, REST, type Guild } from 'discord.js';
 import { BelleBotClient } from './client.js';
 import {
 	HuntContextError,
-	openHuntContext,
 	resolveHuntDescriptor,
 } from './puzzlehunt-context.js';
 
@@ -37,10 +36,10 @@ async function authorizeMember(token: string, guild: Guild): Promise<boolean> {
  *
  * @remarks
  * `GET /guilds/:guildId/puzzlehunt` requires a Discord bearer token, guild membership,
- * and the bot's guild allow list before resolving a backend pin or contacting the
+ * and the bot's guild allow list before contacting the
  * puzzlehunt service. It returns only a `PuzzlehuntDescriptor`, never a live context.
  * JSON errors distinguish unauthorized access (401), missing/out-of-scope guilds or
- * active hunts (404), disabled PostgreSQL (403), invalid/incomplete setup (409),
+ * active hunts (404), invalid/incomplete setup (409),
  * rate limiting (429), and service or membership-verification failures (503).
  */
 export function createBelleBotApi(
@@ -94,27 +93,14 @@ export function createBelleBotApi(
 				});
 				return;
 			}
-			const resolved = await resolveHuntDescriptor(client, guild);
-			if (!resolved) {
-				const hasAdminChannel = guild.channels.cache.some(
-					(channel) => channel.name === 'belle-bot-admin'
-				);
-				res.status(hasAdminChannel ? 409 : 404).json({
-					body: hasAdminChannel
-						? 'Incomplete hunt setup: no unique valid admin pin.'
-						: 'Puzzlehunt not found: no puzzlehunt created on that server.',
+			const descriptor = await resolveHuntDescriptor(client, guild);
+			if (!descriptor) {
+				res.status(404).json({
+					body: 'No active PostgreSQL hunt exists for this guild.',
 				});
 				return;
 			}
-			if (resolved.descriptor.backend === 'fluid') {
-				// The website's metadata poll also keeps the bot watching the Fluid file.
-				await openHuntContext(
-					client,
-					resolved.descriptor,
-					resolved.message
-				);
-			}
-			res.status(200).json(resolved.descriptor);
+			res.status(200).json(descriptor);
 		} catch (error) {
 			console.error('Failed to resolve hunt metadata.', error);
 			res.status(
@@ -132,9 +118,7 @@ export function createBelleBotApi(
 
 export function exposeBelleBotApi(client: BelleBotClient) {
 	const port = Number(process.env.PORT ?? 3000);
-	return createBelleBotApi(client).listen(
-		port,
-		client.postgresHunt ? '127.0.0.1' : '0.0.0.0',
-		() => console.log(`Belle-puzzle API listening on port ${port}.`)
+	return createBelleBotApi(client).listen(port, '127.0.0.1', () =>
+		console.log(`Belle-puzzle API listening on port ${port}.`)
 	);
 }

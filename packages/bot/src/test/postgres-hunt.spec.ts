@@ -13,14 +13,9 @@ import {
 import { type Client, type TextChannel } from 'discord.js';
 import { Client as PgClient } from 'pg';
 import { createPuzzlehuntApp } from '@belle-puzzles/puzzlehunt-service/app';
-import {
-	HttpHuntDocumentClient,
-	HuntHttpError,
-} from '@belle-puzzles/puzzlehunt-model/http';
-import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
+import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
-	createHuntDocument,
 	snowflake,
 	type HuntCommand,
 	type HuntScope,
@@ -42,11 +37,8 @@ import { createBelleBotApi } from '../api.js';
 import type { PostgresHuntBackend } from '../postgres-hunt.js';
 import { MockDiscord } from './mockDiscord.js';
 import { runCommand } from './testUtils.js';
-import * as utils from '../utils/index.js';
 
 vi.mock('../integrations/google.js');
-vi.mock('../fluid/client.js', () => ({ makeFluidClient: vi.fn() }));
-vi.mock('@belle-puzzles/puzzlehunt-model/fluid');
 // MockDiscord and its message authors both capture CLIENT_ID on import.
 vi.hoisted(() => vi.stubEnv('CLIENT_ID', '12345'));
 
@@ -199,8 +191,7 @@ async function submit(scope: HuntScope, command: HuntCommand) {
 }
 async function model() {
 	const context = await getHuntContext(client, discord.getGuild());
-	if (context?.address.backend !== 'postgres')
-		throw new Error('Expected PostgreSQL context.');
+	if (!context) throw new Error('Expected PostgreSQL context.');
 	return context.puzzlehunt;
 }
 async function rejectCommand(command: string) {
@@ -280,13 +271,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		const admin = discord.serverState.channels.find(
 			(channel) => channel.name === 'belle-bot-admin'
 		);
-		const pin = discord.serverState.messages.get(admin.id)[0];
-		expect(JSON.parse(pin.content)).toEqual({
-			backend: 'postgres',
-			version: 1,
-			guildId: discord.getGuild().id,
-		});
-		expect(pin.pinned).toBe(true);
+		expect(admin).toBeDefined();
+		expect(discord.serverState.messages.get(admin.id) ?? []).toEqual([]);
+		expect((await model()).guildId).toBe(guildId);
 		expect(discord.serverState.channels).toHaveLength(5);
 	});
 
@@ -299,8 +286,8 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(results.some((result) => result.status === 'rejected')).toBe(
 			true
 		);
-		expect(errors.splice(0).map((error) => error.message)).toEqual([
-			'An existing PostgreSQL hunt or partial setup was found. Inspect it; do not rerun /create.',
+		expect(errors.splice(0)).toEqual([
+			expect.objectContaining({ status: 409 }),
 		]);
 		expect(
 			(await database.store.list(discord.getGuild().id)).hunts
@@ -336,13 +323,13 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		);
 		const snapshot = await active();
 		expect(snapshot.document.configuration).toEqual({});
-		await runCommand(createCommand, client, discord);
+		await rejectCommand(createCommand);
 		expect(
 			(await database.store.list(snapshot.guildId)).hunts
 		).toHaveLength(1);
 		await expect(
 			resolveHuntDescriptor(client, discord.getGuild())
-		).rejects.toThrow('no unique backend pin');
+		).rejects.toMatchObject({ status: 409 });
 	});
 
 	it('can create again after a lost response if no admin channel was created', async () => {
@@ -350,9 +337,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		await rejectCommand(createCommand);
 		expect(discord.serverState.channels).toEqual([]);
 		const incomplete = await active();
-		expect((await rejectCommand('/reset_server'))[0].message).toContain(
-			'guild with PostgreSQL hunts'
-		);
+		expect((await rejectCommand('/reset_server'))[0]).toMatchObject({ status: 409 });
 		await runCommand(createCommand, client, discord);
 		expect((await active()).huntId).not.toBe(incomplete.huntId);
 		expect(await database.store.read(incomplete)).toEqual(incomplete);
@@ -361,18 +346,15 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		).toHaveLength(2);
 	});
 
-	it('does not publish a pin or resubmit after a lost configuration acknowledgement', async () => {
+	it('does not resubmit after a lost configuration acknowledgement', async () => {
 		const submit = vi.spyOn(backend.documents, 'submit');
 		loseNextCommand = true;
 		await rejectCommand(createCommand);
-		await runCommand(createCommand, client, discord);
+		await rejectCommand(createCommand);
 		expect(submit).toHaveBeenCalledOnce();
-		expect(
-			await utils.getHuntContextMessage(discord.getGuild())
-		).toBeUndefined();
 	});
 
-	it('does not publish the backend pin or saved-success reply before configuration acknowledgement', async () => {
+	it('does not report success before configuration acknowledgement', async () => {
 		const submitCommand = database.store.submit.bind(database.store);
 		let release: () => void;
 		const gate = new Promise<void>((resolve) => {
@@ -550,17 +532,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		]);
 	});
 
-	it('rejects Fluid migration/reset commands', async () => {
+	it('refuses to reset a guild with a PostgreSQL hunt', async () => {
 		await runCommand(createCommand, client, discord);
-		for (const command of [
-			'/copy_to_new_fluid_file',
-			'/change_backing_file id: other',
-			'/reset_server',
-		]) {
-			expect((await rejectCommand(command))[0].message).toContain(
-				'PostgreSQL'
-			);
-		}
+		expect((await rejectCommand('/reset_server'))[0]).toMatchObject({ status: 409 });
 	});
 
 	it('repairs the whole round by either channel ID, or just the selected puzzle', async () => {
@@ -941,12 +915,11 @@ describe('Authorized public bot metadata', () => {
 		expect((await fetch(new URL('/liveness', url))).status).toBe(200);
 	});
 
-	it('authorizes before reading pins, selecting active hunts, or loading models', async () => {
+	it('authorizes before looking up active hunts or loading models', async () => {
 		const authorize = vi.fn(async () => false);
 		const url = await metadataUrl(authorize);
 		const activeRead = vi.spyOn(backend.documents, 'readActive');
 		const load = vi.spyOn(client.puzzlehuntProvider, 'getPuzzlehunt');
-		const pin = vi.spyOn(utils, 'getHuntContextMessage');
 		expect((await fetch(url)).status).toBe(401);
 		expect(authorize).not.toHaveBeenCalled();
 		expect(
@@ -959,7 +932,6 @@ describe('Authorized public bot metadata', () => {
 		expect(authorize).toHaveBeenCalledOnce();
 		expect(activeRead).not.toHaveBeenCalled();
 		expect(load).not.toHaveBeenCalled();
-		expect(pin).not.toHaveBeenCalled();
 	});
 
 	it('returns only the exact active hunt descriptor even when it has no log channels', async () => {
@@ -986,21 +958,12 @@ describe('Authorized public bot metadata', () => {
 		expect(load).not.toHaveBeenCalled();
 	});
 
-	it('reports disabled, incomplete, missing and service-unavailable hunts without falling back', async () => {
+	it('distinguishes incomplete, missing and service-unavailable hunts', async () => {
 		const url = await metadataUrl();
 		const get = () =>
 			fetch(url, { headers: { Authorization: 'Bearer member' } });
 		expect((await get()).status).toBe(404);
 		await runCommand(createCommand, client, discord);
-		client.postgresHunt = undefined;
-		expect((await get()).status).toBe(403);
-		expect((await rejectCommand(createCommand))[0].message).toContain(
-			'cannot be replaced with a Fluid hunt'
-		);
-		expect((await rejectCommand('/reset_server'))[0].message).toContain(
-			'even when PostgreSQL is disabled'
-		);
-		client.postgresHunt = backend;
 		await database.store.create(discord.getGuild().id, {
 			name: 'Incomplete',
 		});
@@ -1024,12 +987,16 @@ describe('Authorized public bot metadata', () => {
 			googleFolderId: 'folder',
 			fluidFileId: 'legacy-file',
 		};
-		await (await admin.send(JSON.stringify(legacy))).pin();
-		return legacy;
+		const message = await admin.send(JSON.stringify(legacy));
+		await message.pin();
+		return { admin, message };
 	}
 
 	it('uses the active PostgreSQL hunt for commands and website metadata without changing the Fluid pin', async () => {
-		const legacy = await publishLegacyPin();
+		const { admin, message } = await publishLegacyPin();
+		// Members can also pin ordinary messages; neither is hunt metadata.
+		await (await admin.send('Hunt notes')).pin();
+		const fetchPins = vi.spyOn(admin.messages, 'fetchPinned');
 		const { guildId, huntId } = await database.store.create(
 			discord.getGuild().id,
 			{
@@ -1064,63 +1031,28 @@ describe('Authorized public bot metadata', () => {
 		);
 		const saved = await database.store.read({ guildId, huntId });
 		expect(Object.values(saved.document.nodes)).toMatchObject([{ name: 'Pilot' }]);
-		expect(loadExistingPuzzlehunt).not.toHaveBeenCalled();
-		const pin = await utils.getHuntContextMessage(discord.getGuild());
-		expect(JSON.parse(pin.content)).toEqual(legacy);
-	});
-
-	it('does not route a Fluid pin to Fluid on an inconclusive lookup or incomplete active hunt', async () => {
-		await publishLegacyPin();
-		const guild = discord.getGuild();
-		const lookup = vi.spyOn(backend.documents, 'readActive');
-		for (const failure of [new HuntHttpError(404), new Error('Unavailable')]) {
-			lookup.mockRejectedValueOnce(failure);
-			await expect(getHuntContext(client, guild)).rejects.toMatchObject({ status: 503 });
-		}
-		await database.store.create(guild.id, { name: 'Incomplete' });
-		await expect(getHuntContext(client, guild)).rejects.toMatchObject({ status: 409 });
-		expect(loadExistingPuzzlehunt).not.toHaveBeenCalled();
-	});
-
-	it('opens a Fluid listener on an authorized website poll and renews it on later polls', async () => {
-		const legacy = await publishLegacyPin();
-		const puzzlehunt = new PuzzlehuntModel(
-			{ read: vi.fn(), submit: vi.fn() },
-			{
-				schemaVersion: 1,
-				guildId: snowflake(discord.getGuild().id),
-				huntId: crypto.randomUUID(),
-				revision: 0,
-				document: createHuntDocument({ name: legacy.name }),
-			}
+		expect(fetchPins).not.toHaveBeenCalled();
+		expect(discord.serverState.messages.get(admin.id)).toContainEqual(
+			expect.objectContaining({
+				id: message.id,
+				content: message.content,
+				pinned: true,
+			})
 		);
-		const listener = vi.spyOn(puzzlehunt, 'subscribeChanges');
-		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce({
-			puzzlehunt,
-			state: { status: 'open' },
-			subscribeLifecycle: () => () => {},
-			close: vi.fn(),
-		});
+	});
+
+	it('reports a missing PostgreSQL hunt even if the admin channel has an old pin', async () => {
+		const { admin } = await publishLegacyPin();
+		const fetchPins = vi.spyOn(admin.messages, 'fetchPinned');
 		const load = vi.spyOn(client.puzzlehuntProvider, 'getPuzzlehunt');
-		const activeRead = vi.spyOn(backend.documents, 'readActive');
 		const url = await metadataUrl();
 		const poll = () =>
 			fetch(url, {
 				headers: { Authorization: 'Bearer member' },
 			});
-		expect(await (await poll()).json()).toEqual({
-			backend: 'fluid',
-			...legacy,
-		});
-		expect((await poll()).status).toBe(200);
-		expect(load).toHaveBeenCalledTimes(2);
-		expect(load).toHaveBeenCalledWith(
-			{ backend: 'fluid', fluidFileId: legacy.fluidFileId },
-			expect.any(Function)
-		);
-		expect(listener).toHaveBeenCalledOnce();
-		expect(loadExistingPuzzlehunt).toHaveBeenCalledOnce();
-		expect(activeRead).toHaveBeenCalledTimes(2);
+		expect((await poll()).status).toBe(404);
+		expect(fetchPins).not.toHaveBeenCalled();
+		expect(load).not.toHaveBeenCalled();
 	});
 
 	it('rejects guilds outside the bot allow list before metadata resolution', async () => {

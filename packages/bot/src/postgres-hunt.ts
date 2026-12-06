@@ -28,8 +28,8 @@ import type { DurableIntegrationWorker } from './sync/durableWorker.js';
  *
  * The bot starts the worker once on `clientReady`, independently of model-cache
  * or website access. Its guild loader fetches matching guild role/channel caches;
- * authorized inactive hunts are scanned as well as active ones. Both backends
- * retain Discord SDK retry defaults. Worker external-operation failures, including
+ * authorized inactive hunts are scanned as well as active ones. The bot retains
+ * Discord SDK retry defaults. Worker external-operation failures, including
  * unknown outcomes, retry with persisted backoff; unrecorded duplicate resources
  * or messages may result. The worker does not retry uncertain HTTP model writes.
  *

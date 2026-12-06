@@ -10,12 +10,14 @@ const environment = {
 };
 
 describe('PostgreSQL bot configuration', () => {
-	it('allows an unconfigured standalone bot, but never a combined host without PostgreSQL', () => {
-		expect(readPostgresHuntConfiguration({})).toBeUndefined();
-		expect(() => readPostgresHuntConfiguration({}, 3000)).toThrow(
-			/DATABASE_URL/
-		);
-	});
+	it.each([undefined, 3000])(
+		'requires PostgreSQL configuration at startup (cohosted port: %s)',
+		(port) => {
+			expect(() => readPostgresHuntConfiguration({}, port)).toThrow(
+				/DATABASE_URL/
+			);
+		}
+	);
 
 	it('needs no guild allowlist to configure PostgreSQL', () => {
 		expect(readPostgresHuntConfiguration(environment)).toEqual({

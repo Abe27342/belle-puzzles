@@ -1,4 +1,6 @@
 import { createServer } from 'node:net';
+import type { Client } from 'discord.js';
+import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
 import { afterEach, expect, it, vi } from 'vitest';
 import { startCombinedHost } from '../combined-host.js';
 import { createConfiguredBot } from '../configured-bot.js';
@@ -57,17 +59,39 @@ async function fixture() {
 		PUZZLEHUNT_ALLOWED_ORIGINS: browser,
 	}))
 		vi.stubEnv(key, value);
+	const baseClient = new MockDiscord().getClient();
+	baseClient.user.id = process.env.CLIENT_ID;
+	let failLogin: (error: Error) => void;
+	const login = new Promise<string>((resolve, reject) => {
+		baseClient.once('clientReady', () => resolve('mock'));
+		failLogin = reject;
+	});
+	baseClient.login = () => login;
 	const bot = createClient({
-		baseClient: new MockDiscord().getClient(),
+		baseClient,
 		token: 'mock',
 		puzzlehuntProvider: { getPuzzlehunt: vi.fn() },
+		postgresHunt: {
+			documents: new HttpHuntDocumentClient({
+				baseUrl: `${origin}/puzzlehunt`,
+				getToken: () => token,
+			}),
+			worker: {
+				start: vi.fn(),
+				stop: vi.fn(),
+				reconcile: vi.fn(),
+				resync: vi.fn(),
+			},
+			close: vi.fn(),
+		},
 	});
 	vi.mocked(createConfiguredBot).mockReturnValue(bot);
-	return { origin, browser, token, bot };
+	const ready = () => bot.emit('clientReady', bot as Client<true>);
+	return { origin, browser, token, bot, ready, failLogin };
 }
 
 it('serves metadata and authenticated SSE on one port, and keeps the service available while the bot drains', async () => {
-	const { origin, browser, token, bot } = await fixture();
+	const { origin, browser, token, bot, ready } = await fixture();
 	const localFetch = globalThis.fetch;
 	vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
 		if (url === 'https://discord.com/api/v10/guilds/42')
@@ -75,10 +99,6 @@ it('serves metadata and authenticated SSE on one port, and keeps the service ava
 		if (!url.startsWith(`${origin}/`))
 			throw new Error('Unexpected network call');
 		return localFetch(url, init);
-	});
-	let ready: () => void;
-	bot.postgresStartup = new Promise((resolve) => {
-		ready = resolve;
 	});
 	const starting = startCombinedHost();
 	try {
@@ -113,11 +133,13 @@ it('serves metadata and authenticated SSE on one port, and keeps the service ava
 		expect(new TextDecoder().decode((await reader.read()).value)).toContain(
 			'"revision":7'
 		);
+		const shutdown = bot.shutdown;
 		vi.spyOn(bot, 'shutdown').mockImplementationOnce(async () => {
 			expect((await fetch(`${origin}/liveness`)).status).toBe(503);
 			expect((await fetch(`${origin}/puzzlehunt/liveness`)).status).toBe(
 				200
 			);
+			await shutdown();
 		});
 		await (await starting).close();
 		expect(await reader.read()).toMatchObject({ done: true });
@@ -129,9 +151,9 @@ it('serves metadata and authenticated SSE on one port, and keeps the service ava
 });
 
 it('closes the shared listener and database if Discord startup fails', async () => {
-	const { origin, bot } = await fixture();
+	const { origin, bot, failLogin } = await fixture();
 	vi.mocked(createConfiguredBot).mockImplementationOnce(() => {
-		bot.postgresStartup = Promise.reject(new Error('Discord login failed'));
+		failLogin(new Error('Discord login failed'));
 		return bot;
 	});
 	const shutdown = vi.spyOn(bot, 'shutdown');

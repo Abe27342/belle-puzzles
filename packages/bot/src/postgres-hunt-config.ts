@@ -45,18 +45,10 @@ export function readPuzzlehuntServiceToken(
 	return token;
 }
 
-/** A standalone bot without a document service can still open legacy Fluid pins. */
 export function readPostgresHuntConfiguration(
 	environment: Readonly<Record<string, string | undefined>>,
 	cohostedPort?: number
-): PostgresHuntConfiguration | undefined {
-	if (
-		cohostedPort === undefined &&
-		environment.DATABASE_URL === undefined &&
-		environment.PUZZLEHUNT_SERVICE_BASE_URL === undefined &&
-		environment.PUZZLEHUNT_SERVICE_TOKEN === undefined
-	)
-		return undefined;
+): PostgresHuntConfiguration {
 	connectionUrl(
 		environment.DATABASE_URL,
 		'DATABASE_URL',

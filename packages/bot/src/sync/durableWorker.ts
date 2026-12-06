@@ -502,18 +502,15 @@ export class DurableIntegrationWorker {
 					id
 				),
 		});
-		// Raw provisioning returns string IDs; the shared Fluid helper also accepts SDK objects.
-		const id = (value: string | { id: string }) =>
-			snowflake(typeof value === 'string' ? value : value.id);
 		return {
 			type: 'set-property',
 			nodeId: node.id,
 			property: 'discord',
 			value: {
-				channelId: id(ids.channel),
-				roleId: id(ids.role),
+				channelId: snowflake(ids.channel),
+				roleId: snowflake(ids.role),
 				...('indexChannel' in ids
-					? { indexChannelId: id(ids.indexChannel) }
+					? { indexChannelId: snowflake(ids.indexChannel) }
 					: {}),
 			},
 		};

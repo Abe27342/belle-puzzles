@@ -26,14 +26,10 @@ import { guildRoute } from './guild-routing.js';
 
 const debugTaskqueue = registerDebug('belle-bot:taskqueue');
 
-export type AsyncWorkTypes =
-	| 'command'
-	| 'channelUpdate'
-	| 'viewChange'
-	| 'startup';
+export type AsyncWorkTypes = 'command' | 'channelUpdate' | 'startup';
 
 /**
- * Discord command/event host with backend-aware work admission.
+ * Discord command/event host with per-guild work admission.
  *
  * @remarks
  * PostgreSQL guild commands and channel events serialize within this
@@ -44,10 +40,10 @@ export interface BelleBotClient extends Client<boolean> {
 	commands: Collection<string, Command>;
 	interactions: Collection<string, InteractionHandler>;
 	puzzlehuntProvider: IPuzzlehuntProvider;
-	postgresHunt?: PostgresHuntBackend;
+	postgresHunt: PostgresHuntBackend;
 	getPostgresHuntForGuild(guildId: string): PostgresHuntBackend | undefined;
-	/** Process boot barrier for PostgreSQL mode. Fluid starts serving immediately. */
-	postgresStartup?: Promise<void>;
+	/** Resolves after Discord login, identity verification, and worker startup. */
+	postgresStartup: Promise<void>;
 	isGuildAllowed(guildId: string): boolean;
 	/**
 	 * Stop admission, settle visible work, and release owned backend resources.
@@ -74,11 +70,6 @@ export interface BelleBotClient extends Client<boolean> {
 	/**
 	 * Ensures all pending interactions/commands have been processed.
 	 *
-	 * This is immediately useful for tests, but may also be useful in the future for production in cases like:
-	 * - Graceful shutdown
-	 * - Avoiding interleaving of synchronization between fluid file and discord: there are likely race conditions
-	 *   in the current logic that are rare enough to not have yet caused issues.
-	 *
 	 * Failures are collected after all admitted work and error notifications settle.
 	 */
 	ensurePendingWorkProcessed(): Promise<void>;
@@ -102,7 +93,7 @@ function getInteractionsCollection(): Collection<string, InteractionHandler> {
 
 export interface ClientOptions {
 	puzzlehuntProvider: IPuzzlehuntProvider;
-	postgresHunt?: PostgresHuntBackend;
+	postgresHunt: PostgresHuntBackend;
 	/**
 	 * Discord token to use for login.
 	 */
@@ -160,7 +151,7 @@ export function createClient({
 	client.getPostgresHuntForGuild = (guildId) =>
 		shouldProcessInteraction(guildId) ? client.postgresHunt : undefined;
 	let stopping = false;
-	let accepting = !postgresHunt;
+	let accepting = false;
 	let cancelGatewayWait: (() => void) | undefined;
 	let shutdown: Promise<void> | undefined;
 	const guildWork = new Map<string, Promise<unknown>>();
@@ -168,7 +159,6 @@ export function createClient({
 		guildId: string,
 		run: () => Promise<void>
 	): Promise<void> {
-		if (!client.getPostgresHuntForGuild(guildId)) return run();
 		const previous = guildWork.get(guildId) ?? Promise.resolve();
 		// Previous failures are surfaced by pushAsyncWork; they must not poison later admission.
 		const work = previous.then(run, run);
@@ -238,9 +228,9 @@ export function createClient({
 			const errors: unknown[] = [];
 			for (const close of [
 				() => client.ensurePendingWorkProcessed(),
-				() => postgresHunt?.worker.stop(),
+				() => postgresHunt.worker.stop(),
 				() => puzzlehuntProvider.close?.(),
-				() => postgresHunt?.close(),
+				() => postgresHunt.close(),
 				() => client.destroy(),
 			]) {
 				try {
@@ -303,7 +293,6 @@ export function createClient({
 		}
 
 		const acknowledged =
-			client.getPostgresHuntForGuild(interaction.guild.id) &&
 			interaction.isRepliable() &&
 			!interaction.deferred &&
 			!interaction.replied
@@ -396,39 +385,34 @@ export function createClient({
 		await handler.execute(context, interaction);
 	}
 
-	if (postgresHunt) {
-		const gateway = new Promise<void>((resolve, reject) => {
-			// A signal before clientReady must not wait on login to destroy Discord.
-			cancelGatewayWait = resolve;
-			const ready = new Promise<void>((onReady) =>
-				client.once('clientReady', () => {
-					onReady();
-					if (!stopping)
-						client.pushAsyncWork('startup', client.postgresStartup);
-				})
+	const gateway = new Promise<void>((resolve, reject) => {
+		// A signal before clientReady must not wait on login to destroy Discord.
+		cancelGatewayWait = resolve;
+		const ready = new Promise<void>((onReady) =>
+			client.once('clientReady', () => {
+				onReady();
+				if (!stopping)
+					client.pushAsyncWork('startup', client.postgresStartup);
+			})
+		);
+		// Publish the barrier before login can synchronously emit clientReady.
+		const login = Promise.resolve().then(() =>
+			stopping ? undefined : client.login(token)
+		);
+		Promise.all([ready, login]).then(() => resolve(), reject);
+	});
+	client.postgresStartup = gateway.then(async () => {
+		if (stopping) return;
+		if (!client.user?.id || client.user.id !== process.env.CLIENT_ID)
+			throw new Error(
+				'Logged-in Discord bot does not match CLIENT_ID; PostgreSQL worker startup refused.'
 			);
-			// Publish the barrier before login can synchronously emit clientReady.
-			const login = Promise.resolve().then(() =>
-				stopping ? undefined : client.login(token)
-			);
-			Promise.all([ready, login]).then(() => resolve(), reject);
-		});
-		client.postgresStartup = gateway.then(async () => {
-			if (stopping) return;
-			if (!client.user?.id || client.user.id !== process.env.CLIENT_ID)
-				throw new Error(
-					'Logged-in Discord bot does not match CLIENT_ID; PostgreSQL worker startup refused.'
-				);
-			await postgresHunt.worker.start();
-			if (!stopping) {
-				accepting = true;
-				console.log('Ready!');
-			}
-		});
-	} else {
-		client.once('clientReady', () => console.log('Ready!'));
-		client.pushAsyncWork('startup', client.login(token));
-	}
+		await postgresHunt.worker.start();
+		if (!stopping) {
+			accepting = true;
+			console.log('Ready!');
+		}
+	});
 	return client;
 }
 

@@ -4,12 +4,8 @@ import {
 	MessageFlags,
 	SlashCommandBuilder,
 } from 'discord.js';
-import {
-	botOwnsIntegrations,
-	type PuzzlehuntContext,
-} from '../puzzlehunt-context.js';
+import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 import { Command } from './types.js';
-import { puzzleStatusMessage } from '../sync/logs.js';
 
 const STATUS_ARG = 'status';
 
@@ -53,14 +49,6 @@ export const updateStatus: Command = {
 		}
 
 		await puzzlehunt.flush();
-		if (botOwnsIntegrations(context) && puzzlehunt.loggingChannelIds) {
-			const { puzzleStatusUpdate } = puzzlehunt.loggingChannelIds;
-			const channel =
-				interaction.guild.channels.cache.get(puzzleStatusUpdate);
-			if (channel?.isTextBased()) {
-				await channel.send(puzzleStatusMessage(puzzle.name, status));
-			}
-		}
 
 		await interaction.editReply('Puzzle status updated.');
 	},
