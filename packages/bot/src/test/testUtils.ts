@@ -109,10 +109,9 @@ function getParsedCommand(
 			}
 
 			if (result.type === ApplicationCommandOptionType.Channel) {
-				resolved.channels[result.value] = resolveChannel(
-					result,
-					mockDiscord
-				);
+				const channel = resolveChannel(result, mockDiscord);
+				result.value = channel.id;
+				resolved.channels[channel.id] = channel;
 			}
 
 			return [...requestedOptions, result];

@@ -23,6 +23,7 @@ function fixture(postgres = true, login?: () => Promise<string>) {
 			order.push('start');
 		}),
 		reconcile: vi.fn(async () => {}),
+		resync: vi.fn(async () => {}),
 		stop: vi.fn(async () => {
 			order.push('stop');
 		}),
@@ -246,6 +247,7 @@ describe('Bot backend lifecycle', () => {
 					start: async () => {},
 					stop: async () => {},
 					reconcile: async () => {},
+					resync: async () => {},
 				},
 				close: async () => {},
 			};

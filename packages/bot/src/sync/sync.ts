@@ -2,7 +2,6 @@ import {
 	ChannelType,
 	DiscordAPIError,
 	Guild,
-	Message,
 	OverwriteData,
 	OverwriteType,
 	StringSelectMenuBuilder,
@@ -88,7 +87,7 @@ export async function createGoogleSheetAssociation(
 }
 
 /**
- * Provisioning and association persistence for change execution and full reconciliation.
+ * Provisioning and association persistence for change execution.
  *
  * @remarks
  * Callbacks must finish persistence and make associations visible in the model before
@@ -384,7 +383,10 @@ export const syncChannel = (
 ): Promise<void> => {
 	return puzzleObj.type === 'puzzle'
 		? syncPuzzleChannel(context, guild, puzzleObj)
-		: syncRoundChannels(context, guild, puzzleObj);
+		: settleSync([
+				syncRoundCategory(guild, puzzleObj),
+				syncRoundIndex(context, guild, puzzleObj),
+		  ]);
 };
 
 async function syncPuzzleChannel(
@@ -428,35 +430,30 @@ async function syncPuzzleChannel(
 	]);
 }
 
-async function syncRoundChannels(
+async function syncRoundCategory(guild: Guild, round: Round): Promise<void> {
+	const channel = guild.channels.cache.get(round.discord.channelId);
+	assert(
+		channel?.type === ChannelType.GuildCategory,
+		'Expected round to have a category channel.'
+	);
+	const name = round.name.toLocaleLowerCase().replaceAll(' ', '-');
+	if (channel.name !== name) await channel.setName(name);
+}
+
+async function syncRoundIndex(
 	context: PuzzlehuntSyncContext,
 	guild: Guild,
 	round: Round
 ): Promise<void> {
 	const indexChannel = guild.channels.cache.get(round.discord.indexChannelId);
 	assert(
-		indexChannel.type === ChannelType.GuildText,
+		indexChannel?.type === ChannelType.GuildText,
 		'Expected round index channel to be a text channel.'
 	);
-	const channel = guild.channels.cache.get(round.discord.channelId);
-	assert(
-		channel.type === ChannelType.GuildCategory,
-		'Expected round to have a category channel.'
-	);
-
 	const updateIndex = updateEmbedFactory(
 		indexChannel,
 		generateRoundEmbed(round, context.puzzlehunt)
 	);
-	const updateCategoryChannelName = async () => {
-		let expectedChannelName = round.name
-			.toLocaleLowerCase()
-			.replaceAll(' ', '-');
-		if (channel.name !== expectedChannelName) {
-			await channel.setName(expectedChannelName);
-		}
-	};
-
 	const updateIndexChannelName = async () => {
 		let expectedChannelName = `${round.name
 			.toLocaleLowerCase()
@@ -466,18 +463,14 @@ async function syncRoundChannels(
 		}
 	};
 
-	await settleSync([
-		updateIndex(),
-		updateCategoryChannelName(),
-		updateIndexChannelName(),
-	]);
+	await settleSync([updateIndex(), updateIndexChannelName()]);
 }
 
 const updateEmbedFactory =
 	(channel: TextChannel, embedData: EmbedContent): (() => Promise<void>) =>
 	async () => {
-		await channel.messages.fetchPinned();
-		const message = findEmbed(channel);
+		const pins = await channel.messages.fetchPinned();
+		const message = pins.find((pin) => pin.author.id === BELLE_USER_ID);
 		if (message !== undefined) {
 			const component = message.resolveComponent('makePuzzleVisible');
 			const expected = embedData.components?.[0]?.components[0];
@@ -486,9 +479,10 @@ const updateEmbedFactory =
 				expected instanceof StringSelectMenuBuilder
 					? !(component instanceof StringSelectMenuComponent) ||
 					  component.options.length !== expected.options.length ||
-					  expected.options.some(({ data }, i) =>
-						  data.value !== component.options[i].value ||
-						  data.label !== component.options[i].label
+					  expected.options.some(
+							({ data }, i) =>
+								data.value !== component.options[i].value ||
+								data.label !== component.options[i].label
 					  )
 					: component instanceof StringSelectMenuComponent;
 
@@ -542,12 +536,6 @@ const updateEmbedFactory =
 		}
 	};
 
-function findEmbed(channel: TextChannel): Message {
-	return channel.messages.cache.find(
-		(message) => message.author.id === BELLE_USER_ID && message.pinned
-	);
-}
-
 /** Permission updates resolve ancestor roles from the current model. */
 function getViewPermissions(
 	context: PuzzlehuntSyncContext,
@@ -586,46 +574,65 @@ function getViewPermissions(
 	];
 }
 
-/**
- * Reconcile current model state without requiring historical change events.
- *
- * @remarks
- * Provisions only missing associations, then refreshes all existing channels, embeds,
- * and permissions through the model-based helpers. Existing associations are
- * synchronized, not recreated. Without removal snapshots,
- * this cannot discover orphaned resources belonging to nodes already deleted.
- */
-export async function resyncServerFull(
+export class ResyncError extends Error {}
+
+/** Refresh existing associations only. A round category and its index are separate targets. */
+export async function resyncHunt(
 	context: PuzzlehuntSyncContext,
 	guild: Guild,
-	provisioning: SyncProvisioning = createSyncProvisioning(context, guild)
+	channelId?: string
 ): Promise<void> {
 	const { puzzlehunt } = context;
-	const puzzles = Array.from(puzzlehunt.puzzles);
-	// First ensure all sheets and discord channels are created
-	// Provision rounds in parallel before creating puzzle resources.
-	// This ensures puzzle channels can be parented under their round's category.
-	await Promise.all(
-		Array.from(puzzlehunt.rounds)
-			.filter((round) => !round.discord)
-			.map((round) => provisioning.discord(round))
-	);
-	await Promise.all([
-		...puzzles
-			.filter((obj) => !obj.discord)
-			.map((obj) => provisioning.discord(obj)),
-		...puzzles
-			.filter((puzzle) => !puzzle.sheetId)
-			.map((puzzle) => provisioning.googleSheet(puzzle)),
-	]);
+	if (puzzlehunt.guildId !== guild.id)
+		throw new ResyncError('The active hunt belongs to another guild.');
 
-	// Then verify all embeds / roles are up-to-date. In theory this should happen already
-	// because of the listeners on the above events modifying the fluid file.
-	// Recreate all of the puzzleObj handles, since they may now be populated with discord information.
-	const allPuzzleObj = [...puzzlehunt.puzzles, ...puzzlehunt.rounds];
-	await settleSync(
-		allPuzzleObj.map((obj) => syncCurrentNode(context, guild, obj))
-	);
+	let visited = 0;
+	const failures: Error[] = [];
+	const visit = async (id: string, sync: () => Promise<void>) => {
+		if (channelId !== undefined && channelId !== id) return;
+		visited++;
+		if (!guild.channels.cache.has(id)) {
+			failures.push(
+				new Error(
+					`Channel <#${id}> is missing or unavailable in this guild.`
+				)
+			);
+			return;
+		}
+		try {
+			await sync();
+		} catch (cause) {
+			failures.push(new Error(`Could not resync <#${id}>.`, { cause }));
+		}
+	};
+	// One channel at a time, settling all of its operations before continuing.
+	for (const round of puzzlehunt.rounds) {
+		if (!round.discord) continue;
+		await visit(round.discord.channelId, () =>
+			settleSync([
+				syncRoundCategory(guild, round),
+				syncRoles(context, guild, round),
+			])
+		);
+		await visit(round.discord.indexChannelId, () =>
+			syncRoundIndex(context, guild, round)
+		);
+	}
+	for (const puzzle of puzzlehunt.puzzles) {
+		if (!puzzle.discord) continue;
+		await visit(puzzle.discord.channelId, () =>
+			syncCurrentNode(context, guild, puzzle)
+		);
+	}
+	if (channelId !== undefined && !visited)
+		throw new ResyncError(
+			'That channel is not associated with the active hunt in this guild.'
+		);
+	if (failures.length)
+		throw new ResyncError(
+			`${failures.length} of ${visited} channels failed. ${failures[0].message}`,
+			{ cause: new AggregateError(failures) }
+		);
 }
 
 /**
