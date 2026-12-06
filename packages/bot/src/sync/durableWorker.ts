@@ -17,11 +17,14 @@ import {
 	type IntegrationJob,
 	type PostgresHuntChangeFeed,
 	type PostgresHuntIntegrationStore,
+	type PostgresPuzzlehuntStore,
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { createGoogleSheet } from '../integrations/google.js';
 import {
 	provisionDiscordResources,
 	removeDiscordAssociation,
+	resyncHunt,
+	ResyncError,
 	settleSync,
 	syncChannel,
 	syncCurrentNode,
@@ -40,7 +43,8 @@ export interface DurableIntegrationWorkerOptions {
 	/** Stores pending work and its outcomes. Keep its database pool open until the worker stops. */
 	readonly integrations: PostgresHuntIntegrationStore;
 	/** Supplies committed hunt snapshots from the same database, not optimistic client state. */
-	readonly documents: HuntDocumentClient;
+	readonly documents: HuntDocumentClient &
+		Pick<PostgresPuzzlehuntStore, 'readActive' | 'readRevision'>;
 	/** Returns the currently routed Discord guilds whose hunts the worker may process, including inactive hunts. */
 	readonly authorizedGuildIds: () => readonly string[];
 	/** Returns the authorized guild with its role and channel caches populated. */
@@ -59,8 +63,6 @@ export interface DurableIntegrationWorkerOptions {
 	readonly jobsPerHunt?: number;
 	/** Maximum historical events to process per hunt in one pass (1-1000). Defaults to 50. */
 	readonly eventsPerHunt?: number;
-	/** Maximum nodes to inspect for periodic Discord repairs per hunt per pass (1-1000). Defaults to 50. */
-	readonly nodesPerHunt?: number;
 	/** Base delay for exponential backoff after a job or event fails. Defaults to 30,000 ms. */
 	readonly retryBaseMs?: number;
 	/** Maximum delay before failed work becomes eligible for retry. Defaults to 3,600,000 ms (one hour). */
@@ -80,9 +82,8 @@ const asError = (error: unknown): Error =>
  * its channel and sheet when the bot comes back.
  * While online, PostgreSQL revision hints wake pending work for just the changed hunt.
  *
- * The worker also periodically checks existing Discord channels, embeds, and
- * permissions against the current hunt and repairs differences. This is separate
- * from delivering historical events, such as posting that a puzzle was solved.
+ * Changes between observed revisions refresh affected channels, embeds and permissions
+ * best-effort. There is no background drift repair or durable embed delivery.
  *
  * @remarks
  * Run only one active worker per database. Stop and drain the old worker before
@@ -104,13 +105,12 @@ const asError = (error: unknown): Error =>
  * ```
  *
  * @privateRemarks
- * The hunt and node cursors only distribute work across bounded passes; they are
+ * The hunt cursors only distribute work across bounded passes; they are
  * not delivery checkpoints. Restarting a scan from the beginning is safe because
  * job progress and event outcomes are stored in PostgreSQL, not in the cursors.
  */
 export class DurableIntegrationWorker {
 	private readonly huntCursors = new Map<string, string>();
-	private readonly nodeCursors = new Map<string, string>();
 	/** Last observed committed views; also retain old parents across coalesced notifications. */
 	private readonly lastViews = new Map<
 		string,
@@ -127,7 +127,6 @@ export class DurableIntegrationWorker {
 	private readonly hunts: number;
 	private readonly jobs: number;
 	private readonly events: number;
-	private readonly nodes: number;
 	private readonly retryBase: number;
 	private readonly retryMax: number;
 
@@ -144,7 +143,6 @@ export class DurableIntegrationWorker {
 		this.hunts = positive(options.huntsPerGuild ?? 10, 1000);
 		this.jobs = positive(options.jobsPerHunt ?? 50, 1000);
 		this.events = positive(options.eventsPerHunt ?? 50, 1000);
-		this.nodes = positive(options.nodesPerHunt ?? 50, 1000);
 		this.retryBase = positive(options.retryBaseMs ?? 30000);
 		this.retryMax = positive(options.retryMaxMs ?? 3600000);
 	}
@@ -213,7 +211,7 @@ export class DurableIntegrationWorker {
 		void this.enqueue(async () => {
 			// A commit during this pass must be able to queue one follow-up.
 			this.queuedHunts.delete(scope.huntId);
-			if (!this.stopping) await this.processHunt(scope, false);
+			if (!this.stopping) await this.processHunt(scope);
 		}).catch((error) => this.options.onError(asError(error), scope));
 	}
 
@@ -232,6 +230,28 @@ export class DurableIntegrationWorker {
 		return this.current;
 	}
 
+	/** Serialize explicit repairs with live updates; never discover or drain durable work here. */
+	public resync(
+		scope: HuntScope,
+		guild: Guild,
+		channelId?: string
+	): Promise<void> {
+		return this.enqueue(async () => {
+			if (
+				this.stopping ||
+				guild.id !== scope.guildId ||
+				!this.options.authorizedGuildIds().includes(guild.id)
+			)
+				throw new ResyncError('Resync is disabled for this guild.');
+			const snapshot = await this.options.documents.readActive(guild.id);
+			if (snapshot.huntId !== scope.huntId)
+				throw new ResyncError(
+					'The active hunt changed; run /resync again.'
+				);
+			await resyncHunt(this.context(snapshot, guild), guild, channelId);
+		});
+	}
+
 	/** Include inactive hunts in authorized guilds: selecting a new hunt does not cancel existing work. */
 	private async scan(): Promise<void> {
 		const guilds = new Set(this.options.authorizedGuildIds());
@@ -247,7 +267,7 @@ export class DurableIntegrationWorker {
 			for (const scope of scopes) {
 				if (this.stopping) break;
 				try {
-					await this.processHunt(scope, true);
+					await this.processHunt(scope);
 				} catch (error) {
 					this.options.onError(asError(error), scope);
 				}
@@ -305,10 +325,7 @@ export class DurableIntegrationWorker {
 		return true;
 	}
 
-	private async processHunt(
-		scope: HuntScope,
-		repairNodes: boolean
-	): Promise<void> {
+	private async processHunt(scope: HuntScope): Promise<void> {
 		// Routing can change while a hint is queued or a scan is discovering hunts.
 		if (!this.options.authorizedGuildIds().includes(scope.guildId)) return;
 		const jobs = await this.options.integrations.dueJobs(scope, this.jobs);
@@ -316,16 +333,26 @@ export class DurableIntegrationWorker {
 			scope,
 			this.events
 		);
-		// Our own provisioning writes can wake us again for a revision already rendered.
-		const snapshot =
-			!jobs.length && !events.length
-				? await this.options.documents.read(scope)
-				: undefined;
+		const idle = !jobs.length && !events.length;
+		const previous = this.lastViews.get(scope.huntId);
 		if (
-			!repairNodes &&
-			snapshot &&
-			this.lastViews.get(scope.huntId)?.revision === snapshot.revision
-		) return;
+			idle &&
+			previous &&
+			(await this.options.documents.readRevision(scope)) === previous.revision
+		)
+			return;
+
+		// Baseline BEFORE provisioning, even on a cold hint. Only associations
+		// created by this pass (and other actual edits) need initial rendering.
+		const snapshot = await this.options.documents.read(scope);
+		if (!previous) {
+			this.lastViews.set(scope.huntId, {
+				revision: snapshot.revision,
+				view: new PuzzlehuntModel(this.options.documents, snapshot)
+					.view,
+			});
+			if (idle) return;
+		}
 		const guild = await this.options.getGuild(scope.guildId);
 		if (guild.id !== scope.guildId)
 			throw new Error(
@@ -349,8 +376,9 @@ export class DurableIntegrationWorker {
 			await this.reconcileNodes(
 				scope,
 				guild,
-				snapshot ?? (await this.options.documents.read(scope)),
-				repairNodes
+				jobs.length
+					? await this.options.documents.read(scope)
+					: snapshot
 			);
 	}
 
@@ -545,7 +573,9 @@ export class DurableIntegrationWorker {
 		event,
 		configuration,
 		parentName,
-	}: IntegrationEvent['payload']): { channelId: string; content: string } | undefined {
+	}: IntegrationEvent['payload']):
+		| { channelId: string; content: string }
+		| undefined {
 		const channels = configuration.loggingChannelIds;
 		if (!channels) return undefined;
 		switch (event.type) {
@@ -586,44 +616,17 @@ export class DurableIntegrationWorker {
 	private async reconcileNodes(
 		scope: HuntScope,
 		guild: Guild,
-		snapshot: HuntSnapshot,
-		periodic: boolean
+		snapshot: HuntSnapshot
 	): Promise<void> {
-		const context = this.context(snapshot, guild);
-		const previous = this.lastViews.get(scope.huntId);
-		const channels = new Set<string>();
-		const roles = new Set<string>();
-		if (previous?.revision !== snapshot.revision) {
-			const view = context.puzzlehunt.view;
-			// On a cold full scan, the bounded repair below establishes the baseline.
-			// A hunt first seen via a notification may already contain newly provisioned nodes.
-			if (previous || !periodic) {
-				const changes = diffPuzzlehuntViews(
-					previous?.view ?? { rounds: [], puzzles: [] },
-					view
-				);
-				const work = calculateChangeWork(changes);
-				for (const node of work.channelsToSync) channels.add(node.id);
-				for (const node of work.rolesToSync) roles.add(node.id);
-			}
-			this.lastViews.set(scope.huntId, {
-				revision: snapshot.revision,
-				view,
-			});
-		}
-		if (periodic) {
-			const cursor = this.nodeCursors.get(scope.huntId);
-			const batch = Object.keys(snapshot.document.nodes)
-				.sort()
-				.filter((id) => cursor === undefined || id > cursor)
-				.slice(0, this.nodes);
-			for (const id of batch) {
-				channels.add(id);
-				roles.add(id);
-			}
-			if (batch.length < this.nodes) this.nodeCursors.delete(scope.huntId);
-			else this.nodeCursors.set(scope.huntId, batch[batch.length - 1]);
-		}
+		const previous = this.lastViews.get(scope.huntId)!;
+		if (previous.revision === snapshot.revision) return;
+		const view = new PuzzlehuntModel(this.options.documents, snapshot).view;
+		const work = calculateChangeWork(
+			diffPuzzlehuntViews(previous.view, view)
+		);
+		this.lastViews.set(scope.huntId, { revision: snapshot.revision, view });
+		const channels = new Set(work.channelsToSync.map((node) => node.id));
+		const roles = new Set(work.rolesToSync.map((node) => node.id));
 		for (const id of new Set([...channels, ...roles])) {
 			if (this.stopping) break;
 			try {
@@ -632,12 +635,14 @@ export class DurableIntegrationWorker {
 				if (!node?.discord || !this.ancestorsReady(fresh, node))
 					continue;
 				const current = this.context(fresh, guild);
-				const obj = node.type === 'round'
-					? current.puzzlehunt.getRound(id)
-					: current.puzzlehunt.getPuzzle(id);
+				const obj =
+					node.type === 'round'
+						? current.puzzlehunt.getRound(id)
+						: current.puzzlehunt.getPuzzle(id);
 				if (channels.has(id) && roles.has(id))
 					await syncCurrentNode(current, guild, obj);
-				else if (channels.has(id)) await syncChannel(current, guild, obj);
+				else if (channels.has(id))
+					await syncChannel(current, guild, obj);
 				else await syncRoles(current, guild, obj);
 			} catch (error) {
 				this.options.onError(

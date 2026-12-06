@@ -88,7 +88,7 @@ export async function createGoogleSheetAssociation(
 }
 
 /**
- * Provisioning and association persistence for change execution and full reconciliation.
+ * Provisioning and association persistence for change execution.
  *
  * @remarks
  * Callbacks must finish persistence and make associations visible in the model before
@@ -586,46 +586,54 @@ function getViewPermissions(
 	];
 }
 
-/**
- * Reconcile current model state without requiring historical change events.
- *
- * @remarks
- * Provisions only missing associations, then refreshes all existing channels, embeds,
- * and permissions through the model-based helpers. Existing associations are
- * synchronized, not recreated. Without removal snapshots,
- * this cannot discover orphaned resources belonging to nodes already deleted.
- */
-export async function resyncServerFull(
+export class ResyncError extends Error {}
+
+/** Refresh existing associations only. Either round channel identifies the same round. */
+export async function resyncHunt(
 	context: PuzzlehuntSyncContext,
 	guild: Guild,
-	provisioning: SyncProvisioning = createSyncProvisioning(context, guild)
+	channelId?: string
 ): Promise<void> {
 	const { puzzlehunt } = context;
-	const puzzles = Array.from(puzzlehunt.puzzles);
-	// First ensure all sheets and discord channels are created
-	// Provision rounds in parallel before creating puzzle resources.
-	// This ensures puzzle channels can be parented under their round's category.
-	await Promise.all(
-		Array.from(puzzlehunt.rounds)
-			.filter((round) => !round.discord)
-			.map((round) => provisioning.discord(round))
-	);
-	await Promise.all([
-		...puzzles
-			.filter((obj) => !obj.discord)
-			.map((obj) => provisioning.discord(obj)),
-		...puzzles
-			.filter((puzzle) => !puzzle.sheetId)
-			.map((puzzle) => provisioning.googleSheet(puzzle)),
-	]);
+	if (puzzlehunt.guildId !== guild.id)
+		throw new ResyncError('The active hunt belongs to another guild.');
 
-	// Then verify all embeds / roles are up-to-date. In theory this should happen already
-	// because of the listeners on the above events modifying the fluid file.
-	// Recreate all of the puzzleObj handles, since they may now be populated with discord information.
-	const allPuzzleObj = [...puzzlehunt.puzzles, ...puzzlehunt.rounds];
-	await settleSync(
-		allPuzzleObj.map((obj) => syncCurrentNode(context, guild, obj))
+	const targets = [...puzzlehunt.rounds, ...puzzlehunt.puzzles].filter(
+		(node) =>
+			node.discord &&
+			(channelId === undefined ||
+				node.discord.channelId === channelId ||
+				(node.type === 'round' &&
+					node.discord.indexChannelId === channelId))
 	);
+	if (channelId !== undefined && !targets.length)
+		throw new ResyncError(
+			'That channel is not associated with the active hunt in this guild.'
+		);
+
+	const results = await Promise.all(
+		targets.map(async (node) => {
+			const ids = [node.discord.channelId];
+			if (node.type === 'round') ids.push(node.discord.indexChannelId);
+			const missing = ids.find((id) => !guild.channels.cache.has(id));
+			if (missing)
+				return new Error(
+					`Channel <#${missing}> is missing or unavailable in this guild.`
+				);
+			try {
+				await syncCurrentNode(context, guild, node);
+			} catch (cause) {
+				const id = channelId ?? node.discord.channelId;
+				return new Error(`Could not resync <#${id}>.`, { cause });
+			}
+		})
+	);
+	const failures = results.filter((e): e is Error => e !== undefined);
+	if (failures.length)
+		throw new ResyncError(
+			`${failures.length} of ${targets.length} resync targets failed. ${failures[0].message}`,
+			{ cause: new AggregateError(failures) }
+		);
 }
 
 /**

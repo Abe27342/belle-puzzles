@@ -98,7 +98,7 @@ export const About: React.FC = () => {
 				<img src={solveUrl} />
 				<h3>Unsolve</h3>
 				<p>Can be used to undo an erroneous solve.</p>
-				<h3>Sync All</h3>
+				<h3>Resync</h3>
 				<p>
 					This command re-syncs the discord server to reflect the
 					state of the backing Fluid file. It can be useful to recover
@@ -130,7 +130,7 @@ export const About: React.FC = () => {
 				<h2>Fixup</h2>
 				<p>
 					If things go wrong, there are a couple options you have.
-					Running the <code>sync_all</code> command is always a safe
+					Running the <code>/resync</code> command is always a safe
 					first step when the discord server gets desynced. To delete
 					puzzles or rounds, use the editing UI on the{' '}
 					<NavLink to="/servers">Puzzlehunt Viewer</NavLink>. Deleting

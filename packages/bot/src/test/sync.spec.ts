@@ -5,6 +5,7 @@ import { usePostgresBotHunts } from './postgresBotHunt.js';
 import type { Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { BELLE_USER_ID } from '../utils/index.js';
+import { resync } from '../commands/resync.js';
 import {
 	calculateChangeWork,
 	executeChangeWork,
@@ -12,7 +13,7 @@ import {
 } from '../sync/viewChangeHandler.js';
 import {
 	provisionDiscordResources,
-	resyncServerFull,
+	resyncHunt,
 	type DiscordProvisioningOptions,
 } from '../sync/sync.js';
 import { createGoogleSheet } from '../integrations/google.js';
@@ -78,32 +79,67 @@ describe('Resource provisioning', () => {
 		return {
 			context,
 			guild,
+			discord,
 			serverState: discord.serverState,
 			provisioning,
-			resync: () => resyncServerFull(context, guild, provisioning),
+			async provisionAndSync() {
+				for (const round of puzzlehunt.rounds)
+					if (!round.discord) await provisioning.discord(round);
+				for (const puzzle of puzzlehunt.puzzles) {
+					if (!puzzle.discord) await provisioning.discord(puzzle);
+					if (!puzzle.sheetId) await provisioning.googleSheet(puzzle);
+				}
+				await resyncHunt(context, guild);
+			},
 		};
 	}
 
-	it('reports progress and completion for a PostgreSQL resync', async () => {
-		const hunt = await createHunt();
-		const interaction = await hunt.run('/sync_all');
-		expect(interaction.editReply).toHaveBeenNthCalledWith(
-			1,
-			'Re-syncing all discord state to reflect the database. This may take a while...'
+	it('uses the open model for Fluid resync without provisioning its unassociated nodes', async () => {
+		const { context, discord, guild, provisioning } = await createContext();
+		const round = context.puzzlehunt.addRound('Round', '');
+		await provisioning.discord(round);
+		const pending = context.puzzlehunt.addPuzzle('Pending', '', round);
+		await context.puzzlehunt.flush();
+		const channels = vi.spyOn(guild.channels, 'create');
+		const roles = vi.spyOn(guild.roles, 'create');
+		const interaction = discord.createCommandInteraction({
+			id: 'resync',
+			name: 'resync',
+		});
+		await resync.execute(
+			{
+				...context,
+				address: { backend: 'fluid', fluidFileId: 'legacy' },
+			},
+			interaction
 		);
-		expect(interaction.editReply).toHaveBeenLastCalledWith('Complete!');
+		expect(interaction.editReply).toHaveBeenLastCalledWith(
+			'Resynced all associated channels in the active hunt.'
+		);
+		expect(channels).not.toHaveBeenCalled();
+		expect(roles).not.toHaveBeenCalled();
+		expect(context.puzzlehunt.getPuzzle(pending.id)).not.toHaveProperty(
+			'sheetId'
+		);
+		const index = context.puzzlehunt.getRound(round.id).discord
+			.indexChannelId;
+		expect(
+			discord.serverState.messages
+				.get(index)
+				.some((message) => message.pinned)
+		).toBe(true);
 	});
 
 	it('calculates removal, parent, and descendant work without performing it', async () => {
-		const { context, guild, serverState, resync } = await createContext();
+		const { context, guild, serverState, provisionAndSync } = await createContext();
 		const { puzzlehunt } = context;
 		const first = puzzlehunt.addRound('First', '');
 		const second = puzzlehunt.addRound('Second', '');
-		await resync();
+		await provisionAndSync();
 		const moved = puzzlehunt.addRound('Moved', '', first);
 		const descendant = puzzlehunt.addPuzzle('Descendant', '', moved);
 		const removed = puzzlehunt.addPuzzle('Removed', '', first);
-		await resync();
+		await provisionAndSync();
 		const before = puzzlehunt.view;
 		puzzlehunt.move(moved, second);
 		puzzlehunt.delete(removed);
@@ -155,9 +191,9 @@ describe('Resource provisioning', () => {
 		).toBe(false);
 	});
 
-	it.each(['change batch', 'full resync'] as const)(
-		'allows caller-owned association persistence during %s',
-		async (operation) => {
+	it(
+		'allows caller-owned association persistence during a change batch',
+		async () => {
 			const {
 				context,
 				guild,
@@ -180,22 +216,18 @@ describe('Resource provisioning', () => {
 				googleSheet: vi.fn(persist.googleSheet),
 			};
 
-			if (operation === 'change batch') {
-				await executeChangeWork(
-					context,
-					guild,
-					calculateChangeWork({
-						before,
-						after,
-						changes: [...after.rounds, ...after.puzzles].map(
-							(node) => ({ type: 'node-added', node })
-						),
-					}),
-					provisioning
-				);
-			} else {
-				await resyncServerFull(context, guild, provisioning);
-			}
+			await executeChangeWork(
+				context,
+				guild,
+				calculateChangeWork({
+					before,
+					after,
+					changes: [...after.rounds, ...after.puzzles].map(
+						(node) => ({ type: 'node-added', node })
+					),
+				}),
+				provisioning
+			);
 
 			expect(provisioning.discord).toHaveBeenCalledTimes(2);
 			expect(provisioning.googleSheet).toHaveBeenCalledExactlyOnceWith(
@@ -217,7 +249,7 @@ describe('Resource provisioning', () => {
 			puzzlehunt.changeName(puzzle, 'Renamed');
 			puzzlehunt.updateStatus(puzzle, 'Working');
 			await puzzlehunt.flush();
-			await resyncServerFull(context, guild, provisioning);
+			await resyncHunt(context, guild);
 			expect(provisioning.discord).toHaveBeenCalledTimes(2);
 			expect(provisioning.googleSheet).toHaveBeenCalledTimes(1);
 			expect(
@@ -363,10 +395,10 @@ describe('Resource provisioning', () => {
 		}
 	});
 
-	it.each(['change batch', 'full resync'] as const)(
-		'provisions rounds concurrently before puzzles during %s without modifying the captured view',
-		async (operation) => {
-			const { context, guild, serverState, provisioning, resync } =
+	it(
+		'provisions rounds concurrently before puzzles in a change batch without modifying the captured view',
+		async () => {
+			const { context, guild, serverState, provisioning } =
 				await createContext();
 			const { puzzlehunt } = context;
 			const root = puzzlehunt.addRound('Root', '');
@@ -391,26 +423,22 @@ describe('Resource provisioning', () => {
 				return createRole(options);
 			});
 			try {
-				if (operation === 'change batch') {
-					await executeChangeWork(
-						context,
-						guild,
-						calculateChangeWork({
-							before,
-							after,
-							changes: [
-								...after.rounds.slice(1),
-								...after.puzzles,
-							].map((node) => ({
-								type: 'node-added',
-								node,
-							})),
-						}),
-						provisioning
-					);
-				} else {
-					await resync();
-				}
+				await executeChangeWork(
+					context,
+					guild,
+					calculateChangeWork({
+						before,
+						after,
+						changes: [
+							...after.rounds.slice(1),
+							...after.puzzles,
+						].map((node) => ({
+							type: 'node-added',
+							node,
+						})),
+					}),
+					provisioning
+				);
 			} finally {
 				createRoleSpy.mockRestore();
 			}
@@ -531,14 +559,14 @@ describe('Resource provisioning', () => {
 	});
 
 	it('uses current names, children, and parent links when synchronizing a queued change batch', async () => {
-		const { context, guild, serverState, provisioning, resync } =
+		const { context, guild, serverState, provisioning, provisionAndSync } =
 			await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
 		await provisioning.discord(root);
 		const round = puzzlehunt.addRound('Round', '', root);
 		const puzzle = puzzlehunt.addPuzzle('Puzzle', '', round);
-		await resync();
+		await provisionAndSync();
 		const before = puzzlehunt.view;
 		puzzlehunt.changeName(round, 'Event round');
 		puzzlehunt.changeName(puzzle, 'Event puzzle');
@@ -601,13 +629,13 @@ describe('Resource provisioning', () => {
 	});
 
 	it('updates both parent indexes and permissions for equal-count exchanges', async () => {
-		const { context, guild, serverState, resync } = await createContext();
+		const { context, guild, serverState, provisionAndSync } = await createContext();
 		const { puzzlehunt } = context;
 		const firstRound = puzzlehunt.addRound('First round', '');
 		const secondRound = puzzlehunt.addRound('Second round', '');
 		const first = puzzlehunt.addPuzzle('First puzzle', '', firstRound);
 		const second = puzzlehunt.addPuzzle('Second puzzle', '', secondRound);
-		await resync();
+		await provisionAndSync();
 		const before = puzzlehunt.view;
 		puzzlehunt.move(first, secondRound);
 		puzzlehunt.move(second, firstRound);
@@ -661,14 +689,14 @@ describe('Resource provisioning', () => {
 	});
 
 	it('updates moved rounds and all descendant permissions using current ancestry', async () => {
-		const { context, guild, serverState, resync } = await createContext();
+		const { context, guild, serverState, provisionAndSync } = await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
 		const destination = puzzlehunt.addRound('Destination', '');
-		await resync();
+		await provisionAndSync();
 		const moved = puzzlehunt.addRound('Moved', '', root);
 		const puzzle = puzzlehunt.addPuzzle('Puzzle', '', moved);
-		await resync();
+		await provisionAndSync();
 		const before = puzzlehunt.view;
 		puzzlehunt.move(moved, destination);
 		await puzzlehunt.flush();

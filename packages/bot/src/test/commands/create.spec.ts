@@ -29,6 +29,7 @@ async function fixture(withPostgres = true) {
 						start: vi.fn(),
 						stop: vi.fn(),
 						reconcile: vi.fn(),
+						resync: vi.fn(),
 					},
 					close: vi.fn(),
 			  }
