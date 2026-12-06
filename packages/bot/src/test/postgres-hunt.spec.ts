@@ -13,7 +13,10 @@ import {
 import { type Client, type TextChannel } from 'discord.js';
 import { Client as PgClient } from 'pg';
 import { createPuzzlehuntApp } from '@belle-puzzles/puzzlehunt-service/app';
-import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
+import {
+	HttpHuntDocumentClient,
+	HuntHttpError,
+} from '@belle-puzzles/puzzlehunt-model/http';
 import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
@@ -812,7 +815,7 @@ describe('Authorized public bot metadata', () => {
 		expect((await get()).status).toBe(503);
 	});
 
-	it('opens a Fluid listener on an authorized website poll and renews it on later polls', async () => {
+	async function publishLegacyPin() {
 		const admin = await discord
 			.getGuild()
 			.channels.create({ name: 'belle-bot-admin' });
@@ -824,6 +827,65 @@ describe('Authorized public bot metadata', () => {
 			fluidFileId: 'legacy-file',
 		};
 		await (await admin.send(JSON.stringify(legacy))).pin();
+		return legacy;
+	}
+
+	it('uses the active PostgreSQL hunt for commands and website metadata without changing the Fluid pin', async () => {
+		const legacy = await publishLegacyPin();
+		const { guildId, huntId } = await database.store.create(
+			discord.getGuild().id,
+			{
+				name: 'Imported hunt',
+				configuration: {
+					googleFolderId: 'saved-folder',
+					indexId: snowflake('100'),
+					allPuzzlesRoleId: snowflake('101'),
+					loggingChannelIds: {
+						puzzleAdd: snowflake('102'),
+						puzzleSolve: snowflake('103'),
+						puzzleStatusUpdate: snowflake('104'),
+					},
+				},
+			}
+		);
+		const response = await fetch(await metadataUrl(), {
+			headers: { Authorization: 'Bearer test' },
+		});
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			backend: 'postgres',
+			guildId,
+			huntId,
+			name: 'Imported hunt',
+			configuration: { googleFolderId: 'saved-folder' },
+		});
+		await runCommand(
+			'/add_round name: Pilot url: https://example.test',
+			client,
+			discord
+		);
+		const saved = await database.store.read({ guildId, huntId });
+		expect(Object.values(saved.document.nodes)).toMatchObject([{ name: 'Pilot' }]);
+		expect(loadExistingPuzzlehunt).not.toHaveBeenCalled();
+		const pin = await utils.getHuntContextMessage(discord.getGuild());
+		expect(JSON.parse(pin.content)).toEqual(legacy);
+	});
+
+	it('does not route a Fluid pin to Fluid on an inconclusive lookup or incomplete active hunt', async () => {
+		await publishLegacyPin();
+		const guild = discord.getGuild();
+		const lookup = vi.spyOn(backend.documents, 'readActive');
+		for (const failure of [new HuntHttpError(404), new Error('Unavailable')]) {
+			lookup.mockRejectedValueOnce(failure);
+			await expect(getHuntContext(client, guild)).rejects.toMatchObject({ status: 503 });
+		}
+		await database.store.create(guild.id, { name: 'Incomplete' });
+		await expect(getHuntContext(client, guild)).rejects.toMatchObject({ status: 409 });
+		expect(loadExistingPuzzlehunt).not.toHaveBeenCalled();
+	});
+
+	it('opens a Fluid listener on an authorized website poll and renews it on later polls', async () => {
+		const legacy = await publishLegacyPin();
 		const puzzlehunt = new PuzzlehuntModel(
 			{ read: vi.fn(), submit: vi.fn() },
 			{
@@ -860,7 +922,7 @@ describe('Authorized public bot metadata', () => {
 		);
 		expect(listener).toHaveBeenCalledOnce();
 		expect(loadExistingPuzzlehunt).toHaveBeenCalledOnce();
-		expect(activeRead).not.toHaveBeenCalled();
+		expect(activeRead).toHaveBeenCalledTimes(2);
 	});
 
 	it('rejects guilds outside the bot allow list before metadata resolution', async () => {

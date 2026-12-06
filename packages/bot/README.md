@@ -13,8 +13,12 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
 
 `/create` uses PostgreSQL for every guild the bot handles. `GUILD_ALLOW_LIST` and
 `GUILD_BLOCK_LIST` control which guilds the bot serves, not how hunts are stored.
-Existing Fluid hunts still open from their pinned file IDs. A standalone bot
-without PostgreSQL configured can open those hunts, but cannot create a new one.
+Commands and the website metadata endpoint prefer the guild's active PostgreSQL
+hunt, even if the admin pin still names a Fluid file. If PostgreSQL confirms
+there is no active hunt, they use the pinned Fluid file. A service failure or
+incomplete PostgreSQL configuration is an error, not a reason to write to Fluid.
+The pin is still required and is not edited by this lookup. A standalone bot
+without PostgreSQL configured can open Fluid pins but cannot create a new hunt.
 
 ```dotenv
 DATABASE_URL=postgresql://local_user:local_password@127.0.0.1:5432/local_hunts
