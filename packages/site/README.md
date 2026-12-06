@@ -14,14 +14,14 @@ are needed. Initialize the Penpa submodule first (see below).
 ## Use the deployed combined host
 
 Both `build` and `build:combined-host` build the website for the combined host.
-Set these **public** values in `packages/site/.env.combined-host.local` (ignored
-by Git) or the deployment build environment:
+Set the host origin in `packages/site/.env.combined-host.local` (ignored by Git)
+or the deployment build environment:
 
 ```dotenv
 VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
-VITE_BELLE_BOT_CLIENT_ID=<Discord application ID configured on the combined host>
 ```
 
+The public Discord client ID comes from the checked-in [`.env`](./.env).
 Use a bare HTTPS origin without credentials, path, query, or fragment. The site
 requests guild metadata from that origin and opens the document service under
 `/puzzlehunt` on the same host. Register the website's origin (`http://localhost:9000`
@@ -30,18 +30,11 @@ when developing locally) as a Discord OAuth redirect and add it to the host's
 `site-api` (`Values.DISCORD_TOKEN` in `packages/site-api/local.settings.json` locally).
 
 - **Run locally:** `pnpm --filter @belle-puzzles/site start:combined-host`, then open `http://localhost:9000`. Edits affect the deployed database.
-- **Build:** `pnpm --filter @belle-puzzles/site build`. Missing or malformed settings fail the build. CI supplies non-live values for its build check only.
+- **Build:** `pnpm --filter @belle-puzzles/site build`. A missing or malformed host origin fails the build. CI supplies a placeholder origin for its build check only.
 
 ## Local development
 
 For a local bot and document service, use `local-postgres` development mode on a loopback HTTP page.
-
-For Discord sign-in and hunts, replace the local profile's non-live application
-ID by creating `packages/site/.env.local-postgres.local` (ignored by Git) with:
-
-```dotenv
-VITE_BELLE_BOT_CLIENT_ID=<the local bot's CLIENT_ID>
-```
 
 `packages/site/.env.local-postgres` supplies
 `VITE_BELLE_BOT_BASE_URL=http://localhost:3000` and
