@@ -23,6 +23,7 @@ import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/post
 import { MockDiscord } from './mockDiscord.js';
 import {
 	createDurableIntegrationWorker,
+	maxConcurrentSheetJobs,
 	type DurableIntegrationWorker,
 	type DurableIntegrationWorkerOptions,
 } from '../sync/durableWorker.js';
@@ -110,6 +111,39 @@ async function submit(command: HuntCommand): Promise<void> {
 		commandId: crypto.randomUUID(),
 		command,
 	});
+}
+
+/** Hold the sheet copies from a single batch add until the test releases each one. */
+async function queueSheetBatch(count: number) {
+	const nodes = Array.from({ length: count }, (_, i) => ({
+		id: crypto.randomUUID(),
+		type: 'puzzle' as const,
+		name: `Batch ${i}`,
+		url: '',
+		parentId: roundId,
+	}));
+	await submit({ type: 'add', nodes });
+	const copies = new Map<
+		string,
+		{ finish(): void; fail(error: Error): void }
+	>();
+	let holding = true;
+	createSheet.mockClear().mockImplementation(async (name) => {
+		if (holding) {
+			await new Promise<void>((finish, fail) =>
+				copies.set(name, { finish, fail })
+			);
+		}
+		return `sheet-${name}`;
+	});
+	return {
+		nodes,
+		copies,
+		releaseAll() {
+			holding = false;
+			for (const copy of copies.values()) copy.finish();
+		},
+	};
 }
 
 function worker(
@@ -365,32 +399,77 @@ describe('Durable integration worker', () => {
 		).toEqual([]);
 	});
 
-	it('joins an in-flight pass, leaves the single connection free, and drains on shutdown', async () => {
-		let finish!: (value: string) => void;
-		createSheet.mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
-					finish = resolve;
-				})
+	it('limits concurrent sheet copies alongside Discord and saves out-of-order results to their puzzles', async () => {
+		const instance = worker();
+		await instance.reconcile();
+		const batch = await queueSheetBatch(maxConcurrentSheetJobs + 1);
+		const pass = instance.reconcile();
+		try {
+			await vi.waitFor(async () => {
+				const { nodes } = (await database.store.read(scope)).document;
+				for (const { id } of batch.nodes) {
+					expect(nodes[id].discord).toBeDefined();
+				}
+				expect(batch.copies.size).toBe(maxConcurrentSheetJobs);
+			});
+			expect(database.pool.idleCount).toBe(1);
+			expect(messages()).toHaveLength(1); // Only the pre-batch puzzle.
+			const started = [...batch.copies.values()];
+			started[started.length - 1].finish();
+			await vi.waitFor(() =>
+				expect(batch.copies.size).toBe(batch.nodes.length)
+			);
+		} finally {
+			batch.releaseAll();
+			await pass;
+		}
+		const { nodes } = (await database.store.read(scope)).document;
+		for (const { id, name } of batch.nodes) {
+			expect(nodes[id]).toHaveProperty('sheetId', `sheet-${name}`);
+		}
+		expect(createSheet).toHaveBeenCalledTimes(batch.nodes.length);
+		expect(messages().slice(1)).toEqual(
+			batch.nodes.map(
+				({ name }) => `New puzzle unlocked in round "Round": "${name}".`
+			)
 		);
-		const first = worker();
-		const pass = first.reconcile();
-		await vi.waitFor(() => expect(createSheet).toHaveBeenCalledTimes(1));
-		expect(first.reconcile()).toBe(pass);
-		expect(database.pool.idleCount).toBe(1);
-		let stopped = false;
-		const stopping = first.stop().then(() => {
-			stopped = true;
-		});
-		await Promise.resolve();
-		expect(stopped).toBe(false);
-		finish('confirmed-sheet');
-		await pass;
-		await stopping;
-		expect(createSheet).toHaveBeenCalledTimes(1);
-		expect(
-			(await database.store.read(scope)).document.nodes[puzzleId]
-		).toHaveProperty('sheetId', 'confirmed-sheet');
+		expect(errors).toEqual([]);
+	});
+
+	it('joins a running pass and drains every started copy on shutdown without admitting another', async () => {
+		const instance = worker();
+		await instance.reconcile();
+		const batch = await queueSheetBatch(maxConcurrentSheetJobs + 1);
+		const retryError = new Error('Retry bookkeeping unavailable');
+		vi.spyOn(integrations, 'failJob').mockRejectedValueOnce(retryError);
+		const pass = instance.reconcile();
+		try {
+			await vi.waitFor(() =>
+				expect(batch.copies.size).toBe(maxConcurrentSheetJobs)
+			);
+			expect(instance.reconcile()).toBe(pass);
+			let stopped = false;
+			const stopping = instance.stop().then(() => {
+				stopped = true;
+			});
+			const [[, failed], [name, successful]] = [...batch.copies];
+			const { id } = batch.nodes.find((node) => node.name === name)!;
+			failed.fail(new Error('Sheet unavailable'));
+			successful.finish();
+			await vi.waitFor(async () => {
+				expect(integrations.failJob).toHaveBeenCalledOnce();
+				const { nodes } = (await database.store.read(scope)).document;
+				expect(nodes[id]).toHaveProperty('sheetId', `sheet-${name}`);
+			});
+			expect(stopped).toBe(false);
+			batch.releaseAll();
+			await stopping;
+		} finally {
+			batch.releaseAll();
+			await pass;
+		}
+		expect(createSheet).toHaveBeenCalledTimes(maxConcurrentSheetJobs);
+		expect(errors).toContain(retryError);
 	});
 
 	it('retries lost Discord create responses and reuses independently confirmed IDs after restart', async () => {

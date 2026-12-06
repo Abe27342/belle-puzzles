@@ -33,9 +33,11 @@ export type PuzzlehuntSyncContext = Pick<
 	'puzzlehunt' | 'googleFolderId' | 'indexId' | 'allPuzzlesRoleId'
 >;
 
-/** Wait for every started Discord operation before reporting failure. Promise.all
+/** Wait for every started integration operation before reporting failure. Promise.all
  * would let a retry or shutdown start while sibling operations are still running. */
-async function settleSync(tasks: readonly Promise<unknown>[]): Promise<void> {
+export async function settleSync(
+	tasks: readonly Promise<unknown>[]
+): Promise<void> {
 	const settled = await Promise.allSettled(tasks);
 	const failed = settled.find((result) => result.status === 'rejected');
 	if (failed?.status === 'rejected') throw failed.reason;

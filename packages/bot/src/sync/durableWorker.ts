@@ -22,6 +22,7 @@ import { createGoogleSheet } from '../integrations/google.js';
 import {
 	provisionDiscordResources,
 	removeDiscordAssociation,
+	settleSync,
 	syncChannel,
 	syncCurrentNode,
 	syncRoles,
@@ -67,6 +68,8 @@ export interface DurableIntegrationWorkerOptions {
 	/** Creates a puzzle's Google Sheet. Defaults to {@link createGoogleSheet}; tests can supply a substitute. */
 	readonly createSheet?: typeof createGoogleSheet;
 }
+
+export const maxConcurrentSheetJobs = 5;
 
 const asError = (error: unknown): Error =>
 	error instanceof Error ? error : new Error(String(error));
@@ -327,10 +330,7 @@ export class DurableIntegrationWorker {
 			throw new Error(
 				'Discord guild does not match the authorized scope.'
 			);
-		for (const job of jobs) {
-			if (this.stopping) break;
-			await this.processJob(scope, guild, job);
-		}
+		await this.processJobs(scope, guild, jobs);
 		let processed = 0;
 		while (events.length && !this.stopping) {
 			for (const event of events) {
@@ -351,6 +351,30 @@ export class DurableIntegrationWorker {
 				snapshot ?? (await this.options.documents.read(scope)),
 				repairNodes
 			);
+	}
+
+	private async processJobs(
+		scope: HuntScope,
+		guild: Guild,
+		jobs: readonly IntegrationJob[]
+	): Promise<void> {
+		const run = async (pending: Iterable<IntegrationJob>) => {
+			for (const job of pending) {
+				if (this.stopping) break;
+				await this.processJob(scope, guild, job);
+			}
+		};
+		// Keep Discord's parent-first order. Sheet runners share one iterator:
+		// each takes the next independent job only after its last one finishes.
+		const sheets = jobs.filter((job) => job.target === 'google');
+		const pendingSheets = sheets.values();
+		await settleSync([
+			run(jobs.filter((job) => job.target === 'discord')),
+			...Array.from(
+				{ length: Math.min(maxConcurrentSheetJobs, sheets.length) },
+				() => run(pendingSheets)
+			),
+		]);
 	}
 
 	/** Read the committed node before provisioning so a retry respects deletions and manual associations. */
@@ -385,7 +409,6 @@ export class DurableIntegrationWorker {
 				node
 			);
 			await this.options.integrations.completeJob(scope, job.id, result);
-			// Each subsequent job and reconciliation reads a new committed snapshot, not this model.
 		} catch (error) {
 			const message = `${job.target} job ${job.id} (node ${
 				job.nodeId
