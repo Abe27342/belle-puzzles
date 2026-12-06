@@ -2,14 +2,9 @@
 
 This package hosts the document model for a puzzlehunt.
 
-Two implementations are available:
-
--   An implementation backed by Fluid's experimental SharedTree, generally available via `@belle-puzzles/puzzlehunt-model/fluid`
--   An implementation backed by postgres, generally available via `@belle-puzzles/puzzlehunt-model/postgres`
-
-The latter is currently a work in progress, as there were some leaky Fluid abstractions.
-The Fluid backed implementation is in the process of being retired, as Azure Fluid Relay is being sunsetted and this project's actual technical requirements do not particularly warrant using Fluid if that additionally involves the burden of running an ordering service.
-See [this Github issue](https://github.com/Abe27342/belle-puzzles/issues/44) for status and relevant details.
+The bot and website use the same `PuzzlehuntModel` (`/model`). The bot connects
+it to PostgreSQL through the `/postgres` store; the website uses the `/http`
+client to access the same documents through the puzzlehunt service.
 
 ## Creating and selecting persisted hunts
 
@@ -50,5 +45,6 @@ hunts.
 
 ## Testing
 
-Models are tested using contract-based tests running against local databases/services.
-This means using azure-local-server for the Fluid backed implementation, and a disposable native PostgreSQL service for the postgres model implementation.
+Run `pnpm --filter @belle-puzzles/puzzlehunt-model test` from the repository
+root. The model contract and concurrency tests start their own disposable
+PostgreSQL instances; no separately running service is needed.

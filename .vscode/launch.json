@@ -46,26 +46,10 @@
 		{
 			"type": "node",
 			"request": "launch",
-			"name": "azure-local-service",
-			"runtimeExecutable": "${workspaceFolder}/node_modules/.bin/azure-local-service",
-			"windows": {
-				"runtimeExecutable": "${workspaceFolder}/node_modules/.bin/azure-local-service.cmd"
-			},
-			// Notably this excludes node_modules. If debugging into azure-local-service, add this back
-			// and set breakpoints in JS.
-			// "skipFiles": ["<node_internals>/**"],
-			"presentation": {
-				"hidden": true
-			}
-		},
-		{
-			"type": "node",
-			"request": "launch",
-			"name": "Serverless: Debug Current Test File (puzzlehunt-model)",
+			"name": "Debug Current Test File (puzzlehunt-model)",
 			"autoAttachChildProcesses": true,
 			"skipFiles": [
 				"<node_internals>/**",
-				// Disable this to debug in FF or discord.js code.
 				"**/node_modules/**"
 			],
 			"program": "${workspaceRoot}/packages/puzzlehunt-model/node_modules/vitest/vitest.mjs",
@@ -75,8 +59,7 @@
 			"smartStep": true,
 			"console": "integratedTerminal",
 			"presentation": {
-				// "hidden": true,
-				"group": "no-server-tests"
+				"group": "tests"
 			}
 		},
 		{
@@ -86,7 +69,7 @@
 			"autoAttachChildProcesses": true,
 			"skipFiles": [
 				"<node_internals>/**",
-				// Disable this to debug in FF or discord.js code.
+				// Disable this to debug in discord.js code.
 				"**/node_modules/**"
 			],
 			"program": "${workspaceRoot}/packages/bot/node_modules/vitest/vitest.mjs",
@@ -138,16 +121,6 @@
 			"name": "Launch Discord Bot + Puzzlehunt Service (PostgreSQL)",
 			"configurations": ["Local puzzlehunt-service", "Launch Discord Bot"],
 			"stopAll": true
-		},
-		{
-			"name": "Debug Current Test File (puzzlehunt-model)",
-			"configurations": [
-				"azure-local-service",
-				"Serverless: Debug Current Test File (puzzlehunt-model)"
-			],
-			"presentation": {
-				"group": "tests"
-			}
 		}
 	]
 }
