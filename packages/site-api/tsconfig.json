@@ -6,10 +6,11 @@
 		"module": "Node16",
 		"moduleResolution": "Node16",
 		"noImplicitAny": true,
+		"rootDir": ".",
 		"outDir": "./dist/",
 		"skipLibCheck": true,
 		"sourceMap": true,
 		"target": "ESNext"
 	},
-	"include": ["mutualGuilds", "getToken"]
+	"include": ["mutualGuilds"]
 }

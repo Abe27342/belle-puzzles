@@ -19,7 +19,7 @@ import { belleBotApi } from '../services/belleBotApi';
 const persistConfig = {
 	key: 'root',
 	// Bump on incompatible changes to discard the entire saved Redux state.
-	version: 1,
+	version: 2,
 	migrate: async (saved, version) =>
 		saved?._persist?.version === version ? saved : undefined,
 	storage,
@@ -59,8 +59,11 @@ export type AppThunkApiConfig = {
 if (import.meta.hot) {
 	// Note: this code is unvetted. It's very possible HMR doesn't quite work yet. However, this is basically
 	// what's suggested by https://github.com/rt2zz/redux-persist/blob/master/docs/hot-module-replacement.md
-	import.meta.hot?.accept('./reducer', () => {
-		const nextRootReducer = require('./reducer').rootReducer;
-		store.replaceReducer(persistReducer(persistConfig, nextRootReducer));
+	import.meta.hot.accept('./reducer', (updated) => {
+		if (updated) {
+			store.replaceReducer(
+				persistReducer(persistConfig, updated.rootReducer)
+			);
+		}
 	});
 }

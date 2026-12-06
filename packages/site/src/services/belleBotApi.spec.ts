@@ -4,7 +4,7 @@ import { authReducer, login } from '../store/auth';
 
 const guildId = '123456789012345678';
 const hosted = 'https://combined.example.test';
-const legacy = 'https://legacy.example.test';
+const unrelatedBot = 'https://unrelated.example.test';
 const local = 'http://localhost:3000';
 
 beforeEach(() => vi.resetModules());
@@ -15,7 +15,7 @@ afterEach(() => {
 
 it.each([
 	{ mode: 'combined-host', origin: hosted },
-	{ mode: 'production', origin: legacy },
+	{ mode: 'production', origin: hosted },
 	{ mode: 'local-postgres', origin: local },
 ])(
 	'fixes the $mode metadata origin at import and uses bearer auth without cookies or redirects',
@@ -26,7 +26,7 @@ it.each([
 		vi.stubEnv('VITE_BELLE_BOT_CLIENT_ID', guildId);
 		vi.stubEnv(
 			'VITE_BELLE_BOT_BASE_URL',
-			mode === 'local-postgres' ? local : legacy
+			mode === 'local-postgres' ? local : unrelatedBot
 		);
 		vi.stubEnv('VITE_PUZZLEHUNT_SERVICE_BASE_URL', 'http://localhost:3001');
 		const { belleBotApi: api } = await import('./belleBotApi');
@@ -70,14 +70,17 @@ it.each([
 	}
 );
 
-it('rejects a missing hosted origin before issuing any request', async () => {
-	vi.stubEnv('MODE', 'combined-host');
-	vi.stubEnv('VITE_COMBINED_HOST_ORIGIN', '');
-	vi.stubEnv('VITE_BELLE_BOT_BASE_URL', legacy);
-	const fetch = vi.fn();
-	vi.stubGlobal('fetch', fetch);
-	await expect(import('./belleBotApi')).rejects.toThrow(
-		'VITE_COMBINED_HOST_ORIGIN'
-	);
-	expect(fetch).not.toHaveBeenCalled();
-});
+it.each(['combined-host', 'production'])(
+	'rejects a missing %s origin before issuing any request',
+	async (mode) => {
+		vi.stubEnv('MODE', mode);
+		vi.stubEnv('VITE_COMBINED_HOST_ORIGIN', '');
+		vi.stubEnv('VITE_BELLE_BOT_BASE_URL', unrelatedBot);
+		const fetch = vi.fn();
+		vi.stubGlobal('fetch', fetch);
+		await expect(import('./belleBotApi')).rejects.toThrow(
+			'VITE_COMBINED_HOST_ORIGIN'
+		);
+		expect(fetch).not.toHaveBeenCalled();
+	}
+);

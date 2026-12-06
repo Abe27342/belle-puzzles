@@ -82,15 +82,13 @@ export async function resolveHuntDescriptor(
 		);
 	}
 	try {
-		const descriptor = parsePuzzlehuntDescriptor({
+		return parsePuzzlehuntDescriptor({
 			backend: 'postgres',
 			guildId: snapshot.guildId,
 			huntId: snapshot.huntId,
 			name: snapshot.document.name,
 			configuration: snapshot.document.configuration,
 		});
-		if (descriptor.backend === 'postgres') return descriptor;
-		throw new Error('Unexpected descriptor type.');
 	} catch (error) {
 		throw new HuntContextError(
 			409,

@@ -10,15 +10,6 @@ import {
 
 export type PuzzlehuntContext = PuzzlehuntDescriptor;
 
-export function parsePuzzlehuntContext(value: unknown): PuzzlehuntContext {
-	// Older bots return the Fluid fields without a backend discriminator.
-	return parsePuzzlehuntDescriptor(
-		typeof value === 'object' && value !== null && !('backend' in value)
-			? { ...value, backend: 'fluid' }
-			: value
-	);
-}
-
 export const belleBotApi = createApi({
 	reducerPath: 'belleBotApi',
 	baseQuery: fetchBaseQuery({
@@ -39,8 +30,8 @@ export const belleBotApi = createApi({
 		>({
 			query: ({ guildId }) => `/guilds/${guildId}/puzzlehunt`,
 			transformResponse(value: unknown, _meta, { guildId }) {
-				const hunt = parsePuzzlehuntContext(value);
-				if (hunt.backend === 'postgres' && hunt.guildId !== guildId) {
+				const hunt = parsePuzzlehuntDescriptor(value);
+				if (hunt.guildId !== guildId) {
 					throw new Error(
 						'Puzzlehunt metadata returned a different guild.'
 					);

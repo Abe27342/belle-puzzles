@@ -44,6 +44,10 @@ jobs:
               run: pnpm install
 
             - name: Run build
+              # Compile the production profile without deploying or contacting a live host.
+              env:
+                  VITE_COMBINED_HOST_ORIGIN: https://combined.invalid
+                  VITE_BELLE_BOT_CLIENT_ID: '000000000000000000'
               run: npm run build
 
             - name: Build bot container
