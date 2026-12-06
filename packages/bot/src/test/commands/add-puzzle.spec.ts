@@ -1,213 +1,81 @@
-import { describe, it, beforeEach, afterEach, expect, vi } from 'vitest';
-import { BelleBotClient, createClient } from '../../client.js';
-import {
-	IPuzzlehuntProvider,
-	createPuzzlehuntProvider,
-} from '../../puzzlehunt-provider.js';
-import { HasName, IServerState, MockDiscord } from '../mockDiscord.js';
-import { loadPuzzlehunt, runCommand, runCommands } from '../testUtils.js';
-vi.mock('../../integrations/google.js');
-
-const toName = (obj: HasName) => obj.name;
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ChannelData } from '../mockDiscord.js';
+import { usePostgresBotHunts } from '../postgresBotHunt.js';
 
 describe('add_puzzle', () => {
-	const asyncErrors: any[] = [];
-	const getPuzzlehunt = () => loadPuzzlehunt(puzzlehuntProvider, mockDiscord);
-	let puzzlehuntProvider: IPuzzlehuntProvider;
-	let mockDiscord: MockDiscord;
-	let serverState: IServerState;
-	let client: BelleBotClient;
+	const createHunt = usePostgresBotHunts();
+	let hunt: Awaited<ReturnType<typeof createHunt>>;
+	let roundIndex: ChannelData;
 
-	const initializePuzzlehunt = async () => {
-		puzzlehuntProvider = createPuzzlehuntProvider();
-		mockDiscord = new MockDiscord();
-		serverState = mockDiscord.serverState;
-		client = createClient({
-			token: 'mock-token',
-			puzzlehuntProvider,
-			baseClient: mockDiscord.getClient(),
-			onError: async (error) => {
-				asyncErrors.push({ error, stack: error.stack });
-			},
-		});
-		await runCommands(client, mockDiscord, [
-			'/create name: test-hunt folder_link: https://drive.google.com/drive/folders/mock-folder-id?usp=sharing',
-			'/add_round name: round 1 url: mock-url',
+	beforeEach(async () => {
+		hunt = await createHunt();
+		await hunt.run('/add_round name: round 1 url: mock-url');
+		roundIndex = hunt.discord.serverState.findChannelBy(
+			'name',
+			'round-1-puzzles'
+		);
+	});
+
+	function addFirstPuzzle() {
+		return hunt.run(
+			`/add_puzzle name: puzzle 1 url: mock-puzzle-url parent_round: <#${roundIndex.id}>`
+		);
+	}
+
+	function expectPuzzleResources(name: string, slug: string) {
+		const { channels, roles } = hunt.discord.serverState;
+		expect(
+			channels
+				.map((channel) => channel.name)
+				.filter((name) => name.startsWith(slug))
+		).toEqual([slug]);
+		expect(roles.map((role) => role.name)).toContain(name);
+	}
+
+	it('creates a puzzle when given an explicit parent round', async () => {
+		const interaction = await addFirstPuzzle();
+		expect(interaction.editReply).toHaveBeenCalledWith(
+			'Puzzle "puzzle 1" added.'
+		);
+		expectPuzzleResources('puzzle 1', 'puzzle-1');
+		const { puzzlehunt } = await hunt.getContext();
+		const puzzles = Array.from(puzzlehunt.puzzles);
+		expect(puzzles).toHaveLength(1);
+		expect(puzzlehunt.getRound(puzzles[0].parentId).name).toBe('round 1');
+	});
+
+	it('creates a sibling when run from a puzzle channel', async () => {
+		await addFirstPuzzle();
+		const state = hunt.discord.serverState;
+		const interaction = await hunt.run(
+			'/add_puzzle name: puzzle 2 url: mock-puzzle-url-2',
+			state.findChannelBy('name', 'puzzle-1')
+		);
+		expect(interaction.editReply).toHaveBeenCalledWith(
+			'Puzzle "puzzle 2" added.'
+		);
+		expectPuzzleResources('puzzle 2', 'puzzle-2');
+		const { puzzlehunt } = await hunt.getContext();
+		const puzzles = Array.from(puzzlehunt.puzzles);
+		expect(puzzles).toHaveLength(2);
+		const sibling = puzzles.find((puzzle) => puzzle.name === 'puzzle 2');
+		expect(puzzlehunt.getRound(sibling.parentId).name).toBe('round 1');
+		const logChannel = state.findChannelBy('name', 'puzzle-add-solves');
+		expect(
+			state.messages.get(logChannel.id).map((message) => message.content)
+		).toEqual([
+			'New puzzle unlocked in round "round 1": "puzzle 1".',
+			'New puzzle unlocked in round "round 1": "puzzle 2".',
 		]);
-	};
-
-	afterEach(() => {
-		vi.resetAllMocks();
-		expect(asyncErrors).toEqual([]);
-		asyncErrors.length = 0;
 	});
 
-	describe('succeeds in creating a puzzle', () => {
-		beforeEach(initializePuzzlehunt);
-
-		it('when given an explicit parent round', async () => {
-			const round1IndexId = serverState.findChannelBy(
-				'name',
-				'round-1-puzzles'
-			)?.id;
-			expect(round1IndexId).toBeDefined();
-			const interaction = await runCommand(
-				`/add_puzzle name: puzzle 1 url: mock-puzzle-url parent_round: <#${round1IndexId}>`,
-				client,
-				mockDiscord
-			);
-			expect(interaction.editReply).toHaveBeenCalledWith(
-				'Puzzle "puzzle 1" added.'
-			);
-
-			const {
-				serverState: { channels, roles },
-			} = mockDiscord;
-
-			expect(
-				channels
-					.map(toName)
-					.filter((name) => name.startsWith('puzzle-1'))
-			).toEqual(['puzzle-1']);
-			expect(roles.map(toName)).toContain('puzzle 1');
-			const puzzlehunt = await getPuzzlehunt();
-			const puzzles = Array.from(puzzlehunt.puzzles);
-			expect(puzzles).toHaveLength(1);
-			expect(puzzlehunt.getRound(puzzles[0].parentId).name).toEqual(
-				'round 1'
-			);
-		});
-
-		it('when run from a sibling puzzle channel', async () => {
-			const round1IndexId = serverState.findChannelBy(
-				'name',
-				'round-1-puzzles'
-			)?.id;
-			expect(round1IndexId).toBeDefined();
-			await runCommand(
-				`/add_puzzle name: puzzle 1 url: mock-puzzle-url parent_round: <#${round1IndexId}>`,
-				client,
-				mockDiscord
-			);
-			const puzzle1Channel = serverState.findChannelBy(
-				'name',
-				'puzzle-1'
-			);
-			const interaction = await runCommand(
-				`/add_puzzle name: puzzle 2 url: mock-puzzle-url-2`,
-				client,
-				mockDiscord,
-				puzzle1Channel
-			);
-			expect(interaction.editReply).toHaveBeenCalledWith(
-				'Puzzle "puzzle 2" added.'
-			);
-
-			const { channels, roles, messages } = serverState;
-
-			expect(
-				channels
-					.map(toName)
-					.filter((name) => name.startsWith('puzzle-2'))
-			).toEqual(['puzzle-2']);
-			expect(roles.map(toName)).toContain('puzzle 2');
-			const puzzlehunt = await getPuzzlehunt();
-			const puzzles = Array.from(puzzlehunt.puzzles);
-			expect(puzzles).toHaveLength(2);
-			expect(
-				puzzlehunt.getRound(
-					puzzles.find((puzzle) => puzzle.name === 'puzzle 2')
-						.parentId
-				).name
-			).toEqual('round 1');
-			expect(
-				messages
-					.get(
-						serverState.findChannelBy('name', 'puzzle-add-solves')
-							.id
-					)
-					.map((message) => message.content)
-			).toEqual([
-				'New puzzle unlocked in round "round 1": "puzzle 1".',
-				'New puzzle unlocked in round "round 1": "puzzle 2".',
-			]);
-		});
-
-		it('when run from a sibling puzzle channel', async () => {
-			const round1IndexId = serverState.findChannelBy(
-				'name',
-				'round-1-puzzles'
-			)?.id;
-			expect(round1IndexId).toBeDefined();
-			await runCommand(
-				`/add_puzzle name: puzzle 1 url: mock-puzzle-url parent_round: <#${round1IndexId}>`,
-				client,
-				mockDiscord
-			);
-			const puzzle1Channel = serverState.findChannelBy(
-				'name',
-				'puzzle-1'
-			);
-			const interaction = await runCommand(
-				`/add_puzzle name: puzzle 2 url: mock-puzzle-url-2`,
-				client,
-				mockDiscord,
-				puzzle1Channel
-			);
-			expect(interaction.editReply).toHaveBeenCalledWith(
-				'Puzzle "puzzle 2" added.'
-			);
-
-			const { channels, roles, messages } = serverState;
-
-			expect(
-				channels
-					.map(toName)
-					.filter((name) => name.startsWith('puzzle-2'))
-			).toEqual(['puzzle-2']);
-			expect(roles.map(toName)).toContain('puzzle 2');
-			const puzzlehunt = await getPuzzlehunt();
-			const puzzles = Array.from(puzzlehunt.puzzles);
-			expect(puzzles).toHaveLength(2);
-			expect(
-				puzzlehunt.getRound(
-					puzzles.find((puzzle) => puzzle.name === 'puzzle 2')
-						.parentId
-				).name
-			).toEqual('round 1');
-			expect(
-				messages
-					.get(
-						serverState.findChannelBy('name', 'puzzle-add-solves')
-							.id
-					)
-					.map((message) => message.content)
-			).toEqual([
-				'New puzzle unlocked in round "round 1": "puzzle 1".',
-				'New puzzle unlocked in round "round 1": "puzzle 2".',
-			]);
-		});
-	});
-
-	describe('reports a reasonable error', () => {
-		beforeEach(initializePuzzlehunt);
-
-		it('when run without a parent round in an invalid channel', async () => {
-			const adminChannel = serverState.findChannelBy(
-				'name',
-				'belle-bot-admin'
-			);
-			expect(adminChannel).toBeDefined();
-			const interaction = await runCommand(
-				'/add_puzzle name: puzzle 1 url: mock-puzzle-url',
-				client,
-				mockDiscord,
-				adminChannel
-			);
-
-			expect(interaction.editReply).toHaveBeenCalledWith(
-				'Either run this command from a puzzle channel (to create a sibling puzzle) or specify the parent_round argument.'
-			);
-		});
+	it('reports an error without a parent round in an invalid channel', async () => {
+		const interaction = await hunt.run(
+			'/add_puzzle name: puzzle 1 url: mock-puzzle-url',
+			hunt.discord.serverState.findChannelBy('name', 'belle-bot-admin')
+		);
+		expect(interaction.editReply).toHaveBeenCalledWith(
+			'Either run this command from a puzzle channel (to create a sibling puzzle) or specify the parent_round argument.'
+		);
 	});
 });

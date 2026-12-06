@@ -1,188 +1,96 @@
-import { describe, it, beforeEach, afterEach, expect, vi } from 'vitest';
-import { BelleBotClient, createClient } from '../../client.js';
-import {
-	IPuzzlehuntProvider,
-	createPuzzlehuntProvider,
-} from '../../puzzlehunt-provider.js';
-import { HasName, MockDiscord } from '../mockDiscord.js';
-import { expectParentChild, loadPuzzlehunt, runCommand } from '../testUtils.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChannelType } from 'discord.js';
-vi.mock('../../integrations/google.js');
-
-const toName = (obj: HasName) => obj.name;
+import { usePostgresBotHunts } from '../postgresBotHunt.js';
+import { expectParentChild } from '../testUtils.js';
 
 describe('add_round', () => {
-	const asyncErrors: any[] = [];
-	const getPuzzlehunt = () => loadPuzzlehunt(puzzlehuntProvider, mockDiscord);
-	let puzzlehuntProvider: IPuzzlehuntProvider;
-	let mockDiscord: MockDiscord;
-	let client: BelleBotClient;
+	const createHunt = usePostgresBotHunts();
+	let hunt: Awaited<ReturnType<typeof createHunt>>;
+
 	beforeEach(async () => {
-		puzzlehuntProvider = createPuzzlehuntProvider();
-		mockDiscord = new MockDiscord();
-		client = createClient({
-			token: 'mock-token',
-			puzzlehuntProvider,
-			baseClient: mockDiscord.getClient(),
-			onError: async (error) => {
-				asyncErrors.push({ error, stack: error.stack });
-			},
-		});
-		await runCommand(
-			'/create name: test-hunt folder_link: https://drive.google.com/drive/folders/mock-folder-id?usp=sharing',
-			client,
-			mockDiscord
-		);
+		hunt = await createHunt();
 	});
 
-	afterEach(() => {
-		vi.resetAllMocks();
-		expect(asyncErrors).toEqual([]);
-		asyncErrors.length = 0;
-	});
+	function expectRoundResources(name: string, slug: string) {
+		const { channels, roles } = hunt.discord.serverState;
+		expect(
+			channels
+				.map((channel) => channel.name)
+				.filter((name) => name.startsWith(slug))
+				.sort()
+		).toEqual([slug, `${slug}-puzzles`]);
+		expect(channels.find((channel) => channel.name === slug).type).toBe(
+			ChannelType.GuildCategory
+		);
+		expect(
+			channels.find((channel) => channel.name === `${slug}-puzzles`).type
+		).toBe(ChannelType.GuildText);
+		expect(roles.map((role) => role.name)).toContain(name);
+	}
 
 	it('can create a root round', async () => {
-		const interaction = await runCommand(
-			'/add_round name: round 1 url: mock-url',
-			client,
-			mockDiscord
+		const interaction = await hunt.run(
+			'/add_round name: round 1 url: mock-url'
 		);
 		expect(interaction.editReply).toHaveBeenCalledWith(
 			'Round "round 1" added.'
 		);
-
-		const {
-			serverState: { channels, roles },
-		} = mockDiscord;
-
-		expect(
-			channels
-				.map(toName)
-				.filter((name) => name.startsWith('round-'))
-				.sort()
-		).toEqual(['round-1', 'round-1-puzzles'].sort());
-		expect(
-			channels.find((channel) => channel.name === 'round-1-puzzles').type
-		).toEqual(ChannelType.GuildText);
-		expect(
-			channels.find((channel) => channel.name === 'round-1').type
-		).toEqual(ChannelType.GuildCategory);
-		expect(roles.map(toName)).toContain('round 1');
+		expectRoundResources('round 1', 'round-1');
 	});
 
-	it('waits for the Fluid save before replying', async () => {
-		const hunt = await getPuzzlehunt();
+	it('waits for the PostgreSQL save before replying', async () => {
 		let release: () => void;
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const flush = vi
-			.spyOn(hunt, 'flush')
-			.mockImplementationOnce(() => gate);
-		const interactions = vi.spyOn(mockDiscord, 'createCommandInteraction');
-		const adding = runCommand(
-			'/add_round name: Pending url: mock-url',
-			client,
-			mockDiscord
-		);
+		const save = hunt.documents.submit.bind(hunt.documents);
+		const submit = vi
+			.spyOn(hunt.documents, 'submit')
+			.mockImplementationOnce(async (scope, request) => {
+				await gate;
+				return save(scope, request);
+			});
+		const interactions = vi.spyOn(hunt.discord, 'createCommandInteraction');
+		const adding = hunt.run('/add_round name: Pending url: mock-url');
 		try {
-			await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
+			await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
 			expect(
 				interactions.mock.results[0].value.editReply
 			).not.toHaveBeenCalled();
 		} finally {
 			release();
 			await adding;
-			flush.mockRestore();
 		}
 		expect(
 			interactions.mock.results[0].value.editReply
 		).toHaveBeenCalledWith('Round "Pending" added.');
 	});
 
-	it('can create a round with an explicit parent round', async () => {
-		await runCommand(
-			'/add_round name: round 1 url: mock-url',
-			client,
-			mockDiscord
-		);
-		const round1IndexId = mockDiscord.serverState.channels.find(
-			(channel) => channel.name === 'round-1-puzzles'
-		)?.id;
-		expect(round1IndexId).toBeDefined();
-		const interaction = await runCommand(
-			`/add_round name: round 2 url: mock-url-2 parent_round: <#${round1IndexId}>`,
-			client,
-			mockDiscord
-		);
-		expect(interaction.editReply).toHaveBeenCalledWith(
-			'Round "round 2" added.'
-		);
-
-		const {
-			serverState: { channels, roles },
-		} = mockDiscord;
-
-		expect(
-			channels
-				.map(toName)
-				.filter((name) => name.startsWith('round-2'))
-				.sort()
-		).toEqual(['round-2', 'round-2-puzzles'].sort());
-		expect(
-			channels.find((channel) => channel.name === 'round-2-puzzles').type
-		).toEqual(ChannelType.GuildText);
-		expect(
-			channels.find((channel) => channel.name === 'round-2').type
-		).toEqual(ChannelType.GuildCategory);
-		expect(roles.map(toName)).toContain('round 2');
-		const puzzlehunt = await getPuzzlehunt();
-		const rounds = Array.from(puzzlehunt.rounds);
-		const round1 = rounds.find((round) => round.name === 'round 1');
-		const round2 = rounds.find((round) => round.name === 'round 2');
-		expectParentChild(round1, round2);
-	});
-
-	it('can create a round with an implicit parent round', async () => {
-		await runCommand(
-			'/add_round name: round 1 url: mock-url',
-			client,
-			mockDiscord
-		);
-		const round1IndexChannel = mockDiscord.serverState.channels.find(
-			(channel) => channel.name === 'round-1-puzzles'
-		);
-		const interaction = await runCommand(
-			`/add_round name: round 2 url: mock-url-2`,
-			client,
-			mockDiscord,
-			round1IndexChannel
-		);
-		expect(interaction.editReply).toHaveBeenCalledWith(
-			'Round "round 2" added.'
-		);
-
-		const {
-			serverState: { channels, roles },
-		} = mockDiscord;
-
-		expect(
-			channels
-				.map(toName)
-				.filter((name) => name.startsWith('round-2'))
-				.sort()
-		).toEqual(['round-2', 'round-2-puzzles'].sort());
-		expect(
-			channels.find((channel) => channel.name === 'round-2-puzzles').type
-		).toEqual(ChannelType.GuildText);
-		expect(
-			channels.find((channel) => channel.name === 'round-2').type
-		).toEqual(ChannelType.GuildCategory);
-		expect(roles.map(toName)).toContain('round 2');
-		const puzzlehunt = await getPuzzlehunt();
-		const rounds = Array.from(puzzlehunt.rounds);
-		const round1 = rounds.find((round) => round.name === 'round 1');
-		const round2 = rounds.find((round) => round.name === 'round 2');
-		expectParentChild(round1, round2);
-	});
+	it.each(['explicit', 'implicit'] as const)(
+		'can create a round with an %s parent round',
+		async (parent) => {
+			await hunt.run('/add_round name: round 1 url: mock-url');
+			const round1Index = hunt.discord.serverState.findChannelBy(
+				'name',
+				'round-1-puzzles'
+			);
+			const command = '/add_round name: round 2 url: mock-url-2';
+			const interaction =
+				parent === 'explicit'
+					? await hunt.run(
+							`${command} parent_round: <#${round1Index.id}>`
+					  )
+					: await hunt.run(command, round1Index);
+			expect(interaction.editReply).toHaveBeenCalledWith(
+				'Round "round 2" added.'
+			);
+			expectRoundResources('round 2', 'round-2');
+			const { puzzlehunt } = await hunt.getContext();
+			const rounds = Array.from(puzzlehunt.rounds);
+			expectParentChild(
+				rounds.find((round) => round.name === 'round 1'),
+				rounds.find((round) => round.name === 'round 2')
+			);
+		}
+	);
 });

@@ -1,15 +1,18 @@
 import { Client, Pool } from 'pg';
 import type { Guild } from 'discord.js';
 import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
-import type { HuntScope } from '@belle-puzzles/puzzlehunt-model/document';
+import type {
+	HuntCollectionClient,
+	HuntDocumentClient,
+	HuntScope,
+} from '@belle-puzzles/puzzlehunt-model/document';
 import {
 	PostgresPuzzlehuntStore,
 	PostgresHuntChangeFeed,
 	PostgresHuntIntegrationStore,
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import {
-	postgresHuntForGuild,
-	readPostgresHuntConfiguration,
+	type PostgresHuntConfiguration,
 	readPuzzlehuntServiceToken,
 } from './postgres-hunt-config.js';
 import { createDurableIntegrationWorker } from './sync/durableWorker.js';
@@ -19,8 +22,7 @@ import type { DurableIntegrationWorker } from './sync/durableWorker.js';
  * Server-only HTTP document access and trusted durable-worker ownership.
  *
  * @remarks
- * Construct only after explicit opt-in validation; `DATABASE_URL` alone
- * must not create this backend. Ordinary commands use HTTP with the current
+ * Ordinary commands use HTTP with the current
  * `PUZZLEHUNT_SERVICE_TOKEN` read per request and the `Service` authorization
  * scheme. Only the worker receives direct PostgreSQL stores.
  *
@@ -36,8 +38,7 @@ import type { DurableIntegrationWorker } from './sync/durableWorker.js';
  * construction does not initialize schema or start worker scans.
  */
 export interface PostgresHuntBackend {
-	readonly guildIds: readonly string[];
-	readonly documents: HttpHuntDocumentClient;
+	readonly documents: HuntDocumentClient & HuntCollectionClient;
 	readonly worker: Pick<
 		DurableIntegrationWorker,
 		'start' | 'reconcile' | 'stop'
@@ -46,14 +47,13 @@ export interface PostgresHuntBackend {
 	close(): Promise<void>;
 }
 
-/** Return no backend unless the environment explicitly opts in. */
 export function createPostgresHuntBackend(
 	environment: Readonly<Record<string, string | undefined>>,
+	config: PostgresHuntConfiguration,
+	authorizedGuildIds: () => readonly string[],
 	getGuild: (guildId: string) => Promise<Guild>,
-	onError: (error: Error, scope?: HuntScope) => void,
-	config = readPostgresHuntConfiguration(environment)
-): PostgresHuntBackend | undefined {
-	if (!config) return undefined;
+	onError: (error: Error, scope?: HuntScope) => void
+): PostgresHuntBackend {
 	const pool = new Pool({
 		connectionString: config.databaseUrl,
 		max: 5,
@@ -84,16 +84,11 @@ export function createPostgresHuntBackend(
 			),
 		documents: new PostgresPuzzlehuntStore(pool),
 		integrations: new PostgresHuntIntegrationStore(pool),
-		authorizedGuildIds: config.guildIds,
-		getGuild: (guildId) => {
-			if (!postgresHuntForGuild(config, guildId))
-				throw new Error('Unauthorized worker guild.');
-			return getGuild(guildId);
-		},
+		authorizedGuildIds,
+		getGuild,
 		onError,
 	});
 	return {
-		guildIds: config.guildIds,
 		documents,
 		worker,
 		close: () => pool.end(),

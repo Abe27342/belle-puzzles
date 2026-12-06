@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IPuzzlehuntSession } from '@belle-puzzles/puzzlehunt-model';
 import {
-	createNewPuzzlehunt,
-	loadExistingPuzzlehunt,
-} from '@belle-puzzles/puzzlehunt-model/fluid';
-import { makeFluidClient } from '../fluid/client.js';
+	PuzzlehuntModel,
+	type IPuzzlehuntSession,
+	type PuzzlehuntSessionState,
+} from '@belle-puzzles/puzzlehunt-model/model';
+import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import { createPuzzlehuntProvider } from '../puzzlehunt-provider.js';
 import {
 	applyHuntCommand,
@@ -14,49 +14,50 @@ import {
 	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 
-vi.mock('@belle-puzzles/puzzlehunt-model/fluid', async (importOriginal) => {
-	const actual = await importOriginal<
-		typeof import('@belle-puzzles/puzzlehunt-model/fluid')
-	>();
-	return { ...actual, loadExistingPuzzlehunt: vi.fn() };
-});
+vi.mock('../fluid/client.js', () => ({ makeFluidClient: vi.fn() }));
+vi.mock('@belle-puzzles/puzzlehunt-model/fluid', () => ({
+	loadExistingPuzzlehunt: vi.fn(),
+}));
+
+function documentFixture() {
+	let snapshot: HuntSnapshot = {
+		huntId: crypto.randomUUID(),
+		guildId: snowflake('guild'),
+		schemaVersion: 1,
+		revision: 0,
+		document: { name: 'HTTP hunt', configuration: {}, nodes: {} },
+	};
+	const documents = {
+		read: vi.fn<HuntDocumentClient['read']>(async (scope) => ({
+			...snapshot,
+			...scope,
+		})),
+		submit: vi.fn<HuntDocumentClient['submit']>(async (_scope, request) => {
+			snapshot = {
+				...snapshot,
+				revision: snapshot.revision + 1,
+				document: applyHuntCommand(
+					snapshot.document,
+					request.command,
+					Date.now()
+				).document,
+			};
+			return {
+				snapshot,
+				receipt: {
+					commandId: request.commandId,
+					committedRevision: snapshot.revision,
+				},
+				replayed: false,
+			};
+		}),
+	};
+	return { documents, snapshot };
+}
 
 describe('HTTP model ownership', () => {
 	function fixture() {
-		let snapshot: HuntSnapshot = {
-			huntId: crypto.randomUUID(),
-			guildId: snowflake('guild'),
-			schemaVersion: 1,
-			revision: 0,
-			document: { name: 'HTTP hunt', configuration: {}, nodes: {} },
-		};
-		const documents = {
-			read: vi.fn<HuntDocumentClient['read']>(async (scope) => ({
-				...snapshot,
-				...scope,
-			})),
-			submit: vi.fn<HuntDocumentClient['submit']>(
-				async (_scope, request) => {
-					snapshot = {
-						...snapshot,
-						revision: snapshot.revision + 1,
-						document: applyHuntCommand(
-							snapshot.document,
-							request.command,
-							Date.now()
-						).document,
-					};
-					return {
-						snapshot,
-						receipt: {
-							commandId: request.commandId,
-							committedRevision: snapshot.revision,
-						},
-						replayed: false,
-					};
-				}
-			),
-		};
+		const { documents, snapshot } = documentFixture();
 		return {
 			snapshot,
 			address: {
@@ -155,35 +156,46 @@ describe('HTTP model ownership', () => {
 });
 
 describe('Puzzlehunt provider lifecycle', () => {
-	const sessions: IPuzzlehuntSession[] = [];
+	const address = { backend: 'fluid' as const, fluidFileId: 'legacy-file' };
+	let provider: ReturnType<typeof createPuzzlehuntProvider>;
 
-	async function create() {
-		const result = await createNewPuzzlehunt(makeFluidClient(), 'guild');
-		const { session } = result;
-		sessions.push(session);
-		await session.puzzlehunt.flush();
+	function sessionDouble(): IPuzzlehuntSession {
+		const { documents, snapshot } = documentFixture();
+		let state: PuzzlehuntSessionState = { status: 'open' };
+		const listeners = new Set<(state: PuzzlehuntSessionState) => void>();
 		return {
-			...result,
-			address: { backend: 'fluid' as const, fluidFileId: result.id },
+			puzzlehunt: new PuzzlehuntModel(documents, snapshot),
+			get state() {
+				return state;
+			},
+			subscribeLifecycle(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			close() {
+				state = { status: 'closed' };
+				for (const listener of listeners) listener(state);
+				listeners.clear();
+			},
 		};
 	}
 
 	beforeEach(() => {
+		provider = createPuzzlehuntProvider();
 		vi.mocked(loadExistingPuzzlehunt).mockReset();
 	});
 
 	afterEach(async () => {
+		await provider.close();
 		vi.restoreAllMocks();
-		sessions.splice(0).forEach((session) => session.close());
 	});
 
 	it('closes a duplicate load and returns the cached live model', async () => {
-		const { address, session: first } = await create();
-		const { session: duplicate } = await create();
+		const first = sessionDouble();
+		const duplicate = sessionDouble();
 		vi.mocked(loadExistingPuzzlehunt)
 			.mockResolvedValueOnce(first)
 			.mockResolvedValueOnce(duplicate);
-		const provider = createPuzzlehuntProvider();
 		const listener = vi.fn();
 		const models = await Promise.all([
 			provider.getPuzzlehunt(address, listener),
@@ -197,12 +209,11 @@ describe('Puzzlehunt provider lifecycle', () => {
 	});
 
 	it('evicts a terminal session so subsequent requests load a new one', async () => {
-		const { address, session: first } = await create();
-		const { session: replacement } = await create();
+		const first = sessionDouble();
+		const replacement = sessionDouble();
 		vi.mocked(loadExistingPuzzlehunt)
 			.mockResolvedValueOnce(first)
 			.mockResolvedValueOnce(replacement);
-		const provider = createPuzzlehuntProvider();
 		await provider.getPuzzlehunt(address);
 		first.close();
 		expect(await provider.getPuzzlehunt(address)).toBe(
@@ -212,11 +223,11 @@ describe('Puzzlehunt provider lifecycle', () => {
 	});
 
 	it('closes the session when initial setup throws', async () => {
-		const { address, session } = await create();
+		const session = sessionDouble();
 		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce(session);
 		const error = new Error('Initial setup failed');
 		await expect(
-			createPuzzlehuntProvider().getPuzzlehunt(address, (puzzlehunt) => {
+			provider.getPuzzlehunt(address, (puzzlehunt) => {
 				puzzlehunt.addRound('Incomplete setup', '');
 				throw error;
 			})
@@ -225,12 +236,12 @@ describe('Puzzlehunt provider lifecycle', () => {
 	});
 
 	it('flushes before closing during inactivity cleanup', async () => {
-		const { address, session } = await create();
+		const session = sessionDouble();
 		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce(session);
 		const flush = vi.spyOn(session.puzzlehunt, 'flush');
 		const close = vi.spyOn(session, 'close');
 		const timers = vi.spyOn(globalThis, 'setTimeout');
-		await createPuzzlehuntProvider().getPuzzlehunt(address);
+		await provider.getPuzzlehunt(address);
 		const index = timers.mock.calls.findIndex(
 			([, delay]) => delay === 1000 * 60 * 10
 		);
@@ -246,13 +257,13 @@ describe('Puzzlehunt provider lifecycle', () => {
 	});
 
 	it('reports a flush rejection and still closes during inactivity cleanup', async () => {
-		const { id, address, session } = await create();
+		const session = sessionDouble();
 		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce(session);
 		const error = new Error('Save failed during flush');
 		vi.spyOn(session.puzzlehunt, 'flush').mockRejectedValueOnce(error);
 		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const timers = vi.spyOn(globalThis, 'setTimeout');
-		await createPuzzlehuntProvider().getPuzzlehunt(address);
+		await provider.getPuzzlehunt(address);
 		const index = timers.mock.calls.findIndex(
 			([, delay]) => delay === 1000 * 60 * 10
 		);
@@ -261,7 +272,7 @@ describe('Puzzlehunt provider lifecycle', () => {
 		timers.mock.calls[index][0]();
 		await vi.waitFor(() => {
 			expect(log).toHaveBeenCalledWith(
-				`Failed to save puzzlehunt ${id}.`,
+				`Failed to save puzzlehunt ${address.fluidFileId}.`,
 				error
 			);
 			expect(session.state.status).toBe('closed');

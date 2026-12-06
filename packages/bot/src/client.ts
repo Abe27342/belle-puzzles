@@ -22,7 +22,6 @@ import {
 	PendingPostgresWriteError,
 } from './puzzlehunt-provider.js';
 import type { PostgresHuntBackend } from './postgres-hunt.js';
-import { postgresHuntForGuild } from './postgres-hunt-config.js';
 import { guildRoute } from './guild-routing.js';
 
 const debugTaskqueue = registerDebug('belle-bot:taskqueue');
@@ -159,9 +158,7 @@ export function createClient({
 	const shouldProcessInteraction = guildRoute(allowList, blockList);
 	client.postgresHunt = postgresHunt;
 	client.getPostgresHuntForGuild = (guildId) =>
-		shouldProcessInteraction(guildId)
-			? postgresHuntForGuild(client.postgresHunt, guildId)
-			: undefined;
+		shouldProcessInteraction(guildId) ? client.postgresHunt : undefined;
 	let stopping = false;
 	let accepting = !postgresHunt;
 	let cancelGatewayWait: (() => void) | undefined;

@@ -53,7 +53,6 @@ async function fixture() {
 		DATABASE_URL: 'postgres://127.0.0.1:1/test',
 		GUILD_ALLOW_LIST: '42',
 		GUILD_BLOCK_LIST: '',
-		POSTGRES_HUNT_GUILD_IDS: '42',
 		PUZZLEHUNT_SERVICE_TOKEN: token,
 		PUZZLEHUNT_ALLOWED_ORIGINS: browser,
 	}))

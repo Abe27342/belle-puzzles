@@ -118,7 +118,7 @@ function worker(
 	const instance = createDurableIntegrationWorker({
 		integrations,
 		documents: database.store,
-		authorizedGuildIds: [scope.guildId],
+		authorizedGuildIds: () => [scope.guildId],
 		getGuild: () => discord.getGuild(),
 		onError: (error) => errors.push(error),
 		createSheet,
@@ -154,6 +154,57 @@ function createChangeFeed(wake: (scope: HuntScope) => void) {
 }
 
 describe('Durable integration worker', () => {
+	it('scans newly routed guilds and stops discovering them after removal', async () => {
+		let routed: string[] = [];
+		const discover = vi.spyOn(integrations, 'discover');
+		const instance = worker({ authorizedGuildIds: () => routed });
+		await instance.start();
+		expect(discover).not.toHaveBeenCalled();
+
+		routed = [scope.guildId];
+		await instance.reconcile();
+		expect(discover).toHaveBeenCalledOnce();
+		expect(createSheet).toHaveBeenCalledOnce();
+
+		routed = [];
+		await instance.reconcile();
+		expect(discover).toHaveBeenCalledOnce();
+		expect(errors).toEqual([]);
+	});
+
+	it('checks current routing both when a hint arrives and when it runs', async () => {
+		let routed: string[] = [];
+		let wake!: (scope: HuntScope) => void;
+		const due = vi.spyOn(integrations, 'dueJobs');
+		// Empty scans let reconcile drain preceding hints without doing any work of its own.
+		vi.spyOn(integrations, 'discover').mockResolvedValue([]);
+		const instance = worker({
+			authorizedGuildIds: () => routed,
+			createChangeFeed: (notify) => {
+				wake = notify;
+				return { start: async () => {}, close: async () => {} };
+			},
+		});
+		await instance.start();
+
+		wake(scope);
+		routed = [scope.guildId];
+		await instance.reconcile();
+		expect(due).not.toHaveBeenCalled();
+
+		wake(scope);
+		routed = [];
+		await instance.reconcile();
+		expect(due).not.toHaveBeenCalled();
+
+		routed = [scope.guildId];
+		wake(scope);
+		await instance.reconcile();
+		expect(due).toHaveBeenCalledOnce();
+		expect(createSheet).toHaveBeenCalledOnce();
+		expect(errors).toEqual([]);
+	});
+
 	it('provisions a committed round from LISTEN without a poll or manual reconcile', async () => {
 		const getGuild = vi.fn((_guildId: string) => discord.getGuild());
 		const instance = worker({

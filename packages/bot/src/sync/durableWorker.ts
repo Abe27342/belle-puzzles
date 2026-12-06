@@ -40,8 +40,8 @@ export interface DurableIntegrationWorkerOptions {
 	readonly integrations: PostgresHuntIntegrationStore;
 	/** Supplies committed hunt snapshots from the same database, not optimistic client state. */
 	readonly documents: HuntDocumentClient;
-	/** Lists the Discord guilds whose hunts the worker may process, including inactive hunts. */
-	readonly authorizedGuildIds: readonly string[];
+	/** Returns the currently routed Discord guilds whose hunts the worker may process, including inactive hunts. */
+	readonly authorizedGuildIds: () => readonly string[];
 	/** Returns the authorized guild with its role and channel caches populated. */
 	readonly getGuild: (guildId: string) => Guild | Promise<Guild>;
 	/** Receives worker errors and, when the error is specific to a hunt, its scope. */
@@ -91,7 +91,7 @@ const asError = (error: unknown): Error =>
  * const worker = createDurableIntegrationWorker({
  *     documents: new PostgresPuzzlehuntStore(pool),
  *     integrations: new PostgresHuntIntegrationStore(pool),
- *     authorizedGuildIds: configuredGuildIds,
+ *     authorizedGuildIds: getRoutedGuildIds,
  *     getGuild: loadAuthorizedGuild,
  *     onError: (error, scope) => console.error(scope, error),
  * });
@@ -106,7 +106,6 @@ const asError = (error: unknown): Error =>
  * job progress and event outcomes are stored in PostgreSQL, not in the cursors.
  */
 export class DurableIntegrationWorker {
-	private readonly guilds: readonly string[];
 	private readonly huntCursors = new Map<string, string>();
 	private readonly nodeCursors = new Map<string, string>();
 	/** Last observed committed views; also retain old parents across coalesced notifications. */
@@ -130,9 +129,6 @@ export class DurableIntegrationWorker {
 	private readonly retryMax: number;
 
 	constructor(private readonly options: DurableIntegrationWorkerOptions) {
-		this.guilds = [...new Set(options.authorizedGuildIds)];
-		if (this.guilds.some((id) => !id))
-			throw new Error('Authorized guild IDs must not be empty.');
 		const positive = (value: number, maximum = Number.MAX_SAFE_INTEGER) => {
 			if (!Number.isSafeInteger(value) || value < 1 || value > maximum) {
 				throw new Error(
@@ -206,7 +202,7 @@ export class DurableIntegrationWorker {
 	private wake(scope: HuntScope): void {
 		if (
 			!this.running ||
-			!this.guilds.includes(scope.guildId) ||
+			!this.options.authorizedGuildIds().includes(scope.guildId) ||
 			this.queuedHunts.has(scope.huntId)
 		)
 			return;
@@ -235,7 +231,10 @@ export class DurableIntegrationWorker {
 
 	/** Include inactive hunts in authorized guilds: selecting a new hunt does not cancel existing work. */
 	private async scan(): Promise<void> {
-		for (const guildId of this.guilds) {
+		const guilds = new Set(this.options.authorizedGuildIds());
+		if (guilds.has(''))
+			throw new Error('Authorized guild IDs must not be empty.');
+		for (const guildId of guilds) {
 			if (this.stopping) break;
 			const scopes = await this.options.integrations.discover(
 				guildId,
@@ -307,6 +306,8 @@ export class DurableIntegrationWorker {
 		scope: HuntScope,
 		repairNodes: boolean
 	): Promise<void> {
+		// Routing can change while a hint is queued or a scan is discovering hunts.
+		if (!this.options.authorizedGuildIds().includes(scope.guildId)) return;
 		const jobs = await this.options.integrations.dueJobs(scope, this.jobs);
 		let events = await this.options.integrations.dueEvents(
 			scope,

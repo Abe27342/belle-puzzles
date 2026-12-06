@@ -9,12 +9,14 @@ probably more gains to be had in the realm with more sensible layering and packa
 
 TODO: consider using [forever](https://www.npmjs.com/package/forever)
 
-## PostgreSQL bot opt-in
+## PostgreSQL hunts
 
-Set these variables in the bot environment. `POSTGRES_HUNT_GUILD_IDS` accepts a comma-separated list.
+`/create` uses PostgreSQL for every guild the bot handles. `GUILD_ALLOW_LIST` and
+`GUILD_BLOCK_LIST` control which guilds the bot serves, not how hunts are stored.
+Existing Fluid hunts still open from their pinned file IDs. A standalone bot
+without PostgreSQL configured can open those hunts, but cannot create a new one.
 
 ```dotenv
-POSTGRES_HUNT_GUILD_IDS=123456789012345678
 DATABASE_URL=postgresql://local_user:local_password@127.0.0.1:5432/local_hunts
 PUZZLEHUNT_SERVICE_BASE_URL=http://127.0.0.1:3001
 PUZZLEHUNT_SERVICE_TOKEN=<at-least-32-non-whitespace-characters>
@@ -25,3 +27,10 @@ DISCORD_TOKEN=<local-test-bot-token>
 
 With PostgreSQL running and the [database initialized](../puzzlehunt-service/README.md#set-up-a-new-database),
 select **Launch Discord Bot + Puzzlehunt Service (PostgreSQL)** in VS Code and press F5.
+
+## Tests
+
+`pnpm --filter @belle-puzzles/bot test` needs neither Fluid Relay nor a configured
+database. Command and sync tests use PGlite (in-process PostgreSQL) with the real
+hunt schema and mock Discord and Google services. The HTTP, SSE, and `LISTEN`
+integration tests still start their own disposable native PostgreSQL server.

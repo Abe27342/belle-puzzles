@@ -14,8 +14,10 @@ import { type Client, type TextChannel } from 'discord.js';
 import { Client as PgClient } from 'pg';
 import { createPuzzlehuntApp } from '@belle-puzzles/puzzlehunt-service/app';
 import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
+import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
+	createHuntDocument,
 	snowflake,
 	type HuntCommand,
 	type HuntScope,
@@ -37,9 +39,10 @@ import type { PostgresHuntBackend } from '../postgres-hunt.js';
 import { MockDiscord } from './mockDiscord.js';
 import { runCommand } from './testUtils.js';
 import * as utils from '../utils/index.js';
-import * as viewChanges from '../sync/viewChangeHandler.js';
 
 vi.mock('../integrations/google.js');
+vi.mock('../fluid/client.js', () => ({ makeFluidClient: vi.fn() }));
+vi.mock('@belle-puzzles/puzzlehunt-model/fluid');
 // MockDiscord and its message authors both capture CLIENT_ID on import.
 vi.hoisted(() => vi.stubEnv('CLIENT_ID', '12345'));
 
@@ -134,7 +137,6 @@ beforeEach(async () => {
 		},
 	});
 	backend = {
-		guildIds: [discord.getGuild().id],
 		documents,
 		worker: makeWorker(),
 		close: vi.fn(async () => {}),
@@ -165,7 +167,7 @@ function makeWorker() {
 		intervalMs: 2147483647,
 		documents: database.store,
 		integrations: new PostgresHuntIntegrationStore(database.pool),
-		authorizedGuildIds: [discord.getGuild().id],
+		authorizedGuildIds: () => [discord.getGuild().id],
 		getGuild: () => discord.getGuild(),
 		onError: (error) => errors.push(error),
 	});
@@ -177,7 +179,6 @@ function makeClient() {
 		baseClient: discord.getClient(),
 		puzzlehuntProvider: provider,
 		postgresHunt: backend,
-		allowList: [...backend.guildIds],
 		onError: async (error) => {
 			errors.push(error);
 		},
@@ -345,6 +346,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		await rejectCommand(createCommand);
 		expect(discord.serverState.channels).toEqual([]);
 		const incomplete = await active();
+		expect((await rejectCommand('/reset_server'))[0].message).toContain(
+			'guild with PostgreSQL hunts'
+		);
 		await runCommand(createCommand, client, discord);
 		expect((await active()).huntId).not.toBe(incomplete.huntId);
 		expect(await database.store.read(incomplete)).toEqual(incomplete);
@@ -809,14 +813,35 @@ describe('Authorized public bot metadata', () => {
 	});
 
 	it('opens a Fluid listener on an authorized website poll and renews it on later polls', async () => {
-		// A legacy Fluid pin remains authoritative after a guild opts into PG.
-		client.postgresHunt = undefined;
-		await runCommand(createCommand, client, discord);
-		client.postgresHunt = backend;
-		const pin = await utils.getHuntContextMessage(discord.getGuild());
-		const legacy = JSON.parse(pin.content);
+		const admin = await discord
+			.getGuild()
+			.channels.create({ name: 'belle-bot-admin' });
+		const legacy = {
+			name: 'Legacy hunt',
+			indexId: 'index',
+			allPuzzlesRoleId: 'role',
+			googleFolderId: 'folder',
+			fluidFileId: 'legacy-file',
+		};
+		await (await admin.send(JSON.stringify(legacy))).pin();
+		const puzzlehunt = new PuzzlehuntModel(
+			{ read: vi.fn(), submit: vi.fn() },
+			{
+				schemaVersion: 1,
+				guildId: snowflake(discord.getGuild().id),
+				huntId: crypto.randomUUID(),
+				revision: 0,
+				document: createHuntDocument({ name: legacy.name }),
+			}
+		);
+		const listener = vi.spyOn(puzzlehunt, 'subscribeChanges');
+		vi.mocked(loadExistingPuzzlehunt).mockResolvedValueOnce({
+			puzzlehunt,
+			state: { status: 'open' },
+			subscribeLifecycle: () => () => {},
+			close: vi.fn(),
+		});
 		const load = vi.spyOn(client.puzzlehuntProvider, 'getPuzzlehunt');
-		const listener = vi.spyOn(viewChanges, 'makeViewChangeHandler');
 		const activeRead = vi.spyOn(backend.documents, 'readActive');
 		const url = await metadataUrl();
 		const poll = () =>
@@ -834,6 +859,7 @@ describe('Authorized public bot metadata', () => {
 			expect.any(Function)
 		);
 		expect(listener).toHaveBeenCalledOnce();
+		expect(loadExistingPuzzlehunt).toHaveBeenCalledOnce();
 		expect(activeRead).not.toHaveBeenCalled();
 	});
 

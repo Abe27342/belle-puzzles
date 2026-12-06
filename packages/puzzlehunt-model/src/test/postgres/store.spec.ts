@@ -1,5 +1,8 @@
-import { readFile } from 'node:fs/promises';
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
+import {
+	singleConnectionPool,
+	startInProcessPostgres,
+} from '../fixtures/pglite.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresPuzzlehuntStore } from '../../postgres/store.js';
 import { PostgresHuntIntegrationStore } from '../../postgres/integration-store.js';
@@ -31,42 +34,20 @@ let integrations: PostgresHuntIntegrationStore;
 let failEventInsert = false;
 let failWorkCompletion = false;
 
-// PGlite has one connection. Queue leases just as a size-one pg Pool would;
-// real multi-connection row-lock contention still needs a PostgreSQL service test.
-function singleConnectionPool(
+function instrumentedPool(
 	onQuery?: (text: string) => void
 ): HuntDatabasePool {
-	let tail = Promise.resolve();
-	return {
-		async connect() {
-			const previous = tail;
-			let release: () => void;
-			tail = new Promise<void>((resolve) => {
-				release = resolve;
-			});
-			await previous;
-			return {
-				async query<Row extends Record<string, unknown>>(
-					text: string,
-					values?: unknown[]
-				) {
-					onQuery?.(text);
-					if (
-						(failEventInsert &&
-							text.includes('INSERT INTO integration_events')) ||
-						(failWorkCompletion &&
-							text.includes(
-								'UPDATE integration_jobs SET completed_at'
-							))
-					) {
-						return database.query<Row>('SELECT 1 / 0');
-					}
-					return database.query<Row>(text, values);
-				},
-				release: () => release(),
-			};
-		},
-	};
+	return singleConnectionPool((text, values) => {
+		onQuery?.(text);
+		if (
+			(failEventInsert &&
+				text.includes('INSERT INTO integration_events')) ||
+			(failWorkCompletion &&
+				text.includes('UPDATE integration_jobs SET completed_at'))
+		)
+			return database.query('SELECT 1 / 0');
+		return database.query(text, values);
+	});
 }
 
 const submit = (commandId: number, command: HuntCommand) =>
@@ -124,12 +105,7 @@ async function seed() {
 }
 
 beforeAll(async () => {
-	database = new PGlite();
-	const schema = await readFile(
-		new URL('../../postgres/schema.sql', import.meta.url),
-		'utf8'
-	);
-	await database.exec(schema);
+	({ database } = await startInProcessPostgres());
 }, 30000);
 
 beforeEach(async () => {
@@ -140,7 +116,7 @@ beforeEach(async () => {
 	);
 	failEventInsert = false;
 	failWorkCompletion = false;
-	const pool = singleConnectionPool();
+	const pool = instrumentedPool();
 	store = new PostgresPuzzlehuntStore(pool);
 	integrations = new PostgresHuntIntegrationStore(pool);
 });
@@ -634,7 +610,7 @@ describe('PostgreSQL hunt store', () => {
 			nodeId: puzzleId,
 			value: 'LAST',
 		});
-		store = new PostgresPuzzlehuntStore(singleConnectionPool());
+		store = new PostgresPuzzlehuntStore(instrumentedPool());
 		const retried = await submit(102, {
 			type: 'set-property',
 			property: 'answer',
@@ -710,7 +686,7 @@ describe('PostgreSQL hunt store', () => {
 	it('bulk inserts independent work and ordered events without duplicating retries', async () => {
 		const queries: string[] = [];
 		store = new PostgresPuzzlehuntStore(
-			singleConnectionPool((text) => queries.push(text))
+			instrumentedPool((text) => queries.push(text))
 		);
 		const configuration = { googleFolderId: 'folder' };
 		await submit(99, {

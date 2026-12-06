@@ -59,8 +59,8 @@ Use that same application's ID for the site, bot `CLIENT_ID`, and service
 **local** bot's token so server discovery finds the right guilds. The
 `FLUID_RELAY_KEY` is needed only for remote Fluid hunts, not local PostgreSQL hunts.
 
-See [the bot's opt-in settings](../bot/README.md#local-postgresql-bot-opt-in) for
-`POSTGRES_HUNT_GUILD_IDS`, `GUILD_ALLOW_LIST`, the loopback database/service,
+See [the bot's PostgreSQL settings](../bot/README.md#postgresql-hunts) for
+guild routing, the loopback database/service,
 and server-only credentials. Create the hunt through Discord `/create` and its
 first root round with `/add_round`; there is no browser creation/root-round flow.
 The persistent full-stack VS Code launch recipe is a separate layer.

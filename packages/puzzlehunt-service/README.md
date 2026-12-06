@@ -99,8 +99,7 @@ The combined host listens on `PORT` (default `3000`). Use the host origin for
 the bot metadata API and `/puzzlehunt` on that origin for the document API and
 SSE. Use `/liveness` to check that both the service and bot have started.
 
-Run one bot instance per guild. Set `POSTGRES_HUNT_GUILD_IDS` to the guilds
-that use PostgreSQL. For a remote database, `DATABASE_URL` must specify
+Run one bot instance per guild. New hunts created with `/create` use PostgreSQL. For a remote database, `DATABASE_URL` must specify
 `?sslmode=verify-full` with no other query parameters.
 
 ## API and authorization
@@ -135,17 +134,17 @@ than instead of, these authorization checks.
 Treat bearer tokens as secrets: possession grants the holder the user's access
 until the token expires or is revoked.
 
-| Route                                                  | Result                                                                           |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `GET /guilds/:guildId/hunts`                           | `{ guildId, hunts: [{ huntId, name, active }] }`, including inactive hunts.        |
+| Route                                                  | Result                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `GET /guilds/:guildId/hunts`                           | `{ guildId, hunts: [{ huntId, name, active }] }`, including inactive hunts.          |
 | `POST /guilds/:guildId/hunts`                          | `{ name, configuration? }` in; 201 with a new empty `HuntSnapshot`, selected active. |
-| `GET /guilds/:guildId/hunts/active`                    | Current `HuntSnapshot` selected by `active_hunts`, or 404 if none is selected.   |
-| `PUT /guilds/:guildId/hunts/active`                    | `{ huntId }` in; 200 with the selected `HuntSnapshot`, or 404 outside this guild. |
-| `GET /guilds/:guildId/hunts/:huntId`                   | Scoped `HuntSnapshot`.                                                           |
-| `POST /guilds/:guildId/hunts/:huntId/commands`         | `HuntCommandRequest` in, committed `HuntCommandResult` out.                      |
-| `GET /guilds/:guildId/hunts/:huntId?since=R`           | Revision-relative `HuntStateUpdate`, with explicit full fallback.                |
-| `POST /guilds/:guildId/hunts/:huntId/commands?since=R` | `{ receipt, replayed, update: HuntStateUpdate }`; unchanged command body.        |
-| `GET /guilds/:guildId/hunts/:huntId/changes`           | Authorized SSE revision hints, including a current baseline on every connection. |
+| `GET /guilds/:guildId/hunts/active`                    | Current `HuntSnapshot` selected by `active_hunts`, or 404 if none is selected.       |
+| `PUT /guilds/:guildId/hunts/active`                    | `{ huntId }` in; 200 with the selected `HuntSnapshot`, or 404 outside this guild.    |
+| `GET /guilds/:guildId/hunts/:huntId`                   | Scoped `HuntSnapshot`.                                                               |
+| `POST /guilds/:guildId/hunts/:huntId/commands`         | `HuntCommandRequest` in, committed `HuntCommandResult` out.                          |
+| `GET /guilds/:guildId/hunts/:huntId?since=R`           | Revision-relative `HuntStateUpdate`, with explicit full fallback.                    |
+| `POST /guilds/:guildId/hunts/:huntId/commands?since=R` | `{ receipt, replayed, update: HuntStateUpdate }`; unchanged command body.            |
+| `GET /guilds/:guildId/hunts/:huntId/changes`           | Authorized SSE revision hints, including a current baseline on every connection.     |
 
 Commands require `application/json`, have a 1 MiB request limit, and reject
 unknown properties and integration-only commands. Responses are uncached.

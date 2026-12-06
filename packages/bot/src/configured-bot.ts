@@ -1,22 +1,37 @@
 import { createClient, type BelleBotClient } from './client.js';
 import { createPuzzlehuntProvider } from './puzzlehunt-provider.js';
 import { createPostgresHuntBackend } from './postgres-hunt.js';
-import type { PostgresHuntConfiguration } from './postgres-hunt-config.js';
+import { readPostgresHuntConfiguration } from './postgres-hunt-config.js';
 
 export function createConfiguredBot(
-	config?: PostgresHuntConfiguration
+	config = readPostgresHuntConfiguration(process.env)
 ): BelleBotClient {
-	const postgresHunt = createPostgresHuntBackend(
-		process.env,
-		async (guildId) => {
-			const guild = await client.guilds.fetch(guildId);
-			await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
-			return guild;
-		},
-		(error, scope) =>
-			console.error('Durable integration worker failed.', scope, error),
-		config
-	);
+	const postgresHunt =
+		config &&
+		createPostgresHuntBackend(
+			process.env,
+			config,
+			() => [...client.guilds.cache.keys()].filter(client.isGuildAllowed),
+			async (guildId) => {
+				if (
+					!client.isGuildAllowed(guildId) ||
+					!client.guilds.cache.has(guildId)
+				)
+					throw new Error('Unauthorized worker guild.');
+				const guild = await client.guilds.fetch(guildId);
+				await Promise.all([
+					guild.roles.fetch(),
+					guild.channels.fetch(),
+				]);
+				return guild;
+			},
+			(error, scope) =>
+				console.error(
+					'Durable integration worker failed.',
+					scope,
+					error
+				)
+		);
 	const client = createClient({
 		token: process.env.DISCORD_TOKEN,
 		puzzlehuntProvider: createPuzzlehuntProvider(postgresHunt?.documents),

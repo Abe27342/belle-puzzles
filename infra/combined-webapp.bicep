@@ -11,7 +11,7 @@ param postgresServerName string
 @maxLength(40)
 param imageTag string
 param discordClientId string
-@description('Comma-separated guild IDs routed exclusively to this bot.')
+@description('Comma-separated guild IDs routed to this bot. Pass an empty string to handle all its guilds.')
 param guildIds string
 @description('Exact browser origins, comma-separated. Omit until the website is ready.')
 param allowedOrigins string = ''
@@ -146,8 +146,7 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'WEBSITES_CONTAINER_STOP_TIME_LIMIT', value: '35' }
         { name: 'CLIENT_ID', value: discordClientId }
         { name: 'DISCORD_TOKEN', value: vaultRef(keyVaultName, discordTokenSecretName) }
-        { name: 'GUILD_ALLOW_LIST', value: guildIds }
-        { name: 'POSTGRES_HUNT_GUILD_IDS', value: guildIds }
+        ...(empty(guildIds) ? [] : [{ name: 'GUILD_ALLOW_LIST', value: guildIds }])
         ...(empty(allowedOrigins) ? [] : [{ name: 'PUZZLEHUNT_ALLOWED_ORIGINS', value: allowedOrigins }])
         { name: 'PUZZLEHUNT_SERVICE_TOKEN', value: vaultRef(keyVaultName, serviceTokenSecretName) }
         { name: 'GOOGLE_API_KEY', value: vaultRef(keyVaultName, googleApiKeySecretName) }

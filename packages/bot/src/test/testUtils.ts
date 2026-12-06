@@ -6,13 +6,7 @@ import {
 import { ChannelData, MockDiscord } from './mockDiscord.js';
 import { BelleBotClient } from '../client.js';
 import * as commandsModule from '../commands/index.js';
-import { IPuzzlehuntProvider } from '../puzzlehunt-provider.js';
-import {
-	IPuzzlehunt,
-	DocumentNode,
-	Round,
-} from '@belle-puzzles/puzzlehunt-model';
-import { SerializedPuzzlehuntContext } from '../puzzlehunt-context.js';
+import type { DocumentNode, Round } from '@belle-puzzles/puzzlehunt-model';
 import { SlashCommandData } from '../commands/types.js';
 
 // TODO: There's a lot of `any` in this file.
@@ -185,27 +179,6 @@ export async function runCommands(
 		interactions.push(await runCommand(command, client, mockDiscord));
 	}
 	return interactions;
-}
-
-export function loadPuzzlehunt(
-	puzzlehuntProvider: IPuzzlehuntProvider,
-	mockDiscord: MockDiscord
-): Promise<IPuzzlehunt> {
-	const {
-		serverState: { channels, messages },
-	} = mockDiscord;
-	const adminChannel = channels.find(
-		(channel) => channel.name === 'belle-bot-admin'
-	);
-	const adminMessage = messages.get(adminChannel.id)[0];
-	const puzzlehuntContext: SerializedPuzzlehuntContext = JSON.parse(
-		adminMessage.content
-	);
-	expect(puzzlehuntContext.fluidFileId).toBeDefined();
-	return puzzlehuntProvider.getPuzzlehunt({
-		backend: 'fluid',
-		fluidFileId: puzzlehuntContext.fluidFileId,
-	});
 }
 
 export function expectParentChild(parent: Round, child: DocumentNode) {
