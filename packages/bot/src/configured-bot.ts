@@ -13,12 +13,16 @@ export function createConfiguredBot(
 			config,
 			() => [...client.guilds.cache.keys()].filter(client.isGuildAllowed),
 			async (guildId) => {
-				if (!client.isGuildAllowed(guildId))
+				if (
+					!client.isGuildAllowed(guildId) ||
+					!client.guilds.cache.has(guildId)
+				)
 					throw new Error('Unauthorized worker guild.');
-				// Guilds intent maintains channel and role caches after clientReady.
-				const guild = client.guilds.cache.get(guildId);
-				if (!guild?.available)
-					throw new Error('Worker guild is unavailable.');
+				const guild = await client.guilds.fetch(guildId);
+				await Promise.all([
+					guild.roles.fetch(),
+					guild.channels.fetch(),
+				]);
 				return guild;
 			},
 			(error, scope) =>

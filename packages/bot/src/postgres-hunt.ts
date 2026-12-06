@@ -27,7 +27,7 @@ import type { DurableIntegrationWorker } from './sync/durableWorker.js';
  * scheme. Only the worker receives direct PostgreSQL stores.
  *
  * The bot starts the worker once on `clientReady`, independently of model-cache
- * or website access. It uses the routed guild's gateway role/channel caches;
+ * or website access. Its guild loader fetches matching guild role/channel caches;
  * authorized inactive hunts are scanned as well as active ones. Both backends
  * retain Discord SDK retry defaults. Worker external-operation failures, including
  * unknown outcomes, retry with persisted backoff; unrecorded duplicate resources
