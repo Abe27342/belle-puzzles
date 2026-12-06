@@ -1,23 +1,6 @@
-import { guildRoute } from './guild-routing.js';
-
 export interface PostgresHuntConfiguration {
-	readonly guildIds: readonly string[];
 	readonly databaseUrl: string;
 	readonly serviceBaseUrl: string;
-}
-
-export function postgresHuntForGuild<
-	T extends { readonly guildIds: readonly string[] }
->(backend: T | undefined, guildId: string): T | undefined {
-	return backend?.guildIds.includes(guildId) ? backend : undefined;
-}
-
-function ids(value: string | undefined, name: string): string[] {
-	const result = value?.split(',').map((id) => id.trim());
-	if (!result?.length || result.some((id) => !/^[0-9]{1,20}$/.test(id))) {
-		throw new Error(`${name} must contain explicit Discord guild IDs.`);
-	}
-	return [...new Set(result)];
 }
 
 function connectionUrl(
@@ -62,22 +45,18 @@ export function readPuzzlehuntServiceToken(
 	return token;
 }
 
-/** DATABASE_URL alone never opts a bot into PostgreSQL. */
+/** A standalone bot without a document service can still open legacy Fluid pins. */
 export function readPostgresHuntConfiguration(
 	environment: Readonly<Record<string, string | undefined>>,
 	cohostedPort?: number
 ): PostgresHuntConfiguration | undefined {
-	if (environment.POSTGRES_HUNT_GUILD_IDS === undefined) return undefined;
-	const guildIds = ids(
-		environment.POSTGRES_HUNT_GUILD_IDS,
-		'POSTGRES_HUNT_GUILD_IDS'
-	).filter(
-		guildRoute(
-			environment.GUILD_ALLOW_LIST?.split(',').map((id) => id.trim()),
-			environment.GUILD_BLOCK_LIST?.split(',').map((id) => id.trim())
-		)
-	);
-	if (!guildIds.length) return undefined;
+	if (
+		cohostedPort === undefined &&
+		environment.DATABASE_URL === undefined &&
+		environment.PUZZLEHUNT_SERVICE_BASE_URL === undefined &&
+		environment.PUZZLEHUNT_SERVICE_TOKEN === undefined
+	)
+		return undefined;
 	connectionUrl(
 		environment.DATABASE_URL,
 		'DATABASE_URL',
@@ -109,7 +88,6 @@ export function readPostgresHuntConfiguration(
 		);
 	}
 	return {
-		guildIds,
 		databaseUrl: environment.DATABASE_URL,
 		serviceBaseUrl: service.href.replace(/\/+$/, ''),
 	};

@@ -9,17 +9,11 @@ import {
 } from 'discord.js';
 import { Command } from './types.js';
 import {
-	PuzzlehuntContext,
-	SerializedPuzzlehuntContext,
+	type PuzzlehuntContext,
 	HuntContextError,
 } from '../puzzlehunt-context.js';
-import { createNewPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
-import { makeFluidClient } from '../fluid/client.js';
 import type { BelleBotClient } from '../client.js';
-import {
-	snowflake,
-	type HuntScope,
-} from '@belle-puzzles/puzzlehunt-model/document';
+import { snowflake } from '@belle-puzzles/puzzlehunt-model/document';
 import {
 	parsePuzzlehuntPin,
 	type PostgresHuntPin,
@@ -36,7 +30,7 @@ async function settleResources<T extends readonly unknown[] | []>(work: T) {
 }
 
 /**
- * Creates a hunt using the selected backend and existing Discord provisioning.
+ * Creates a PostgreSQL hunt and provisions its Discord resources.
  *
  * @remarks
  * PostgreSQL collection creation precedes hunt-level resource provisioning. The
@@ -80,7 +74,7 @@ export const create: Command = {
 		const { guild } = interaction;
 		const client = interaction.client as BelleBotClient;
 		const postgres = client.getPostgresHuntForGuild(guild.id);
-		if (postgres && !client.isGuildAllowed(guild.id)) {
+		if (!client.isGuildAllowed(guild.id)) {
 			throw new HuntContextError(
 				403,
 				'PostgreSQL is not authorized for this guild.'
@@ -104,31 +98,33 @@ export const create: Command = {
 			}
 			await interaction.editReply(
 				'Existing puzzle hunt was found on this server.\n' +
-					(postgres
-						? 'Inspect the existing pin and database; deleting the channel is not a PostgreSQL reset or resume.'
-						: `If this was a mistake, delete the channel ${PUZZLE_ADMIN_CHANNEL} and rerun.`)
+					(pin
+						? 'The existing Fluid pin will not be replaced.'
+						: 'Inspect the existing pin and database; deleting the channel is not a PostgreSQL reset or resume.')
 			);
 			return;
+		}
+		if (!postgres) {
+			throw new HuntContextError(
+				503,
+				'A PostgreSQL backend is required to create a puzzle hunt. Configure it before running /create.'
+			);
 		}
 		const match = interaction.options
 			.getString(FOLDER_LINK_ARG)
 			.match(
 				/https\:\/\/drive\.google\.com\/drive\/folders\/(.*?)\?usp=(sharing|share_link)/
 			);
-		if (!match || (postgres && !match[1].trim())) {
+		if (!match || !match[1].trim()) {
 			await interaction.editReply(
 				'Invalid Google Drive folder link. Please use the link obtained from using "get link" on the folder UI.'
 			);
 			return;
 		}
 		const [, googleFolderId] = match;
-		let scope: HuntScope | undefined;
-		let configurationCommandId: string | undefined;
-		if (postgres) {
-			scope = await postgres.documents.create(guild.id, {
-				name: interaction.options.getString(NAME_ARG),
-			});
-		}
+		const scope = await postgres.documents.create(guild.id, {
+			name: interaction.options.getString(NAME_ARG),
+		});
 
 		const [adminChannel, indexChannel, logCategory, allPuzzlesRole] =
 			await settleResources([
@@ -196,65 +192,34 @@ export const create: Command = {
 			}),
 		]);
 
-		if (postgres) {
-			configurationCommandId = crypto.randomUUID();
-			await postgres.documents.submit(scope, {
-				commandId: configurationCommandId,
-				command: {
-					type: 'update-configuration',
-					configuration: {
-						googleFolderId,
-						indexId: snowflake(indexChannel.id),
-						allPuzzlesRoleId: snowflake(allPuzzlesRole.id),
-						loggingChannelIds: {
-							puzzleAdd: snowflake(addSolveChannel.id),
-							puzzleSolve: snowflake(addSolveChannel.id),
-							puzzleStatusUpdate: snowflake(updateChannel.id),
-						},
+		await postgres.documents.submit(scope, {
+			commandId: crypto.randomUUID(),
+			command: {
+				type: 'update-configuration',
+				configuration: {
+					googleFolderId,
+					indexId: snowflake(indexChannel.id),
+					allPuzzlesRoleId: snowflake(allPuzzlesRole.id),
+					loggingChannelIds: {
+						puzzleAdd: snowflake(addSolveChannel.id),
+						puzzleSolve: snowflake(addSolveChannel.id),
+						puzzleStatusUpdate: snowflake(updateChannel.id),
 					},
 				},
-			});
-			const active = await postgres.documents.readActive(guild.id);
-			if (active.huntId !== scope.huntId) {
-				throw new Error(
-					'Active selection changed during creation; inspect before publishing a pin.'
-				);
-			}
-			const marker: PostgresHuntPin = {
-				version: 1,
-				backend: 'postgres',
-				guildId: guild.id,
-			};
-			const message = await adminChannel.send(JSON.stringify(marker));
-			await message.pin();
-			await interaction.editReply('Puzzle hunt created!');
-			return;
+			},
+		});
+		const active = await postgres.documents.readActive(guild.id);
+		if (active.huntId !== scope.huntId) {
+			throw new Error(
+				'Active selection changed during creation; inspect before publishing a pin.'
+			);
 		}
-
-		const { id, session } = await createNewPuzzlehunt(
-			makeFluidClient(),
-			interaction.guild.id,
-			{
-				puzzleAdd: addSolveChannel.id,
-				puzzleSolve: addSolveChannel.id,
-				puzzleStatusUpdate: updateChannel.id,
-			}
-		);
-		try {
-			await session.puzzlehunt.flush();
-		} finally {
-			session.close();
-		}
-
-		const context: SerializedPuzzlehuntContext = {
-			name: interaction.options.getString(NAME_ARG),
-			indexId: indexChannel.id,
-			fluidFileId: id,
-			googleFolderId,
-			allPuzzlesRoleId: allPuzzlesRole.id,
+		const marker: PostgresHuntPin = {
+			version: 1,
+			backend: 'postgres',
+			guildId: guild.id,
 		};
-		// TODO: Maybe explain this better with starter message.
-		const message = await adminChannel.send(JSON.stringify(context));
+		const message = await adminChannel.send(JSON.stringify(marker));
 		await message.pin();
 
 		await interaction.editReply('Puzzle hunt created!');

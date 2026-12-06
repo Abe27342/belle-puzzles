@@ -24,12 +24,6 @@ export const resetServer: Command = {
 		interaction: ChatInputCommandInteraction<CacheType>
 	) {
 		const client = interaction.client as BelleBotClient;
-		if (client.getPostgresHuntForGuild(interaction.guildId)) {
-			throw new HuntContextError(
-				409,
-				'/reset_server is disabled in PostgreSQL guilds to preserve durable resource associations.'
-			);
-		}
 		const pin = await getHuntContextMessage(interaction.guild);
 		if (pin && 'backend' in parsePuzzlehuntPin(JSON.parse(pin.content))) {
 			throw new HuntContextError(
@@ -48,11 +42,25 @@ export const resetServer: Command = {
 				'Cannot reset a server with an incomplete or ambiguous admin pin.'
 			);
 		}
+		// An absent or legacy pin doesn't rule out a partial PostgreSQL setup.
+		const postgres = client.getPostgresHuntForGuild(interaction.guildId);
+		if (
+			postgres &&
+			(await postgres.documents.list(interaction.guildId)).hunts.length
+		) {
+			throw new HuntContextError(
+				409,
+				'/reset_server cannot delete resources in a guild with PostgreSQL hunts.'
+			);
+		}
 		if (interaction.channel.name !== 'general') {
-			await interaction.reply({
-				content: 'Please run this command from the general channel.',
-				flags: MessageFlags.Ephemeral,
-			});
+			const content = 'Please run this command from the general channel.';
+			if (interaction.deferred) await interaction.editReply(content);
+			else
+				await interaction.reply({
+					content,
+					flags: MessageFlags.Ephemeral,
+				});
 			return;
 		}
 		if (!interaction.deferred) {

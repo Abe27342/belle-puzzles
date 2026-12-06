@@ -1,30 +1,9 @@
-import { describe, it, beforeAll, afterEach, expect, vi } from 'vitest';
-import {
-	ChannelType,
-	OverwriteType,
-	PermissionFlagsBits,
-	PermissionsBitField,
-} from 'discord.js';
-import { BelleBotClient, createClient } from '../client.js';
-import {
-	IPuzzlehuntProvider,
-	createPuzzlehuntProvider,
-} from '../puzzlehunt-provider.js';
-import {
-	IServerState,
-	MockDiscord,
-	PermissionOverwriteData,
-} from './mockDiscord.js';
-import { loadPuzzlehunt, runCommand } from './testUtils.js';
-import {
-	IPuzzlehunt,
-	IPuzzlehuntSession,
-	Puzzle,
-	Round,
-} from '@belle-puzzles/puzzlehunt-model';
-import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
-import { makeFluidClient } from '../fluid/client.js';
-import { getHuntContext } from '../puzzlehunt-context.js';
+import { describe, it, beforeAll, expect, vi } from 'vitest';
+import { ChannelType, OverwriteType, PermissionsBitField } from 'discord.js';
+import type { IServerState, PermissionOverwriteData } from './mockDiscord.js';
+import { usePostgresBotHunts } from './postgresBotHunt.js';
+import type { Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { BELLE_USER_ID } from '../utils/index.js';
 import {
 	calculateChangeWork,
@@ -32,7 +11,6 @@ import {
 	makeViewChangeHandler,
 } from '../sync/viewChangeHandler.js';
 import {
-	createDiscordAssociation,
 	provisionDiscordResources,
 	resyncServerFull,
 	type DiscordProvisioningOptions,
@@ -40,60 +18,75 @@ import {
 import { createGoogleSheet } from '../integrations/google.js';
 vi.mock('../integrations/google.js');
 
-// This file tests various aspects of the bot's synchronization of the discord server with the fluid file.
-// These flows are important for ensuring that the bot is able to handle web users making changes to the backing file.
-// Testing some of these things by editing the fluid file directly and not going through a bot command can also be
-// more natural, so we do that here.
-
-function useSimplePuzzlehuntProvider(): IPuzzlehuntProvider {
-	const sessions: IPuzzlehuntSession[] = [];
-
-	afterEach(async () => {
-		sessions.forEach((session) => session.close());
-		sessions.length = 0;
-	});
-	return {
-		getPuzzlehunt: async (address) => {
-			if (address.backend !== 'fluid') throw new Error('Expected Fluid');
-			const session = await loadExistingPuzzlehunt(
-				makeFluidClient(),
-				address.fluidFileId
-			);
-			sessions.push(session);
-			return session.puzzlehunt;
-		},
-	};
-}
-
 describe('Resource provisioning', () => {
-	const provider = useSimplePuzzlehuntProvider();
+	const createHunt = usePostgresBotHunts();
 
 	async function createContext() {
-		const discord = new MockDiscord();
-		const client = createClient({
-			token: 'mock-token',
-			puzzlehuntProvider: provider,
-			baseClient: discord.getClient(),
-		});
-		await runCommand(
-			'/create name: test-hunt folder_link: https://drive.google.com/drive/folders/mock-folder-id?usp=sharing',
-			client,
-			discord
-		);
+		const { discord, documents, integrations, getContext } =
+			await createHunt();
 		const guild = discord.getGuild();
-		const context = await getHuntContext(client, guild);
+		const scope = await documents.readActive(guild.id);
+		const puzzlehunt = await PuzzlehuntModel.load(
+			documents,
+			scope,
+			integrations
+		);
+		const context = { ...(await getContext()), puzzlehunt };
+
+		// Exercise the helpers alone: complete the same durable jobs the worker
+		// would own, without letting a worker pass repair the state under test.
+		const jobId = async (nodeId: string, target: 'discord' | 'google') => {
+			await puzzlehunt.flush();
+			const job = (await integrations.dueJobs(scope)).find(
+				(job) => job.nodeId === nodeId && job.target === target
+			);
+			if (!job) throw new Error(`Missing ${target} job for ${nodeId}`);
+			return job.id;
+		};
+		const provisioning = {
+			async discord(node: Round | Puzzle) {
+				const current = () =>
+					node.type === 'round'
+						? puzzlehunt.getRound(node.id)
+						: puzzlehunt.getPuzzle(node.id);
+				const before = current().discord;
+				const association = await provisionDiscordResources(
+					context,
+					guild,
+					node
+				);
+				expect(current().discord).toEqual(before);
+				const id = await jobId(node.id, 'discord');
+				if (node.type === 'puzzle')
+					puzzlehunt.augmentWithDiscord(node, association, id);
+				else if ('indexChannel' in association)
+					puzzlehunt.augmentWithDiscord(node, association, id);
+				else throw new Error('Expected a round index channel');
+				await puzzlehunt.flush();
+			},
+			async googleSheet(node: Puzzle) {
+				const id = await jobId(node.id, 'google');
+				const sheetId = await createGoogleSheet(
+					node.name,
+					context.googleFolderId
+				);
+				expect(puzzlehunt.getPuzzle(node.id).sheetId).toBeUndefined();
+				puzzlehunt.augmentWithGoogleSheet(node, sheetId, id);
+				await puzzlehunt.flush();
+			},
+		};
 		return {
 			context,
 			guild,
 			serverState: discord.serverState,
-			client,
-			discord,
+			provisioning,
+			resync: () => resyncServerFull(context, guild, provisioning),
 		};
 	}
 
-	it('uses backend-neutral progress and completion replies for Fluid resync', async () => {
-		const { client, discord } = await createContext();
-		const interaction = await runCommand('/sync_all', client, discord);
+	it('reports progress and completion for a PostgreSQL resync', async () => {
+		const hunt = await createHunt();
+		const interaction = await hunt.run('/sync_all');
 		expect(interaction.editReply).toHaveBeenNthCalledWith(
 			1,
 			'Re-syncing all discord state to reflect the database. This may take a while...'
@@ -102,18 +95,19 @@ describe('Resource provisioning', () => {
 	});
 
 	it('calculates removal, parent, and descendant work without performing it', async () => {
-		const { context, guild, serverState } = await createContext();
+		const { context, guild, serverState, resync } = await createContext();
 		const { puzzlehunt } = context;
 		const first = puzzlehunt.addRound('First', '');
 		const second = puzzlehunt.addRound('Second', '');
-		await resyncServerFull(context, guild);
+		await resync();
 		const moved = puzzlehunt.addRound('Moved', '', first);
 		const descendant = puzzlehunt.addPuzzle('Descendant', '', moved);
 		const removed = puzzlehunt.addPuzzle('Removed', '', first);
-		await resyncServerFull(context, guild);
+		await resync();
 		const before = puzzlehunt.view;
 		puzzlehunt.move(moved, second);
 		puzzlehunt.delete(removed);
+		await puzzlehunt.flush();
 		const after = puzzlehunt.view;
 		const removedSnapshot = before.puzzles.find(
 			(node) => node.id === removed.id
@@ -164,7 +158,12 @@ describe('Resource provisioning', () => {
 	it.each(['change batch', 'full resync'] as const)(
 		'allows caller-owned association persistence during %s',
 		async (operation) => {
-			const { context, guild, serverState } = await createContext();
+			const {
+				context,
+				guild,
+				serverState,
+				provisioning: persist,
+			} = await createContext();
 			const { puzzlehunt } = context;
 			const before = puzzlehunt.view;
 			const round = puzzlehunt.addRound('Round', '');
@@ -173,41 +172,12 @@ describe('Resource provisioning', () => {
 			const persisted: string[] = [];
 			const provisioning = {
 				discord: vi.fn(async (node: Puzzle | Round) => {
-					if (node.type === 'round') {
-						const result = await provisionDiscordResources(
-							context,
-							guild,
-							node
-						);
-						expect(
-							puzzlehunt.getRound(node.id).discord
-						).toBeUndefined();
-						await Promise.resolve();
-						puzzlehunt.augmentWithDiscord(node, result);
-					} else {
+					if (node.type === 'puzzle')
 						expect(persisted).toContain(round.id);
-						const result = await provisionDiscordResources(
-							context,
-							guild,
-							node
-						);
-						expect(
-							puzzlehunt.getPuzzle(node.id).discord
-						).toBeUndefined();
-						puzzlehunt.augmentWithDiscord(node, result);
-					}
+					await persist.discord(node);
 					persisted.push(node.id);
 				}),
-				googleSheet: vi.fn(async (node: Puzzle) => {
-					const sheetId = await createGoogleSheet(
-						node.name,
-						context.googleFolderId
-					);
-					expect(
-						puzzlehunt.getPuzzle(node.id).sheetId
-					).toBeUndefined();
-					puzzlehunt.augmentWithGoogleSheet(node, sheetId);
-				}),
+				googleSheet: vi.fn(persist.googleSheet),
 			};
 
 			if (operation === 'change batch') {
@@ -246,6 +216,7 @@ describe('Resource provisioning', () => {
 
 			puzzlehunt.changeName(puzzle, 'Renamed');
 			puzzlehunt.updateStatus(puzzle, 'Working');
+			await puzzlehunt.flush();
 			await resyncServerFull(context, guild, provisioning);
 			expect(provisioning.discord).toHaveBeenCalledTimes(2);
 			expect(provisioning.googleSheet).toHaveBeenCalledTimes(1);
@@ -263,6 +234,7 @@ describe('Resource provisioning', () => {
 	it('awaits each provisioning checkpoint and reuses confirmed IDs after a failure', async () => {
 		const { context, guild, serverState } = await createContext();
 		const round = context.puzzlehunt.addRound('Round', '');
+		await context.puzzlehunt.flush();
 		const existing: NonNullable<DiscordProvisioningOptions['existing']> =
 			{};
 		const createChannel = vi.spyOn(guild.channels, 'create');
@@ -324,6 +296,7 @@ describe('Resource provisioning', () => {
 	it('settles successful round-channel checkpoints before reporting a sibling failure', async () => {
 		const { context, guild } = await createContext();
 		const round = context.puzzlehunt.addRound('Round', '');
+		await context.puzzlehunt.flush();
 		const existing: NonNullable<DiscordProvisioningOptions['existing']> =
 			{};
 		const createChannel = guild.channels.create.bind(guild.channels);
@@ -393,15 +366,17 @@ describe('Resource provisioning', () => {
 	it.each(['change batch', 'full resync'] as const)(
 		'provisions rounds concurrently before puzzles during %s without modifying the captured view',
 		async (operation) => {
-			const { context, guild, serverState } = await createContext();
+			const { context, guild, serverState, provisioning, resync } =
+				await createContext();
 			const { puzzlehunt } = context;
 			const root = puzzlehunt.addRound('Root', '');
-			await createDiscordAssociation(context, guild, root);
+			await provisioning.discord(root);
 			const before = puzzlehunt.view;
 			const first = puzzlehunt.addRound('First', '', root);
 			const second = puzzlehunt.addRound('Second', '', root);
 			puzzlehunt.addPuzzle('First puzzle', '', first);
 			puzzlehunt.addPuzzle('Second puzzle', '', second);
+			await puzzlehunt.flush();
 			const after = puzzlehunt.view;
 			const saved = JSON.stringify(after);
 
@@ -417,22 +392,24 @@ describe('Resource provisioning', () => {
 			});
 			try {
 				if (operation === 'change batch') {
-					await makeViewChangeHandler(
+					await executeChangeWork(
 						context,
-						() => guild
-					)({
-						before,
-						after,
-						changes: [
-							...after.rounds.slice(1),
-							...after.puzzles,
-						].map((node) => ({
-							type: 'node-added',
-							node,
-						})),
-					});
+						guild,
+						calculateChangeWork({
+							before,
+							after,
+							changes: [
+								...after.rounds.slice(1),
+								...after.puzzles,
+							].map((node) => ({
+								type: 'node-added',
+								node,
+							})),
+						}),
+						provisioning
+					);
 				} else {
-					await resyncServerFull(context, guild);
+					await resync();
 				}
 			} finally {
 				createRoleSpy.mockRestore();
@@ -468,27 +445,32 @@ describe('Resource provisioning', () => {
 	);
 
 	it('uses current parent associations when an added-puzzle event contains older ones', async () => {
-		const { context, guild, serverState } = await createContext();
+		const { context, guild, serverState, provisioning } =
+			await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
-		await createDiscordAssociation(context, guild, root);
+		await provisioning.discord(root);
 		const before = puzzlehunt.view;
 		puzzlehunt.addPuzzle('Puzzle', '', root);
 		const after = puzzlehunt.view;
 		const saved = JSON.stringify(after);
 		const oldAssociation = after.rounds[0].discord;
-		await createDiscordAssociation(context, guild, root);
+		// A later edit queues new association work against the current round.
+		puzzlehunt.changeName(root, 'Renamed root');
+		await provisioning.discord(puzzlehunt.getRound(root.id));
 		const currentAssociation = puzzlehunt.view.rounds[0].discord;
 		expect(currentAssociation.channelId).not.toBe(oldAssociation.channelId);
 
-		await makeViewChangeHandler(
+		await executeChangeWork(
 			context,
-			() => guild
-		)({
-			before,
-			after,
-			changes: [{ type: 'node-added', node: after.puzzles[0] }],
-		});
+			guild,
+			calculateChangeWork({
+				before,
+				after,
+				changes: [{ type: 'node-added', node: after.puzzles[0] }],
+			}),
+			provisioning
+		);
 
 		const puzzle = puzzlehunt.view.puzzles[0];
 		const channel = serverState.findChannelBy(
@@ -505,17 +487,20 @@ describe('Resource provisioning', () => {
 	});
 
 	it('uses current ancestor roles when a queued change batch contains older associations', async () => {
-		const { context, guild, serverState } = await createContext();
+		const { context, guild, serverState, provisioning } =
+			await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
-		await createDiscordAssociation(context, guild, root);
+		await provisioning.discord(root);
 		const puzzle = puzzlehunt.addPuzzle('Puzzle', '', root);
-		await createDiscordAssociation(context, guild, puzzle);
+		await provisioning.discord(puzzle);
 		const before = puzzlehunt.view;
-		await createDiscordAssociation(context, guild, root);
+		puzzlehunt.changeName(root, 'Event root');
+		await provisioning.discord(puzzlehunt.getRound(root.id));
 		const after = puzzlehunt.view;
 		const saved = JSON.stringify(after);
-		await createDiscordAssociation(context, guild, root);
+		puzzlehunt.changeName(root, 'Current root');
+		await provisioning.discord(puzzlehunt.getRound(root.id));
 		const currentAssociation = puzzlehunt.view.rounds[0].discord;
 
 		await makeViewChangeHandler(
@@ -546,13 +531,14 @@ describe('Resource provisioning', () => {
 	});
 
 	it('uses current names, children, and parent links when synchronizing a queued change batch', async () => {
-		const { context, guild, serverState } = await createContext();
+		const { context, guild, serverState, provisioning, resync } =
+			await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
-		await createDiscordAssociation(context, guild, root);
+		await provisioning.discord(root);
 		const round = puzzlehunt.addRound('Round', '', root);
 		const puzzle = puzzlehunt.addPuzzle('Puzzle', '', round);
-		await resyncServerFull(context, guild);
+		await resync();
 		const before = puzzlehunt.view;
 		puzzlehunt.changeName(round, 'Event round');
 		puzzlehunt.changeName(puzzle, 'Event puzzle');
@@ -562,8 +548,9 @@ describe('Resource provisioning', () => {
 		puzzlehunt.changeName(puzzle, 'Current puzzle');
 		puzzlehunt.updateStatus(puzzle, 'Working');
 		const newerPuzzle = puzzlehunt.addPuzzle('New puzzle', '', round);
-		await createDiscordAssociation(context, guild, newerPuzzle);
-		await createDiscordAssociation(context, guild, root);
+		await provisioning.discord(newerPuzzle);
+		puzzlehunt.changeName(root, 'Current root');
+		await provisioning.discord(puzzlehunt.getRound(root.id));
 
 		await makeViewChangeHandler(
 			context,
@@ -614,16 +601,17 @@ describe('Resource provisioning', () => {
 	});
 
 	it('updates both parent indexes and permissions for equal-count exchanges', async () => {
-		const { context, guild, serverState } = await createContext();
+		const { context, guild, serverState, resync } = await createContext();
 		const { puzzlehunt } = context;
 		const firstRound = puzzlehunt.addRound('First round', '');
 		const secondRound = puzzlehunt.addRound('Second round', '');
 		const first = puzzlehunt.addPuzzle('First puzzle', '', firstRound);
 		const second = puzzlehunt.addPuzzle('Second puzzle', '', secondRound);
-		await resyncServerFull(context, guild);
+		await resync();
 		const before = puzzlehunt.view;
 		puzzlehunt.move(first, secondRound);
 		puzzlehunt.move(second, firstRound);
+		await puzzlehunt.flush();
 		const after = puzzlehunt.view;
 		expect(after.rounds.map((round) => round.children.length)).toEqual(
 			before.rounds.map((round) => round.children.length)
@@ -673,16 +661,17 @@ describe('Resource provisioning', () => {
 	});
 
 	it('updates moved rounds and all descendant permissions using current ancestry', async () => {
-		const { context, guild, serverState } = await createContext();
+		const { context, guild, serverState, resync } = await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
 		const destination = puzzlehunt.addRound('Destination', '');
-		await resyncServerFull(context, guild);
+		await resync();
 		const moved = puzzlehunt.addRound('Moved', '', root);
 		const puzzle = puzzlehunt.addPuzzle('Puzzle', '', moved);
-		await resyncServerFull(context, guild);
+		await resync();
 		const before = puzzlehunt.view;
 		puzzlehunt.move(moved, destination);
+		await puzzlehunt.flush();
 		const after = puzzlehunt.view;
 
 		await makeViewChangeHandler(
@@ -724,49 +713,20 @@ describe('Resource provisioning', () => {
 	});
 });
 
-function delay(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 const channelRef = (id: string | number): string => `<#${id}>`;
 
 describe('Sync', () => {
-	const asyncErrors: any[] = [];
-	let botPuzzlehuntProvider: IPuzzlehuntProvider;
-	let mockDiscord: MockDiscord;
+	const createHunt = usePostgresBotHunts();
 	let serverState: IServerState;
-	let client: BelleBotClient;
-	const webPuzzlehuntProvider = useSimplePuzzlehuntProvider();
-	let webPuzzlehunt: IPuzzlehunt;
+	let webPuzzlehunt: PuzzlehuntModel;
 
-	const initializePuzzlehunt = async () => {
-		botPuzzlehuntProvider = createPuzzlehuntProvider();
-		mockDiscord = new MockDiscord();
-		serverState = mockDiscord.serverState;
-		client = createClient({
-			token: 'mock-token',
-			puzzlehuntProvider: botPuzzlehuntProvider,
-			baseClient: mockDiscord.getClient(),
-			onError: async (error) => {
-				asyncErrors.push({ error, stack: error.stack });
-			},
-		});
-		await runCommand(
-			'/create name: test-hunt folder_link: https://drive.google.com/drive/folders/mock-folder-id?usp=sharing',
-			client,
-			mockDiscord
-		);
-
-		webPuzzlehunt = await loadPuzzlehunt(
-			webPuzzlehuntProvider,
-			mockDiscord
-		);
-		// This is necessary as it's the catalyst for the bot subscribing to change events.
-		// The architecture here could use some improvement, but it's how it works for now (and this function
-		// is called sufficiently often whenever users might be acting on the document)
-		await getHuntContext(
-			client,
-			mockDiscord.getClient().guilds.cache.at(0)
+	// All assertions about this reconciled scenario are read-only.
+	beforeAll(async () => {
+		const { discord, documents, reconcile } = await createHunt();
+		serverState = discord.serverState;
+		webPuzzlehunt = await PuzzlehuntModel.load(
+			documents,
+			await documents.readActive(discord.getGuild().id)
 		);
 
 		const round1 = webPuzzlehunt.addRound('round 1', 'mock-round-url-1');
@@ -778,7 +738,7 @@ describe('Sync', () => {
 			],
 			round1
 		);
-		const puzzles = Array.from(webPuzzlehunt.puzzles);
+		const puzzles = webPuzzlehunt.puzzles;
 		webPuzzlehunt.solve(
 			puzzles.find((puzzle) => puzzle.name === 'puzzle 1').id,
 			'foo'
@@ -787,60 +747,39 @@ describe('Sync', () => {
 			puzzles.find((puzzle) => puzzle.name === 'puzzle 3').id,
 			'bar'
 		);
+		const puzzle2 = puzzles.find((puzzle) => puzzle.name === 'puzzle 2');
+		webPuzzlehunt.updateStatus(puzzle2, 'Working');
+		webPuzzlehunt.clearStatus(puzzle2);
 		const round1d1 = webPuzzlehunt.addRound(
 			'round 1d1',
 			'mock-round-url-1d1',
 			round1
 		);
-		webPuzzlehunt.addRound('round 1d2', 'mock-round-url-1d1', round1);
+		webPuzzlehunt.addRound('round 1d2', 'mock-round-url-1d2', round1);
 		webPuzzlehunt.addPuzzle('puzzle 1d1d1', 'puzzle-1d1d1-url', round1d1);
-		/**
-		 * Set up:
-		 * round 1
-		 * - puzzle 1: foo
-		 * - puzzle 2
-		 * - puzzle 3: bar
-		 * - round 1d1
-		 *   - puzzle 1d1d1
-		 * - round 1d2
-		 */
-		let puzzle111Exists = false;
-		while (!puzzle111Exists) {
-			// If something goes wrong while the bot processes async work, this will make us fail earlier
-			// rather than timeout and report in the afterEach.
-			expect(asyncErrors).toEqual([]);
-			await client.ensurePendingWorkProcessed();
-			// Ensure event loop has time to process more than the microtask queue.
-			await delay(0);
-			puzzle111Exists =
-				serverState.channels.filter(
-					(channel) => channel.name === 'puzzle-1d1d1'
-				).length > 0;
-		}
-
-		// We need to wait for the bot to create associated discord channels and round-trip that back to the fluid file
-		// before this is reflected in the web puzzlehunt, which is used for some of the structural checks below.
-		let puzzle111DiscordExists = false;
-		while (!puzzle111DiscordExists) {
-			expect(asyncErrors).toEqual([]);
-			await client.ensurePendingWorkProcessed();
-			await delay(0);
-			puzzle111DiscordExists =
-				Array.from(webPuzzlehunt.puzzles).find(
-					(puzzle) => puzzle.name === 'puzzle 1d1d1'
-				)?.discord?.channelId !== undefined;
-		}
-	};
-
-	afterEach(() => {
-		vi.resetAllMocks();
-		expect(asyncErrors).toEqual([]);
-		asyncErrors.length = 0;
+		await webPuzzlehunt.flush();
+		await reconcile();
+		await webPuzzlehunt.refresh();
 	});
 
-	// Rather set up the same scenario repeatedly, we do it once and then run a bunch of verification that
-	// the server ends up in a reasonable state.
-	beforeAll(initializePuzzlehunt);
+	it('delivers each website add, solve, and status event in commit order', () => {
+		const messages = (name: string) =>
+			serverState.messages
+				.get(serverState.findChannelBy('name', name).id)
+				?.map(({ content }) => content);
+		expect(messages('puzzle-add-solves')).toEqual([
+			'New puzzle unlocked in round "round 1": "puzzle 1".',
+			'New puzzle unlocked in round "round 1": "puzzle 2".',
+			'New puzzle unlocked in round "round 1": "puzzle 3".',
+			'puzzle 1 solved! Answer: "foo".',
+			'puzzle 3 solved! Answer: "bar".',
+			'New puzzle unlocked in round "round 1d1": "puzzle 1d1d1".',
+		]);
+		expect(messages('puzzle-updates')).toEqual([
+			'Status updated for puzzle 2: "Working".',
+			'Status cleared for puzzle 2.',
+		]);
+	});
 
 	describe('creates appropriate channels', () => {
 		it.each([
@@ -903,9 +842,7 @@ describe('Sync', () => {
 			const puzzle = Array.from(webPuzzlehunt.puzzles).find(
 				(p) => p.name === name
 			);
-			return `[Open sheet in Belle](https://belle-puzzles.com/hunt/${
-				mockDiscord.getGuild().id
-			}/puzzle/${puzzle.id})`;
+			return `[Open sheet in Belle](https://belle-puzzles.com/hunt/${webPuzzlehunt.guildId}/puzzle/${puzzle.id})`;
 		}
 		it('on round add', () => {
 			const round1d2Channel = serverState.findChannelBy(
@@ -1073,7 +1010,7 @@ describe('Sync', () => {
 			).toMatchObject(
 				[
 					{
-						id: 'guild-id',
+						id: webPuzzlehunt.guildId,
 						type: OverwriteType.Role,
 						allow: none,
 						deny: viewChannel,
@@ -1101,7 +1038,7 @@ describe('Sync', () => {
 			).toMatchObject(
 				[
 					{
-						id: 'guild-id',
+						id: webPuzzlehunt.guildId,
 						type: OverwriteType.Role,
 						allow: none,
 						deny: sendMessages,
@@ -1123,7 +1060,7 @@ describe('Sync', () => {
 			).toMatchObject(
 				[
 					{
-						id: 'guild-id',
+						id: webPuzzlehunt.guildId,
 						type: OverwriteType.Role,
 						allow: none,
 						deny: viewChannel,
@@ -1148,7 +1085,7 @@ describe('Sync', () => {
 			).toMatchObject(
 				[
 					{
-						id: 'guild-id',
+						id: webPuzzlehunt.guildId,
 						type: OverwriteType.Role,
 						allow: none,
 						deny: viewChannel,
@@ -1168,42 +1105,46 @@ describe('Sync', () => {
 		});
 	});
 
-	describe('historical change batches', () => {
-		it('removes Discord resources for every node of a deleted subtree', async () => {
-			const context = await getHuntContext(
-				client,
-				mockDiscord.getClient().guilds.cache.at(0)
-			);
-			const round = Array.from(context.puzzlehunt.rounds).find(
-				(round) => round.name === 'round 1d1'
-			);
-			const associations = [round, ...round.children].map(
-				(node) => node.discord
-			);
-			context.puzzlehunt.delete(round);
-			await vi.waitFor(async () => {
-				expect(asyncErrors).toEqual([]);
-				await client.ensurePendingWorkProcessed();
-				for (const association of associations) {
-					expect(
-						serverState.roles.some(
-							(role) => role.id === association.roleId
-						)
-					).toBe(false);
-					expect(
-						serverState.channels.some(
-							(channel) =>
-								channel.id === association.channelId ||
-								channel.id === association.indexChannelId
-						)
-					).toBe(false);
-				}
-			});
+	it('removes Discord resources for every node of a deleted subtree', async () => {
+		const { discord, documents, reconcile } = await createHunt();
+		const model = await PuzzlehuntModel.load(
+			documents,
+			await documents.readActive(discord.getGuild().id)
+		);
+		const root = model.addRound('Root', '');
+		const kept = model.addPuzzle('Kept', '', root);
+		const child = model.addRound('Child', '', root);
+		const removed = model.addPuzzle('Removed', '', child);
+		await model.flush();
+		await reconcile();
+		await model.refresh();
+		const associations = [
+			model.getRound(child.id),
+			model.getPuzzle(removed.id),
+		].map((node) => node.discord);
+		const keptChannelId = model.getPuzzle(kept.id).discord.channelId;
+		model.delete(child);
+		await model.flush();
+		await reconcile();
+		await model.refresh();
+
+		expect(model.puzzles.map((puzzle) => puzzle.id)).toEqual([kept.id]);
+		for (const association of associations) {
 			expect(
-				serverState.channels.some(
-					(channel) => channel.name === 'puzzle-2'
+				discord.serverState.roles.some(
+					(role) => role.id === association.roleId
 				)
-			).toBe(true);
-		});
+			).toBe(false);
+			expect(
+				discord.serverState.channels.some(
+					(channel) =>
+						channel.id === association.channelId ||
+						channel.id === association.indexChannelId
+				)
+			).toBe(false);
+		}
+		expect(
+			discord.serverState.findChannelBy('id', keptChannelId).name
+		).toBe('kept');
 	});
 });

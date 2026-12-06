@@ -160,7 +160,7 @@ Deploy the published image to an always-on, single-worker Linux B1 plan. The Web
 ```powershell
 $sha = Read-Host 'Published 40-character commit SHA'
 $discordId = Read-Host 'Discord application ID'
-$guilds = Read-Host 'Comma-separated Discord guild IDs'
+$guilds = Read-Host 'Comma-separated Discord guild IDs (leave blank to serve all installed guilds)'
 az deployment group create --subscription $SUBSCRIPTION -g $RESOURCE_GROUP -n combined-webapp `
   -f infra\combined-webapp.bicep --confirm-with-what-if --what-if-result-format ResourceIdOnly `
   --parameters location=$LOCATION registryName=$REGISTRY postgresServerName=$SERVER imageTag=$sha discordClientId=$discordId guildIds=$guilds keyVaultName=$VAULT `

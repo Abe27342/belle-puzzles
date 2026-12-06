@@ -25,10 +25,6 @@ export async function startCombinedHost() {
 	if (config.port === 0)
 		throw new Error('The combined host needs a fixed PORT.');
 	const postgres = readPostgresHuntConfiguration(process.env, config.port);
-	if (!postgres)
-		throw new Error(
-			'The combined host needs at least one routed POSTGRES_HUNT_GUILD_IDS guild.'
-		);
 
 	const app = express();
 	let client: BelleBotClient | undefined;

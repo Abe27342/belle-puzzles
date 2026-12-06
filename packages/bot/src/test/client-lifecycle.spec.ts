@@ -28,7 +28,6 @@ function fixture(postgres = true, login?: () => Promise<string>) {
 		}),
 	};
 	const backend: PostgresHuntBackend = {
-		guildIds: [discord.getGuild().id],
 		documents: new HttpHuntDocumentClient({
 			baseUrl: 'http://127.0.0.1:3001',
 			getToken: () => 'unused',
@@ -50,7 +49,7 @@ function fixture(postgres = true, login?: () => Promise<string>) {
 		baseClient: discord.getClient(),
 		puzzlehuntProvider: provider,
 		postgresHunt: postgres ? backend : undefined,
-		allowList: postgres ? [...backend.guildIds] : undefined,
+		allowList: postgres ? [discord.getGuild().id] : undefined,
 		onError,
 	});
 	return { client, discord, backend, worker, provider, onError, order };
@@ -144,7 +143,7 @@ describe('Bot backend lifecycle', () => {
 		expect(worker.start).not.toHaveBeenCalled();
 	});
 
-	it('keeps Fluid defaults and never starts a PostgreSQL worker without opt-in', async () => {
+	it('can serve legacy Fluid hunts without a configured PostgreSQL backend', async () => {
 		const { client, worker, backend } = fixture(false);
 		expect(client.rest.options.retries).not.toBe(0);
 		client.emit('clientReady', client as Client<true>);
@@ -239,7 +238,6 @@ describe('Bot backend lifecycle', () => {
 		(reason) => {
 			const discord = new MockDiscord();
 			const backend: PostgresHuntBackend = {
-				guildIds: [discord.getGuild().id],
 				documents: new HttpHuntDocumentClient({
 					baseUrl: 'http://127.0.0.1:3001',
 					getToken: () => 'unused',
@@ -260,7 +258,7 @@ describe('Bot backend lifecycle', () => {
 					reason === 'unlisted guild' ? ['other-guild'] : undefined,
 				blockList:
 					reason === 'blocked guild'
-						? [...backend.guildIds]
+						? [discord.getGuild().id]
 						: undefined,
 			});
 			expect(client.getPostgresHuntForGuild(discord.getGuild().id)).toBe(
