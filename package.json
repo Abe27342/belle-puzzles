@@ -19,6 +19,8 @@
 		"build": "pnpm --stream --filter @belle-puzzles/* run build",
 		"build:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service... build",
 		"init:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service run init",
+		"migration:dry-run": "node ./packages/puzzlehunt-model/dist/migration/dry-run-cli.js",
+		"migration:import": "node ./packages/puzzlehunt-model/dist/migration/import-cli.js",
 		"start:bot": "pnpm --filter @belle-puzzles/bot run start",
 		"start:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service run start",
 		"start:localserver": "npx @fluidframework/azure-local-service",

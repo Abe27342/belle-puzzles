@@ -1,0 +1,1721 @@
+diff --git a/.gitignore b/.gitignore
+index 83add5deef0dea5b915266ae32ae7d4b81ac0dc1..df0d8e4605713d6193aced13acf8bf021070c40c 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -9 +9,3 @@ node_modules
+-**/coverage
+\ No newline at end of file
++**/coverage
++
++/exports/
+\ No newline at end of file
+diff --git a/README.md b/README.md
+index fc1401104df3a9b1b78ad9acecc29f8815685c1e..241d29d90f80b8d11c7d45203eab4b63831ff432 100644
+--- a/README.md
++++ b/README.md
+@@ -17,0 +18,3 @@ The discord bot is hosted on Azure using a container app. Deployment details can
++For read-only migration snapshots of all guilds, see the bot's
++[puzzlehunt exporter instructions](packages/bot/README.md#exporting-puzzlehunt-data).
++
+diff --git a/package.json b/package.json
+index d18d301a470c15508328bc89dec317bea7641527..4e2be4d5f57a6c68dbfd8896209fa1519c01ae22 100644
+--- a/package.json
++++ b/package.json
+@@ -20,0 +21 @@
++		"export:hunts": "node ./packages/bot/dist/export/cli.js",
+diff --git a/packages/bot/README.md b/packages/bot/README.md
+index 3ef01423a1bdb9328d8dabc23b2c4fd16cef3c6f..96a6a59471e88137b64ad21ced45111a782e4752 100644
+--- a/packages/bot/README.md
++++ b/packages/bot/README.md
+@@ -10,0 +11,118 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
++
++## Exporting puzzlehunt data
++
++The standalone proof-of-concept exporter inventories **every Discord guild the
++configured Belle bot belongs to**, including guilds without a hunt. It ignores
++`GUILD_ALLOW_LIST` and `GUILD_BLOCK_LIST`. It does not start the bot, register
++commands, attach integration/synchronization listeners, create channels or sheets,
++post messages, change pins, or edit hunt documents. Fluid connections use
++document-read-only tokens (no document-write or summary-write scope).
++
++Use the existing Node/pnpm versions from the root `package.json`. From the
++repository root:
++
++```powershell
++pnpm install --frozen-lockfile
++pnpm --filter @belle-puzzles/puzzlehunt-model --filter @belle-puzzles/bot run build
++New-Item -ItemType Directory -Force .\exports | Out-Null
++pnpm export:hunts --output .\exports\migration-2026-11-02
++```
++
++The output directory must **not already exist**; its parent must exist. Paths are
++relative to the invoking working directory. Use a new directory for every attempt,
++including retries of incomplete runs. The root `exports` directory is Git-ignored;
++for other locations, choose a path outside the checkout. Exports contain private
++hunt data and answers: restrict filesystem access and do not commit or publish
++them. Files/directories request owner-only permissions where supported; on Windows,
++use appropriate ACLs for the parent directory.
++
++Set `CLIENT_ID` and `DISCORD_TOKEN` for the actual Belle bot, plus
++`FLUID_TENANT_ID` and `FLUID_PRIMARY_KEY`, through the environment or the
++Git-ignored repository-root `.env` (see `.env.sample`). The token's authenticated
++bot ID must match `CLIENT_ID`. No Google credentials are needed. Discord must
++allow reading guild channels, viewing `belle-bot-admin`, and reading its pinned
++messages/message history. Missing access, missing/redacted content, malformed
++configuration, and ambiguous admin channels/pins are failures, not "no hunt."
++Only the absence of a `belle-bot-admin` channel is classified as `no-hunt`.
++The exporter paginates both guild membership and pinned messages and selects the
++single Belle-authored pinned context, matching the bot's discovery convention.
++
++`USE_LOCAL_SERVICE=1` selects the existing local Fluid service at
++`http://localhost:7070` instead of Azure; it does **not** make Discord local.
++Live exports require permission to access the configured bot's guild data.
++`pnpm export:hunts --help` does not use credentials or contact either service.
++Document loading/catch-up has a two-minute deadline; override with
++`--timeout-ms 300000` when necessary. A timed-out guild is recorded as failed,
++and enumeration continues. This is a read-only extraction tool, not a cutover,
++backup of history, or importer.
++
++### Output contract (schema version 1)
++
++`manifest.json` identifies the format/version, unique export ID, source bot and
++Fluid endpoint/tenant, timestamps, guild outcomes and counts, discovery failures,
++and `complete`. It is written with `complete: false` before remote access and
++updated atomically as guilds are processed. Each guild is `exported`, `no-hunt`,
++or `failed`; failures include their stage and diagnostic. Successful guilds point
++to `<guildId>.json`. Failed document loads retain the discovered pinned
++configuration in the manifest. An interrupted run remains incomplete; unreferenced
++or partially written files must not be imported.
++
++Each guild file contains:
++
++-   `source`: Discord guild ID/name, admin channel/message/author IDs, pin/edit
++    timestamps and exact pinned content, Fluid document ID/endpoint/tenant and
++    compatible SharedTree model/write format.
++-   `metadata`: the parsed pinned configuration, including `name`, `fluidFileId`,
++    `googleFolderId`, `indexId`, `allPuzzlesRoleId`, and any additional JSON fields.
++    Older contexts may omit the last three fields; absence is preserved.
++-   `state`: the document's guild ID, optional logging channel configuration,
++    ordered `rootIds`, and a flat preorder `nodes` array. Nodes include type,
++    name/URL, optional parent ID, all present Discord channel/role/index
++    associations (including partially populated associations), ordered round
++    `childIds`, and puzzle sheet ID, answer, status and `lastStatusUpdate`.
++    Absent fields are omitted, not converted to empty strings or null; present
++    empty strings and timestamp zero are retained.
++
++Node and relationship IDs are **stable SharedTree IDs**, obtained through the
++compatible tree's ID converter, never raw session-local Fluid `NodeId` values.
++Treat `(source.fluid.documentId, node.id)` as the source identity when assigning
++destination database IDs. Copying a hunt to another document is not a guarantee
++of shared node identity.
++
++The exporter uses the existing Fluid schema/client, reads an operation
++high-watermark from delta storage, and waits for the container to process through
++that fence, including unsummarized operations. This extra fence is necessary
++because the old Fluid catch-up helper can return early on read connections
++without a server checkpoint. It then synchronously materializes one immutable
++tree view and the guild settings. The pinned message is reread
++afterward; a changed/deleted/unpinned context fails that guild. Each document is
++consistent at its own capture time; this is **not** a global transaction across
++Discord and all guild documents. Concurrent edits or guild membership changes
++after capture are not included. Coordinate a quiet period and rerun before a
++future cutover.
++
++Exit code `0` means guild enumeration finished and all discovered guilds were
++either exported or confirmed without a hunt. Exit code `1` means incomplete or
++failed execution. Always require `manifest.complete === true` before treating a
++run as complete; do not infer success from the existence of files or zero failed
++guilds when guild enumeration itself failed.
++
++### Exporter validation
++
++From `packages/bot`, run:
++
++```powershell
++pnpm test:run src/test/export.spec.ts
++```
++
++For the local Fluid checks, start `pnpm start:localserver` in a separate terminal,
++then run the following and stop the relay afterward:
++
++```powershell
++pnpm test:run src/test/export.spec.ts src/test/export-fluid.spec.ts
++```
++
++The first command uses fake Discord reads and temporary filesystem output only.
++The Fluid checks use a local relay to verify catch-up of newly saved,
++unsummarized operations, stable identities across fresh loads, logical fields and
++ordering, and absence of source edits. Neither contacts live Discord or Azure.
+diff --git a/packages/bot/package.json b/packages/bot/package.json
+index 8d2a2b8ad31cf8580e90e2b4decff73e6f16c2f6..4e73a2d9818aa453a1d6204201e27e1f1f68166c 100644
+--- a/packages/bot/package.json
++++ b/packages/bot/package.json
+@@ -18,0 +19 @@
++		"export:hunts": "node ./dist/export/cli.js",
+@@ -28,0 +30,2 @@
++		"@fluidframework/protocol-definitions": "^1.2.0",
++		"@fluidframework/routerlicious-driver": "^1.4.0",
+diff --git a/packages/bot/src/export/cli.ts b/packages/bot/src/export/cli.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..16f0391dd6c1e30f78f12eecf6255e7ed3f0f02a
+--- /dev/null
++++ b/packages/bot/src/export/cli.ts
+@@ -0,0 +1,96 @@
++import { resolve } from 'node:path';
++import { REST } from 'discord.js';
++import '../register-env/index.js';
++import { exportPuzzlehunts } from './exporter.js';
++import { loadSnapshot } from './fluid.js';
++
++const usage =
++	'Usage: pnpm export:hunts --output <new-directory> [--timeout-ms <milliseconds>]';
++
++function requiredEnvironment(name: string): string {
++	const value = process.env[name];
++	if (!value || value === 'xxx') {
++		throw new Error(
++			`Set ${name} in the environment or repository-root .env.`
++		);
++	}
++	return value;
++}
++
++async function main(): Promise<void> {
++	const args = process.argv.slice(2);
++	if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
++		console.log(usage);
++		return;
++	}
++	let output: string | undefined;
++	let timeoutMs = 120_000;
++	for (let i = 0; i < args.length; i += 2) {
++		const value = args[i + 1];
++		if (args[i] === '--output' && value && output === undefined) {
++			output = value;
++		} else if (
++			args[i] === '--timeout-ms' &&
++			value &&
++			/^\d+$/.test(value) &&
++			Number.isSafeInteger(Number(value)) &&
++			Number(value) > 0 &&
++			Number(value) <= 2_147_483_647
++		) {
++			timeoutMs = Number(value);
++		} else {
++			throw new Error(usage);
++		}
++	}
++	if (output === undefined) {
++		throw new Error(usage);
++	}
++	const botId = requiredEnvironment('CLIENT_ID');
++	const token = requiredEnvironment('DISCORD_TOKEN');
++	if (!/^\d+$/.test(botId)) {
++		throw new Error('CLIENT_ID must be a Discord bot ID.');
++	}
++	const local = !!process.env.USE_LOCAL_SERVICE;
++	const fluidSource = local
++		? { endpoint: 'http://localhost:7070' }
++		: {
++				endpoint: 'https://us.fluidrelay.azure.com',
++				tenantId: requiredEnvironment('FLUID_TENANT_ID'),
++		  };
++	if (!local) {
++		requiredEnvironment('FLUID_PRIMARY_KEY');
++	}
++	const directory = resolve(output);
++	const manifest = await exportPuzzlehunts(directory, {
++		botId,
++		discord: new REST({ version: '10', timeout: 30_000 }).setToken(token),
++		fluidSource,
++		loadSnapshot: (id) => loadSnapshot(id, timeoutMs),
++	});
++	const { discovered, exported, noHunt, failed } = manifest.counts;
++	console.log(
++		`${
++			manifest.complete ? 'Complete' : 'INCOMPLETE'
++		} export: ${discovered} guilds, ` +
++			`${exported} hunts exported, ${noHunt} without a hunt, ${failed} failed.`
++	);
++	console.log(`Manifest: ${resolve(directory, 'manifest.json')}`);
++	for (const entry of manifest.guilds) {
++		if (entry.failure) {
++			console.error(
++				`Guild ${entry.guild.id} (${entry.failure.stage}): ${entry.failure.message}`
++			);
++		}
++	}
++	for (const failure of manifest.failures) {
++		console.error(`${failure.stage}: ${failure.message}`);
++	}
++	if (!manifest.complete) {
++		process.exitCode = 1;
++	}
++}
++
++main().catch((error: unknown) => {
++	console.error(error instanceof Error ? error.message : String(error));
++	process.exitCode = 1;
++});
+diff --git a/packages/bot/src/export/discord.ts b/packages/bot/src/export/discord.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..234f48e744044ca044d33fe3823dacb9ff9410b6
+--- /dev/null
++++ b/packages/bot/src/export/discord.ts
+@@ -0,0 +1,246 @@
++import { ChannelType, Routes } from 'discord.js';
++
++export interface DiscordReader {
++	get(
++		route: `/${string}`,
++		options?: { query: URLSearchParams }
++	): Promise<unknown>;
++}
++
++export interface ExportGuild {
++	id: string;
++	name: string;
++}
++
++export interface HuntMetadata extends Record<string, unknown> {
++	fluidFileId: string;
++	name: string;
++	googleFolderId?: string;
++	indexId?: string;
++	allPuzzlesRoleId?: string;
++}
++
++export interface AdminMessageSource {
++	channelId: string;
++	messageId: string;
++	authorId: string;
++	pinnedAt: string;
++	editedAt: string | null;
++	content: string;
++}
++
++export type HuntDiscovery =
++	| { status: 'no-hunt' }
++	| {
++			status: 'found';
++			metadata: HuntMetadata;
++			adminMessage: AdminMessageSource;
++	  };
++
++function object(value: unknown): Record<string, unknown> {
++	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
++		throw new Error('Expected a JSON object.');
++	}
++	return value as Record<string, unknown>;
++}
++
++function string(value: unknown, field: string): string {
++	if (typeof value !== 'string') {
++		throw new Error(`Expected a string for ${field}.`);
++	}
++	return value;
++}
++
++function snowflake(value: unknown, field: string): string {
++	const id = string(value, field);
++	if (!/^\d+$/.test(id)) {
++		throw new Error(`Invalid Discord ID for ${field}.`);
++	}
++	return id;
++}
++
++function array(value: unknown): unknown[] {
++	if (!Array.isArray(value)) {
++		throw new Error('Expected a JSON array.');
++	}
++	return value;
++}
++
++export async function verifyBot(
++	discord: DiscordReader,
++	expectedBotId: string
++): Promise<void> {
++	const user = object(await discord.get(Routes.user('@me')));
++	if (user.bot !== true || user.id !== expectedBotId) {
++		throw new Error(
++			'DISCORD_TOKEN does not belong to the configured CLIENT_ID bot.'
++		);
++	}
++}
++
++export async function* listGuilds(
++	discord: DiscordReader
++): AsyncIterable<ExportGuild> {
++	let after: string | undefined;
++	const seen = new Set<string>();
++	while (true) {
++		const query = new URLSearchParams({ limit: '200' });
++		if (after !== undefined) {
++			query.set('after', after);
++		}
++		const page = array(await discord.get(Routes.userGuilds(), { query }));
++		for (const entry of page) {
++			const guild = object(entry);
++			const id = snowflake(guild.id, 'guild.id');
++			if (
++				seen.has(id) ||
++				(after !== undefined && BigInt(id) <= BigInt(after))
++			) {
++				throw new Error(
++					'Guild pagination repeated or moved behind its cursor.'
++				);
++			}
++			seen.add(id);
++			yield { id, name: string(guild.name, 'guild.name') };
++		}
++		if (page.length < 200) {
++			return;
++		}
++		after = snowflake(object(page[page.length - 1]).id, 'guild.id');
++	}
++}
++
++export function parseHuntMetadata(content: string): HuntMetadata {
++	const data = object(JSON.parse(content));
++	const fluidFileId = string(data.fluidFileId, 'fluidFileId');
++	if (fluidFileId.length === 0) {
++		throw new Error('fluidFileId must not be empty.');
++	}
++	const name = string(data.name, 'name');
++	for (const field of ['googleFolderId', 'indexId', 'allPuzzlesRoleId']) {
++		if (field in data) {
++			string(data[field], field);
++		}
++	}
++	return { ...data, fluidFileId, name };
++}
++
++export async function discoverHunt(
++	discord: DiscordReader,
++	guildId: string,
++	botId: string
++): Promise<HuntDiscovery> {
++	const channels = array(await discord.get(Routes.guildChannels(guildId)))
++		.map(object)
++		.filter((channel) => channel.name === 'belle-bot-admin');
++	if (channels.length === 0) {
++		return { status: 'no-hunt' };
++	}
++	if (channels.length !== 1) {
++		throw new Error('Multiple belle-bot-admin channels were found.');
++	}
++	const channel = channels[0];
++	if (
++		channel.type !== ChannelType.GuildText &&
++		channel.type !== ChannelType.GuildAnnouncement
++	) {
++		throw new Error('belle-bot-admin is not a supported message channel.');
++	}
++	const channelId = snowflake(channel.id, 'channel.id');
++	const messages = new Map<string, AdminMessageSource>();
++	let before: string | undefined;
++	while (true) {
++		const query = new URLSearchParams({ limit: '50' });
++		if (before !== undefined) {
++			query.set('before', before);
++		}
++		const page = object(
++			await discord.get(Routes.channelMessagesPins(channelId), { query })
++		);
++		const items = array(page.items);
++		let cursor: string | undefined;
++		for (const entry of items) {
++			const item = object(entry);
++			cursor = string(item.pinned_at, 'pinned_at');
++			const message = object(item.message);
++			const author = object(message.author);
++			if (author.id === botId) {
++				const source = readAdminMessage(message, channelId, cursor);
++				messages.set(source.messageId, source);
++			}
++		}
++		if (typeof page.has_more !== 'boolean') {
++			throw new Error('Pinned-message pagination omitted has_more.');
++		}
++		if (!page.has_more) {
++			break;
++		}
++		if (
++			cursor === undefined ||
++			!Number.isFinite(Date.parse(cursor)) ||
++			(before !== undefined && Date.parse(cursor) >= Date.parse(before))
++		) {
++			throw new Error('Pinned-message pagination failed to advance.');
++		}
++		before = cursor;
++	}
++	if (messages.size !== 1) {
++		throw new Error(
++			`Expected one Belle-authored pinned hunt context; found ${messages.size}.`
++		);
++	}
++	const adminMessage = messages.values().next().value;
++	return {
++		status: 'found',
++		metadata: parseHuntMetadata(adminMessage.content),
++		adminMessage,
++	};
++}
++
++function readAdminMessage(
++	message: Record<string, unknown>,
++	channelId: string,
++	pinnedAt: string
++): AdminMessageSource {
++	if (message.channel_id !== channelId || message.pinned !== true) {
++		throw new Error(
++			'The hunt context is not pinned in the expected channel.'
++		);
++	}
++	const editedAt =
++		message.edited_timestamp === null
++			? null
++			: string(message.edited_timestamp, 'edited_timestamp');
++	return {
++		channelId,
++		messageId: snowflake(message.id, 'message.id'),
++		authorId: snowflake(object(message.author).id, 'author.id'),
++		pinnedAt,
++		editedAt,
++		content: string(message.content, 'message.content'),
++	};
++}
++
++export async function verifyHuntContext(
++	discord: DiscordReader,
++	source: AdminMessageSource
++): Promise<void> {
++	const message = readAdminMessage(
++		object(
++			await discord.get(
++				Routes.channelMessage(source.channelId, source.messageId)
++			)
++		),
++		source.channelId,
++		source.pinnedAt
++	);
++	if (
++		message.authorId !== source.authorId ||
++		message.content !== source.content ||
++		message.editedAt !== source.editedAt
++	) {
++		throw new Error(
++			'The pinned hunt context changed during the export; rerun.'
++		);
++	}
++}
+diff --git a/packages/bot/src/export/exporter.ts b/packages/bot/src/export/exporter.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67e253124927dfc5b9719af5c8a4ab1d07d4be90
+--- /dev/null
++++ b/packages/bot/src/export/exporter.ts
+@@ -0,0 +1,217 @@
++import { randomUUID } from 'node:crypto';
++import { mkdir, rename, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import type { PuzzlehuntSnapshot } from '@belle-puzzles/puzzlehunt-model';
++import {
++	discoverHunt,
++	listGuilds,
++	verifyBot,
++	verifyHuntContext,
++	type AdminMessageSource,
++	type DiscordReader,
++	type ExportGuild,
++	type HuntMetadata,
++} from './discord.js';
++
++export interface LoadedSnapshot {
++	capturedAt: string;
++	state: PuzzlehuntSnapshot;
++}
++
++export interface ExportDependencies {
++	discord: DiscordReader;
++	botId: string;
++	fluidSource: { endpoint: string; tenantId?: string };
++	loadSnapshot: (documentId: string) => Promise<LoadedSnapshot>;
++}
++
++type FailureStage =
++	| 'authentication'
++	| 'list-guilds'
++	| 'discover-hunt'
++	| 'load-document'
++	| 'verify-context'
++	| 'write-snapshot'
++	| 'write-manifest';
++
++interface ExportFailure {
++	stage: FailureStage;
++	message: string;
++	stack?: string;
++}
++
++export interface GuildOutcome {
++	guild: ExportGuild;
++	status: 'exported' | 'no-hunt' | 'failed';
++	metadata?: HuntMetadata;
++	adminMessage?: AdminMessageSource;
++	file?: string;
++	failure?: ExportFailure;
++}
++
++export interface ExportManifest {
++	format: 'belle-puzzlehunt-export';
++	schemaVersion: 1;
++	exportId: string;
++	startedAt: string;
++	finishedAt?: string;
++	status: 'running' | 'finished';
++	complete: boolean;
++	guildDiscoveryComplete: boolean;
++	source: {
++		discordBotId: string;
++		fluid: ExportDependencies['fluidSource'];
++	};
++	counts: {
++		discovered: number;
++		exported: number;
++		noHunt: number;
++		failed: number;
++	};
++	guilds: GuildOutcome[];
++	failures: ExportFailure[];
++}
++
++function failure(error: unknown, stage: FailureStage): ExportFailure {
++	return {
++		stage,
++		message: error instanceof Error ? error.message : String(error),
++		stack: error instanceof Error ? error.stack : undefined,
++	};
++}
++
++function json(value: unknown): string {
++	return `${JSON.stringify(value, undefined, 2)}\n`;
++}
++
++async function writeManifest(
++	outputDirectory: string,
++	manifest: ExportManifest
++): Promise<void> {
++	const temporaryFile = join(outputDirectory, 'manifest.json.tmp');
++	await writeFile(temporaryFile, json(manifest), { flag: 'wx', mode: 0o600 });
++	await rename(temporaryFile, join(outputDirectory, 'manifest.json'));
++}
++
++export async function exportPuzzlehunts(
++	outputDirectory: string,
++	dependencies: ExportDependencies
++): Promise<ExportManifest> {
++	// Never overwrite an earlier export. An interrupted run retains complete:false.
++	await mkdir(outputDirectory, { mode: 0o700 });
++	const manifest: ExportManifest = {
++		format: 'belle-puzzlehunt-export',
++		schemaVersion: 1,
++		exportId: randomUUID(),
++		startedAt: new Date().toISOString(),
++		status: 'running',
++		complete: false,
++		guildDiscoveryComplete: false,
++		source: {
++			discordBotId: dependencies.botId,
++			fluid: dependencies.fluidSource,
++		},
++		counts: { discovered: 0, exported: 0, noHunt: 0, failed: 0 },
++		guilds: [],
++		failures: [],
++	};
++	await writeManifest(outputDirectory, manifest);
++	let stage: FailureStage = 'authentication';
++	try {
++		await verifyBot(dependencies.discord, dependencies.botId);
++		stage = 'list-guilds';
++		for await (const guild of listGuilds(dependencies.discord)) {
++			const outcome = await exportGuild(
++				guild,
++				outputDirectory,
++				manifest.exportId,
++				dependencies
++			);
++			manifest.guilds.push(outcome);
++			manifest.counts.discovered++;
++			if (outcome.status === 'exported') {
++				manifest.counts.exported++;
++			} else if (outcome.status === 'no-hunt') {
++				manifest.counts.noHunt++;
++			} else {
++				manifest.counts.failed++;
++			}
++			stage = 'write-manifest';
++			await writeManifest(outputDirectory, manifest);
++			stage = 'list-guilds';
++		}
++		manifest.guildDiscoveryComplete = true;
++	} catch (error) {
++		manifest.failures.push(failure(error, stage));
++	}
++	manifest.finishedAt = new Date().toISOString();
++	manifest.status = 'finished';
++	manifest.complete =
++		manifest.guildDiscoveryComplete &&
++		manifest.counts.failed === 0 &&
++		manifest.failures.length === 0;
++	await writeManifest(outputDirectory, manifest);
++	return manifest;
++}
++
++async function exportGuild(
++	guild: ExportGuild,
++	outputDirectory: string,
++	exportId: string,
++	dependencies: ExportDependencies
++): Promise<GuildOutcome> {
++	const outcome: GuildOutcome = { guild, status: 'failed' };
++	let stage: FailureStage = 'discover-hunt';
++	try {
++		const discovery = await discoverHunt(
++			dependencies.discord,
++			guild.id,
++			dependencies.botId
++		);
++		if (discovery.status === 'no-hunt') {
++			return { guild, status: 'no-hunt' };
++		}
++		outcome.metadata = discovery.metadata;
++		outcome.adminMessage = discovery.adminMessage;
++		stage = 'load-document';
++		const snapshot = await dependencies.loadSnapshot(
++			discovery.metadata.fluidFileId
++		);
++		if (snapshot.state.guildId !== guild.id) {
++			throw new Error(
++				`Document guildId ${snapshot.state.guildId} does not match Discord guild ${guild.id}.`
++			);
++		}
++		stage = 'verify-context';
++		await verifyHuntContext(dependencies.discord, discovery.adminMessage);
++		stage = 'write-snapshot';
++		const file = `${guild.id}.json`;
++		await writeFile(
++			join(outputDirectory, file),
++			json({
++				format: 'belle-puzzlehunt-export',
++				schemaVersion: 1,
++				exportId,
++				capturedAt: snapshot.capturedAt,
++				source: {
++					guild,
++					fluid: {
++						...dependencies.fluidSource,
++						documentId: discovery.metadata.fluidFileId,
++						model: '@fluid-experimental/tree',
++						writeFormat: '0.1.1',
++					},
++					adminMessage: discovery.adminMessage,
++				},
++				metadata: discovery.metadata,
++				state: snapshot.state,
++			}),
++			{ flag: 'wx', mode: 0o600 }
++		);
++		outcome.status = 'exported';
++		outcome.file = file;
++	} catch (error) {
++		outcome.failure = failure(error, stage);
++	}
++	return outcome;
++}
+diff --git a/packages/bot/src/export/fluid.ts b/packages/bot/src/export/fluid.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c6fc57aa857d3066d7921a1713c7898a5797b5f
+--- /dev/null
++++ b/packages/bot/src/export/fluid.ts
+@@ -0,0 +1,128 @@
++import {
++	loadExistingPuzzlehunt,
++	snapshotPuzzlehunt,
++} from '@belle-puzzles/puzzlehunt-model';
++import { RouterliciousDocumentServiceFactory } from '@fluidframework/routerlicious-driver';
++import {
++	makeFluidClient,
++	makeReadOnlyFluidConnection,
++} from '../fluid/client.js';
++import type { LoadedSnapshot } from './exporter.js';
++
++export async function loadSnapshot(
++	documentId: string,
++	timeoutMs = 120_000
++): Promise<LoadedSnapshot> {
++	const controller = new AbortController();
++	let timer: ReturnType<typeof setTimeout>;
++	const timeout = new Promise<never>((_, reject) => {
++		timer = setTimeout(() => {
++			controller.abort();
++			reject(
++				new Error(
++					`Loading/catching up document timed out after ${timeoutMs}ms.`
++				)
++			);
++		}, timeoutMs);
++	});
++	const loading = loadExistingPuzzlehunt(
++		makeFluidClient({ readOnly: true }),
++		documentId,
++		{
++			signal: controller.signal,
++			catchUp: async (container) => {
++				if (container.resolvedUrl === undefined) {
++					throw new Error(
++						'The loaded document has no resolved source URL.'
++					);
++				}
++				const connection = makeReadOnlyFluidConnection();
++				const remote = connection.type === 'remote';
++				const factory = new RouterliciousDocumentServiceFactory(
++					connection.tokenProvider,
++					{
++						enableWholeSummaryUpload: remote,
++						enableDiscovery: remote,
++					}
++				);
++				const service = await factory.createDocumentService(
++					container.resolvedUrl
++				);
++				try {
++					// The old catch-up helper can return before storage prefetch
++					// finishes on read connections without a checkpoint. Establish
++					// a durable op fence without submitting an op to the document.
++					const delta = container.deltaManager;
++					let target = delta.lastSequenceNumber;
++					const storage = await service.connectToDeltaStorage();
++					const stream = storage.fetchMessages(
++						target + 1,
++						undefined,
++						controller.signal,
++						false,
++						'belle-export'
++					);
++					while (true) {
++						const batch = await stream.read();
++						if (batch.done === true) {
++							break;
++						}
++						for (const op of batch.value) {
++							target = Math.max(target, op.sequenceNumber);
++						}
++					}
++					await new Promise<void>((resolve, reject) => {
++						const cleanup = () => {
++							delta.off('op', check);
++							container.off('closed', closed);
++						};
++						const closed = () => {
++							cleanup();
++							reject(
++								new Error(
++									'Document closed before reaching the export op fence.'
++								)
++							);
++						};
++						const check = () => {
++							if (container.closed) {
++								closed();
++							} else if (delta.lastSequenceNumber >= target) {
++								cleanup();
++								resolve();
++							}
++						};
++						delta.on('op', check);
++						container.on('closed', closed);
++						check();
++					});
++				} finally {
++					service.dispose();
++				}
++			},
++		}
++	).then(({ puzzlehunt, container, disposer }) => {
++		try {
++			controller.signal.throwIfAborted();
++			if (container.disposed) {
++				throw new Error(
++					'Document was disposed before snapshot capture.'
++				);
++			}
++			const state = snapshotPuzzlehunt(puzzlehunt);
++			if (container.isDirty) {
++				throw new Error(
++					'Read-only export unexpectedly dirtied the Fluid container.'
++				);
++			}
++			return { capturedAt: new Date().toISOString(), state };
++		} finally {
++			disposer.dispose();
++		}
++	});
++	try {
++		return await Promise.race([loading, timeout]);
++	} finally {
++		clearTimeout(timer);
++	}
++}
+diff --git a/packages/bot/src/fluid/client.ts b/packages/bot/src/fluid/client.ts
+index 9896abb5a7b31553d3efc3c35b95dc13f0acaaa0..38078a88f288fb36f4ab6e7c63236d49270d231a 100644
+--- a/packages/bot/src/fluid/client.ts
++++ b/packages/bot/src/fluid/client.ts
+@@ -8,0 +9 @@ import { InsecureTokenProvider } from '@fluidframework/test-client-utils';
++import { ScopeType } from '@fluidframework/protocol-definitions';
+@@ -38 +39 @@ const remoteConnection: AzureRemoteConnectionConfig = {
+-export const makeFluidClient = () => {
++export const makeFluidClient = (options: { readOnly?: boolean } = {}) => {
+@@ -40 +41,5 @@ export const makeFluidClient = () => {
+-		connection: useLocalService ? localConnection : remoteConnection,
++		connection: options.readOnly
++			? makeReadOnlyFluidConnection()
++			: useLocalService
++			? localConnection
++			: remoteConnection,
+@@ -51,0 +57,16 @@ export const makeFluidClient = () => {
++
++export function makeReadOnlyFluidConnection() {
++	const connection = useLocalService ? localConnection : remoteConnection;
++	const exportUser: IUser & AzureUser = {
++		id: 'belle-exporter',
++		name: 'belle-exporter',
++	};
++	return {
++		...connection,
++		tokenProvider: new InsecureTokenProvider(
++			useLocalService ? '' : process.env.FLUID_PRIMARY_KEY,
++			exportUser,
++			[ScopeType.DocRead]
++		),
++	};
++}
+diff --git a/packages/bot/src/test/export-fluid.spec.ts b/packages/bot/src/test/export-fluid.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe1a35365d8f6c03701390686ab69a7d3ab62797
+--- /dev/null
++++ b/packages/bot/src/test/export-fluid.spec.ts
+@@ -0,0 +1,198 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import {
++	Change,
++	SharedTree,
++	StablePlace,
++	TraitLabel,
++} from '@fluid-experimental/tree';
++import {
++	createNewPuzzlehunt,
++	loadExistingPuzzlehunt,
++	snapshotPuzzlehunt,
++} from '@belle-puzzles/puzzlehunt-model';
++import {
++	makeFluidClient,
++	makeReadOnlyFluidConnection,
++} from '../fluid/client.js';
++import * as fluidClient from '../fluid/client.js';
++import { loadSnapshot } from '../export/fluid.js';
++
++describe('read-only Fluid export against the local relay', () => {
++	const disposers: { dispose: () => void }[] = [];
++
++	afterEach(() => {
++		disposers.splice(0).forEach((disposer) => disposer.dispose());
++		vi.restoreAllMocks();
++	});
++
++	it('uses read-only tokens without document or summarizer write permissions', async () => {
++		const connection = makeReadOnlyFluidConnection();
++		const { jwt } = await connection.tokenProvider.fetchStorageToken(
++			'local',
++			'example'
++		);
++		const claims = JSON.parse(
++			Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8')
++		);
++		expect(claims.scopes).toEqual(['doc:read']);
++	});
++
++	it('catches up unsummarized operations and preserves nested order, identity and every logical field', async () => {
++		expect(process.env.USE_LOCAL_SERVICE).toBeTruthy();
++		const created = await createNewPuzzlehunt(makeFluidClient(), '1', {
++			puzzleAdd: '10',
++			puzzleSolve: '11',
++			puzzleStatusUpdate: '12',
++		});
++		disposers.push(created.disposer);
++		const { puzzlehunt: hunt, container, id } = created;
++		const first = hunt.addRound('First', 'first-url');
++		const second = hunt.addRound('Second', '');
++		const puzzle = hunt.addPuzzle('Puzzle', 'puzzle-url', first);
++		const nested = hunt.addRound('Nested', 'nested-url', first);
++		hunt.addPuzzle('Absent optional fields', '', nested);
++		hunt.augmentWithDiscord(first, {
++			channel: '13',
++			role: '14',
++			indexChannel: '15',
++		});
++		hunt.augmentWithDiscord(puzzle, { channel: '16', role: '17' });
++		hunt.augmentWithGoogleSheet(puzzle, '');
++		hunt.solve(puzzle.id, '');
++		const now = vi.spyOn(Date, 'now').mockReturnValue(0);
++		hunt.updateStatus(puzzle, '');
++		now.mockRestore();
++		// Partial associations can exist between integration updates and must not disappear.
++		const tree = container.initialObjects.hunt as SharedTree;
++		tree.applyEdit(
++			...Change.insertTree(
++				{
++					definition: '13574b71-cd65-4672-98bd-e0c045f04f6a',
++					payload: '18',
++				},
++				StablePlace.atEndOf({
++					parent: second.id,
++					label: 'channelId' as TraitLabel,
++				})
++			)
++		);
++		if (container.isDirty) {
++			await new Promise<void>((resolve) =>
++				container.once('saved', resolve)
++			);
++		}
++		const expected = snapshotPuzzlehunt(hunt);
++		const changes = vi.fn();
++		hunt.on('viewChange', changes);
++		const editCount = tree.edits.length;
++		const exported = await loadSnapshot(id);
++		expect(exported.state).toEqual(expected);
++		expect(exported.state.rootIds).toEqual([
++			tree.convertToStableNodeId(first.id),
++			tree.convertToStableNodeId(second.id),
++		]);
++		const [round, exportedPuzzle, subround, absent, partial] =
++			exported.state.nodes;
++		expect(round).toMatchObject({
++			type: 'round',
++			childIds: [exportedPuzzle.id, subround.id],
++			discordInfo: {
++				channelId: '13',
++				roleId: '14',
++				indexChannelId: '15',
++			},
++		});
++		expect(exportedPuzzle).toEqual({
++			id: tree.convertToStableNodeId(puzzle.id),
++			parentId: round.id,
++			type: 'puzzle',
++			name: 'Puzzle',
++			url: 'puzzle-url',
++			discordInfo: { channelId: '16', roleId: '17' },
++			sheetId: '',
++			answer: '',
++			status: '',
++			lastStatusUpdate: 0,
++		});
++		expect(subround).toMatchObject({
++			type: 'round',
++			childIds: [absent.id],
++			parentId: round.id,
++		});
++		expect(absent).not.toHaveProperty('answer');
++		expect(absent).not.toHaveProperty('status');
++		expect(absent).not.toHaveProperty('lastStatusUpdate');
++		expect(absent).not.toHaveProperty('sheetId');
++		expect(partial).toMatchObject({ discordInfo: { channelId: '18' } });
++		expect(JSON.parse(JSON.stringify(exported.state))).toEqual(
++			exported.state
++		);
++		expect(tree.edits.length).toBe(editCount);
++		expect(changes).not.toHaveBeenCalled();
++		expect(container.isDirty).toBe(false);
++
++		const fresh = await loadSnapshot(id);
++		expect(fresh.state).toEqual(expected);
++	});
++
++	it('exports an empty document without inventing optional logging configuration', async () => {
++		const created = await createNewPuzzlehunt(makeFluidClient(), '2');
++		disposers.push(created.disposer);
++		const result = await loadSnapshot(created.id);
++		expect(result.state).toEqual({ guildId: '2', rootIds: [], nodes: [] });
++	});
++
++	it('rejects an already-aborted load before opening the document', async () => {
++		const client = makeFluidClient({ readOnly: true });
++		const get = vi.spyOn(client, 'getContainer');
++		const controller = new AbortController();
++		controller.abort();
++		await expect(
++			loadExistingPuzzlehunt(client, 'unused', {
++				signal: controller.signal,
++			})
++		).rejects.toThrow();
++		expect(get).not.toHaveBeenCalled();
++	});
++
++	it('disposes the loaded container when additional catch-up fails', async () => {
++		const created = await createNewPuzzlehunt(makeFluidClient(), '3');
++		disposers.push(created.disposer);
++		let closed: boolean;
++		await expect(
++			loadExistingPuzzlehunt(
++				makeFluidClient({ readOnly: true }),
++				created.id,
++				{
++					catchUp: async (container) => {
++						container.once('closed', () => {
++							closed = true;
++						});
++						throw new Error('Delta storage unavailable');
++					},
++				}
++			)
++		).rejects.toThrow('Delta storage unavailable');
++		expect(closed).toBe(true);
++	});
++
++	it('fails a timed-out load and disposes a container that arrives afterward', async () => {
++		const created = await createNewPuzzlehunt(makeFluidClient(), '4');
++		disposers.push(created.disposer);
++		const client = makeFluidClient({ readOnly: true });
++		const originalGet = client.getContainer.bind(client);
++		let closed = false;
++		vi.spyOn(client, 'getContainer').mockImplementation(async (...args) => {
++			const result = await originalGet(...args);
++			const dispose = result.container.dispose.bind(result.container);
++			vi.spyOn(result.container, 'dispose').mockImplementation(() => {
++				closed = true;
++				dispose();
++			});
++			return result;
++		});
++		vi.spyOn(fluidClient, 'makeFluidClient').mockReturnValue(client);
++		await expect(loadSnapshot(created.id, 1)).rejects.toThrow('timed out');
++		await vi.waitFor(() => expect(closed).toBe(true));
++	});
++});
+diff --git a/packages/bot/src/test/export.spec.ts b/packages/bot/src/test/export.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..13844bf1ce32d032bd453a204b635aea4540ce2c
+--- /dev/null
++++ b/packages/bot/src/test/export.spec.ts
+@@ -0,0 +1,393 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { ChannelType, Routes, type APIMessage } from 'discord.js';
++import {
++	discoverHunt,
++	listGuilds,
++	parseHuntMetadata,
++	type DiscordReader,
++} from '../export/discord.js';
++import {
++	exportPuzzlehunts,
++	type ExportDependencies,
++	type ExportManifest,
++} from '../export/exporter.js';
++
++const botId = '99';
++const metadata = {
++	name: 'Example hunt',
++	fluidFileId: 'document-1',
++	googleFolderId: 'folder-1',
++	indexId: '21',
++	allPuzzlesRoleId: '22',
++	extraConfig: { preserved: true },
++};
++const message: Pick<
++	APIMessage,
++	'id' | 'channel_id' | 'pinned' | 'content' | 'edited_timestamp'
++> & { author: { id: string } } = {
++	id: '30',
++	channel_id: '20',
++	author: { id: botId },
++	pinned: true,
++	content: JSON.stringify(metadata),
++	edited_timestamp: null,
++};
++const pin = { pinned_at: '2026-01-02T03:04:05.000Z', message };
++const adminChannel = {
++	id: '20',
++	name: 'belle-bot-admin',
++	type: ChannelType.GuildText,
++};
++
++function fakeDiscord(
++	handle: (
++		route: `/${string}`,
++		query: URLSearchParams
++	) => unknown | Promise<unknown>
++): DiscordReader {
++	return {
++		get: vi.fn(async (route, options) => {
++			if (route === Routes.user('@me')) {
++				return { id: botId, bot: true };
++			}
++			return handle(route, options?.query ?? new URLSearchParams());
++		}),
++	};
++}
++
++function defaultDiscord(): DiscordReader {
++	return fakeDiscord((route) => {
++		switch (route) {
++			case Routes.userGuilds():
++				return [
++					{ id: '1', name: 'Has hunt' },
++					{ id: '2', name: 'No hunt' },
++				];
++			case Routes.guildChannels('1'):
++				return [adminChannel];
++			case Routes.guildChannels('2'):
++				return [];
++			case Routes.channelMessagesPins('20'):
++				return { items: [pin], has_more: false };
++			case Routes.channelMessage('20', '30'):
++				return message;
++			default:
++				throw new Error(`Unexpected Discord read: ${route}`);
++		}
++	});
++}
++
++describe('hunt export inventory', () => {
++	let parent: string;
++	let output: string;
++	let dependencies: ExportDependencies;
++
++	beforeEach(async () => {
++		parent = await mkdtemp(join(tmpdir(), 'belle-export-test-'));
++		output = join(parent, 'snapshot');
++		dependencies = {
++			botId,
++			discord: defaultDiscord(),
++			fluidSource: { endpoint: 'http://localhost:7070' },
++			loadSnapshot: vi.fn(async () => ({
++				capturedAt: '2026-01-02T03:04:06.000Z',
++				state: { guildId: '1', rootIds: [], nodes: [] },
++			})),
++		};
++	});
++
++	afterEach(async () => {
++		await rm(parent, { recursive: true, force: true });
++	});
++
++	it('writes versioned state, pinned configuration and a complete all-guild manifest', async () => {
++		const manifest = await exportPuzzlehunts(output, dependencies);
++		expect(manifest.complete).toBe(true);
++		expect(manifest.guildDiscoveryComplete).toBe(true);
++		expect(manifest.counts).toEqual({
++			discovered: 2,
++			exported: 1,
++			noHunt: 1,
++			failed: 0,
++		});
++		expect(manifest.guilds.map((guild) => guild.status)).toEqual([
++			'exported',
++			'no-hunt',
++		]);
++		expect(
++			JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8'))
++		).toEqual(manifest);
++		const exported = JSON.parse(
++			await readFile(join(output, '1.json'), 'utf8')
++		);
++		expect(exported).toMatchObject({
++			format: 'belle-puzzlehunt-export',
++			schemaVersion: 1,
++			exportId: manifest.exportId,
++			capturedAt: '2026-01-02T03:04:06.000Z',
++			metadata,
++			source: {
++				guild: { id: '1', name: 'Has hunt' },
++				fluid: {
++					documentId: 'document-1',
++					model: '@fluid-experimental/tree',
++					writeFormat: '0.1.1',
++				},
++				adminMessage: {
++					channelId: '20',
++					messageId: '30',
++					authorId: botId,
++					content: message.content,
++					editedAt: null,
++				},
++			},
++			state: { guildId: '1', rootIds: [], nodes: [] },
++		});
++		expect(await readdir(output)).toEqual(['1.json', 'manifest.json']);
++	});
++
++	it('persists an incomplete manifest before loading any documents', async () => {
++		dependencies.loadSnapshot = async () => {
++			const manifest: ExportManifest = JSON.parse(
++				await readFile(join(output, 'manifest.json'), 'utf8')
++			);
++			expect(manifest.status).toBe('running');
++			expect(manifest.complete).toBe(false);
++			throw new Error('Document unavailable');
++		};
++		const manifest = await exportPuzzlehunts(output, dependencies);
++		expect(manifest.complete).toBe(false);
++		expect(manifest.guildDiscoveryComplete).toBe(true);
++		expect(manifest.counts).toEqual({
++			discovered: 2,
++			exported: 0,
++			noHunt: 1,
++			failed: 1,
++		});
++		expect(manifest.guilds[0]).toMatchObject({
++			status: 'failed',
++			metadata,
++			failure: {
++				stage: 'load-document',
++				message: 'Document unavailable',
++			},
++		});
++		expect(await readdir(output)).toEqual(['manifest.json']);
++	});
++
++	it('does not overwrite even an empty existing export directory', async () => {
++		await exportPuzzlehunts(output, dependencies);
++		const previous = await readFile(join(output, 'manifest.json'), 'utf8');
++		const unusedDiscord = fakeDiscord(() => {
++			throw new Error('Must not access Discord');
++		});
++		await expect(
++			exportPuzzlehunts(output, {
++				...dependencies,
++				discord: unusedDiscord,
++			})
++		).rejects.toMatchObject({ code: 'EEXIST' });
++		expect(unusedDiscord.get).not.toHaveBeenCalled();
++		expect(await readFile(join(output, 'manifest.json'), 'utf8')).toBe(
++			previous
++		);
++	});
++
++	it('marks authentication and guild-list failures incomplete, not zero-guild success', async () => {
++		dependencies.discord = {
++			get: vi.fn(async () => ({ id: '98', bot: true })),
++		};
++		let manifest = await exportPuzzlehunts(output, dependencies);
++		expect(manifest.complete).toBe(false);
++		expect(manifest.failures[0].stage).toBe('authentication');
++		output = join(parent, 'list-failure');
++		dependencies.discord = fakeDiscord(() => {
++			throw new Error('Guild discovery unavailable');
++		});
++		manifest = await exportPuzzlehunts(output, dependencies);
++		expect(manifest.complete).toBe(false);
++		expect(manifest.guildDiscoveryComplete).toBe(false);
++		expect(manifest.failures).toEqual([
++			{ stage: 'list-guilds', message: 'Guild discovery unavailable' },
++		]);
++	});
++
++	it.each(['permission', 'context-change', 'guild-mismatch'])(
++		'reports %s failures and continues inventorying other guilds',
++		async (scenario) => {
++			const discord = defaultDiscord();
++			dependencies.discord = {
++				get: async (route, options) => {
++					if (
++						scenario === 'permission' &&
++						route === Routes.guildChannels('1')
++					) {
++						throw new Error('Missing Access');
++					}
++					if (
++						scenario === 'context-change' &&
++						route === Routes.channelMessage('20', '30')
++					) {
++						return { ...message, content: '{}' };
++					}
++					return discord.get(route, options);
++				},
++			};
++			if (scenario === 'guild-mismatch') {
++				dependencies.loadSnapshot = async () => ({
++					capturedAt: new Date().toISOString(),
++					state: { guildId: 'another-guild', rootIds: [], nodes: [] },
++				});
++			}
++			const manifest = await exportPuzzlehunts(output, dependencies);
++			expect(manifest.complete).toBe(false);
++			expect(manifest.guilds.map((guild) => guild.status)).toEqual([
++				'failed',
++				'no-hunt',
++			]);
++			expect(manifest.guilds[0].failure.stage).toBe(
++				scenario === 'permission'
++					? 'discover-hunt'
++					: scenario === 'context-change'
++					? 'verify-context'
++					: 'load-document'
++			);
++			expect(await readdir(output)).toEqual(['manifest.json']);
++		}
++	);
++
++	it('preserves partial inventory if a later guild page cannot be fetched', async () => {
++		dependencies.discord = fakeDiscord((route, query) => {
++			if (route !== Routes.userGuilds()) {
++				return [];
++			}
++			if (query.has('after')) {
++				throw new Error('Second guild page failed');
++			}
++			return Array.from({ length: 200 }, (_, i) => ({
++				id: `${i + 1}`,
++				name: `Guild ${i + 1}`,
++			}));
++		});
++		const manifest = await exportPuzzlehunts(output, dependencies);
++		expect(manifest.counts).toEqual({
++			discovered: 200,
++			noHunt: 200,
++			exported: 0,
++			failed: 0,
++		});
++		expect(manifest.complete).toBe(false);
++		expect(manifest.guildDiscoveryComplete).toBe(false);
++		expect(manifest.failures[0]).toEqual({
++			stage: 'list-guilds',
++			message: 'Second guild page failed',
++		});
++	});
++});
++
++describe('read-only Discord discovery', () => {
++	it('enumerates guild membership beyond the 200-guild page limit', async () => {
++		const discord = fakeDiscord((route, query) => {
++			expect(route).toBe(Routes.userGuilds());
++			expect(query.get('limit')).toBe('200');
++			return query.has('after')
++				? [{ id: '201', name: 'Last guild' }]
++				: Array.from({ length: 200 }, (_, i) => ({
++						id: `${i + 1}`,
++						name: `Guild ${i + 1}`,
++				  }));
++		});
++		const guilds = [];
++		for await (const guild of listGuilds(discord)) {
++			guilds.push(guild);
++		}
++		expect(guilds).toHaveLength(201);
++		expect(guilds[200].id).toBe('201');
++		expect(discord.get).toHaveBeenLastCalledWith(Routes.userGuilds(), {
++			query: new URLSearchParams({ limit: '200', after: '200' }),
++		});
++	});
++
++	it('searches all pinned-message pages, ignoring other authors', async () => {
++		const discord = fakeDiscord((route, query) => {
++			if (route === Routes.guildChannels('1')) {
++				return [adminChannel];
++			}
++			expect(route).toBe(Routes.channelMessagesPins('20'));
++			if (!query.has('before')) {
++				return {
++					items: [
++						{
++							...pin,
++							message: { ...message, author: { id: '98' } },
++						},
++					],
++					has_more: true,
++				};
++			}
++			expect(query.get('before')).toBe(pin.pinned_at);
++			return {
++				items: [{ ...pin, pinned_at: '2026-01-01T00:00:00.000Z' }],
++				has_more: false,
++			};
++		});
++		expect(await discoverHunt(discord, '1', botId)).toMatchObject({
++			status: 'found',
++			metadata,
++			adminMessage: { messageId: '30' },
++		});
++	});
++
++	it.each([
++		'duplicate-channel',
++		'missing-pin',
++		'duplicate-pin',
++		'bad-json',
++		'nonadvancing-pins',
++	])('rejects ambiguous/incomplete discovery: %s', async (scenario) => {
++		const discord = fakeDiscord((route) => {
++			if (route === Routes.guildChannels('1')) {
++				return scenario === 'duplicate-channel'
++					? [adminChannel, { ...adminChannel, id: '21' }]
++					: [adminChannel];
++			}
++			return {
++				items:
++					scenario === 'missing-pin'
++						? []
++						: scenario === 'duplicate-pin'
++						? [pin, { ...pin, message: { ...message, id: '31' } }]
++						: scenario === 'bad-json'
++						? [
++								{
++									...pin,
++									message: {
++										...message,
++										content: 'not JSON',
++									},
++								},
++						  ]
++						: [pin],
++				has_more: scenario === 'nonadvancing-pins',
++			};
++		});
++		await expect(discoverHunt(discord, '1', botId)).rejects.toThrow();
++	});
++
++	it('preserves optional-field absence, empty values and additional configuration', () => {
++		expect(parseHuntMetadata(JSON.stringify(metadata))).toEqual(metadata);
++		const minimal = parseHuntMetadata(
++			'{"name":"","fluidFileId":"id","indexId":""}'
++		);
++		expect(minimal).toEqual({ name: '', fluidFileId: 'id', indexId: '' });
++		expect(minimal).not.toHaveProperty('googleFolderId');
++		expect(() =>
++			parseHuntMetadata(
++				'{"name":"hunt","fluidFileId":"id","indexId":null}'
++			)
++		).toThrow();
++	});
++});
+diff --git a/packages/puzzlehunt-model/README.md b/packages/puzzlehunt-model/README.md
+index 6542195c9f03b86c9a8088bd4044bb28bcfceaae..92b52ad4e253d41e6629044948756aa12082ecf8 100644
+--- a/packages/puzzlehunt-model/README.md
++++ b/packages/puzzlehunt-model/README.md
+@@ -4,0 +5,15 @@ This package hosts the document model for a puzzlehunt.
++## Read-only snapshots
++
++`snapshotPuzzlehunt(hunt)` synchronously materializes the current tree view and
++guild settings as plain JSON-compatible data, including stable SharedTree node
++IDs, ordered relationships, and present optional fields. It does not copy into
++another document or retain editing history.
++
++`loadExistingPuzzlehunt(client, id, { signal, catchUp })` optionally accepts
++cancellation and an additional asynchronous catch-up fence before constructing
++the model. Failed/cancelled loads dispose the container. Callers must still dispose
++successful loads. The legacy Fluid catch-up helper alone does not guarantee
++storage prefetch is complete for read connections without server checkpoints;
++the [standalone exporter](../bot/README.md#exporting-puzzlehunt-data) supplies a
++delta-storage fence for those connections.
++
+diff --git a/packages/puzzlehunt-model/package.json b/packages/puzzlehunt-model/package.json
+index 67da4621a984b154b57c75e43d9127556fd3f923..7864c415475c9abaccd30fa0d827432dc3f6c56f 100644
+--- a/packages/puzzlehunt-model/package.json
++++ b/packages/puzzlehunt-model/package.json
+@@ -25,0 +26 @@
++		"@fluidframework/container-definitions": "^1.4.0",
+diff --git a/packages/puzzlehunt-model/src/puzzlehunt.ts b/packages/puzzlehunt-model/src/puzzlehunt.ts
+index d7f04efcf87949ff8695e76ebdc4ff1cd59fbfc2..9232785ea1752152df3484b0fc4d5c17a6d0d2a9 100644
+--- a/packages/puzzlehunt-model/src/puzzlehunt.ts
++++ b/packages/puzzlehunt-model/src/puzzlehunt.ts
+@@ -24,0 +25 @@ import { IEvent } from '@fluidframework/common-definitions';
++import type { IContainer } from '@fluidframework/container-definitions';
+@@ -106 +107,5 @@ export const loadExistingPuzzlehunt = async (
+-	id: string
++	id: string,
++	options: {
++		signal?: AbortSignal;
++		catchUp?: (container: IContainer) => Promise<void>;
++	} = {}
+@@ -107,0 +113 @@ export const loadExistingPuzzlehunt = async (
++	options.signal?.throwIfAborted();
+@@ -109,7 +115,22 @@ export const loadExistingPuzzlehunt = async (
+-	await waitContainerToCatchUp((container as any).container);
+-	return {
+-		puzzlehunt: new Puzzlehunt(container),
+-		disposer: container,
+-		id,
+-		container,
+-	};
++	const abort = () => container.dispose();
++	options.signal?.addEventListener('abort', abort, { once: true });
++	try {
++		options.signal?.throwIfAborted();
++		const loaderContainer = (
++			container as IFluidContainer & { container: IContainer }
++		).container;
++		await waitContainerToCatchUp(loaderContainer);
++		await options.catchUp?.(loaderContainer);
++		options.signal?.throwIfAborted();
++		return {
++			puzzlehunt: new Puzzlehunt(container),
++			disposer: container,
++			id,
++			container,
++		};
++	} catch (error) {
++		container.dispose();
++		throw error;
++	} finally {
++		options.signal?.removeEventListener('abort', abort);
++	}
+@@ -117,0 +139,33 @@ export const loadExistingPuzzlehunt = async (
++export interface PuzzlehuntSnapshot {
++	guildId: string;
++	loggingChannelIds?: LoggingChannelIds;
++	rootIds: string[];
++	nodes: PuzzlehuntSnapshotNode[];
++}
++
++export type PuzzlehuntSnapshotNode = {
++	// Stable SharedTree identifiers, not session-local compressed NodeIds.
++	id: string;
++	parentId?: string;
++	name: string;
++	url: string;
++	discordInfo?: Partial<DiscordAssociation>;
++} & (
++	| { type: 'round'; childIds: string[] }
++	| {
++			type: 'puzzle';
++			sheetId?: string;
++			answer?: string;
++			status?: string;
++			lastStatusUpdate?: number;
++	  }
++);
++
++export function snapshotPuzzlehunt(hunt: IPuzzlehunt): PuzzlehuntSnapshot {
++	assert(
++		hunt instanceof Puzzlehunt,
++		'Snapshotting requires the tree-based Puzzlehunt implementation.'
++	);
++	return hunt.snapshot();
++}
++
+@@ -803,0 +858,96 @@ class Puzzlehunt
++
++	public snapshot(): PuzzlehuntSnapshot {
++		// Materialize all fields from one immutable view in one synchronous turn.
++		const view = this.checkout.currentView;
++		const nodes: PuzzlehuntSnapshotNode[] = [];
++		const stableId = (id: NodeId) => this.hunt.convertToStableNodeId(id);
++		const visit = (id: NodeId, parentId?: string): string => {
++			const handle = new TreeNodeHandle(view, id);
++			const readString = (label: TraitLabel): string | undefined => {
++				const value = readOptional(handle.traits[label]);
++				return value?.payload === undefined
++					? undefined
++					: str(value.payload);
++			};
++			const nodeId = stableId(id);
++			const channelId = readString(traitLabels.channelId);
++			const roleId = readString(traitLabels.roleId);
++			const indexChannelId = readString(traitLabels.indexChannelId);
++			const discordInfo =
++				channelId === undefined &&
++				roleId === undefined &&
++				indexChannelId === undefined
++					? undefined
++					: {
++							...(channelId === undefined ? {} : { channelId }),
++							...(roleId === undefined ? {} : { roleId }),
++							...(indexChannelId === undefined
++								? {}
++								: { indexChannelId }),
++					  };
++			const common = {
++				id: nodeId,
++				...(parentId === undefined ? {} : { parentId }),
++				name: str(readCell(handle.traits.name).payload),
++				url: str(readCell(handle.traits.url).payload),
++				...(discordInfo === undefined ? {} : { discordInfo }),
++			};
++			if (handle.definition === roundDef) {
++				const node: PuzzlehuntSnapshotNode = {
++					...common,
++					type: 'round',
++					childIds: [],
++				};
++				nodes.push(node);
++				node.childIds = (handle.traits.children ?? []).map((child) =>
++					visit(child.identifier, nodeId)
++				);
++			} else {
++				assert(
++					handle.definition === puzzleDef,
++					'Snapshot encountered an unexpected node in hunt children.'
++				);
++				assert(
++					!handle.traits.children?.length,
++					'Puzzle nodes should not contain hunt children.'
++				);
++				const node: PuzzlehuntSnapshotNode = {
++					...common,
++					type: 'puzzle',
++				};
++				for (const label of ['sheetId', 'answer', 'status'] as const) {
++					const value = readString(traitLabels[label]);
++					if (value !== undefined) {
++						node[label] = value;
++					}
++				}
++				const timestamp = readOptional(
++					handle.traits.lastStatusUpdate
++				)?.payload;
++				if (timestamp !== undefined) {
++					assert(
++						typeof timestamp === 'number' &&
++							Number.isFinite(timestamp),
++						'lastStatusUpdate should be a finite number.'
++					);
++					node.lastStatusUpdate = timestamp;
++				}
++				nodes.push(node);
++			}
++			return nodeId;
++		};
++		const guildId = this.guildId;
++		const loggingChannelIds = this.loggingChannelIds;
++		const root = new TreeNodeHandle(view, view.root);
++		const rootIds = (root.traits.children ?? []).map((child) =>
++			visit(child.identifier)
++		);
++		return {
++			guildId,
++			...(loggingChannelIds === undefined
++				? {}
++				: { loggingChannelIds: { ...loggingChannelIds } }),
++			rootIds,
++			nodes,
++		};
++	}
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index c0127b229b40e6d55c72e070f4d6869d75532a06..344453b9ee036c83c1b73edbc0f83031b5e84475 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -40,0 +41,6 @@ importers:
++      '@fluidframework/protocol-definitions':
++        specifier: ^1.2.0
++        version: 1.2.0
++      '@fluidframework/routerlicious-driver':
++        specifier: ^1.4.0
++        version: 1.4.0(debug@4.4.3)
+@@ -125,0 +132,3 @@ importers:
++      '@fluidframework/container-definitions':
++        specifier: ^1.4.0
++        version: 1.4.0
