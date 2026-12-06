@@ -13,22 +13,19 @@ import { configureStore } from '@reduxjs/toolkit';
 import { persistReducer } from 'redux-persist';
 import storage from 'redux-persist/lib/storage';
 import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom';
-import type { IPuzzlehuntSession } from '@belle-puzzles/puzzlehunt-model/model';
-import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
-import { loadExistingPuzzlehunt } from '@belle-puzzles/puzzlehunt-model/fluid';
 import {
 	applyHuntCommand,
 	snowflake,
 	type HuntCommandRequest,
 	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
-import type { PuzzlehuntDescriptor } from '@belle-puzzles/puzzlehunt-model/http';
+import {
+	parsePuzzlehuntDescriptor,
+	type PuzzlehuntDescriptor,
+} from '@belle-puzzles/puzzlehunt-model/http';
 import { Router } from '../../router';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
-import {
-	belleBotApi,
-	parsePuzzlehuntContext,
-} from '../../services/belleBotApi';
+import { belleBotApi } from '../../services/belleBotApi';
 import { discordApi } from '../../services/discordApi';
 import { swaApi } from '../../services/swaApi';
 import { rootReducer } from '../../store/reducer';
@@ -38,22 +35,12 @@ import { Puzzles } from './puzzles';
 import { HuntRoute } from './huntRoute';
 import { WorkspaceRoute } from './workspace';
 
-vi.hoisted(() => {
-	vi.stubEnv('VITE_BELLE_BOT_BASE_URL', 'http://localhost:3000');
-});
-
-vi.mock('./connection', () => ({ createClient: vi.fn(async () => ({})) }));
 vi.mock('../../loaders', () => ({
 	fetchLoginInfo: async () => null,
 	finishAuthReturn: async () => null,
 }));
-vi.mock('@belle-puzzles/puzzlehunt-model/fluid', () => ({
-	loadExistingPuzzlehunt: vi.fn(),
-}));
-vi.mock('../../fast', () => ({
-	Anchor: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-		<a {...props} />
-	),
+vi.mock('../../fast', async (original) => ({
+	Anchor: (await original<typeof import('../../fast')>()).Anchor,
 	Button: ({ appearance, ...props }) => <button {...props} />,
 	Card: (props: React.HTMLAttributes<HTMLDivElement>) => <div {...props} />,
 	Dialog: ({ modal, ...props }) => <div role="dialog" {...props} />,
@@ -98,8 +85,7 @@ const postgres: PuzzlehuntDescriptor = {
 	name: 'HTTP Hunt',
 	configuration,
 };
-const fluid: PuzzlehuntDescriptor = {
-	backend: 'fluid',
+const legacy = {
 	fluidFileId: 'fluid-file',
 	name: 'Fluid Hunt',
 	googleFolderId: 'folder',
@@ -108,7 +94,7 @@ const fluid: PuzzlehuntDescriptor = {
 };
 const localEnv = {
 	PROD: false,
-	MODE: 'local-postgres',
+	MODE: 'development',
 	VITE_BELLE_BOT_BASE_URL: 'http://localhost:3000',
 	VITE_BELLE_BOT_CLIENT_ID: '123456789012345678',
 	VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'http://localhost:3001',
@@ -191,23 +177,6 @@ function setToken(store: AppStore, value: string) {
 	);
 }
 
-function fluidSession(): IPuzzlehuntSession {
-	return {
-		puzzlehunt: new PuzzlehuntModel(
-			{
-				read: async () => snapshot(),
-				submit: async () => {
-					throw new Error('Unexpected Fluid transport call');
-				},
-			},
-			snapshot()
-		),
-		state: { status: 'open' },
-		close: vi.fn(),
-		subscribeLifecycle: vi.fn(() => () => {}),
-	};
-}
-
 function backend(
 	botOrigin = localEnv.VITE_BELLE_BOT_BASE_URL,
 	documentBase = localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL
@@ -257,6 +226,8 @@ function backend(
 			/^\/guilds\/\d+\/puzzlehunt$/.test(url.pathname)
 		)
 			return metadata();
+		if (url.href === 'https://discord.com/api/v10/users/@me')
+			return json({ id: 'user', username: 'Test user' });
 		const huntUrl = `${documentBase}/guilds/${state.guildId}/hunts/${state.huntId}`;
 		if (url.href === `${huntUrl}/changes`) {
 			return new Response(
@@ -346,6 +317,15 @@ function showSite(store: AppStore) {
 	};
 }
 
+function openPage(store: AppStore, path: string) {
+	window.history.replaceState(null, '', path);
+	return render(
+		<Provider store={store}>
+			<Router />
+		</Provider>
+	);
+}
+
 function edit(menu: string, placeholder?: string, value?: string) {
 	fireEvent.contextMenu(document.getElementById(`puzzle-obj-${puzzleId}`));
 	fireEvent.click(screen.getByText(menu));
@@ -357,7 +337,7 @@ function edit(menu: string, placeholder?: string, value?: string) {
 
 let store: AppStore;
 beforeEach(() => {
-	vi.stubEnv('MODE', 'local-postgres');
+	vi.stubEnv('MODE', 'development');
 	vi.stubEnv('PROD', false);
 	vi.stubEnv('VITE_BELLE_BOT_BASE_URL', localEnv.VITE_BELLE_BOT_BASE_URL);
 	vi.stubEnv('VITE_BELLE_BOT_CLIENT_ID', localEnv.VITE_BELLE_BOT_CLIENT_ID);
@@ -379,29 +359,37 @@ afterEach(() => {
 });
 
 describe('Local website configuration and metadata', () => {
-	it('accepts a legacy Fluid response and discards untrusted destination fields', () => {
-		const { backend: _, ...legacy } = fluid;
-		expect(parsePuzzlehuntContext(legacy)).toEqual(fluid);
+	it('discards untrusted destination fields from PostgreSQL metadata', () => {
 		expect(
-			parsePuzzlehuntContext({
+			parsePuzzlehuntDescriptor({
 				...postgres,
 				serviceUrl: 'https://untrusted.test',
 				token: 'untrusted',
 			})
 		).toEqual(postgres);
-		expect(readHuntEndpoints(localEnv, page).documentBaseUrl).toBe(
-			'http://localhost:3001'
-		);
 	});
 
 	it('accepts PostgreSQL metadata without log channels', () => {
 		const { loggingChannelIds: _, ...required } = configuration;
 		const withoutLogs = { ...postgres, configuration: required };
-		expect(parsePuzzlehuntContext(withoutLogs)).toStrictEqual(withoutLogs);
+		expect(parsePuzzlehuntDescriptor(withoutLogs)).toStrictEqual(
+			withoutLogs
+		);
 	});
+
+	it.each(['development', 'local-postgres', 'test'])(
+		'uses local endpoints in %s',
+		(MODE) => {
+			expect(readHuntEndpoints({ ...localEnv, MODE }, page)).toEqual({
+				botBaseUrl: localEnv.VITE_BELLE_BOT_BASE_URL,
+				documentBaseUrl: localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL,
+			});
+		}
+	);
 
 	it.each([
 		{ PROD: true },
+		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: '' },
 		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'https://localhost:3001' },
 		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'http://untrusted.test' },
 		{ VITE_PUZZLEHUNT_SERVICE_BASE_URL: 'http://user:pass@localhost:3001' },
@@ -433,14 +421,21 @@ describe('Combined host website configuration', () => {
 		MODE: 'combined-host',
 		VITE_COMBINED_HOST_ORIGIN: origin,
 	};
-	it.each(['production', 'remote-bot', 'local-bot'])(
-		'keeps %s Fluid-only even if a combined origin is set',
+	it.each(['production', 'combined-host', 'remote-bot'])(
+		'uses the hosted endpoints in %s',
 		(MODE) => {
-			expect(readHuntEndpoints({ ...env, MODE }, page)).toEqual({
-				botBaseUrl: localEnv.VITE_BELLE_BOT_BASE_URL,
+			const config = { ...env, MODE, PROD: MODE !== 'remote-bot' };
+			expect(readHuntEndpoints(config, page)).toEqual({
+				botBaseUrl: origin,
+				documentBaseUrl: `${origin}/puzzlehunt`,
 			});
 		}
 	);
+	it('rejects unknown modes even if a combined origin is set', () => {
+		expect(() =>
+			readHuntEndpoints({ ...env, MODE: 'unknown' }, page)
+		).toThrow();
+	});
 	it.each([
 		'',
 		'http://combined.example.test',
@@ -500,79 +495,37 @@ describe('Combined host website configuration', () => {
 });
 
 describe('Backend loading and lifecycle', () => {
-	it.each(['remote-bot', 'local-postgres'])(
-		'edits a Fluid hunt synchronously in %s and flushes it on exit',
-		async (mode) => {
-			vi.stubEnv('MODE', mode);
-			vi.stubEnv('VITE_PUZZLEHUNT_SERVICE_BASE_URL', '');
+	it.each(['Microsoft identity', 'Discord token'])(
+		'does not open the hunt without a %s',
+		async (missing) => {
 			const service = backend();
-			service.metadata.mockResolvedValueOnce(json(fluid));
-			const session = fluidSession();
-			const loaded = deferred<IPuzzlehuntSession>();
-			vi.mocked(loadExistingPuzzlehunt)
-				.mockClear()
-				.mockReturnValue(loaded.promise);
-			const change = vi
-				.spyOn(session.puzzlehunt, 'changeName')
-				.mockImplementation(() => {});
-			const flushed = deferred<void>();
-			const flush = vi
-				.spyOn(session.puzzlehunt, 'flush')
-				.mockReturnValue(flushed.promise);
-			const view = showSite(store);
-			await waitFor(() =>
-				expect(loadExistingPuzzlehunt).toHaveBeenCalledWith(
-					{},
-					fluid.fluidFileId
-				)
+			const principal = store.getState().auth.aad;
+			store.dispatch(logout());
+			if (missing === 'Microsoft identity')
+				setToken(store, 'discord-token');
+			else store.dispatch(clientPrincipalReceived(principal));
+			showSite(store);
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Sign in to open this hunt.'
 			);
-			expect(screen.getByText('Loading hunt')).toBeInTheDocument();
-			expect(screen.queryByText('Fluid Hunt')).not.toBeInTheDocument();
-			// Settle the model-change effect that resets editing UI before opening it.
-			await act(async () => loaded.resolve(session));
-			expect(screen.getByText('Fluid Hunt')).toBeInTheDocument();
-			edit('Change name', 'new puzzle name', 'Fluid rename');
-			fireEvent.click(
-				screen.getByRole('button', { name: 'Change Name' })
-			);
-			expect(change).toHaveBeenCalledExactlyOnceWith(
-				session.puzzlehunt.getPuzzle(puzzleId),
-				'Fluid rename'
-			);
-			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-			expect(flush).not.toHaveBeenCalled();
-			view.unmount();
-			expect(flush).toHaveBeenCalledOnce();
-			expect(session.close).not.toHaveBeenCalled();
-			flushed.resolve();
-			await waitFor(() => expect(session.close).toHaveBeenCalledOnce());
-			expect(service.fetch).toHaveBeenCalledTimes(1); // Bot metadata only.
+			expect(service.fetch).not.toHaveBeenCalled();
 		}
 	);
 
 	it.each([
-		{ mode: 'remote-bot', prod: false },
-		{ mode: 'local-postgres', prod: true },
+		['untagged', legacy],
+		['explicit Fluid', { ...legacy, backend: 'fluid' }],
+		['untagged PostgreSQL', { ...postgres, backend: undefined }],
 	])(
-		'refuses a Postgres descriptor in $mode (PROD=$prod)',
-		async ({ mode, prod }) => {
+		'rejects %s metadata without opening a document',
+		async (_label, invalid) => {
 			const service = backend();
-			await store.dispatch(
-				belleBotApi.util.upsertQueryData(
-					'getPuzzlehuntContext',
-					{ guildId },
-					postgres
-				)
-			);
-			vi.stubEnv('MODE', mode);
-			vi.stubEnv('PROD', prod);
+			service.metadata.mockResolvedValueOnce(json(invalid));
 			showSite(store);
 			expect(await screen.findByRole('alert')).toHaveTextContent(
-				prod
-					? 'Local PostgreSQL hunts require a loopback HTTP development page.'
-					: 'No PostgreSQL document service configured'
+				'Error loading puzzlehunt content:'
 			);
-			expect(service.fetch).not.toHaveBeenCalled();
+			expect(service.fetch).toHaveBeenCalledTimes(1);
 		}
 	);
 
@@ -622,16 +575,7 @@ describe('Live website and settlement', () => {
 				value: 'team-sheet',
 			},
 		});
-		window.history.replaceState(
-			null,
-			'',
-			`/hunt/${guildId}/puzzle/${puzzleId}`
-		);
-		render(
-			<Provider store={store}>
-				<Router />
-			</Provider>
-		);
+		openPage(store, `/hunt/${guildId}/puzzle/${puzzleId}`);
 		expect(await screen.findByTitle('Puzzle spreadsheet')).toHaveAttribute(
 			'src',
 			'https://docs.google.com/spreadsheets/d/team-sheet/edit'
@@ -643,7 +587,7 @@ describe('Live website and settlement', () => {
 
 	it('shares one authenticated stream across the hunt and puzzle workspace and renders a remote solve', async () => {
 		const service = backend();
-		const { router } = showSite(store);
+		openPage(store, `/hunt/${guildId}`);
 		const link = await screen.findByText('Open sheet in Belle');
 		const { streams } = service;
 		await waitFor(() => expect(streams()).toHaveLength(1));
@@ -652,7 +596,7 @@ describe('Live website and settlement', () => {
 			'Bearer first-token'
 		);
 		const calls = service.fetch.mock.calls.length;
-		await act(() => router.navigate(link.getAttribute('href')!));
+		fireEvent.click(link);
 		expect(await screen.findByText('Open puzzle')).toHaveAttribute(
 			'href',
 			'https://hunt.test/puzzle'
@@ -672,14 +616,14 @@ describe('Live website and settlement', () => {
 		});
 		await screen.findByText('Solved: BINGO');
 		fireEvent.click(screen.getByRole('link', { name: 'Back to hunt' }));
-		await screen.findByText('HTTP Hunt');
+		await screen.findByText('Answer: BINGO');
 		expect(
 			screen.queryByRole('button', { name: /refresh/i })
 		).not.toBeInTheDocument();
 		expect(streams()).toHaveLength(1);
 		expect(signal.aborted).toBe(false);
-		fireEvent.click(screen.getByText('Leave hunt'));
-		await screen.findByText('Logged out page');
+		fireEvent.click(screen.getByRole('link', { name: 'Home', hidden: true }));
+		await screen.findByText('Install on Discord');
 		expect(signal.aborted).toBe(true);
 	});
 
@@ -751,16 +695,28 @@ describe('Live website and settlement', () => {
 		expect(screen.queryByText('Spreadsheet')).not.toBeInTheDocument();
 		await act(async () => service.notify());
 		await screen.findByText('Spreadsheet');
-		expect(screen.getByText('Spreadsheet')).toHaveAttribute(
+		expect(screen.getByText('Spreadsheet')).toHaveProperty(
 			'href',
 			'https://docs.google.com/spreadsheets/d/new-sheet'
 		);
 	});
 
-	it('opens the new exact hunt when the selected hunt changes within a guild', async () => {
+	it('polls for the active hunt and replaces the old model and stream when it changes', async () => {
+		vi.useFakeTimers();
 		const service = backend();
 		showSite(store);
-		await screen.findByText('Puzzle');
+		await act(async () => vi.advanceTimersByTimeAsync(0));
+		expect(screen.getByText('Puzzle')).toBeInTheDocument();
+		expect(service.streams()).toHaveLength(1);
+		const firstStream = service.streams()[0][1].signal;
+		const poll = deferred<Response>();
+		service.metadata.mockImplementationOnce(() => poll.promise);
+		const heartbeat = setInterval(() => service.notify(), 15000);
+		await act(async () => vi.advanceTimersByTimeAsync(5 * 60 * 1000));
+		clearInterval(heartbeat);
+		expect(service.metadata).toHaveBeenCalledTimes(2);
+		expect(firstStream.aborted).toBe(false);
+
 		const next = { ...postgres, huntId: id(9), name: 'Next hunt' };
 		service.state = {
 			...service.state,
@@ -769,21 +725,15 @@ describe('Live website and settlement', () => {
 		};
 		const pending = deferred<Response>();
 		service.onRead(() => pending.promise);
-		await act(async () => {
-			await store.dispatch(
-				belleBotApi.util.upsertQueryData(
-					'getPuzzlehuntContext',
-					{ guildId },
-					next
-				)
-			);
-		});
-		await waitFor(() =>
-			expect(screen.queryByText('Puzzle')).not.toBeInTheDocument()
-		);
+		await act(async () => poll.resolve(json(next)));
+		expect(screen.queryByText('Puzzle')).not.toBeInTheDocument();
+		expect(firstStream.aborted).toBe(true);
 		await act(async () => pending.resolve(json(service.state)));
-		await screen.findByText('Next hunt');
+		expect(screen.getByText('Next hunt')).toBeInTheDocument();
 		expect(screen.getByText('No puzzles yet!')).toBeInTheDocument();
+		expect(service.streams()[1][0]).toBe(
+			`${localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL}/guilds/${guildId}/hunts/${next.huntId}/changes`
+		);
 	});
 
 	it.each([
@@ -984,28 +934,6 @@ describe('Live website and settlement', () => {
 			/different guild/i
 		);
 		expect(service.fetch).toHaveBeenCalledTimes(1);
-	});
-
-	it('ignores a late load after route departure and closes its Fluid session', async () => {
-		const service = backend();
-		service.metadata.mockResolvedValueOnce(json(fluid));
-		const pending = deferred<IPuzzlehuntSession>();
-		vi.mocked(loadExistingPuzzlehunt)
-			.mockClear()
-			.mockReturnValue(pending.promise);
-		const session = fluidSession();
-		vi.spyOn(session.puzzlehunt, 'subscribe');
-		showSite(store);
-		await waitFor(() =>
-			expect(loadExistingPuzzlehunt).toHaveBeenCalledOnce()
-		);
-		fireEvent.click(screen.getByText('Leave hunt'));
-		await screen.findByText('Logged out page');
-		await act(async () => {
-			pending.resolve(session);
-		});
-		expect(session.close).toHaveBeenCalledOnce();
-		expect(session.puzzlehunt.subscribe).not.toHaveBeenCalled();
 	});
 
 	it('does not send credentials after logout while an HTTP load is pending', async () => {

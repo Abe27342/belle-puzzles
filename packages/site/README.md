@@ -7,37 +7,44 @@ powered by Z3. Puzzle input and solving stay in the browser.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
 
+For solver-only development, run `pnpm --filter @belle-puzzles/site exec vite`
+and open `http://localhost:5173/solvers`. No bot, login, or deployment settings
+are needed. Initialize the Penpa submodule first (see below).
+
 ## Use the deployed combined host
 
-Set these in `packages/site/.env.combined-host.local` or the CI build environment:
+Run `pnpm start` from `packages/site` (or `pnpm --filter @belle-puzzles/site start`
+from the repository root), then open `http://localhost:9000`. This runs the website
+locally against the live PostgreSQL service configured in [`.env.remote-bot`](./.env.remote-bot).
+**Edits affect the production hunt.** No local database is needed. To point this
+command elsewhere, set `VITE_COMBINED_HOST_ORIGIN` in `.env.remote-bot.local`.
+
+For `start:combined-host`, `build`, and `build:combined-host`, set the origin
+in `packages/site/.env.combined-host.local` (ignored by Git) or the build environment:
 
 ```dotenv
 VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
-VITE_BELLE_BOT_CLIENT_ID=<Discord application ID configured on the combined host>
 ```
 
-Register the website's origin (`http://localhost:9000` locally) as a Discord OAuth redirect
-and add it to the host's `PUZZLEHUNT_ALLOWED_ORIGINS`. For guild discovery, set `DISCORD_TOKEN`
-on `site-api` (`Values.DISCORD_TOKEN` in `packages/site-api/local.settings.json` locally).
+The public Discord client ID comes from the checked-in [`.env`](./.env).
+Use a bare HTTPS origin without credentials, path, query, or fragment. The site
+requests guild metadata from that origin and opens the document service under
+`/puzzlehunt` on the same host. Register the website's origin (`http://localhost:9000`
+when developing locally) as a Discord OAuth redirect and add it to the host's
+`PUZZLEHUNT_ALLOWED_ORIGINS`. For guild discovery, set `DISCORD_TOKEN` on
+`site-api` (`Values.DISCORD_TOKEN` in `packages/site-api/local.settings.json` locally).
 
-- **Run locally:** `pnpm --filter @belle-puzzles/site start:combined-host`, then open `http://localhost:9000`. Edits affect the deployed database.
-- **Build:** `pnpm --filter @belle-puzzles/site build:combined-host`.
+- **Build:** `pnpm --filter @belle-puzzles/site build`. A missing or malformed host origin fails the build. CI supplies a placeholder origin for its build check only.
 
-## Local PostgreSQL hunts (opt-in)
+## Local development
 
 For a local bot and document service, use `local-postgres` development mode on a loopback HTTP page.
 
-Create `packages/site/.env.local-postgres.local` (ignored by Git) with:
-
-```dotenv
-VITE_BELLE_BOT_CLIENT_ID=<the local bot's CLIENT_ID>
-```
-
 `packages/site/.env.local-postgres` supplies
-`VITE_BELLE_BOT_BASE_URL=http://localhost:3000`,
-`VITE_PUZZLEHUNT_SERVICE_BASE_URL=http://localhost:3001`, and the existing local
-Fluid fallback. Both API URLs must be loopback HTTP **origins**, without paths,
-credentials, query strings, or fragments. Never put `DATABASE_URL`, `DISCORD_TOKEN`, or
+`VITE_BELLE_BOT_BASE_URL=http://localhost:3000` and
+`VITE_PUZZLEHUNT_SERVICE_BASE_URL=http://localhost:3001`. Both API URLs must
+be loopback HTTP **origins**, without paths, credentials, query strings, or
+fragments. Never put `DATABASE_URL`, `DISCORD_TOKEN`, or
 `PUZZLEHUNT_SERVICE_TOKEN` in a `VITE_` variable.
 
 With the local bot and puzzlehunt service configured and running, start the site
@@ -49,27 +56,25 @@ pnpm --filter @belle-puzzles/site start:local-postgres
 
 Use **http://localhost:9000**, not Vite's port directly. The script runs Vite on
 5173 behind the SWA emulator on 9000 and starts the `site-api` Azure Functions.
-The existing SWA/Microsoft and Discord OAuth login shell remains. Register
-`http://localhost:9000` as the local Discord application's OAuth redirect.
+Register `http://localhost:9000` as the local Discord application's OAuth redirect.
 Use that same application's ID for the site, bot `CLIENT_ID`, and service
 `VITE_BELLE_BOT_CLIENT_ID`. The VS Code launch target allows the site's
 `http://localhost:9000` origin. If starting the service manually, set
 `PUZZLEHUNT_ALLOWED_ORIGINS=http://localhost:9000` in the root `.env`. In the ignored
 `packages/site-api/local.settings.json`, `Values.DISCORD_TOKEN` must be the same
-**local** bot's token so server discovery finds the right guilds. The
-`FLUID_RELAY_KEY` is needed only for remote Fluid hunts, not local PostgreSQL hunts.
+**local** bot's token so server discovery finds the right guilds.
 
 See [the bot's PostgreSQL settings](../bot/README.md#postgresql-hunts) for
-guild routing, the loopback database/service,
-and server-only credentials. Create the hunt through Discord `/create` and its
+guild routing, the loopback database/service, and server-only credentials.
+For tips on debugging `site-api`, see the
+[SWA local development guide](https://learn.microsoft.com/en-us/azure/static-web-apps/local-development).
+Create the hunt through Discord `/create` and its
 first root round with `/add_round`; there is no browser creation/root-round flow.
-The persistent full-stack VS Code launch recipe is a separate layer.
 
 ### Refreshing and saving
 
-The site opens the active hunt for the guild in the URL, using the same cached
-bot lookup for both backends. The open hunt updates live, including solves and
-newly provisioned channels and spreadsheets.
+The site opens the active PostgreSQL hunt for the guild in the URL. The open hunt
+updates live, including solves and newly provisioned channels and spreadsheets.
 
 Valid edits appear immediately and the dialog closes. The hunt page shows save
 status. If the service rejects an edit, the change is undone and the reason is
@@ -80,47 +85,6 @@ Pending edits block in-app navigation/logout and warn before closing or reloadin
 the tab. **Keep the hunt open** to retry an uncertain save. The retry is kept
 only in the open model; it does not survive a reload, logout, or switch to
 another hunt. Reopening reads the server's state.
-
-## Running against a local belle-bot
-
-TODO: restore this flow
-
-First, add the bot to a test server and create a new puzzlehunt (TODO: Make an easy workflow for the bot
-to create a local file; don't want the deployed bot responding to commands run on that server)
-
-Then set the following two variables in a .env file:
-
-LOCAL_DISCORD_SERVER_ID
-LOCAL_FLUID_FILE_ID
-
-Once complete, you can run the app against a local routerlicious server by running
-
-`npm run start:azure-local`
-
-in one terminal, then starting the dev server with
-
-`npm run start`
-
-Note that this stores the backing puzzlehunt documents in your local routerlicious server.
-If you need to use this workflow with the discord bot, you'll also need to add the bot to a test server and create a new puzzlehunt.
-The discord bot still needs a mechanism for the deployed bot to ignore commands on local servers, however (or you can just deploy
-the commands to a specific server).
-
-## Running against deployed belle-bot
-
-[This guide](https://learn.microsoft.com/en-us/azure/static-web-apps/add-api?tabs=vanilla-javascript) is generally helpful.
-
-Short version of relevant steps:
-
--   Install the Azure Functions and Azure Static Websites extensions from VS Code
--   Run `npm i -g @azure/static-web-apps-cli`
--   Run `npm run start`
--   Open a browser to `http://localhost:9000`.
-
-This project uses an azure function to fetch tokens for the fluid relay service.
-The architecture generally follows [these lines](https://learn.microsoft.com/en-us/azure/azure-fluid-relay/how-tos/azure-function-token-provider).
-
-For additional debugging tips such as how to debug the API, [this doc may be useful](http://learn.microsoft.com/en-us/azure/static-web-apps/local-development).
 
 ## Penpa solution diagrams
 

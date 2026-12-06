@@ -2,13 +2,6 @@ import { z } from 'zod';
 import { isUuid } from '../document.js';
 
 const text = z.string().min(1);
-const fluidFields = {
-	fluidFileId: text,
-	name: text,
-	googleFolderId: text,
-	indexId: text,
-	allPuzzlesRoleId: text,
-};
 
 export const configuredHuntSchema = z.object({
 	googleFolderId: text,
@@ -23,36 +16,25 @@ export const configuredHuntSchema = z.object({
 		.optional(),
 });
 
-const descriptor = z.discriminatedUnion('backend', [
-	z.object({ backend: z.literal('fluid'), ...fluidFields }),
-	z.object({
-		backend: z.literal('postgres'),
-		guildId: text,
-		huntId: text.refine(isUuid, 'Expected a lowercase hunt UUID.'),
-		name: text,
-		configuration: configuredHuntSchema,
-	}),
-]);
+const descriptor = z.object({
+	backend: z.literal('postgres'),
+	guildId: text,
+	huntId: text.refine(isUuid, 'Expected a lowercase hunt UUID.'),
+	name: text,
+	configuration: configuredHuntSchema,
+});
 
 /**
  * Public display/load metadata only. Never includes credentials or a service destination.
  *
  * @remarks
- * The bot's metadata route returns this browser-safe discriminated DTO, not a
- * live model or Discord message. Older bots use the legacy file/name/folder/index/
- * role fields. PostgreSQL supplies the exact guild/hunt ID, name, and configured
- * folder/index/role/log-channel display metadata.
- *
- * Consumers must load the exact returned PostgreSQL scope through their configured
- * trusted HTTP origin rather than resolving active independently or trusting a
- * destination from a pin. No SSE subscription is required for this load.
+ * The bot identifies the active PostgreSQL hunt. Consumers must load that exact
+ * guild/hunt scope through their configured HTTP origin rather than guessing the
+ * active hunt or accepting a destination from metadata.
  * {@link parsePuzzlehuntDescriptor} validates the shape and strips unknown fields.
  */
 export type PuzzlehuntDescriptor = z.infer<typeof descriptor>;
-export type PostgresHuntDescriptor = Extract<
-	PuzzlehuntDescriptor,
-	{ backend: 'postgres' }
->;
+export type PostgresHuntDescriptor = PuzzlehuntDescriptor;
 
 /**
  * Parse an opaque hunt metadata response into a {@link PuzzlehuntDescriptor}.

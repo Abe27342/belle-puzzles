@@ -9,7 +9,7 @@ interface HuntEnvironment {
 
 interface HuntEndpoints {
 	botBaseUrl: string;
-	documentBaseUrl?: string;
+	documentBaseUrl: string;
 }
 
 function isLoopback(hostname: string): boolean {
@@ -45,6 +45,10 @@ function requireClientId(value: string | undefined) {
 	}
 }
 
+export function isCombinedHostMode(mode: string): boolean {
+	return ['combined-host', 'production', 'remote-bot'].includes(mode);
+}
+
 /** The same validation is used by Vite before it emits a hosted build. */
 export function combinedHostEndpoints(
 	origin: string | undefined,
@@ -60,13 +64,13 @@ export function readHuntEndpoints(
 	env: HuntEnvironment,
 	page: Pick<Location, 'hostname' | 'protocol'>
 ): HuntEndpoints {
-	if (env.MODE === 'combined-host') {
+	if (isCombinedHostMode(env.MODE)) {
 		return combinedHostEndpoints(
 			env.VITE_COMBINED_HOST_ORIGIN,
 			env.VITE_BELLE_BOT_CLIENT_ID
 		);
 	}
-	if (env.MODE === 'local-postgres') {
+	if (['local-postgres', 'development', 'test'].includes(env.MODE)) {
 		if (
 			env.PROD ||
 			page.protocol !== 'http:' ||
@@ -79,12 +83,11 @@ export function readHuntEndpoints(
 		requireClientId(env.VITE_BELLE_BOT_CLIENT_ID);
 		return {
 			botBaseUrl: requireOrigin(env.VITE_BELLE_BOT_BASE_URL, true),
-			documentBaseUrl: env.VITE_PUZZLEHUNT_SERVICE_BASE_URL
-				? requireOrigin(env.VITE_PUZZLEHUNT_SERVICE_BASE_URL, true)
-				: undefined,
+			documentBaseUrl: requireOrigin(
+				env.VITE_PUZZLEHUNT_SERVICE_BASE_URL,
+				true
+			),
 		};
 	}
-	return {
-		botBaseUrl: (env.VITE_BELLE_BOT_BASE_URL ?? '').replace(/\/+$/, ''),
-	};
+	throw new Error(`Unsupported hunt configuration mode: ${env.MODE}`);
 }

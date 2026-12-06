@@ -38,7 +38,7 @@ it('rehydrates only a matching Redux schema without clearing other local storage
 
 	// redux-persist used -1 before the site set a version. Also cover absent
 	// metadata and a newer schema left by a rolled-back deployment.
-	for (const incompatible of [-1, undefined, version + 1]) {
+	for (const incompatible of [-1, undefined, version - 1, version + 1]) {
 		localStorage.setItem(
 			key,
 			JSON.stringify({

@@ -48,8 +48,7 @@ export const About: React.FC = () => {
 				<h3>Create</h3>
 				<p>
 					Initializes a puzzlehunt in the server. This will create an
-					admin channel which contains information about the backing
-					Fluid file and some other generic top-level information. The
+					admin channel for commands such as <code>/resync</code>. The
 					channel is only visible to server administrators by default.
 					This command must be run before any other commands.
 				</p>
@@ -101,7 +100,7 @@ export const About: React.FC = () => {
 				<h3>Resync</h3>
 				<p>
 					This command re-syncs the discord server to reflect the
-					state of the backing Fluid file. It can be useful to recover
+					state of the active hunt. It can be useful to recover
 					from failures.
 				</p>
 				<h2>Additional Features</h2>
@@ -150,12 +149,7 @@ export const About: React.FC = () => {
 				<p>
 					Belle is a discord bot written using{' '}
 					<a href="https://discord.js.org/">discord.js</a>. It uses
-					the <a href="https://fluidframework.com">Fluid Framework</a>{' '}
-					with{' '}
-					<a href="https://fluidframework.com/docs/deployment/azure-frs/">
-						Azure Fluid Relay
-					</a>{' '}
-					to store documents. This enables viewing the puzzlehunt in
+					PostgreSQL to store hunts. This enables viewing the puzzlehunt in
 					other environments, such as the{' '}
 					<NavLink to="/servers">puzzlehunt viewer</NavLink> on this
 					website. All code is available on{' '}
