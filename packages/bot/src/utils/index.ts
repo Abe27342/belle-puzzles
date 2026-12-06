@@ -56,6 +56,9 @@ export interface EmbedContent {
 	components?: ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>[];
 }
 
+// Temporary until round menus support pagination (#163).
+const maxRoundMenuPuzzles = 24;
+
 export function generateRoundEmbed(
 	round: Round,
 	puzzlehunt: IPuzzlehunt
@@ -66,8 +69,10 @@ export function generateRoundEmbed(
 
 	const descriptionLines = [
 		'You may select which puzzle channels to join using the drop-down menu below.',
+		...(puzzles.length > maxRoundMenuPuzzles
+			? [`The menus show only the first ${maxRoundMenuPuzzles} puzzles. The round button applies to the whole round.`]
+			: []),
 		'',
-		// TODO: Paginate past puzzle limit, since that was an issue last hunt
 		...puzzles.map(
 			(puzzle) =>
 				`**${puzzle.name}** | [Puzzle Link](${puzzle.url}) | ${
@@ -109,7 +114,7 @@ export function generateRoundEmbed(
 	const rows: ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>[] =
 		[];
 	if (puzzles.length > 0) {
-		const options = puzzles.map((puzzle) => ({
+		const options = puzzles.slice(0, maxRoundMenuPuzzles).map((puzzle) => ({
 			label: puzzle.name,
 			value: `${puzzle.id}`,
 		}));
@@ -120,7 +125,7 @@ export function generateRoundEmbed(
 					.setPlaceholder('Select which puzzle channels to join')
 					.setOptions(options)
 					.setMinValues(0)
-					.setMaxValues(puzzles.length)
+					.setMaxValues(options.length)
 			);
 		const makeInvisibleRow =
 			new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -129,7 +134,7 @@ export function generateRoundEmbed(
 					.setPlaceholder('Select which puzzle channels to leave')
 					.setOptions(options)
 					.setMinValues(0)
-					.setMaxValues(puzzles.length)
+					.setMaxValues(options.length)
 			);
 		rows.push(makeVisibleRow, makeInvisibleRow);
 	}
