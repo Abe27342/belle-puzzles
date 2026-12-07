@@ -47,7 +47,7 @@ export interface DurableIntegrationWorkerOptions {
 	readonly documents: HuntDocumentClient &
 		Pick<
 			PostgresPuzzlehuntStore,
-			'readActive' | 'readRevision' | 'deleteInactive'
+			'readActive' | 'readRevision' | 'deleteHunt'
 		>;
 	/** Returns the currently routed Discord guilds whose hunts the worker may process, including inactive hunts. */
 	readonly authorizedGuildIds: () => readonly string[];
@@ -262,7 +262,7 @@ export class DurableIntegrationWorker {
 	}
 
 	/** Don't delete a hunt underneath an in-flight provisioning or log delivery pass. */
-	public deleteInactive(scope: HuntScope): Promise<void> {
+	public deleteHunt(scope: HuntScope): Promise<void> {
 		return this.enqueue(async () => {
 			if (
 				this.stopping ||
@@ -272,7 +272,7 @@ export class DurableIntegrationWorker {
 					'forbidden',
 					'Hunt deletion is disabled for this guild.'
 				);
-			await this.options.documents.deleteInactive(scope);
+			await this.options.documents.deleteHunt(scope);
 			this.lastViews.delete(scope.huntId);
 		});
 	}

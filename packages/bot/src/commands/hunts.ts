@@ -164,7 +164,7 @@ export const hunts: Command = {
 			return;
 		}
 		try {
-			await backend.worker.deleteInactive(scope);
+			await backend.worker.deleteHunt(scope);
 		} catch (error) {
 			if (!(error instanceof HuntCommandError)) throw error;
 			throw new HuntContextError(409, error.message, { cause: error });

@@ -307,7 +307,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			const other = await store.create(scope.guildId, { name: 'Current' });
 			const blocker = await pool.connect();
 			const select = () => store.selectActive(scope);
-			const remove = () => store.deleteInactive(scope);
+			const remove = () => store.deleteHunt(scope);
 			const waitForBlocked = (count: number) =>
 				vi.waitFor(
 					async () => {
@@ -351,7 +351,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		const { store } = database;
 		const [creation, deletion] = await Promise.allSettled([
 			store.create(scope.guildId, { name: 'New hunt' }),
-			store.deleteInactive(scope),
+			store.deleteHunt(scope),
 		]);
 		if (creation.status === 'rejected') throw creation.reason;
 		expect(await store.readActive(scope.guildId)).toEqual(creation.value);

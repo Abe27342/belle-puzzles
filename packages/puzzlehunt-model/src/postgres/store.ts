@@ -338,7 +338,7 @@ export class PostgresPuzzlehuntStore
 	}
 
 	/** Permanently remove an inactive hunt's PG data after the bot drains in-flight integration work. */
-	public async deleteInactive(scope: HuntScope): Promise<void> {
+	public async deleteHunt(scope: HuntScope): Promise<void> {
 		validateScope(scope);
 		const { huntId, guildId } = scope;
 		await withLockedHunt(this.pool, scope, async (connection) => {

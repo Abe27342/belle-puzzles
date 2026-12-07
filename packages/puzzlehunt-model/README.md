@@ -45,7 +45,7 @@ Neither adapter automatically retries creation: an uncertain response may have
 committed an additional hunt. List hunts and inspect the active selection before
 retrying manually. Creation has no idempotency key.
 
-Only the native PostgreSQL store exposes `deleteInactive(scope): Promise<void>`.
+Only the native PostgreSQL store exposes `deleteHunt(scope): Promise<void>`.
 It permanently removes an inactive hunt's document, change history, receipts,
 and integration jobs and events in one transaction. It does not change the active
 selection or calls Discord or Google.

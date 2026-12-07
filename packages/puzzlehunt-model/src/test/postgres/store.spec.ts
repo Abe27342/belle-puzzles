@@ -288,16 +288,16 @@ describe('PostgreSQL hunt store', () => {
 		const foreignBefore = await store.read(foreign);
 
 		await expect(
-			store.deleteInactive({ ...scope, guildId: foreign.guildId })
+			store.deleteHunt({ ...scope, guildId: foreign.guildId })
 		).rejects.toMatchObject({ code: 'not-found' });
 		await expect(
-			store.deleteInactive({ ...scope, huntId: 'bad' })
+			store.deleteHunt({ ...scope, huntId: 'bad' })
 		).rejects.toMatchObject({ code: 'invalid-command' });
-		await expect(store.deleteInactive(current)).rejects.toMatchObject({
+		await expect(store.deleteHunt(current)).rejects.toMatchObject({
 			code: 'conflict',
 		});
-		await store.deleteInactive(scope);
-		await expect(store.deleteInactive(scope)).rejects.toMatchObject({
+		await store.deleteHunt(scope);
+		await expect(store.deleteHunt(scope)).rejects.toMatchObject({
 			code: 'not-found',
 		});
 		await expect(store.read(scope)).rejects.toMatchObject({ code: 'not-found' });
@@ -322,7 +322,7 @@ describe('PostgreSQL hunt store', () => {
 			await database.query('INSERT INTO test_hold VALUES ($1)', [
 				scope.huntId,
 			]);
-			await expect(store.deleteInactive(scope)).rejects.toMatchObject({
+			await expect(store.deleteHunt(scope)).rejects.toMatchObject({
 				code: '23503',
 			});
 			expect(await store.read(scope)).toEqual(before);

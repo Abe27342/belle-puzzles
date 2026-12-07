@@ -113,7 +113,7 @@ describe('admin-channel hunt collection', () => {
 		const reads = vi.spyOn(documents, 'list');
 		const creates = vi.spyOn(documents, 'create');
 		const switches = vi.spyOn(documents, 'selectActive');
-		const deletes = vi.spyOn(client.postgresHunt.worker, 'deleteInactive');
+		const deletes = vi.spyOn(client.postgresHunt.worker, 'deleteHunt');
 		for (const command of [
 			'list',
 			'create name: Second folder_link: https://drive.google.com/drive/folders/new?usp=sharing',
@@ -151,7 +151,7 @@ describe('admin-channel hunt collection', () => {
 			);
 		const deleteHunt = vi.spyOn(
 			client.postgresHunt.worker,
-			'deleteInactive'
+			'deleteHunt'
 		);
 		const active = await cmd(' confirm: true');
 		expect(active.editReply).toHaveBeenCalledWith(

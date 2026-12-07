@@ -295,7 +295,7 @@ describe('Durable integration worker', () => {
 		});
 		await instance.start();
 		await database.store.create(scope.guildId, { name: 'Current hunt' });
-		await instance.deleteInactive(scope);
+		await instance.deleteHunt(scope);
 		wake(scope);
 		await instance.reconcile();
 		expect(errors).toEqual([]);

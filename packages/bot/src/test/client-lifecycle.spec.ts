@@ -24,7 +24,7 @@ function fixture(login?: () => Promise<string>) {
 		}),
 		reconcile: vi.fn(async () => {}),
 		resync: vi.fn(async () => {}),
-		deleteInactive: vi.fn(async () => {}),
+		deleteHunt: vi.fn(async () => {}),
 		stop: vi.fn(async () => {
 			order.push('stop');
 		}),
@@ -237,7 +237,7 @@ describe('Bot backend lifecycle', () => {
 					stop: async () => {},
 					reconcile: async () => {},
 					resync: async () => {},
-					deleteInactive: async () => {},
+					deleteHunt: async () => {},
 				},
 				close: async () => {},
 			};
