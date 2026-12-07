@@ -75,6 +75,11 @@ first root round with `/add_round`; there is no browser creation/root-round flow
 
 The site opens the active PostgreSQL hunt for the guild in the URL. The open hunt
 updates live, including solves and newly provisioned channels and spreadsheets.
+The browser keeps the latest committed snapshot per account, service, guild, and
+hunt in IndexedDB for seven days. Reopening asks the service for changes since
+that revision before displaying the hunt; the cache does not provide offline
+access. Logout clears the account's saved hunts. If storage is unavailable or
+the snapshot has expired, the site opens the hunt with a full read instead.
 
 Valid edits appear immediately and the dialog closes. The hunt page shows save
 status. If the service rejects an edit, the change is undone and the reason is

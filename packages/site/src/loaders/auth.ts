@@ -74,7 +74,7 @@ export function ensureLoginRedirect(): void {
 			if (clientPrincipal) {
 				store.dispatch(clientPrincipalReceived(clientPrincipal));
 			} else {
-				store.dispatch(logout());
+				await store.dispatch(logout());
 			}
 		};
 		tokenExpiryIntervalId = setInterval(

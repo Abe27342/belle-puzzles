@@ -46,6 +46,73 @@ const json = (value: unknown) =>
 	});
 
 describe('Incremental HTTP state', () => {
+	it('does not rewrite an unchanged restored revision or consult storage on a warm refresh', async () => {
+		const snapshotCache = {
+			load: vi.fn().mockResolvedValue(base),
+			save: vi.fn().mockResolvedValue(undefined),
+		};
+		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+			json({
+				type: 'delta',
+				delta: {
+					...delta,
+					revision: base.revision,
+					upsertNodes: [],
+					name: base.document.name,
+					configuration: base.document.configuration,
+				},
+			})
+		);
+		const client = new HttpHuntDocumentClient({
+			baseUrl: 'https://api.example.test',
+			getToken: () => 'token',
+			snapshotCache,
+			fetch,
+		});
+		await client.read(scope);
+		await client.read(scope);
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(snapshotCache.load).toHaveBeenCalledTimes(1);
+		expect(snapshotCache.save).not.toHaveBeenCalled();
+	});
+
+	it('recovers an incompatible stored base with one full GET, then uses the in-memory revision', async () => {
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(
+				json({ type: 'delta', delta: { ...delta, baseRevision: 0 } })
+			)
+			.mockResolvedValueOnce(json({ ...base, revision: 4 }))
+			.mockResolvedValueOnce(
+				json({ type: 'snapshot', snapshot: { ...base, revision: 5 } })
+			);
+		const snapshotCache = {
+			load: vi
+				.fn()
+				.mockResolvedValueOnce({ ...base, guildId: snowflake('other') })
+				.mockResolvedValue(base),
+			save: vi.fn().mockResolvedValue(undefined),
+		};
+		const client = new HttpHuntDocumentClient({
+			baseUrl: 'https://api.example.test',
+			getToken: () => 'token',
+			snapshotCache,
+			fetch,
+		});
+		await expect(client.read(scope)).rejects.toThrow('different hunt');
+		expect(fetch).not.toHaveBeenCalled();
+		expect((await client.read(scope)).revision).toBe(4);
+		expect((await client.read(scope)).revision).toBe(5);
+		expect(snapshotCache.load).toHaveBeenCalledTimes(2);
+		expect(snapshotCache.save).toHaveBeenCalledTimes(2);
+		const path = `https://api.example.test/guilds/guild/hunts/${scope.huntId}`;
+		expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+			`${path}?since=1`,
+			path,
+			`${path}?since=4`,
+		]);
+	});
+
 	it('keeps a failed post-acknowledgement recovery read uncertain', async () => {
 		const fetch = vi
 			.fn<typeof globalThis.fetch>()

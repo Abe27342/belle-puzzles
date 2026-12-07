@@ -42,6 +42,19 @@ export class HuntActiveGuildMismatchError extends HuntProtocolError {
 	}
 }
 
+/** Optional, best-effort storage for authoritative HTTP snapshots. */
+export interface HuntSnapshotCache {
+	/** Return a validated base for a GET, or undefined on a miss. */
+	load(scope: HuntScope): Promise<HuntSnapshot | undefined>;
+	/** Keep newer revisions, unless the server superseded the exact restored revision. */
+	save(snapshot: HuntSnapshot, restoredRevision?: number): Promise<void>;
+}
+
+function reportSnapshotCacheError(error: unknown): undefined {
+	console.warn('Hunt snapshot cache unavailable.', error);
+	return undefined;
+}
+
 export interface HttpHuntDocumentClientOptions {
 	readonly baseUrl: string;
 	/** Read credentials for each request; keep trusted-service credentials out of browsers. */
@@ -49,6 +62,7 @@ export interface HttpHuntDocumentClientOptions {
 	readonly authScheme?: 'Bearer' | 'Service';
 	readonly fetch?: typeof globalThis.fetch;
 	readonly timeoutMs?: number;
+	readonly snapshotCache?: HuntSnapshotCache;
 }
 
 export class HttpHuntDocumentClient
@@ -140,17 +154,39 @@ export class HttpHuntDocumentClient
 
 	async read(scope: HuntScope): Promise<HuntSnapshot> {
 		const path = this.huntPath(scope);
-		const base = this.snapshots.get(path);
+		const cached = this.snapshots.get(path);
+		const base =
+			cached ??
+			(await this.options.snapshotCache
+				?.load(scope)
+				.catch(reportSnapshotCacheError));
 		if (base) {
+			if (base.guildId !== scope.guildId || base.huntId !== scope.huntId)
+				throw new HuntProtocolError(
+					'Snapshot base belongs to a different hunt.'
+				);
 			const update = decodeHuntStateUpdate(
 				await this.request(`${path}?since=${base.revision}`),
 				scope
 			);
-			return this.assemble(base, update);
+			if (cached) return this.assemble(cached, update);
+
+			// A server restore may supersede even a higher revision on disk.
+			if (update.type === 'snapshot')
+				return this.cache(update.snapshot, base.revision);
+			let assembled: HuntSnapshot;
+			try {
+				assembled = applyHuntStateUpdate(base, update);
+			} catch (error) {
+				console.warn(
+					'Could not apply the delta to the restored snapshot; requesting the full hunt.',
+					error
+				);
+				return this.readFull(scope, base.revision);
+			}
+			return this.cache(assembled, base.revision);
 		}
-		return this.cache(
-			decodeHuntSnapshot(await this.request(path), scope)
-		);
+		return this.readFull(scope);
 	}
 
 	async submit(
@@ -239,13 +275,30 @@ export class HttpHuntDocumentClient
 		this.snapshots.delete(this.huntPath(scope));
 	}
 
-	private cache(snapshot: HuntSnapshot): HuntSnapshot {
+	private cache(
+		snapshot: HuntSnapshot,
+		restoredRevision?: number
+	): HuntSnapshot {
 		const key = this.huntPath(snapshot);
 		const previous = this.snapshots.get(key);
 		if (!previous || snapshot.revision >= previous.revision) {
 			this.snapshots.set(key, snapshot);
+			if (snapshot.revision !== (previous?.revision ?? restoredRevision))
+				void this.options.snapshotCache
+					?.save(snapshot, restoredRevision)
+					.catch(reportSnapshotCacheError);
 		}
 		return snapshot;
+	}
+
+	private async readFull(
+		scope: HuntScope,
+		restoredRevision?: number
+	): Promise<HuntSnapshot> {
+		return this.cache(
+			decodeHuntSnapshot(await this.request(this.huntPath(scope)), scope),
+			restoredRevision
+		);
 	}
 
 	private async assemble(

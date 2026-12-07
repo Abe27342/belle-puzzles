@@ -8,9 +8,8 @@ export const Logout: React.FC = () => {
 	const dispatch = useAppDispatch();
 	const navigate = useNavigate();
 	React.useEffect(() => {
-		dispatch(logout());
 		(async () => {
-			await persistor.purge();
+			await Promise.all([dispatch(logout()), persistor.purge()]);
 			window.location.href = '/.auth/logout';
 		})();
 	}, [dispatch, navigate]);
