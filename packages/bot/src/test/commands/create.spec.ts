@@ -39,6 +39,7 @@ async function fixture() {
 				stop: vi.fn(),
 				reconcile: vi.fn(),
 				resync: vi.fn(),
+				deleteHunt: vi.fn(),
 			},
 			close: vi.fn(),
 		},

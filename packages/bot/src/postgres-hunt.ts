@@ -41,7 +41,7 @@ export interface PostgresHuntBackend {
 	readonly documents: HuntDocumentClient & HuntCollectionClient;
 	readonly worker: Pick<
 		DurableIntegrationWorker,
-		'start' | 'reconcile' | 'resync' | 'stop'
+		'start' | 'reconcile' | 'resync' | 'deleteHunt' | 'stop'
 	>;
 	/** Called only after worker.stop(). */
 	close(): Promise<void>;

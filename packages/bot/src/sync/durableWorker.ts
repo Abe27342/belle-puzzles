@@ -5,6 +5,7 @@ import {
 	type PuzzlehuntView,
 } from '@belle-puzzles/puzzlehunt-model/model';
 import {
+	HuntCommandError,
 	snowflake,
 	type DocumentNode,
 	type HuntDocumentClient,
@@ -44,7 +45,10 @@ export interface DurableIntegrationWorkerOptions {
 	readonly integrations: PostgresHuntIntegrationStore;
 	/** Supplies committed hunt snapshots from the same database, not optimistic client state. */
 	readonly documents: HuntDocumentClient &
-		Pick<PostgresPuzzlehuntStore, 'readActive' | 'readRevision'>;
+		Pick<
+			PostgresPuzzlehuntStore,
+			'readActive' | 'readRevision' | 'deleteHunt'
+		>;
 	/** Returns the currently routed Discord guilds whose hunts the worker may process, including inactive hunts. */
 	readonly authorizedGuildIds: () => readonly string[];
 	/** Returns the authorized guild with its role and channel caches populated. */
@@ -212,7 +216,12 @@ export class DurableIntegrationWorker {
 			// A commit during this pass must be able to queue one follow-up.
 			this.queuedHunts.delete(scope.huntId);
 			if (!this.stopping) await this.processHunt(scope);
-		}).catch((error) => this.options.onError(asError(error), scope));
+		}).catch((error) => {
+			// A pre-deletion NOTIFY may reach the queue after the hunt is gone.
+			if (error instanceof HuntCommandError && error.code === 'not-found')
+				return;
+			this.options.onError(asError(error), scope);
+		});
 	}
 
 	/** A bounded one-shot pass; overlapping calls join the same pass. No hints/cache are required. */
@@ -249,6 +258,22 @@ export class DurableIntegrationWorker {
 					'The active hunt changed; run /resync again.'
 				);
 			await resyncHunt(this.context(snapshot, guild), guild, channelId);
+		});
+	}
+
+	/** Don't delete a hunt underneath an in-flight provisioning or log delivery pass. */
+	public deleteHunt(scope: HuntScope): Promise<void> {
+		return this.enqueue(async () => {
+			if (
+				this.stopping ||
+				!this.options.authorizedGuildIds().includes(scope.guildId)
+			)
+				throw new HuntCommandError(
+					'forbidden',
+					'Hunt deletion is disabled for this guild.'
+				);
+			await this.options.documents.deleteHunt(scope);
+			this.lastViews.delete(scope.huntId);
 		});
 	}
 

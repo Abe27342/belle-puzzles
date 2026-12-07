@@ -264,6 +264,7 @@ describe('Durable integration worker', () => {
 				return { start: async () => {}, close: async () => {} };
 			},
 		});
+
 		await instance.start();
 
 		wake(scope);
@@ -281,6 +282,22 @@ describe('Durable integration worker', () => {
 		await instance.reconcile();
 		expect(due).toHaveBeenCalledOnce();
 		expect(createSheet).toHaveBeenCalledOnce();
+		expect(errors).toEqual([]);
+	});
+
+	it('ignores a late commit hint after deleting an inactive hunt', async () => {
+		let wake!: (scope: HuntScope) => void;
+		const instance = worker({
+			createChangeFeed: (notify) => {
+				wake = notify;
+				return { start: async () => {}, close: async () => {} };
+			},
+		});
+		await instance.start();
+		await database.store.create(scope.guildId, { name: 'Current hunt' });
+		await instance.deleteHunt(scope);
+		wake(scope);
+		await instance.reconcile();
 		expect(errors).toEqual([]);
 	});
 

@@ -277,6 +277,58 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(discord.serverState.channels).toHaveLength(5);
 	});
 
+	it('/hunts create reuses only the admin channel and selects the newly configured hunt', async () => {
+		await runCommand(createCommand, client, discord);
+		const previous = await active();
+		const incomplete = await database.store.create(previous.guildId, {
+			name: 'Incomplete setup',
+		});
+		const state = discord.serverState;
+		const admin = state.findChannelBy('name', 'belle-bot-admin');
+		const previousChannels = new Set(state.channels.map(({ id }) => id));
+		const previousRoles = new Set(state.roles.map(({ id }) => id));
+		const interaction = await runCommand(
+			'/hunts create name: Second hunt folder_link: https://drive.google.com/drive/folders/second-folder?usp=share_link',
+			client,
+			discord,
+			admin
+		);
+		expect(interaction.editReply).toHaveBeenLastCalledWith(
+			'Puzzle hunt created!'
+		);
+		const next = await active();
+		expect(next.huntId).not.toBe(previous.huntId);
+		expect(next.huntId).not.toBe(incomplete.huntId);
+		expect(await database.store.read(previous)).toEqual(previous);
+		expect(await database.store.read(incomplete)).toEqual(incomplete);
+		expect(next.document.name).toBe('Second hunt');
+		expect(
+			state.channels.filter(({ name }) => name === 'belle-bot-admin')
+		).toEqual([admin]);
+		const channels = state.channels.filter(
+			({ id }) => !previousChannels.has(id)
+		);
+		const roles = state.roles.filter(({ id }) => !previousRoles.has(id));
+		expect(roles.map(({ name }) => name)).toEqual(['All Puzzles']);
+		expect(channels).toHaveLength(4);
+		const channel = (name: string) =>
+			channels.find((item) => item.name === name);
+		const logs = channel('logs').id;
+		const adds = channel('puzzle-add-solves');
+		const updates = channel('puzzle-updates');
+		expect([adds.parent_id, updates.parent_id]).toEqual([logs, logs]);
+		expect(next.document.configuration).toEqual({
+			googleFolderId: 'second-folder',
+			indexId: channel('puzzle-index').id,
+			allPuzzlesRoleId: roles[0].id,
+			loggingChannelIds: {
+				puzzleAdd: adds.id,
+				puzzleSolve: adds.id,
+				puzzleStatusUpdate: updates.id,
+			},
+		});
+	});
+
 	it('serializes simultaneous PostgreSQL creates instead of provisioning twice', async () => {
 		const interactions = vi.spyOn(discord, 'createCommandInteraction');
 		const results = await Promise.allSettled([

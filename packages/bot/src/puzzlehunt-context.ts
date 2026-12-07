@@ -24,6 +24,14 @@ export interface PuzzlehuntContext {
 	allPuzzlesRoleId: string;
 }
 
+/**
+ * Represents an error that occurs within the context of processing a hunt command (either discord or via the service API).
+ *
+ * @remarks
+ * The status and message are surfaced to the user (e.g. API caller, or person who submitted a discord command).
+ *
+ * Messages should therefore be clear and informative to an end user.
+ */
 export class HuntContextError extends Error {
 	constructor(
 		public readonly status: number,
@@ -39,6 +47,32 @@ function guildDocuments(client: BelleBotClient, guild: Guild) {
 		throw new HuntContextError(403, 'The bot is disabled for this guild.');
 	}
 	return client.postgresHunt.documents;
+}
+
+function uniqueHuntAdminChannel(guild: Guild) {
+	const channels = getHuntAdminChannels(guild);
+	const admin = channels.first();
+	if (channels.size !== 1 || admin?.type !== ChannelType.GuildText) {
+		throw new HuntContextError(
+			409,
+			`Expected exactly one text channel named ${PUZZLE_ADMIN_CHANNEL}. Inspect the Discord setup.`
+		);
+	}
+	return admin;
+}
+
+/** Collection commands must also work when there is no usable active document. */
+export function getHuntAdminBackend(
+	client: BelleBotClient,
+	guild: Guild,
+	channelId: string
+) {
+	const backend = client.getPostgresHuntForGuild(guild.id);
+	if (!backend)
+		throw new HuntContextError(403, 'The bot is disabled for this guild.');
+	if (uniqueHuntAdminChannel(guild).id !== channelId)
+		throw new HuntContextError(403, 'Run /hunts from the admin channel.');
+	return backend;
 }
 
 /** Both create and reset preserve any existing or partial Discord setup. */
@@ -114,14 +148,7 @@ export async function getHuntContext(
 		}
 		return undefined;
 	}
-	const channels = getHuntAdminChannels(guild);
-	const admin = channels.first();
-	if (channels.size !== 1 || admin?.type !== ChannelType.GuildText) {
-		throw new HuntContextError(
-			409,
-			`Expected exactly one text channel named ${PUZZLE_ADMIN_CHANNEL}. Inspect the Discord setup; do not rerun /create.`
-		);
-	}
+	const admin = uniqueHuntAdminChannel(guild);
 	const address: HuntScope = {
 		guildId: snowflake(descriptor.guildId),
 		huntId: descriptor.huntId,

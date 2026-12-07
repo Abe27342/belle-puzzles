@@ -300,6 +300,73 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		);
 	});
 
+	it.each(['select', 'delete'] as const)(
+		'serializes racing selection and deletion when %s gets the hunt lock first',
+		async (first) => {
+			const { pool, store } = database;
+			const other = await store.create(scope.guildId, { name: 'Current' });
+			const blocker = await pool.connect();
+			const select = () => store.selectActive(scope);
+			const remove = () => store.deleteHunt(scope);
+			const waitForBlocked = (count: number) =>
+				vi.waitFor(
+					async () => {
+						const { rows } = await pool.query(
+							`SELECT count(*)::int AS count FROM pg_stat_activity
+							 WHERE datname = current_database() AND wait_event_type = 'Lock'`
+						);
+						expect(rows[0].count).toBe(count);
+					},
+					{ timeout: 10000, interval: 20 }
+				);
+			let outcomes: Promise<PromiseSettledResult<unknown>[]>;
+			try {
+				await blocker.query('BEGIN');
+				await blocker.query(
+					'SELECT id FROM hunts WHERE id = $1 FOR UPDATE',
+					[scope.huntId]
+				);
+				const winner = first === 'select' ? select() : remove();
+				await waitForBlocked(1);
+				const loser = first === 'select' ? remove() : select();
+				outcomes = Promise.allSettled([winner, loser]);
+				await waitForBlocked(2);
+			} finally {
+				await blocker.query('ROLLBACK');
+				blocker.release();
+			}
+			const [winner, loser] = await outcomes;
+			expect(winner.status).toBe('fulfilled');
+			expect(loser).toMatchObject({
+				status: 'rejected',
+				reason: { code: first === 'select' ? 'conflict' : 'not-found' },
+			});
+			expect((await store.readActive(scope.guildId)).huntId).toBe(
+				first === 'select' ? scope.huntId : other.huntId
+			);
+		}
+	);
+
+	it('preserves the newly created active hunt when deletion races creation', async () => {
+		const { store } = database;
+		const [creation, deletion] = await Promise.allSettled([
+			store.create(scope.guildId, { name: 'New hunt' }),
+			store.deleteHunt(scope),
+		]);
+		if (creation.status === 'rejected') throw creation.reason;
+		expect(await store.readActive(scope.guildId)).toEqual(creation.value);
+		if (deletion.status === 'fulfilled') {
+			await expect(store.read(scope)).rejects.toMatchObject({
+				code: 'not-found',
+			});
+		} else {
+			expect(deletion.reason).toMatchObject({ code: 'conflict' });
+			expect((await store.read(scope)).document.nodes).toHaveProperty(
+				puzzleId
+			);
+		}
+	});
+
 	it('publishes only committed revision hints and reads one consistent incremental state', async () => {
 		const base = await database.store.read(scope);
 		const listener = await database.pool.connect();

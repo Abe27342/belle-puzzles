@@ -1,6 +1,7 @@
 export * from './solve.js';
 export * from './unsolve.js';
-export * from './create.js';
+export { create } from './create.js';
+export { hunts } from './hunts.js';
 export * from './add-puzzle.js';
 export * from './add-round.js';
 export * from './edit.js';
