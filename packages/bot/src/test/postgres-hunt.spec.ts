@@ -202,6 +202,12 @@ async function rejectCommand(command: string) {
 function channelData(id: string) {
 	return discord.serverState.findChannelBy('id', id);
 }
+/** Finish automatic renders from setup before observing explicit /resync repairs. */
+async function settleSetupRenders() {
+	const model = await provider.getActivePuzzlehunt(discord.getGuild().id);
+	await model.refresh(await database.store.readRevision(model.committedSnapshot));
+	await backend.worker.reconcile();
+}
 async function createPuzzle() {
 	await runCommand(createCommand, client, discord);
 	await runCommand(
@@ -610,8 +616,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		const channel = (id: string) =>
 			discord.getGuild().channels.cache.get(id) as TextChannel;
 		// Isolate explicit repair from automatic rendering: introduce Discord-only drift.
-		await (await provider.getHuntModel(scope)).refresh(await database.store.readRevision(scope));
-		await backend.worker.reconcile();
+		await settleSetupRenders();
 		await channel(category).setName('drifted-category');
 		await channel(index).setName('drifted-index');
 		await channel(text).setName('drifted-puzzle');
@@ -768,6 +773,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 
 	it('starts puzzle repairs while the round index is pending and waits to report failures', async () => {
 		const { puzzle, round } = await createPuzzle();
+		await settleSetupRenders();
 		const guild = discord.getGuild();
 		const index = guild.channels.cache.get(
 			round.discord.indexChannelId

@@ -34,7 +34,7 @@ when developing locally) as a Discord OAuth redirect and add it to the host's
 `PUZZLEHUNT_ALLOWED_ORIGINS`. For guild discovery, set `DISCORD_TOKEN` on
 `site-api` (`Values.DISCORD_TOKEN` in `packages/site-api/local.settings.json` locally).
 
-- **Build:** `pnpm --filter @belle-puzzles/site build`. A missing or malformed host origin fails the build. CI supplies a placeholder origin for its build check only.
+-   **Build:** `pnpm --filter @belle-puzzles/site build`. A missing or malformed host origin fails the build. CI supplies a placeholder origin for its build check only.
 
 ## Local development
 

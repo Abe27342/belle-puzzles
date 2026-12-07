@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as fakeIDB from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	act,
@@ -25,6 +26,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/http';
 import { Router } from '../../router';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
+import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
 import { belleBotApi } from '../../services/belleBotApi';
 import { discordApi } from '../../services/discordApi';
 import { swaApi } from '../../services/swaApi';
@@ -491,6 +493,258 @@ describe('Combined host website configuration', () => {
 				})
 			);
 		}
+	});
+});
+
+describe('Persistent hunt snapshots', () => {
+	const partition = {
+		owner: 'user',
+		service: localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL,
+	};
+	const cacheFor = (options = partition) =>
+		new IndexedDbHuntSnapshotCache(options, () => true);
+	const cache = cacheFor();
+	const otherOwner = cacheFor({ ...partition, owner: 'other' });
+	const scope = { guildId: snowflake(guildId), huntId: postgres.huntId };
+	const huntUrl = `${partition.service}/guilds/${guildId}/hunts/${scope.huntId}`;
+	beforeEach(() => {
+		for (const [key, value] of Object.entries(fakeIDB)) {
+			if (key.startsWith('IDB')) vi.stubGlobal(key, value);
+		}
+		vi.stubGlobal('indexedDB', new fakeIDB.IDBFactory());
+	});
+
+	it('reopens from revision 40, applies the authenticated delta and remembers revision 41', async () => {
+		const service = backend();
+		service.state = { ...service.state, revision: 40 };
+		const first = showSite(store);
+		await screen.findByText('Puzzle');
+		await waitFor(async () =>
+			expect((await cache.load(scope))?.revision).toBe(40)
+		);
+		first.unmount();
+		service.fetch.mockClear();
+		const response = deferred<Response>();
+		service.onRead(() => response.promise);
+		showSite(store);
+		await waitFor(() =>
+			expect(service.fetch).toHaveBeenCalledWith(
+				`${huntUrl}?since=40`,
+				expect.objectContaining({
+					headers: expect.objectContaining({
+						Authorization: 'Bearer first-token',
+					}),
+				})
+			)
+		);
+		expect(screen.queryByText('Puzzle')).not.toBeInTheDocument();
+		const { nodes, name, configuration } = service.state.document;
+		response.resolve(
+			json({
+				type: 'delta',
+				delta: {
+					...scope,
+					schemaVersion: 1,
+					baseRevision: 40,
+					revision: 41,
+					name,
+					configuration,
+					upsertNodes: [
+						{ ...nodes[puzzleId], name: 'Changed while closed' },
+					],
+					deletedNodeIds: [],
+				},
+			})
+		);
+		await screen.findByText('Changed while closed');
+		await waitFor(async () => {
+			const saved = await cache.load(scope);
+			expect(saved?.revision).toBe(41);
+			expect(saved.document.nodes[puzzleId].name).toBe(
+				'Changed while closed'
+			);
+		});
+		expect(
+			service.fetch.mock.calls.some(([url]) => String(url) === huntUrl)
+		).toBe(false);
+	});
+
+	it('does not display the disk snapshot when the document GET is forbidden', async () => {
+		const service = backend();
+		await cache.save(service.state);
+		service.onRead(async () =>
+			json(
+				{ error: { code: 'forbidden', message: 'Access revoked' } },
+				403
+			)
+		);
+		showSite(store);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			/Access revoked|403/i
+		);
+		expect(screen.queryByText('Puzzle')).not.toBeInTheDocument();
+		expect(service.fetch).toHaveBeenCalledWith(
+			`${huntUrl}?since=0`,
+			expect.anything()
+		);
+		expect(service.fetch).not.toHaveBeenCalledWith(
+			huntUrl,
+			expect.anything()
+		);
+		expect(service.streams()).toHaveLength(0);
+	});
+
+	it('opens with a full GET after seven days', async () => {
+		const service = backend();
+		const now = Date.now();
+		await cache.save(service.state);
+		vi.spyOn(Date, 'now').mockReturnValue(now + 8 * 24 * 60 * 60 * 1000);
+		showSite(store);
+		await screen.findByText('Puzzle');
+		expect(service.fetch).toHaveBeenCalledWith(huntUrl, expect.anything());
+	});
+
+	it('opens with a full GET if the stored document is corrupt', async () => {
+		const service = backend();
+		const snap = service.state;
+		await cache.save({
+			...snap,
+			revision: 40,
+			document: {
+				...snap.document,
+				nodes: { [puzzleId]: snap.document.nodes[puzzleId] },
+			},
+		});
+		showSite(store);
+		await screen.findByText('Puzzle');
+		expect(service.fetch).toHaveBeenCalledWith(huntUrl, expect.anything());
+		await waitFor(async () =>
+			expect((await cache.load(scope))?.revision).toBe(0)
+		);
+	});
+
+	it('opens normally when the browser denies access to IndexedDB', async () => {
+		const service = backend();
+		vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+			throw new DOMException('Storage denied', 'SecurityError');
+		});
+		showSite(store);
+		await screen.findByText('Puzzle');
+		expect(service.fetch).toHaveBeenCalledWith(huntUrl, expect.anything());
+	});
+
+	it('repairs the cached base if the server has rolled back', async () => {
+		const service = backend();
+		await cache.save({ ...service.state, revision: 40 });
+		showSite(store);
+		await screen.findByText('Puzzle');
+		expect(service.fetch).toHaveBeenCalledWith(
+			`${huntUrl}?since=40`,
+			expect.anything()
+		);
+		await waitFor(async () =>
+			expect((await cache.load(scope))?.revision).toBe(0)
+		);
+	});
+
+	it('saves only acknowledged edits, and clears only the signed-out owner', async () => {
+		const service = backend();
+		await otherOwner.save(service.state);
+		showSite(store);
+		await screen.findByText('Puzzle');
+		const response = deferred<Response>();
+		service.onCommand(() => response.promise);
+		edit('Change name', 'new puzzle name', 'Renamed');
+		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
+		await screen.findByText('Renamed');
+		expect((await cache.load(scope)).document.nodes[puzzleId].name).toBe(
+			'Puzzle'
+		);
+		await act(async () => response.reject(new Error('response lost')));
+		await screen.findByText('Retry save');
+		expect((await cache.load(scope)).document.nodes[puzzleId].name).toBe(
+			'Puzzle'
+		);
+		service.onCommand();
+		fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
+		await waitFor(async () =>
+			expect((await cache.load(scope))?.revision).toBe(1)
+		);
+		await act(async () => {
+			await store.dispatch(logout());
+		});
+		expect(await cache.load(scope)).toBeUndefined();
+		expect((await otherOwner.load(scope))?.revision).toBe(0);
+	});
+
+	it('keeps the newest revision across competing writes and isolates service and hunt scopes', async () => {
+		const snap = snapshot();
+		const save = (revision: number) => cache.save({ ...snap, revision });
+		await Promise.all([save(41), save(42), save(40)]);
+		expect((await cache.load(scope))?.revision).toBe(42);
+		expect(
+			await cacheFor({
+				...partition,
+				service: 'https://other.test',
+			}).load(scope)
+		).toBeUndefined();
+		expect(await otherOwner.load(scope)).toBeUndefined();
+		expect(
+			await cache.load({
+				...scope,
+				guildId: snowflake('999'),
+			})
+		).toBeUndefined();
+		expect(await cache.load({ ...scope, huntId: id(100) })).toBeUndefined();
+	});
+
+	it('does not repopulate the cache from a read that finishes after logout', async () => {
+		const service = backend();
+		await cache.save(service.state);
+		const response = deferred<Response>();
+		service.onRead(() => response.promise);
+		showSite(store);
+		await waitFor(() =>
+			expect(service.fetch).toHaveBeenCalledWith(
+				`${huntUrl}?since=0`,
+				expect.anything()
+			)
+		);
+		await act(async () => {
+			await store.dispatch(logout());
+		});
+		await act(async () =>
+			response.resolve(
+				json({
+					type: 'snapshot',
+					snapshot: { ...service.state, revision: 1 },
+				})
+			)
+		);
+		expect(await cache.load(scope)).toBeUndefined();
+		expect(service.streams()).toHaveLength(0);
+	});
+
+	it('persists a revision learned from the change stream without a local edit', async () => {
+		const service = backend();
+		showSite(store);
+		await waitFor(() => expect(service.streams()).toHaveLength(1));
+		service.commit({
+			commandId: id(10),
+			command: {
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'name',
+				value: 'Remote rename',
+			},
+		});
+		await act(async () => service.notify());
+		await screen.findByText('Remote rename');
+		await waitFor(async () => {
+			const saved = await cache.load(scope);
+			expect(saved?.revision).toBe(1);
+			expect(saved.document.nodes[puzzleId].name).toBe('Remote rename');
+		});
 	});
 });
 

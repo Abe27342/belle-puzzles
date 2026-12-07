@@ -3,9 +3,10 @@ import {
 	createAsyncThunk,
 	createReducer,
 } from '@reduxjs/toolkit';
-import type { AppThunkApiConfig, RootState } from './store';
+import type { AppDispatch, AppThunkApiConfig, RootState } from './store';
 import { AccessContext, OAuth2AuthCodePKCE } from '@bity/oauth2-auth-code-pkce';
 import { setPostRedirectPath } from '../redirect';
+import { IndexedDbHuntSnapshotCache } from '../services/huntSnapshots';
 
 export interface ClientPrincipal {
 	identityProvider: string;
@@ -18,7 +19,15 @@ export const login = createAction<{
 	service: 'discord';
 	context: AccessContext;
 }>('auth/login');
-export const logout = createAction('auth/logout');
+const loggedOut = createAction('auth/logout');
+
+/** Invalidate the session immediately, then remove this account's saved hunts. */
+export const logout =
+	() => async (dispatch: AppDispatch, getState: () => RootState) => {
+		const owner = getState().auth.aad?.userId;
+		dispatch(loggedOut());
+		if (owner) await IndexedDbHuntSnapshotCache.clearOwner(owner);
+	};
 
 export const clientPrincipalReceived = createAction<ClientPrincipal>('aadAuth');
 
@@ -37,7 +46,7 @@ export const authReducer = createReducer<AuthState>(
 				const { context, service } = action.payload;
 				state[service] = context;
 			})
-			.addCase(logout, (state) => {
+			.addCase(loggedOut, (state) => {
 				state.discord = undefined;
 				state.aad = undefined;
 			})

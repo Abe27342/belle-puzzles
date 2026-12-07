@@ -8,6 +8,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/http';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
+import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
 import { getDiscordToken } from '../../store/auth';
 import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
@@ -42,20 +43,25 @@ export function PostgresHuntProvider({
 				throw new Error(
 					'No PostgreSQL document service configured for this website build.'
 				);
+			function sessionToken() {
+				const state = store.getState();
+				return !closed && state.auth.aad?.userId === owner
+					? getDiscordToken(state)
+					: undefined;
+			}
 			const client = new HttpHuntDocumentClient({
 				baseUrl: documentBaseUrl,
-				getToken: () => {
-					const state = store.getState();
-					if (closed || state.auth.aad?.userId !== owner)
-						throw new Error('This hunt session is closed.');
-					return getDiscordToken(state) ?? '';
-				},
+				getToken: () => sessionToken() ?? '',
+				snapshotCache: new IndexedDbHuntSnapshotCache(
+					{ owner, service: documentBaseUrl },
+					() => Boolean(sessionToken())
+				),
 			});
 			const model = await PuzzlehuntModel.load(client, {
 				guildId: snowflake(guildId),
 				huntId,
 			});
-			if (closed) return;
+			if (!sessionToken()) return;
 			unsubscribe = model.subscribe(notify);
 			setSession({ client, model });
 		}
