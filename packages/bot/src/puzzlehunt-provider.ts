@@ -113,7 +113,10 @@ async function flushHunts(hunts: readonly CachedHunt[]): Promise<void> {
 
 class PuzzlehuntProvider implements IPuzzlehuntProvider {
 	private closing?: Promise<void>;
-	private readonly hunts = new LruCache<string, CachedHunt>(MAX_ENTRIES);
+	private readonly hunts = new LruCache<string, CachedHunt>(MAX_ENTRIES, {
+		canEvict: ({ model }) => !model.isPending,
+		onEvict: (hunt) => this.disposeHunt(hunt),
+	});
 	private readonly loading = new Map<string, Promise<BotDocumentModel>>();
 	/** Each guild's active hunt ID, shared by website polls and bot commands. */
 	private readonly active = new Map<string, Promise<string>>();
@@ -139,13 +142,11 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 	}
 
 	/**
-	 * Evict a hunt from the cache. This cleans up all associated resources.
+	 * Release the live subscription and other resources owned by a hunt leaving the cache.
 	 */
-	private evict({ model, stream, timeout }: CachedHunt): void {
-		if (model.retired) return;
+	private disposeHunt({ model, stream, timeout }: CachedHunt): void {
 		model.retired = true;
 		const scope = model.committedSnapshot;
-		this.hunts.delete(keyOf(scope));
 		if (
 			model.activeSelection &&
 			this.active.get(scope.guildId) === model.activeSelection
@@ -172,28 +173,11 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		if (cached) return cached;
 		const pending = this.loading.get(key);
 		if (pending) return pending;
-		this.makeRoomForLoad();
 		const load = this.loadHunt(scope, seed).finally(() =>
 			this.loading.delete(key)
 		);
 		this.loading.set(key, load);
 		return load;
-	}
-
-	/**
-	 * Free a cache slot if needed by evicting the least recently used hunt without pending changes.
-	 * @throws if the cache is full and every hunt is still loading or saving changes.
-	 */
-	private makeRoomForLoad(): void {
-		if (this.hunts.size + this.loading.size < MAX_ENTRIES) return;
-		const oldest = [...this.hunts.values()].find(
-			(hunt) => !hunt.model.isPending
-		);
-		if (!oldest)
-			throw new Error(
-				'Puzzlehunt cache is full of busy or unsettled hunts.'
-			);
-		this.evict(oldest);
 	}
 
 	/**
@@ -219,8 +203,11 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 				IDLE_MS
 			).unref(),
 		};
-		this.hunts.set(keyOf(scope), hunt);
 		if (stream) void this.retireWhenStreamEnds(hunt, stream);
+		if (!this.hunts.set(keyOf(scope), hunt)) {
+			this.disposeHunt(hunt);
+			throw new Error('Puzzlehunt cache is full of unsettled hunts.');
+		}
 		return model;
 	}
 
@@ -229,7 +216,7 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 	 */
 	private expireIdleHunt(hunt: CachedHunt): void {
 		if (hunt.model.isPending) hunt.timeout.refresh();
-		else this.evict(hunt);
+		else this.hunts.delete(keyOf(hunt.model.committedSnapshot));
 	}
 
 	private reportSyncError(
@@ -277,7 +264,8 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		}
 		if (hunt.model.isPending)
 			await Promise.allSettled([hunt.model.flush()]);
-		if (!hunt.model.isPending) this.evict(hunt);
+		if (!hunt.model.retired && !hunt.model.isPending)
+			this.hunts.delete(keyOf(hunt.model.committedSnapshot));
 	}
 
 	public async getPuzzlehunt(scope: HuntScope): Promise<IPuzzlehunt> {
@@ -347,7 +335,8 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		const hunts = [...this.hunts.values()];
 		const pending = [...this.active.values(), ...this.loading.values()];
 		this.active.clear();
-		for (const hunt of hunts) this.evict(hunt);
+		for (const hunt of hunts)
+			this.hunts.delete(keyOf(hunt.model.committedSnapshot));
 		await Promise.allSettled([
 			...pending,
 			...hunts.map((h) => h.stream?.done),

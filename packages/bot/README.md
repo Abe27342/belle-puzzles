@@ -21,7 +21,9 @@ website metadata polls. The first access opens the model
 and subscribes to the service's SSE revision stream; a warm command does not check
 the revision or reread the document before submitting. The hunt page's five-minute
 polls renew the model's 15-minute idle expiry. Idle expiry, LRU eviction (16 hunts),
-and shutdown close the subscription. Active-hunt switches invalidate the guild's
+and shutdown close the subscription. The limit applies to cached models, not reads
+in progress. If all 16 models have unacknowledged writes, a new hunt cannot enter
+the cache until a write settles. Active-hunt switches invalidate the guild's
 selection without redirecting outstanding work for the previous hunt.
 
 Older hunts can omit the Discord log channels. In that case the bot sends no

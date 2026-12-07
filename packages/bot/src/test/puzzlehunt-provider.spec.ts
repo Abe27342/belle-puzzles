@@ -213,7 +213,7 @@ describe('HTTP model ownership', () => {
 		await provider.close();
 	});
 
-	it('does not exceed capacity or start another read when all entries are loading', async () => {
+	it('bounds the number of cached models, not the number of simultaneous reads', async () => {
 		const { provider, address, documents, snapshot } = fixture();
 		let resolve: () => void;
 		const gate = new Promise<void>((r) => {
@@ -224,20 +224,50 @@ describe('HTTP model ownership', () => {
 			return { ...snapshot, ...scope };
 		});
 		const pending = Promise.all(
-			Array.from({ length: 16 }, () =>
+			Array.from({ length: 17 }, () =>
 				provider.getPuzzlehunt({
 					...address,
 					huntId: crypto.randomUUID(),
 				})
 			)
 		);
-		await expect(provider.getPuzzlehunt(address)).rejects.toThrow(
-			'cache is full'
-		);
-		expect(documents.read).toHaveBeenCalledTimes(16);
+		expect(documents.read).toHaveBeenCalledTimes(17);
+		expect(documents.syncModel).not.toHaveBeenCalled();
 		resolve();
 		await pending;
+		const streams = documents.syncModel.mock.results.map(
+			({ value }) => value
+		);
+		expect(streams).toHaveLength(17);
+		expect(documents.forgetSnapshot).toHaveBeenCalledOnce();
+		expect(streams[0].close).toHaveBeenCalledOnce();
+		for (const stream of streams.slice(1))
+			expect(stream.close).not.toHaveBeenCalled();
 		await provider.close();
+		for (const stream of streams)
+			expect(stream.close).toHaveBeenCalledOnce();
+	});
+
+	it('refuses a new model rather than losing an uncertain write when every slot is protected', async () => {
+		const { provider, documents } = fixture();
+		documents.submit.mockRejectedValue(new Error('Lost response'));
+		for (let i = 0; i < 16; i++) {
+			const model = await provider.getActivePuzzlehunt(`guild-${i}`);
+			model.addRound('Pending', '');
+			await expect(model.flush()).rejects.toThrow('uncertain');
+		}
+		await expect(provider.getActivePuzzlehunt('overflow')).rejects.toThrow(
+			'cache is full'
+		);
+		const streams = documents.syncModel.mock.results.map(
+			({ value }) => value
+		);
+		for (const stream of streams.slice(0, 16))
+			expect(stream.close).not.toHaveBeenCalled();
+		expect(streams[16].close).toHaveBeenCalledOnce();
+		const first = await provider.getActivePuzzlehunt('guild-0');
+		expect(first.pendingChanges[0].status).toBe('uncertain');
+		await expect(provider.close()).rejects.toThrow('failed to settle');
 	});
 
 	it('shares concurrent initial loads and scopes cached models by guild and hunt', async () => {
