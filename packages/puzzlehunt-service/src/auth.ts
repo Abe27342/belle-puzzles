@@ -126,7 +126,9 @@ export function createDiscordHuntAuthorizer(
 		const ongoing = pending.get(key);
 		if (ongoing) return ongoing;
 		const check = verifyBearer(token, guildId)
-			.then((expires) => grants.set(key, true, expires))
+			.then((expires) => {
+				grants.set(key, true, expires);
+			})
 			.finally(() => pending.delete(key));
 		pending.set(key, check);
 		return check;
