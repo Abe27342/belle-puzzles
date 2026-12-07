@@ -4,6 +4,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/model';
 import {
 	HuntCommandError,
+	snowflake,
 	type HuntCollectionClient,
 	type HuntCommand,
 	type HuntDocumentClient,
@@ -26,12 +27,20 @@ type Documents = HuntDocumentClient &
 const MAX_ENTRIES = 16;
 const IDLE_MS = 15 * 60 * 1000;
 
-/** Owns one cached document model per guild and hunt, including its pending writes. */
+/**
+ * Keep hunt models live so website polls and bot commands can reuse them.
+ */
 export interface IPuzzlehuntProvider {
 	getPuzzlehunt(scope: HuntScope): Promise<IPuzzlehunt>;
-	/** Read-only callers can inspect committed state without settling an uncertain write. */
+	/**
+	 * Get the model for the guild's active hunt. Website polls can read its metadata
+	 * without waiting for pending commands.
+	 */
 	getActivePuzzlehunt(guildId: string): Promise<PuzzlehuntModel>;
-	/** Drop the selection, not the fixed-scope model or any of its pending commands. */
+	/**
+	 * Look up the guild's active hunt again on the next request without closing the
+	 * previous hunt. Omit the guild ID to invalidate all active selections.
+	 */
 	invalidateActive(guildId?: string): void;
 	close?(): Promise<void>;
 }
@@ -50,9 +59,11 @@ export class PendingPostgresWriteError extends Error {
 
 class BotDocumentModel extends PuzzlehuntModel {
 	retired = false;
+	/** The guild lookup to invalidate if this model is evicted while still active. */
+	activeSelection?: Promise<string>;
 
 	override dispatch(command: HuntCommand): string {
-		// A command may still hold a reference after its owner has been evicted.
+		// A command started before eviction must not write through the old model.
 		if (this.retired)
 			throw new Error('Puzzlehunt model is no longer cached.');
 		return super.dispatch(command);
@@ -85,7 +96,9 @@ function keyOf(scope: HuntScope): string {
 	return `${scope.guildId}:${scope.huntId}`;
 }
 
-/** Let every hunt finish its writes before reporting any shutdown failures. */
+/**
+ * Flush all hunts with {@link BotDocumentModel.flush}, and surface all failures using an aggregate error.
+ */
 async function flushHunts(hunts: readonly CachedHunt[]): Promise<void> {
 	const results = await Promise.allSettled(
 		hunts.map(({ model }) => model.flush())
@@ -102,8 +115,8 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 	private closing?: Promise<void>;
 	private readonly hunts = new LruCache<string, CachedHunt>(MAX_ENTRIES);
 	private readonly loading = new Map<string, Promise<BotDocumentModel>>();
-	/** Guild -> hunt key, or the lookup currently resolving that key. */
-	private readonly active = new Map<string, string | Promise<HuntSnapshot>>();
+	/** Each guild's active hunt ID, shared by website polls and bot commands. */
+	private readonly active = new Map<string, Promise<string>>();
 
 	constructor(
 		private readonly documents: Documents,
@@ -115,21 +128,28 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 			throw new Error('Puzzlehunt provider is shutting down.');
 	}
 
-	/** Only caller access renews the idle timer; background SSE traffic does not. */
+	/**
+	 * Refresh the idle timer for the cached hunt identified by the given key.
+	 * @returns a cached hunt model if it exists, otherwise undefined.
+	 */
 	private touchCachedHunt(key: string): BotDocumentModel | undefined {
 		const hunt = this.hunts.get(key);
 		hunt?.timeout.refresh();
 		return hunt?.model;
 	}
 
-	/** Release the model and its stream without disturbing a newer active selection. */
+	/**
+	 * Evict a hunt from the cache. This cleans up all associated resources.
+	 */
 	private evict({ model, stream, timeout }: CachedHunt): void {
 		if (model.retired) return;
 		model.retired = true;
 		const scope = model.committedSnapshot;
-		const key = keyOf(scope);
-		this.hunts.delete(key);
-		if (this.active.get(scope.guildId) === key)
+		this.hunts.delete(keyOf(scope));
+		if (
+			model.activeSelection &&
+			this.active.get(scope.guildId) === model.activeSelection
+		)
 			this.active.delete(scope.guildId);
 		clearTimeout(timeout);
 		stream?.close();
@@ -139,7 +159,9 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		});
 	}
 
-	/** Concurrent callers share one load and subscription for this guild/hunt pair. */
+	/**
+	 * Open the given hunt, reusing the same model if it is already cached or being loaded.
+	 */
 	private async open(
 		scope: HuntScope,
 		seed?: HuntSnapshot
@@ -158,7 +180,10 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		return load;
 	}
 
-	/** In-flight loads count toward capacity. Never evict a model that still owns a write. */
+	/**
+	 * Free a cache slot if needed by evicting the least recently used hunt without pending changes.
+	 * @throws if the cache is full and every hunt is still loading or saving changes.
+	 */
 	private makeRoomForLoad(): void {
 		if (this.hunts.size + this.loading.size < MAX_ENTRIES) return;
 		const oldest = [...this.hunts.values()].find(
@@ -171,7 +196,10 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		this.evict(oldest);
 	}
 
-	/** Reuse the snapshot from active-hunt discovery rather than reading the hunt twice. */
+	/**
+	 * Load a hunt into the cache and keep it up to date.
+	 * @param seed - a snapshot the caller already has, to avoid reading the hunt again.
+	 */
 	private async loadHunt(
 		scope: HuntScope,
 		seed?: HuntSnapshot
@@ -196,7 +224,9 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		return model;
 	}
 
-	/** Defer idle eviction while the model owns an unacknowledged command ID. */
+	/**
+	 * Evict an unused hunt, or give it more time if it still has pending changes.
+	 */
 	private expireIdleHunt(hunt: CachedHunt): void {
 		if (hunt.model.isPending) hunt.timeout.refresh();
 		else this.evict(hunt);
@@ -212,7 +242,10 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		);
 	}
 
-	/** Let SSE recover from transient errors. Close a credential-paused stream so the next load can reopen it. */
+	/**
+	 * Subscribe the model to changes from the puzzlehunt service.
+	 * @returns the subscription, or undefined if the document client does not support live updates.
+	 */
 	private subscribeToChanges(
 		model: BotDocumentModel
 	): HuntChangeSubscription | undefined {
@@ -230,8 +263,8 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 	}
 
 	/**
-	 * A stopped stream is no longer live. The command caller handles write errors;
-	 * eviction only needs to know whether the model still owns an unsettled write.
+	 * Evict a hunt when it stops receiving live updates so the next caller can reopen it.
+	 * Keep the model if a write still needs confirmation.
 	 */
 	private async retireWhenStreamEnds(
 		hunt: CachedHunt,
@@ -256,46 +289,45 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 	public async getActivePuzzlehunt(
 		guildId: string
 	): Promise<PuzzlehuntModel> {
-		for (;;) {
-			this.ensureOpen();
-			const active = this.active.get(guildId);
-			if (typeof active === 'string') {
-				const cached = this.touchCachedHunt(active);
-				if (cached) return cached;
-			}
-			const lookup =
-				typeof active === 'object'
-					? active
-					: this.documents.readActive(guildId);
-			this.active.set(guildId, lookup);
-			const selected = await this.openCurrentSelection(guildId, lookup);
-			if (selected) return selected;
-		}
+		this.ensureOpen();
+		const huntId = await (
+			this.active.get(guildId) ?? this.discoverActiveHunt(guildId)
+		);
+		return this.open({ guildId: snowflake(guildId), huntId });
 	}
 
-	/** Publish only if this lookup still owns the guild selection. Otherwise retry
-	 * against the active map: the guild switched or another caller installed the model. */
-	private async openCurrentSelection(
-		guildId: string,
-		lookup: Promise<HuntSnapshot>
-	): Promise<BotDocumentModel | undefined> {
+	/** Share one lookup until the guild switches hunts, the model is evicted, or the lookup fails. */
+	private discoverActiveHunt(guildId: string): Promise<string> {
+		const selection: Promise<string> = this.openActiveHunt(guildId)
+			.then((model) => {
+				if (model.retired)
+					throw new Error('Active hunt model is no longer available.');
+				if (this.active.get(guildId) === selection)
+					model.activeSelection = selection;
+				return model.committedSnapshot.huntId;
+			})
+			.catch((error: unknown) => {
+				if (this.active.get(guildId) === selection)
+					this.active.delete(guildId);
+				throw error;
+			});
+		this.active.set(guildId, selection);
+		return selection;
+	}
+
+	/**
+	 * Look up the guild's active hunt and reuse the returned snapshot to open its model.
+	 */
+	private async openActiveHunt(guildId: string): Promise<BotDocumentModel> {
 		try {
-			const snapshot = await lookup;
-			if (this.active.get(guildId) !== lookup) return;
+			const snapshot = await this.documents.readActive(guildId);
 			if (snapshot.guildId !== guildId)
 				throw new HuntCommandError(
 					'conflict',
 					'Active hunt returned a different guild.'
 				);
-			const model = await this.open(snapshot, snapshot);
-			if (this.active.get(guildId) !== lookup) return;
-			if (model.retired)
-				throw new Error('Active hunt model is no longer available.');
-			this.active.set(guildId, keyOf(snapshot));
-			return model;
+			return await this.open(snapshot, snapshot);
 		} catch (error) {
-			if (this.active.get(guildId) === lookup)
-				this.active.delete(guildId);
 			if (error instanceof HuntActiveGuildMismatchError)
 				throw new HuntCommandError('conflict', error.message);
 			throw error;

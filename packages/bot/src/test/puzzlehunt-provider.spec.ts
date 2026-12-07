@@ -93,7 +93,7 @@ describe('HTTP model ownership', () => {
 		await provider.close();
 	});
 
-	it('invalidates selections without discarding fixed-scope models or installing an obsolete in-flight selection', async () => {
+	it('lets an older lookup finish without replacing the new active selection', async () => {
 		const { provider, address, documents, snapshot } = fixture();
 		const other = await provider.getActivePuzzlehunt('other');
 		let resolve: (snapshot: HuntSnapshot) => void;
@@ -107,20 +107,59 @@ describe('HTTP model ownership', () => {
 		provider.invalidateActive(address.guildId);
 		const selected = { ...snapshot, huntId: crypto.randomUUID() };
 		documents.readActive.mockResolvedValueOnce(selected);
-		const after = provider.getActivePuzzlehunt(address.guildId);
+		const model = await provider.getActivePuzzlehunt(address.guildId);
 		resolve(snapshot);
-		const model = await after;
-		expect(await before).toBe(model);
+		const old = await before;
+		expect(old.committedSnapshot).toBe(snapshot);
+		expect(await provider.getActivePuzzlehunt(address.guildId)).toBe(model);
 		expect(model.committedSnapshot).toBe(selected);
 		expect(await provider.getActivePuzzlehunt('other')).toBe(other);
 		expect(documents.readActive).toHaveBeenCalledTimes(3);
 		provider.invalidateActive();
 		expect(await provider.getActivePuzzlehunt('other')).toBe(other);
-		expect(await provider.getActivePuzzlehunt(address.guildId)).not.toBe(
-			model
-		);
+		expect(await provider.getActivePuzzlehunt(address.guildId)).toBe(old);
 		expect(await provider.getPuzzlehunt(selected)).toBe(model);
 		expect(documents.syncModel).toHaveBeenCalledTimes(3);
+		expect(documents.read).not.toHaveBeenCalled();
+		await provider.close();
+	});
+
+	it('does not discard a new selection when an invalidated lookup fails', async () => {
+		const { provider, address, documents } = fixture();
+		let reject!: (error: Error) => void;
+		const lookup = new Promise<HuntSnapshot>((_, fail) => {
+			reject = fail;
+		});
+		documents.readActive.mockReturnValueOnce(lookup);
+		const before = provider.getActivePuzzlehunt(address.guildId);
+		provider.invalidateActive(address.guildId);
+		const current = await provider.getActivePuzzlehunt(address.guildId);
+		const error = new Error('Old lookup failed.');
+		reject(error);
+		await expect(before).rejects.toBe(error);
+		expect(await provider.getActivePuzzlehunt(address.guildId)).toBe(
+			current
+		);
+		expect(documents.readActive).toHaveBeenCalledTimes(2);
+		await provider.close();
+	});
+
+	it('keeps the current hunt warm when a previously active hunt is evicted', async () => {
+		const { provider, address, documents, snapshot } = fixture();
+		await provider.getActivePuzzlehunt(address.guildId);
+		const previousStream = documents.syncModel.mock.results[0].value;
+		provider.invalidateActive(address.guildId);
+		documents.readActive.mockResolvedValueOnce({
+			...snapshot,
+			huntId: crypto.randomUUID(),
+		});
+		const current = await provider.getActivePuzzlehunt(address.guildId);
+		previousStream.close();
+		await previousStream.done;
+		expect(await provider.getActivePuzzlehunt(address.guildId)).toBe(
+			current
+		);
+		expect(documents.readActive).toHaveBeenCalledTimes(2);
 		expect(documents.read).not.toHaveBeenCalled();
 		await provider.close();
 	});
