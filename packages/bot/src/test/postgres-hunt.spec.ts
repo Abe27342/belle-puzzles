@@ -45,6 +45,7 @@ vi.hoisted(() => vi.stubEnv('CLIENT_ID', '12345'));
 let database: Awaited<ReturnType<typeof startLocalPostgres>>;
 let discord: MockDiscord;
 let backend: PostgresHuntBackend;
+let provider: ReturnType<typeof createPuzzlehuntProvider>;
 let client: BelleBotClient;
 let service: Server;
 let baseUrl: string;
@@ -135,12 +136,7 @@ beforeEach(async () => {
 			return response;
 		},
 	});
-	backend = {
-		documents,
-		worker: makeWorker(),
-		close: vi.fn(async () => {}),
-	};
-	client = makeClient();
+	client = makeClient(documents);
 	client.emit('clientReady', client as Client<true>);
 	await client.postgresStartup;
 });
@@ -161,6 +157,7 @@ afterEach(async () => {
 
 function makeWorker() {
 	return createDurableIntegrationWorker({
+		models: provider,
 		// After startup, each test explicitly requests the passes it needs.
 		intervalMs: 2147483647,
 		documents: database.store,
@@ -170,8 +167,9 @@ function makeWorker() {
 		onError: (error) => errors.push(error),
 	});
 }
-function makeClient() {
-	const provider = createPuzzlehuntProvider(backend.documents);
+function makeClient(documents = backend.documents) {
+	provider = createPuzzlehuntProvider(documents);
+	backend = { documents, worker: makeWorker(), close: vi.fn(async () => {}) };
 	return createClient({
 		token: 'mock',
 		baseClient: discord.getClient(),
@@ -611,6 +609,12 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			});
 		const channel = (id: string) =>
 			discord.getGuild().channels.cache.get(id) as TextChannel;
+		// Isolate explicit repair from automatic rendering: introduce Discord-only drift.
+		await (await provider.getHuntModel(scope)).refresh(await database.store.readRevision(scope));
+		await backend.worker.reconcile();
+		await channel(category).setName('drifted-category');
+		await channel(index).setName('drifted-index');
+		await channel(text).setName('drifted-puzzle');
 		const indexPins = vi.spyOn(channel(index).messages, 'fetchPinned');
 		const puzzlePins = vi.spyOn(channel(text).messages, 'fetchPinned');
 		const run = async (id: string) => {
@@ -630,19 +634,15 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		await run(category);
 		expect(channelData(category).name).toBe('new-round');
 		expect(channelData(index).name).toBe('new-round-puzzles');
-		expect(channelData(text).name).toBe('puzzle');
+		expect(channelData(text).name).toBe('drifted-puzzle');
 		expect(indexPins).toHaveBeenCalledTimes(1);
 		expect(puzzlePins).not.toHaveBeenCalled();
 
-		await submit(scope, {
-			type: 'set-property',
-			nodeId: round.id,
-			property: 'name',
-			value: 'Another round',
-		});
+		await channel(category).setName('drifted-again');
+		await channel(index).setName('also-drifted');
 		await run(index);
-		expect(channelData(category).name).toBe('another-round');
-		expect(channelData(index).name).toBe('another-round-puzzles');
+		expect(channelData(category).name).toBe('new-round');
+		expect(channelData(index).name).toBe('new-round-puzzles');
 		expect(indexPins).toHaveBeenCalledTimes(2);
 		expect(puzzlePins).not.toHaveBeenCalled();
 
@@ -693,8 +693,10 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		const observedSelection = () =>
 			resolveHuntDescriptor(client, guild).then((descriptor) => descriptor?.huntId);
 		await expect.poll(observedSelection).toBe(other.huntId);
+		await expect.poll(() => channelData(text).name).toBe('solved-puzzle');
+		await (guild.channels.cache.get(text) as TextChannel).setName('inactive-drift');
 		await run();
-		expect(channelData(text).name).toBe('puzzle');
+		expect(channelData(text).name).toBe('inactive-drift');
 		expect(
 			(await rejectCommand(`/resync channel: <#${text}>`))[0].message
 		).toContain('not associated');
@@ -900,9 +902,8 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			expect(pending).not.toHaveProperty('discord');
 			expect(pending).not.toHaveProperty('sheetId');
 
-			backend = { ...backend, worker: makeWorker() };
 			client = makeClient();
-			const load = vi.spyOn(client.puzzlehuntProvider, 'getPuzzlehunt');
+			const activeLookup = vi.spyOn(provider, 'getActivePuzzlehunt');
 			client.emit('clientReady', client as Client<true>);
 			await client.postgresStartup;
 			const recovered = (await database.store.read(scope)).document.nodes[
@@ -917,7 +918,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 					.poll(() => tab.model.getPuzzle(id))
 					.toEqual(recovered);
 			}
-			expect(load).not.toHaveBeenCalled();
+			expect(activeLookup).not.toHaveBeenCalled();
 			await backend.worker.reconcile();
 			expect(solveMessages()).toHaveLength(1);
 			expect(onError).not.toHaveBeenCalled();
@@ -927,7 +928,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		}
 	}, 15000);
 
-	it('starts independently of lazy model loads and catches up inactive hunts after a worker restart', async () => {
+	it('opens the inactive hunt with due jobs, not the idle active hunt, after a worker restart', async () => {
 		await runCommand(createCommand, client, discord);
 		const original = await active();
 		await submit(original, {
@@ -945,15 +946,15 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			name: 'Unconfigured active seed',
 		});
 		await client.shutdown();
-		backend = { ...backend, worker: makeWorker() };
 		client = makeClient();
-		const load = vi.spyOn(client.puzzlehuntProvider, 'getPuzzlehunt');
+		const load = vi.spyOn(provider, 'getHuntModel');
 		const start = vi.spyOn(backend.worker, 'start');
 		client.emit('clientReady', client as Client<true>);
 		client.emit('clientReady', client as Client<true>);
 		await client.postgresStartup;
 		expect(start).toHaveBeenCalledOnce();
-		expect(load).not.toHaveBeenCalled();
+		expect(load).toHaveBeenCalled();
+		expect(load.mock.calls.every(([scope]) => scope.huntId === original.huntId)).toBe(true);
 		expect(
 			Object.values(
 				(await database.store.read(original)).document.nodes
@@ -965,10 +966,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 });
 
 describe('Authorized public bot metadata', () => {
-	it('warms one live model with website polls and submits a warm /add_puzzle without a preparatory read', async () => {
+	it('uses one warm model to add a puzzle, provision it and update both embeds without a full read', async () => {
 		const { round } = await createPuzzle();
 		await client.shutdown();
-		backend = { ...backend, worker: makeWorker() };
 		client = makeClient();
 		client.emit('clientReady', client as Client<true>);
 		await client.postgresStartup;
@@ -985,6 +985,8 @@ describe('Authorized public bot metadata', () => {
 		const warm = requests.length;
 		expect((await poll()).status).toBe(200);
 		expect(requests).toHaveLength(warm);
+		const fullRead = vi.spyOn(database.store, 'read');
+		const activeRead = vi.spyOn(database.store, 'readActive');
 		const added = await runCommand(
 			'/add_puzzle name: Warm url: https://example.test/warm',
 			client,
@@ -993,6 +995,19 @@ describe('Authorized public bot metadata', () => {
 		);
 		expect(added.editReply).toHaveBeenLastCalledWith('Puzzle "Warm" added.');
 		expect(requests[warm]).toContain('/commands?since=');
+		await backend.worker.reconcile();
+		const hunt = await provider.getActivePuzzlehunt(discord.getGuild().id);
+		await expect.poll(() => {
+			const puzzle = hunt.puzzles.find((p) => p.name === 'Warm');
+			if (!puzzle?.discord || !puzzle.sheetId) return false;
+			const pinned = (channelId: string) =>
+				JSON.stringify(discord.serverState.messages.get(channelId)?.filter((m) => m.pinned) ?? []);
+			const index = pinned(round.discord.indexChannelId);
+			return pinned(puzzle.discord.channelId).includes(puzzle.url) &&
+				index.includes(puzzle.discord.channelId) && index.includes(puzzle.sheetId);
+		}).toBe(true);
+		expect(fullRead).not.toHaveBeenCalled();
+		expect(activeRead).not.toHaveBeenCalled();
 		expect(streams()).toHaveLength(1);
 	});
 

@@ -169,15 +169,25 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		return rows;
 	}
 
-	public async startJob(scope: HuntScope, id: string): Promise<boolean> {
-		const { rows } = await this.query(
+	/** Record a due attempt and check its target against the current node, not the queued payload. */
+	public async startJob(
+		scope: HuntScope,
+		id: string
+	): Promise<{ needsProvisioning: boolean } | undefined> {
+		const { rows } = await this.query<{ needsProvisioning: boolean }>(
 			scope,
-			`UPDATE integration_jobs SET attempts = attempts + 1
+			`UPDATE integration_jobs j SET attempts = attempts + 1
 			 WHERE hunt_id = ${scopedHunt} AND id = $3 AND completed_at IS NULL AND cancelled_at IS NULL
-			 AND available_at <= clock_timestamp() RETURNING id`,
+			 AND available_at <= clock_timestamp()
+			 RETURNING EXISTS (
+				SELECT 1 FROM hunt_nodes n
+				WHERE n.hunt_id = j.hunt_id AND n.id = j.node_id
+				AND ((j.target = 'discord' AND n.discord_channel_id IS NULL)
+					OR (j.target = 'google' AND n.type = 'puzzle' AND n.sheet_id IS NULL))
+			 ) AS "needsProvisioning"`,
 			[id]
 		);
-		return rows.length === 1;
+		return rows[0];
 	}
 
 	public async failJob(

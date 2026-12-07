@@ -10,7 +10,13 @@ import {
 	StringSelectMenuBuilder,
 	TextBasedChannel,
 } from 'discord.js';
-import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import {
+	IPuzzlehunt,
+	Puzzle,
+	Round,
+	type DocumentNode,
+	type DocumentRound,
+} from '@belle-puzzles/puzzlehunt-model';
 import '../register-env/index.js';
 
 export function generatePuzzleEmbed(
@@ -55,8 +61,10 @@ export interface EmbedContent {
 const maxRoundMenuPuzzles = 24;
 
 export function generateRoundEmbed(
-	round: Round,
-	puzzlehunt: IPuzzlehunt
+	round: DocumentRound,
+	puzzlehunt: Pick<IPuzzlehunt, 'puzzles'> & {
+		getRound(id: string): DocumentRound;
+	}
 ): EmbedContent {
 	const puzzles = Array.from(puzzlehunt.puzzles).filter(
 		(puzzle) => puzzle.parentId === round.id && puzzle.discord !== undefined
@@ -228,9 +236,9 @@ export function assert(condition: boolean, message: string): asserts condition {
 
 // inclusive
 export function getAncestorRounds(
-	puzzlehunt: IPuzzlehunt,
-	puzzleObj: Puzzle | Round
-): (Round | Puzzle)[] {
+	puzzlehunt: { getRound(id: string): DocumentRound },
+	puzzleObj: DocumentNode
+): DocumentNode[] {
 	const ancestorRounds = [];
 	for (
 		let ancestorRound = puzzleObj;

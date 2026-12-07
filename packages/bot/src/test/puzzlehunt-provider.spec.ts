@@ -93,6 +93,57 @@ describe('HTTP model ownership', () => {
 		await provider.close();
 	});
 
+	it('publishes the committed command, not the initial or optimistic state', async () => {
+		const { provider, address, documents, snapshot } = fixture();
+		const listener = vi.fn();
+		provider.subscribeCommitted(listener);
+		const model = await provider.getPuzzlehunt(address);
+		model.addRound('New round', '');
+		expect(listener).not.toHaveBeenCalled();
+		await model.flush();
+		const { snapshot: committed } = await documents.submit.mock.results[0]
+			.value;
+		expect(listener.mock.calls).toEqual([[snapshot, committed]]);
+		await provider.close();
+	});
+
+	it('publishes stream refreshes per hunt, skipping unchanged revisions and unsubscribed listeners', async () => {
+		const { provider, documents, address } = fixture();
+		const active = await provider.getActivePuzzlehunt(address.guildId);
+		const first = active.committedSnapshot;
+		const second = { ...first, revision: 3 };
+		documents.read.mockResolvedValueOnce(second);
+		await active.refresh(3);
+
+		const listener = vi.fn();
+		const unsubscribe = provider.subscribeCommitted(listener);
+		const other = await provider.getHuntModel({
+			...address,
+			huntId: crypto.randomUUID(),
+		});
+		const otherFirst = other.committedSnapshot;
+		documents.read.mockResolvedValueOnce({ ...second });
+		await active.refresh();
+		expect(listener).not.toHaveBeenCalled();
+
+		const otherNext = { ...otherFirst, revision: 1 };
+		documents.read.mockResolvedValueOnce(otherNext);
+		await other.refresh(1);
+		const third = { ...second, revision: 4 };
+		documents.read.mockResolvedValueOnce(third);
+		await active.refresh(4);
+		expect(listener.mock.calls).toEqual([
+			[otherFirst, otherNext],
+			[second, third],
+		]);
+
+		unsubscribe();
+		documents.read.mockResolvedValueOnce({ ...third, revision: 5 });
+		await active.refresh(5);
+		expect(listener).toHaveBeenCalledTimes(2);
+		await provider.close();
+	});
+
 	it('lets an older lookup finish without replacing the new active selection', async () => {
 		const { provider, address, documents, snapshot } = fixture();
 		const other = await provider.getActivePuzzlehunt('other');
@@ -280,7 +331,7 @@ describe('HTTP model ownership', () => {
 			return snapshot;
 		});
 		const first = provider.getPuzzlehunt(address);
-		const second = provider.getPuzzlehunt(address);
+		const second = provider.getHuntModel(address);
 		expect(documents.read).toHaveBeenCalledOnce();
 		release();
 		const [a, b] = await Promise.all([first, second]);
@@ -320,6 +371,8 @@ describe('HTTP model ownership', () => {
 			await expect(provider.getPuzzlehunt(address)).rejects.toThrow(
 				commandId
 			);
+			expect(await provider.getHuntModel(address)).toBe(model);
+			expect(documents.read).toHaveBeenCalledOnce();
 			await expect(provider.close()).rejects.toMatchObject({
 				errors: [
 					expect.objectContaining({
@@ -405,13 +458,21 @@ describe('HTTP model ownership', () => {
 
 	it('does not keep returning a warm model after its stream has stopped', async () => {
 		const { provider, address, documents } = fixture();
+		const listener = vi.fn();
+		provider.subscribeCommitted(listener);
 		const first = await provider.getActivePuzzlehunt(address.guildId);
 		const stream = documents.syncModel.mock.results[0].value;
 		stream.close();
 		await stream.done;
-		expect(await provider.getActivePuzzlehunt(address.guildId)).not.toBe(
-			first
-		);
+		const reopened = await provider.getActivePuzzlehunt(address.guildId);
+		expect(reopened).not.toBe(first);
+		const next = { ...reopened.committedSnapshot, revision: 1 };
+		documents.read.mockResolvedValue(next);
+		await first.refresh(1);
+		expect(listener).not.toHaveBeenCalled();
+		const baseline = reopened.committedSnapshot;
+		await reopened.refresh(1);
+		expect(listener.mock.calls).toEqual([[baseline, next]]);
 		expect(documents.readActive).toHaveBeenCalledTimes(2);
 		await provider.close();
 	});

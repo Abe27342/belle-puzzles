@@ -45,6 +45,15 @@ export interface IPuzzlehuntProvider {
 	close?(): Promise<void>;
 }
 
+type CommittedListener = (before: HuntSnapshot, after: HuntSnapshot) => void;
+
+export interface WorkerHuntModels {
+	/** Open a fixed hunt without waiting for pending commands. */
+	getHuntModel(scope: HuntScope): Promise<PuzzlehuntModel>;
+	/** Observe future committed revisions from any hunt while it is cached. */
+	subscribeCommitted(listener: CommittedListener): () => void;
+}
+
 export class PendingPostgresWriteError extends Error {
 	// TODO: Design operator-facing recovery if real incidents show what's needed.
 	constructor(huntId: string, commandIds: string[], cause: unknown) {
@@ -88,6 +97,7 @@ class BotDocumentModel extends PuzzlehuntModel {
 
 interface CachedHunt {
 	model: BotDocumentModel;
+	unsubscribeCommitted: () => void;
 	stream?: HuntChangeSubscription;
 	timeout: NodeJS.Timeout;
 }
@@ -111,8 +121,9 @@ async function flushHunts(hunts: readonly CachedHunt[]): Promise<void> {
 		);
 }
 
-class PuzzlehuntProvider implements IPuzzlehuntProvider {
+class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 	private closing?: Promise<void>;
+	private readonly committedListeners = new Set<CommittedListener>();
 	private readonly hunts = new LruCache<string, CachedHunt>(MAX_ENTRIES, {
 		canEvict: ({ model }) => !model.isPending,
 		onEvict: (hunt) => this.disposeHunt(hunt),
@@ -144,8 +155,14 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 	/**
 	 * Release the live subscription and other resources owned by a hunt leaving the cache.
 	 */
-	private disposeHunt({ model, stream, timeout }: CachedHunt): void {
+	private disposeHunt({
+		model,
+		unsubscribeCommitted,
+		stream,
+		timeout,
+	}: CachedHunt): void {
 		model.retired = true;
+		unsubscribeCommitted();
 		const scope = model.committedSnapshot;
 		if (
 			model.activeSelection &&
@@ -197,6 +214,7 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		const stream = this.subscribeToChanges(model);
 		const hunt: CachedHunt = {
 			model,
+			unsubscribeCommitted: this.observeCommitted(model),
 			stream,
 			timeout: setTimeout(
 				() => this.expireIdleHunt(hunt),
@@ -209,6 +227,23 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 			throw new Error('Puzzlehunt cache is full of unsettled hunts.');
 		}
 		return model;
+	}
+
+	private observeCommitted(model: BotDocumentModel): () => void {
+		let previous = model.committedSnapshot;
+		return model.subscribe(() => {
+			const before = previous;
+			const after = model.committedSnapshot;
+			previous = after;
+			if (after.revision <= before.revision) return;
+			for (const listener of this.committedListeners) {
+				try {
+					listener(before, after);
+				} catch (error) {
+					this.reportSyncError(after, error);
+				}
+			}
+		});
 	}
 
 	/**
@@ -274,6 +309,16 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		return model;
 	}
 
+	public getHuntModel(scope: HuntScope): Promise<PuzzlehuntModel> {
+		return this.open(scope);
+	}
+
+	public subscribeCommitted(listener: CommittedListener): () => void {
+		this.ensureOpen();
+		this.committedListeners.add(listener);
+		return () => this.committedListeners.delete(listener);
+	}
+
 	public async getActivePuzzlehunt(
 		guildId: string
 	): Promise<PuzzlehuntModel> {
@@ -335,6 +380,7 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 		const hunts = [...this.hunts.values()];
 		const pending = [...this.active.values(), ...this.loading.values()];
 		this.active.clear();
+		this.committedListeners.clear();
 		for (const hunt of hunts)
 			this.hunts.delete(keyOf(hunt.model.committedSnapshot));
 		await Promise.allSettled([
@@ -348,6 +394,6 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider {
 export function createPuzzlehuntProvider(
 	documents: Documents,
 	onError: (error: Error, scope: HuntScope) => void = console.error
-): IPuzzlehuntProvider {
+): IPuzzlehuntProvider & WorkerHuntModels {
 	return new PuzzlehuntProvider(documents, onError);
 }

@@ -71,6 +71,7 @@ export function createPostgresHuntBackend(
 	});
 	const provider = createPuzzlehuntProvider(documents);
 	const worker = createDurableIntegrationWorker({
+		models: provider,
 		createChangeFeed: (wake) =>
 			new PostgresHuntChangeFeed(
 				() =>

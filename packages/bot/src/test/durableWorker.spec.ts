@@ -14,12 +14,15 @@ import {
 	snowflake,
 	type HuntCommand,
 	type HuntScope,
+	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import {
 	PostgresHuntChangeFeed,
 	PostgresHuntIntegrationStore,
 } from '@belle-puzzles/puzzlehunt-model/postgres';
 import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/postgres';
+import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
+import { createPuzzlehuntProvider } from '../puzzlehunt-provider.js';
 import { MockDiscord } from './mockDiscord.js';
 import {
 	createDurableIntegrationWorker,
@@ -29,6 +32,7 @@ import {
 } from '../sync/durableWorker.js';
 
 vi.mock('../integrations/google.js');
+vi.hoisted(() => vi.stubEnv('CLIENT_ID', '12345'));
 
 let database: Awaited<ReturnType<typeof startLocalPostgres>>;
 let integrations: PostgresHuntIntegrationStore;
@@ -41,26 +45,46 @@ let createSheet: ReturnType<
 	typeof vi.fn<DurableIntegrationWorkerOptions['createSheet']>
 >;
 let errors: Error[];
-let workers: DurableIntegrationWorker[];
+type TestWorker = DurableIntegrationWorker & {
+	models: ReturnType<typeof createPuzzlehuntProvider>;
+};
+let workers: TestWorker[];
+const openModels = new Set<PuzzlehuntModel>();
+let deliverCompletion: (snapshot: HuntSnapshot) => Promise<void>;
+
+class NotifyingIntegrationStore extends PostgresHuntIntegrationStore {
+	override async completeJob(
+		...args: Parameters<PostgresHuntIntegrationStore['completeJob']>
+	) {
+		const result = await super.completeJob(...args);
+		await deliverCompletion(result.snapshot);
+		return result;
+	}
+}
 
 beforeAll(async () => {
 	database = await startLocalPostgres(1);
 }, 60000);
 afterAll(async () => {
+	vi.unstubAllEnvs();
 	await database?.close();
 }, 30000);
 beforeEach(async () => {
 	await database.reset();
 	discord = new MockDiscord();
-	integrations = new PostgresHuntIntegrationStore(database.pool);
+	deliverCompletion = refreshOpenModels;
+	integrations = new NotifyingIntegrationStore(database.pool);
 	errors = [];
 	workers = [];
 	let sheets = 0;
 	createSheet = vi.fn(async () => `sheet-${++sheets}`);
 });
 afterEach(async () => {
-	await Promise.all(workers.map((worker) => worker.stop()));
-	vi.restoreAllMocks();
+	try {
+		await Promise.all(workers.map(stopWorker));
+	} finally {
+		vi.restoreAllMocks();
+	}
 });
 
 async function seedHunt(withLogs: boolean) {
@@ -111,11 +135,26 @@ async function seedHunt(withLogs: boolean) {
 	});
 }
 
-async function submit(command: HuntCommand): Promise<void> {
-	await database.store.submit(scope, {
+async function submit(command: HuntCommand, hunt = scope): Promise<void> {
+	const { snapshot } = await database.store.submit(hunt, {
 		commandId: crypto.randomUUID(),
 		command,
 	});
+	await refreshOpenModels(snapshot);
+}
+
+// Model SSE and the worker's durable LISTEN hints are independent in production.
+// Deliver incoming changes deterministically, without ever opening a cold model.
+async function refreshOpenModels({ guildId, huntId, revision }: HuntSnapshot) {
+	await Promise.all(
+		[...openModels]
+			.filter(
+				({ committedSnapshot }) =>
+					committedSnapshot.guildId === guildId &&
+					committedSnapshot.huntId === huntId
+			)
+			.map((model) => model.refresh(revision))
+	);
 }
 
 /** Hold the sheet copies from a single batch add until the test releases each one. */
@@ -153,9 +192,33 @@ async function queueSheetBatch(count: number) {
 
 function worker(
 	overrides: Partial<DurableIntegrationWorkerOptions> = {}
-): DurableIntegrationWorker {
+): TestWorker {
+	const models = createPuzzlehuntProvider(
+		{
+			read: (hunt) => database.store.read(hunt),
+			readActive: (guildId) => database.store.readActive(guildId),
+			submit: (hunt, request) => database.store.submit(hunt, request),
+			syncModel(model) {
+				openModels.add(model);
+				let end!: () => void;
+				const done = new Promise<void>((resolve) => {
+					end = resolve;
+				});
+				return {
+					done,
+					reconnect() {},
+					close() {
+						openModels.delete(model);
+						end();
+					},
+				};
+			},
+		},
+		(error) => errors.push(error)
+	);
 	const instance = createDurableIntegrationWorker({
 		integrations,
+		models,
 		documents: database.store,
 		authorizedGuildIds: () => [scope.guildId],
 		getGuild: () => discord.getGuild(),
@@ -164,8 +227,23 @@ function worker(
 		retryBaseMs: 10000,
 		...overrides,
 	});
-	workers.push(instance);
-	return instance;
+	const fixture = Object.assign(instance, { models });
+	workers.push(fixture);
+	return fixture;
+}
+
+async function stopWorker(instance: TestWorker) {
+	await instance.stop();
+	await instance.models.close?.();
+}
+
+async function runOnce(overrides?: Partial<DurableIntegrationWorkerOptions>) {
+	const instance = worker(overrides);
+	try {
+		await instance.reconcile();
+	} finally {
+		await stopWorker(instance);
+	}
 }
 
 async function makeDue(): Promise<void> {
@@ -187,7 +265,10 @@ function messages(): string[] {
 function createChangeFeed(wake: (scope: HuntScope) => void) {
 	return new PostgresHuntChangeFeed(
 		() => new Client(database.pool.options),
-		(error) => errors.push(error instanceof Error ? error : new Error(String(error))),
+		(error) =>
+			errors.push(
+				error instanceof Error ? error : new Error(String(error))
+			),
 		wake
 	);
 }
@@ -302,6 +383,7 @@ describe('Durable integration worker', () => {
 	});
 
 	it('provisions a committed round from LISTEN without a poll or manual reconcile', async () => {
+		await runOnce(); // Leave no pending seed jobs or cached models at startup.
 		const getGuild = vi.fn((_guildId: string) => discord.getGuild());
 		const instance = worker({
 			intervalMs: 2_147_483_647,
@@ -314,13 +396,13 @@ describe('Durable integration worker', () => {
 			name: 'Not routed here',
 		});
 		for (const hunt of [other, scope]) {
-			await database.store.submit(hunt, {
-				commandId: crypto.randomUUID(),
-				command: {
+			await submit(
+				{
 					type: 'add',
 					nodes: [{ id, type: 'round', name: 'Next round', url: '' }],
 				},
-			});
+				hunt
+			);
 		}
 		await vi.waitFor(
 			async () => {
@@ -372,32 +454,48 @@ describe('Durable integration worker', () => {
 	});
 
 	it('updates affected embeds on commit, including both round indexes on a move', async () => {
-		const instance = worker({
-			intervalMs: 2_147_483_647,
-			createChangeFeed,
-		});
-		await instance.start();
+		const instance = worker();
+		await instance.reconcile();
 		const { nodes } = (await database.store.read(scope)).document;
 		const embeds = (channelId: string) =>
-			JSON.stringify(discord.serverState.messages.get(channelId)?.filter((message) => message.pinned));
+			JSON.stringify(
+				discord.serverState.messages
+					.get(channelId)
+					?.filter((message) => message.pinned)
+			);
 		const puzzle = nodes[puzzleId].discord!.channelId;
 		const oldIndex = nodes[roundId].discord!.indexChannelId!;
 		const newIndex = nodes[rootId].discord!.indexChannelId!;
+		await vi.waitFor(() => {
+			for (const channelId of [puzzle, oldIndex, newIndex])
+				expect(
+					discord.serverState.messages
+						.get(channelId)
+						?.some((m) => m.pinned)
+				).toBe(true);
+		});
 		const rootChannel = discord.getGuild().channels.cache.get(newIndex);
-		if (rootChannel?.type !== ChannelType.GuildText) throw new Error('Expected round index.');
+		if (rootChannel?.type !== ChannelType.GuildText)
+			throw new Error('Expected round index.');
 		const fetchPinned = vi.spyOn(rootChannel.messages, 'fetchPinned');
 
-		await submit({
+		const model = await instance.models.getHuntModel(scope);
+		const read = vi.spyOn(database.store, 'read');
+		const readRevision = vi.spyOn(database.store, 'readRevision');
+		model.dispatch({
 			type: 'set-property',
 			nodeId: puzzleId,
 			property: 'answer',
 			value: 'BINGO',
 		});
+		await model.flush();
 		await vi.waitFor(() => {
 			expect(embeds(puzzle)).toContain('BINGO');
 			expect(embeds(oldIndex)).toContain('SOLVED: BINGO');
 		});
 		expect(fetchPinned).not.toHaveBeenCalled();
+		expect(read).not.toHaveBeenCalled(); // Rendering used the committed command response.
+		expect(readRevision).not.toHaveBeenCalled();
 
 		await submit({ type: 'move', nodeId: puzzleId, parentId: rootId });
 		await vi.waitFor(() => {
@@ -405,13 +503,15 @@ describe('Durable integration worker', () => {
 			expect(embeds(newIndex)).toContain('SOLVED: BINGO');
 		});
 		await submit({ type: 'delete', nodeId: puzzleId });
-		await vi.waitFor(() => expect(embeds(newIndex)).not.toContain('SOLVED: BINGO'));
+		await vi.waitFor(() =>
+			expect(embeds(newIndex)).not.toContain('SOLVED: BINGO')
+		);
 		expect(createSheet).toHaveBeenCalledOnce();
 		expect(errors).toEqual([]);
 	});
 
-	it('baselines cold polls and hints without loading Discord, and leaves idle drift alone', async () => {
-		await worker().reconcile(); // Provision the fixture and drain its events.
+	it('scans cold idle hunts and handles hints without reading hunts, opening models, or repairing drift', async () => {
+		await runOnce(); // Provision the fixture and drain its events.
 		const { nodes } = (await database.store.read(scope)).document;
 		const id = nodes[puzzleId].discord!.channelId;
 		const channel = discord.getGuild().channels.cache.get(id);
@@ -431,17 +531,18 @@ describe('Durable integration worker', () => {
 				return { start: async () => {}, close: async () => {} };
 			},
 		});
+		const open = vi.spyOn(instance.models, 'getHuntModel');
 		// A notification can be the first observation (e.g. beyond the discovery page).
 		vi.spyOn(integrations, 'discover').mockResolvedValueOnce([]);
 		await instance.start();
 		wake(scope);
 		await instance.reconcile();
 		await instance.reconcile();
-		expect(read).toHaveBeenCalledExactlyOnceWith(scope); // Cold hint only.
-		expect(readRevision).toHaveBeenCalledTimes(2); // Both warm polls.
-		await worker({ getGuild }).reconcile(); // First observation via cold scan.
-		expect(read).toHaveBeenCalledTimes(2);
-		expect(readRevision).toHaveBeenCalledTimes(2);
+		await stopWorker(instance);
+		await runOnce({ getGuild }); // First observation via cold scan.
+		expect(open).not.toHaveBeenCalled();
+		expect(read).not.toHaveBeenCalled();
+		expect(readRevision).not.toHaveBeenCalled();
 		expect(jobs).toHaveBeenCalledTimes(4);
 		expect(events).toHaveBeenCalledTimes(4);
 		expect(getGuild).not.toHaveBeenCalled();
@@ -449,7 +550,7 @@ describe('Durable integration worker', () => {
 		expect(errors).toEqual([]);
 	});
 
-	it('catches up from committed state on startup without opening a website or cached model', async () => {
+	it('opens one cold model to catch up on pending jobs, using current names and newly committed parent IDs', async () => {
 		await submit({
 			type: 'set-property',
 			nodeId: puzzleId,
@@ -457,8 +558,32 @@ describe('Durable integration worker', () => {
 			value: 'Latest puzzle',
 		});
 		const instance = worker();
+		// Hold SSE delivery through this pass: parent-before-child planning must not wait for it.
+		let latestCompletion: HuntSnapshot;
+		deliverCompletion = async (snapshot) => {
+			if (
+				!latestCompletion ||
+				snapshot.revision > latestCompletion.revision
+			)
+				latestCompletion = snapshot;
+		};
+		const read = vi.spyOn(database.store, 'read');
+		const readRevision = vi.spyOn(database.store, 'readRevision');
 		await instance.start();
-		await instance.stop();
+		await instance.reconcile(); // Drain any display work the pass may already have queued.
+		expect(read).toHaveBeenCalledExactlyOnceWith({
+			guildId: scope.guildId,
+			huntId: scope.huntId,
+		});
+		expect(readRevision).not.toHaveBeenCalled();
+		const pinned = () =>
+			[...discord.serverState.messages.values()]
+				.flat()
+				.filter((m) => m.pinned);
+		expect(pinned()).toHaveLength(0);
+		await refreshOpenModels(latestCompletion);
+		await vi.waitFor(() => expect(pinned()).toHaveLength(3));
+		await stopWorker(instance);
 		const snapshot = await database.store.read(scope);
 		const puzzle = snapshot.document.nodes[puzzleId];
 		expect(puzzle).toMatchObject({
@@ -529,6 +654,61 @@ describe('Durable integration worker', () => {
 		expect(createSheet).toHaveBeenCalledTimes(1);
 	});
 
+	it('keeps jobs pending when LISTEN beats the live model, then provisions them after refresh', async () => {
+		await runOnce();
+		const instance = worker();
+		const model = await instance.models.getHuntModel(scope);
+		const id = crypto.randomUUID();
+		// Commit without delivering this single incoming model notification yet.
+		const { snapshot } = await database.store.submit(scope, {
+			commandId: crypto.randomUUID(),
+			command: {
+				type: 'add',
+				nodes: [
+					{
+						id,
+						type: 'puzzle',
+						name: 'Delayed',
+						url: '',
+						parentId: roundId,
+					},
+				],
+			},
+		});
+		const read = vi.spyOn(database.store, 'read');
+		const channelCount = discord.serverState.channels.length;
+		createSheet.mockClear();
+		await instance.reconcile();
+		expect(read).not.toHaveBeenCalled();
+		expect(createSheet).not.toHaveBeenCalled();
+		expect(discord.serverState.channels).toHaveLength(channelCount);
+		const { rows } = await database.pool.query(
+			`SELECT target, attempts, available_at > now() AS delayed FROM integration_jobs
+			 WHERE node_id = $1 AND completed_at IS NULL AND cancelled_at IS NULL ORDER BY target`,
+			[id]
+		);
+		expect(rows).toEqual([
+			{ target: 'discord', attempts: 1, delayed: true },
+			{ target: 'google', attempts: 1, delayed: true },
+		]);
+
+		await model.refresh(snapshot.revision);
+		expect(read).toHaveBeenCalledOnce();
+		await makeDue();
+		await instance.reconcile();
+		expect(createSheet).toHaveBeenCalledExactlyOnceWith(
+			'Delayed',
+			'folder',
+			{ timeout: 30000 }
+		);
+		expect(
+			(await database.store.read(scope)).document.nodes[id]
+		).toMatchObject({
+			discord: { channelId: expect.any(String) },
+			sheetId: 'sheet-2',
+		});
+	});
+
 	it('defers unconfigured seed hunts without provisioning', async () => {
 		await database.pool.query(
 			"UPDATE hunts SET configuration = '{}'::jsonb WHERE id = $1",
@@ -563,7 +743,8 @@ describe('Durable integration worker', () => {
 				}
 				expect(batch.copies.size).toBe(maxConcurrentSheetJobs);
 			});
-			expect(database.pool.idleCount).toBe(1);
+			// A completion refresh may still be reading back the last Discord association.
+			await vi.waitFor(() => expect(database.pool.idleCount).toBe(1));
 			expect(messages()).toHaveLength(1); // Only the pre-batch puzzle.
 			const started = [...batch.copies.values()];
 			started[started.length - 1].finish();
@@ -656,6 +837,7 @@ describe('Durable integration worker', () => {
 		const roles = discord.serverState.roles.length;
 		await first.reconcile();
 		expect(discord.serverState.roles).toHaveLength(roles);
+		await stopWorker(first);
 		await makeDue();
 		await worker().reconcile();
 		const root = (await database.store.read(scope)).document.nodes[rootId];
@@ -686,14 +868,14 @@ describe('Durable integration worker', () => {
 				throw new Error('Response lost after copying');
 			return id;
 		});
-		await worker().reconcile();
+		await runOnce();
 		await submit({
 			type: 'set-property',
 			nodeId: puzzleId,
 			property: 'name',
 			value: 'Changed later',
 		});
-		await worker().reconcile();
+		await runOnce();
 		expect(copied).toEqual(['sheet-1']);
 		await makeDue();
 		await worker().reconcile();
@@ -709,7 +891,8 @@ describe('Durable integration worker', () => {
 	});
 
 	it('retries a successful creation whose result could not be checkpointed', async () => {
-		const checkpoint = integrations.markResourceProvisioned.bind(integrations);
+		const checkpoint =
+			integrations.markResourceProvisioned.bind(integrations);
 		vi.spyOn(integrations, 'markResourceProvisioned').mockImplementation(
 			async (...args) => {
 				if (args[2] === 'sheet')
@@ -717,7 +900,7 @@ describe('Durable integration worker', () => {
 				return checkpoint(...args);
 			}
 		);
-		await worker().reconcile();
+		await runOnce();
 		vi.restoreAllMocks();
 		await makeDue();
 		await worker().reconcile();
@@ -739,20 +922,28 @@ describe('Durable integration worker', () => {
 		vi.spyOn(discord.getClient().rest, 'put')
 			.mockRejectedValueOnce(new Error('Pin unavailable'))
 			.mockImplementation(put);
-		await worker().reconcile();
+		const instance = worker();
+		await instance.reconcile();
+		// The committed notification queues a best-effort render after the job pass.
+		await vi.waitFor(() => {
+			const embeds = [...discord.serverState.messages.values()]
+				.flat()
+				.filter((m) => m.embeds?.length);
+			expect(embeds.filter((m) => m.pinned)).toHaveLength(2);
+			expect(
+				errors.some((e) => e.message.includes('Pin unavailable'))
+			).toBe(true);
+		});
 		const messageCount = [...discord.serverState.messages.values()].flat()
 			.length;
-		expect(
-			errors.some((error) => error.message.includes('Pin unavailable'))
-		).toBe(true);
-		await worker().reconcile();
+		await instance.reconcile();
 		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
 			messageCount
 		);
 		const unpinned = [...discord.serverState.messages.values()]
 			.flat()
 			.find((message) => message.embeds?.length && !message.pinned)!;
-		await worker().resync(scope, discord.getGuild(), unpinned.channel_id);
+		await instance.resync(scope, discord.getGuild(), unpinned.channel_id);
 		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
 			messageCount + 1
 		);
@@ -764,7 +955,7 @@ describe('Durable integration worker', () => {
 			.filter((message) => message.embeds?.length);
 		expect(embeds.filter((message) => message.pinned)).toHaveLength(3);
 		expect(embeds.filter((message) => !message.pinned)).toHaveLength(1);
-		await worker().reconcile();
+		await instance.reconcile();
 		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
 			messageCount + 1
 		);
@@ -782,7 +973,7 @@ describe('Durable integration worker', () => {
 				return complete(scope, workId, result);
 			}
 		);
-		await worker().reconcile();
+		await runOnce();
 		expect(
 			(await database.store.read(scope)).document.nodes[puzzleId]
 		).not.toHaveProperty('sheetId');
@@ -795,6 +986,7 @@ describe('Durable integration worker', () => {
 	});
 
 	it('periodically discovers commands committed after startup without notification hints', async () => {
+		await runOnce(); // Keep the periodic worker cold until the new job is visible.
 		const instance = worker({ intervalMs: 20 });
 		await instance.start();
 		const laterId = crypto.randomUUID();
@@ -871,7 +1063,7 @@ describe('Durable integration worker', () => {
 			});
 			return 'orphan-sheet';
 		});
-		await worker().reconcile();
+		await runOnce();
 		await worker().reconcile();
 		expect(
 			(await database.store.read(scope)).document.nodes[puzzleId]
@@ -899,11 +1091,13 @@ describe('Durable integration worker', () => {
 			[scope.huntId]
 		);
 		await worker().reconcile();
-		expect(messages()).toContain('New puzzle unlocked in round "unknown round": "Puzzle".');
+		expect(messages()).toContain(
+			'New puzzle unlocked in round "unknown round": "Puzzle".'
+		);
 	});
 
 	it('delivers distinct historical logs in order, and deletes tombstone IDs without deleting sheets', async () => {
-		await worker().reconcile();
+		await runOnce();
 		const puzzle = (await database.store.read(scope)).document.nodes[
 			puzzleId
 		];
@@ -926,7 +1120,14 @@ describe('Durable integration worker', () => {
 			value: 'ANSWER',
 		});
 		await submit({ type: 'delete', nodeId: puzzleId });
-		await worker().reconcile();
+		const instance = worker();
+		const open = vi.spyOn(instance.models, 'getHuntModel');
+		const read = vi.spyOn(database.store, 'read');
+		const readRevision = vi.spyOn(database.store, 'readRevision');
+		await instance.reconcile();
+		expect(open).not.toHaveBeenCalled();
+		expect(read).not.toHaveBeenCalled();
+		expect(readRevision).not.toHaveBeenCalled();
 		expect(messages()).toEqual([
 			'New puzzle unlocked in round "Round": "Puzzle".',
 			'Status updated for Puzzle: "First status".',
@@ -1045,7 +1246,7 @@ describe('Durable integration worker', () => {
 	});
 
 	it('releases later queued logs after three failed sends, even across a worker restart', async () => {
-		await worker().reconcile();
+		await runOnce();
 		for (const value of ['First', 'Second']) {
 			await submit({
 				type: 'set-property',
@@ -1097,7 +1298,7 @@ describe('Durable integration worker', () => {
 	});
 
 	it('retries partially completed tombstone deletion idempotently beyond three failures', async () => {
-		await worker().reconcile();
+		await runOnce();
 		const puzzle = (await database.store.read(scope)).document.nodes[
 			puzzleId
 		];
@@ -1138,7 +1339,7 @@ describe('Durable integration worker', () => {
 		).toEqual([]);
 	});
 
-	it('uses revision differences on polls to refresh old/new parent embeds and descendant permissions', async () => {
+	it('renders warm moves and renames without a poll, updating both parent embeds and descendant permissions', async () => {
 		const instance = worker();
 		await instance.reconcile();
 		const secondId = crypto.randomUUID();
@@ -1154,46 +1355,46 @@ describe('Durable integration worker', () => {
 			property: 'name',
 			value: 'Renamed',
 		});
-		// No LISTEN hint or pending job is needed to observe this revision on a poll.
-		for (const job of await integrations.dueJobs(scope))
-			await integrations.completeJob(scope, job.id);
-		await instance.reconcile();
 		const snapshot = await database.store.read(scope);
 		const puzzle = snapshot.document.nodes[puzzleId];
-		const channel = discord.serverState.findChannelBy(
-			'id',
-			puzzle.discord!.channelId
-		);
-		expect(channel.name).toBe('renamed');
-		const allowed = channel
-			.permission_overwrites!.filter(
-				(entry) =>
-					BigInt(entry.allow) & PermissionsBitField.Flags.ViewChannel
-			)
-			.map((entry) => entry.id);
-		expect(allowed).toContain(
-			snapshot.document.nodes[secondId].discord!.roleId
-		);
-		expect(allowed).not.toContain(
-			snapshot.document.nodes[rootId].discord!.roleId
-		);
+		const channel = () =>
+			discord.serverState.findChannelBy('id', puzzle.discord!.channelId);
 		const embeds = (id: string) =>
 			JSON.stringify(
 				discord.serverState.messages.get(
 					snapshot.document.nodes[id].discord!.indexChannelId!
 				)
 			);
-		expect(embeds(roundId)).toContain(
-			`<#${snapshot.document.nodes[secondId].discord!.indexChannelId}>`
-		);
+		await vi.waitFor(() => {
+			expect(channel().name).toBe('renamed');
+			const allowed = channel()
+				.permission_overwrites!.filter(
+					(entry) =>
+						BigInt(entry.allow) &
+						PermissionsBitField.Flags.ViewChannel
+				)
+				.map((entry) => entry.id);
+			expect(allowed).toContain(
+				snapshot.document.nodes[secondId].discord!.roleId
+			);
+			expect(allowed).not.toContain(
+				snapshot.document.nodes[rootId].discord!.roleId
+			);
+			expect(embeds(roundId)).toContain(
+				`<#${
+					snapshot.document.nodes[secondId].discord!.indexChannelId
+				}>`
+			);
+		});
 		await submit({ type: 'move', nodeId: puzzleId, parentId: secondId });
-		await instance.reconcile();
-		expect(
-			discord.serverState.findChannelBy('id', puzzle.discord!.channelId)
-				.parent_id
-		).toBe(snapshot.document.nodes[secondId].discord!.channelId);
-		expect(embeds(secondId)).toContain('Renamed');
-		expect(embeds(roundId)).not.toContain('Renamed');
+		await vi.waitFor(() => {
+			expect(channel().parent_id).toBe(
+				snapshot.document.nodes[secondId].discord!.channelId
+			);
+			expect(embeds(secondId)).toContain('Renamed');
+			expect(embeds(roundId)).not.toContain('Renamed');
+		});
 		expect(createSheet).toHaveBeenCalledTimes(1);
+		expect(errors).toEqual([]);
 	});
 });
