@@ -1,6 +1,5 @@
 import {
 	escapeMarkdown,
-	MessageFlags,
 	SlashCommandBuilder,
 	type ChatInputCommandInteraction,
 	type SlashCommandStringOption,
@@ -50,9 +49,7 @@ function listPage(hunts: HuntListing['hunts'], page: number) {
 	].join('\n');
 }
 
-async function adminBackend(interaction: ChatInputCommandInteraction) {
-	if (!interaction.deferred)
-		await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+function adminBackend(interaction: ChatInputCommandInteraction) {
 	return getHuntAdminBackend(
 		interaction.client as BelleBotClient,
 		interaction.guild,
@@ -65,7 +62,7 @@ function reply(interaction: ChatInputCommandInteraction, content: string) {
 }
 
 async function getHuntCollection(interaction: ChatInputCommandInteraction) {
-	const backend = await adminBackend(interaction);
+	const backend = adminBackend(interaction);
 	const listing = await backend.documents.list(interaction.guild.id);
 	if (listing.guildId !== interaction.guild.id)
 		throw new HuntContextError(
@@ -100,7 +97,7 @@ async function listHunts(interaction: ChatInputCommandInteraction) {
 }
 
 async function createServerHunt(interaction: ChatInputCommandInteraction) {
-	await adminBackend(interaction);
+	adminBackend(interaction);
 	await createHunt(interaction, interaction.channelId);
 }
 
