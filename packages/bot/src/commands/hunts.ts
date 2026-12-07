@@ -2,6 +2,7 @@ import {
 	escapeMarkdown,
 	MessageFlags,
 	SlashCommandBuilder,
+	type ChatInputCommandInteraction,
 	type SlashCommandStringOption,
 } from 'discord.js';
 import {
@@ -15,11 +16,7 @@ import {
 	getHuntAdminBackend,
 	HuntContextError,
 } from '../puzzlehunt-context.js';
-import {
-	createHuntInAdminChannel,
-	huntFolderOption,
-	huntNameOption,
-} from './create.js';
+import { createHunt, huntFolderOption, huntNameOption } from './create.js';
 import type { Command } from './types.js';
 
 const huntIdOption = (option: SlashCommandStringOption) =>
@@ -51,6 +48,103 @@ function listPage(hunts: HuntListing['hunts'], page: number) {
 					)}  \`${hunt.huntId}\``
 			),
 	].join('\n');
+}
+
+async function adminBackend(interaction: ChatInputCommandInteraction) {
+	if (!interaction.deferred)
+		await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+	return getHuntAdminBackend(
+		interaction.client as BelleBotClient,
+		interaction.guild,
+		interaction.channelId
+	);
+}
+
+function reply(interaction: ChatInputCommandInteraction, content: string) {
+	return interaction.editReply({ content, allowedMentions: { parse: [] } });
+}
+
+async function getHuntCollection(interaction: ChatInputCommandInteraction) {
+	const backend = await adminBackend(interaction);
+	const listing = await backend.documents.list(interaction.guild.id);
+	if (listing.guildId !== interaction.guild.id)
+		throw new HuntContextError(
+			409,
+			'The hunt listing belongs to another server.'
+		);
+	return { backend, hunts: listing.hunts };
+}
+
+async function getTargetHunt(interaction: ChatInputCommandInteraction) {
+	const { backend, hunts } = await getHuntCollection(interaction);
+	const huntId = interaction.options.getString('hunt_id', true);
+	const target = hunts.find((hunt) => hunt.huntId === huntId);
+	if (!isUuid(huntId) || !target) {
+		await reply(
+			interaction,
+			'No hunt with that ID in this server. Copy the ID from /hunts list.'
+		);
+		return;
+	}
+	const scope = { guildId: snowflake(interaction.guild.id), huntId };
+	const label = `${displayName(target.name)} (\`${huntId}\`)`;
+	return { backend, scope, label, active: target.active };
+}
+
+async function listHunts(interaction: ChatInputCommandInteraction) {
+	const { hunts } = await getHuntCollection(interaction);
+	await reply(
+		interaction,
+		listPage(hunts, interaction.options.getInteger('page') ?? 1)
+	);
+}
+
+async function createServerHunt(interaction: ChatInputCommandInteraction) {
+	await adminBackend(interaction);
+	await createHunt(interaction, interaction.channelId);
+}
+
+async function setActiveHunt(interaction: ChatInputCommandInteraction) {
+	const target = await getTargetHunt(interaction);
+	if (!target) return;
+	const { backend, scope, label } = target;
+	const selected = await backend.documents.selectActive(scope);
+	if (selected.guildId !== scope.guildId || selected.huntId !== scope.huntId)
+		throw new HuntContextError(
+			409,
+			'Could not confirm the active selection. Check /hunts list.'
+		);
+	await reply(interaction, `Active hunt: ${label}.`);
+}
+
+async function deleteHunt(interaction: ChatInputCommandInteraction) {
+	const target = await getTargetHunt(interaction);
+	if (!target) return;
+	const { backend, scope, label, active } = target;
+	if (active) {
+		await reply(
+			interaction,
+			'Cannot delete the active hunt. Select a different hunt with /hunts set_active first.'
+		);
+		return;
+	}
+	if (interaction.options.getBoolean('confirm') !== true) {
+		await reply(
+			interaction,
+			`Nothing deleted. To permanently delete ${label} and its PostgreSQL history, run \`/hunts delete hunt_id:${scope.huntId} confirm:True\`. Discord channels, roles, and Google Drive files will be kept.`
+		);
+		return;
+	}
+	try {
+		await backend.worker.deleteHunt(scope);
+	} catch (error) {
+		if (!(error instanceof HuntCommandError)) throw error;
+		throw new HuntContextError(409, error.message, { cause: error });
+	}
+	await reply(
+		interaction,
+		`Deleted ${label} from PostgreSQL. Discord channels, roles, and Google Drive files were kept.`
+	);
 }
 
 export const hunts: Command = {
@@ -90,7 +184,7 @@ export const hunts: Command = {
 			sub
 				.setName('delete')
 				.setDescription(
-					'Permanently delete an inactive hunt from PostgreSQL only.'
+					"Permanently delete an inactive hunt from belle's database only."
 				)
 				.addStringOption(huntIdOption)
 				.addBooleanOption((option) =>
@@ -102,75 +196,17 @@ export const hunts: Command = {
 				)
 		),
 	async execute(_, interaction) {
-		if (!interaction.deferred)
-			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		const { guild, channelId, options } = interaction;
-		const backend = getHuntAdminBackend(
-			interaction.client as BelleBotClient,
-			guild,
-			channelId
-		);
-		const action = options.getSubcommand();
-		if (action === 'create') {
-			await createHuntInAdminChannel(interaction, channelId);
-			return;
+		switch (interaction.options.getSubcommand()) {
+			case 'list':
+				return listHunts(interaction);
+			case 'create':
+				return createServerHunt(interaction);
+			case 'set_active':
+				return setActiveHunt(interaction);
+			case 'delete':
+				return deleteHunt(interaction);
+			default:
+				throw new HuntContextError(400, 'Unknown /hunts subcommand.');
 		}
-		const reply = (content: string) =>
-			interaction.editReply({ content, allowedMentions: { parse: [] } });
-		const listing = await backend.documents.list(guild.id);
-		if (listing.guildId !== guild.id)
-			throw new HuntContextError(
-				409,
-				'The hunt listing belongs to another server.'
-			);
-		if (action === 'list') {
-			await reply(
-				listPage(listing.hunts, options.getInteger('page') ?? 1)
-			);
-			return;
-		}
-		const huntId = options.getString('hunt_id', true);
-		const target = listing.hunts.find((hunt) => hunt.huntId === huntId);
-		if (!isUuid(huntId) || !target) {
-			await reply(
-				'No hunt with that ID in this server. Copy the ID from /hunts list.'
-			);
-			return;
-		}
-		const scope = { guildId: snowflake(guild.id), huntId };
-		const label = `${displayName(target.name)} (\`${huntId}\`)`;
-		if (action === 'set_active') {
-			const selected = await backend.documents.selectActive(scope);
-			if (selected.guildId !== guild.id || selected.huntId !== huntId)
-				throw new HuntContextError(
-					409,
-					'Could not confirm the active selection. Check /hunts list.'
-				);
-			await reply(`Active hunt: ${label}.`);
-			return;
-		}
-		if (action !== 'delete')
-			throw new HuntContextError(400, 'Unknown /hunts subcommand.');
-		if (target.active) {
-			await reply(
-				'Cannot delete the active hunt. Select a different hunt with /hunts set_active first.'
-			);
-			return;
-		}
-		if (options.getBoolean('confirm') !== true) {
-			await reply(
-				`Nothing deleted. To permanently delete ${label} and its PostgreSQL history, run \`/hunts delete hunt_id:${huntId} confirm:True\`. Discord channels, roles, and Google Drive files will be kept.`
-			);
-			return;
-		}
-		try {
-			await backend.worker.deleteHunt(scope);
-		} catch (error) {
-			if (!(error instanceof HuntCommandError)) throw error;
-			throw new HuntContextError(409, error.message, { cause: error });
-		}
-		await reply(
-			`Deleted ${label} from PostgreSQL. Discord channels, roles, and Google Drive files were kept.`
-		);
 	},
 };

@@ -56,15 +56,6 @@ export const create: Command = {
 	execute: (_, interaction) => createHunt(interaction),
 };
 
-export async function createHuntInAdminChannel(
-	interaction: ChatInputCommandInteraction,
-	adminChannelId: string
-) {
-	if (adminChannelId !== interaction.channelId)
-		throw new HuntContextError(403, 'Run /hunts from the admin channel.');
-	await createHunt(interaction, adminChannelId);
-}
-
 async function createAdminChannel(guild: Guild) {
 	const channel = await guild.channels.create({
 		name: PUZZLE_ADMIN_CHANNEL,
@@ -86,7 +77,7 @@ async function createAdminChannel(guild: Guild) {
 }
 
 /** Creation selects the new hunt before provisioning; leave partial setups for inspection. */
-async function createHunt(
+export async function createHunt(
 	interaction: ChatInputCommandInteraction,
 	existingAdminChannelId?: string
 ) {
