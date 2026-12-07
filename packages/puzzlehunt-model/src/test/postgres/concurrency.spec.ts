@@ -86,7 +86,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			(job) => job.nodeId === rootId
 		)!;
 		const jobId = job.id;
-		await integrations.startJob(scope, job.id);
+		expect(await integrations.startJob(scope, job.id)).toEqual({
+			needsProvisioning: true,
+		});
 		await Promise.all([
 			integrations.markResourceProvisioned(scope, job.id, 'channel', 'category'),
 			integrations.markResourceProvisioned(
@@ -97,6 +99,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			),
 		]);
 		await integrations.failJob(scope, job.id, 'Rate limited', 60000);
+		expect(await integrations.startJob(scope, job.id)).toBeUndefined();
 		await database.store.submit(scope, {
 			commandId: crypto.randomUUID(),
 			command: {
@@ -178,6 +181,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		const job = (await integrations.dueJobs(scope)).find(
 			(job) => job.target === 'google'
 		)!;
+		expect(await integrations.startJob(scope, job.id)).toEqual({
+			needsProvisioning: true,
+		});
 		await integrations.markResourceProvisioned(
 			scope,
 			job.id,
@@ -192,6 +198,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 				property: 'sheetId',
 				value: 'manual-sheet',
 			},
+		});
+		expect(await integrations.startJob(scope, job.id)).toEqual({
+			needsProvisioning: false,
 		});
 		await expect(
 			integrations.completeJob(scope, job.id, {
@@ -209,6 +218,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 				(value) => value.id === job.id
 			)
 		).toMatchObject({
+			attempts: 2,
 			confirmed: { sheet: 'created-sheet' },
 		});
 		await integrations.completeJob(scope, job.id);
@@ -255,7 +265,7 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		).rejects.toThrow('Invalid hunt scope');
 		expect(await integrations.dueJobs(wrong)).toEqual([]);
 		expect(await integrations.dueEvents(wrong)).toEqual([]);
-		expect(await integrations.startJob(wrong, job.id)).toBe(false);
+		expect(await integrations.startJob(wrong, job.id)).toBeUndefined();
 		await integrations.failJob(wrong, job.id, 'wrong guild', 60000);
 		await expect(
 			integrations.markResourceProvisioned(wrong, job.id, 'role', 'other')

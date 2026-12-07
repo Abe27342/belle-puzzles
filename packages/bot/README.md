@@ -26,6 +26,13 @@ in progress. If all 16 models have unacknowledged writes, a new hunt cannot ente
 the cache until a write settles. Active-hunt switches invalidate the guild's
 selection without redirecting outstanding work for the previous hunt.
 
+The durable worker opens the same model by guild and hunt ID when a provisioning
+job needs it, even for an inactive hunt. PostgreSQL still tracks retries and
+confirmed resource IDs. Idle scans and historical log or deletion events do not
+open a model. Committed changes to a live model update affected Discord channels,
+embeds, and permissions best-effort; use `/resync` to repair display changes
+missed while a hunt was cold.
+
 Older hunts can omit the Discord log channels. In that case the bot sends no
 puzzle-add, solve, or status announcements. If logging is configured, all three
 channel IDs are required.

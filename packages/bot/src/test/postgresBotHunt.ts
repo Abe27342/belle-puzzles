@@ -38,6 +38,7 @@ export function usePostgresBotHunts() {
 		const provider = createPuzzlehuntProvider(documents);
 		const errors: Error[] = [];
 		const worker = createDurableIntegrationWorker({
+			models: provider,
 			documents,
 			integrations,
 			authorizedGuildIds: () => [guild.id],
@@ -64,7 +65,11 @@ export function usePostgresBotHunts() {
 		const scope = await documents.readActive(guild.id);
 
 		async function reconcile() {
+			// This fixture has no SSE transport. Deliver website commits before jobs
+			// and deliver worker associations afterward, just like live model refreshes.
+			const model = await provider.getHuntModel(scope);
 			for (let pass = 0; pass < 10; pass++) {
+				await model.refresh(await documents.readRevision(scope));
 				await worker.reconcile();
 				if (errors.length)
 					throw new AggregateError(errors, 'Hunt worker failed.');
@@ -72,9 +77,8 @@ export function usePostgresBotHunts() {
 					!(await integrations.dueJobs(scope, 1)).length &&
 					!(await integrations.dueEvents(scope, 1)).length
 				) {
-					// This in-process fixture has no SSE transport. Deliver the last revision.
-					const model = await provider.getActivePuzzlehunt(guild.id);
-					await model.refresh(await documents.readRevision(model.committedSnapshot));
+					await model.refresh(await documents.readRevision(scope));
+					await worker.reconcile();
 					return;
 				}
 			}

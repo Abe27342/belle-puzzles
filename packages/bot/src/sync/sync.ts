@@ -17,14 +17,25 @@ import {
 	generateRoundEmbed,
 	getAncestorRounds,
 } from '../utils/index.js';
-import type { DocumentNode, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import type {
+	DocumentNode,
+	Puzzle,
+	DocumentRound as Round,
+} from '@belle-puzzles/puzzlehunt-model';
 import { PermissionsBitField, Role } from 'discord.js';
 import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 
 export type PuzzlehuntSyncContext = Pick<
 	PuzzlehuntContext,
-	'puzzlehunt' | 'googleFolderId' | 'indexId' | 'allPuzzlesRoleId'
->;
+	'googleFolderId' | 'indexId' | 'allPuzzlesRoleId'
+> & {
+	puzzlehunt: Pick<
+		PuzzlehuntContext['puzzlehunt'],
+		'guildId' | 'rounds' | 'puzzles'
+	> & {
+		getRound(id: string): Round;
+	};
+};
 
 /** Wait for every started integration operation before reporting failure. Promise.all
  * would let a retry or shutdown start while sibling operations are still running. */

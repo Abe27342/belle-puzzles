@@ -10,4 +10,5 @@ export type {
 	PuzzlehuntNodeChange,
 } from './types.js';
 export * from './puzzlehunt.js';
+export { projectPuzzlehuntView } from './types.js';
 export { diffPuzzlehuntViews } from './changes.js';
