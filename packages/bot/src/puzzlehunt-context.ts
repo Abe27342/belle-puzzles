@@ -24,6 +24,14 @@ export interface PuzzlehuntContext {
 	allPuzzlesRoleId: string;
 }
 
+/**
+ * Represents an error that occurs within the context of processing a hunt command (either discord or via the service API).
+ *
+ * @remarks
+ * The status and message are surfaced to the user (e.g. API caller, or person who submitted a discord command).
+ *
+ * Messages should therefore be clear and informative to an end user.
+ */
 export class HuntContextError extends Error {
 	constructor(
 		public readonly status: number,
@@ -47,7 +55,7 @@ function uniqueHuntAdminChannel(guild: Guild) {
 	if (channels.size !== 1 || admin?.type !== ChannelType.GuildText) {
 		throw new HuntContextError(
 			409,
-			`Expected exactly one text channel named ${PUZZLE_ADMIN_CHANNEL}. Inspect the Discord setup; do not rerun /create.`
+			`Expected exactly one text channel named ${PUZZLE_ADMIN_CHANNEL}. Inspect the Discord setup.`
 		);
 	}
 	return admin;
