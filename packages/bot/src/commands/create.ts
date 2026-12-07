@@ -81,6 +81,12 @@ export async function createHunt(
 	interaction: ChatInputCommandInteraction,
 	existingAdminChannelId?: string
 ) {
+	const { guild } = interaction;
+	const client = interaction.client as BelleBotClient;
+	const adminBackend =
+		existingAdminChannelId === undefined
+			? undefined
+			: getHuntAdminBackend(client, guild, existingAdminChannelId);
 	if (interaction.deferred) {
 		await interaction.editReply('Creating puzzle hunt...');
 	} else {
@@ -89,8 +95,6 @@ export async function createHunt(
 			flags: MessageFlags.Ephemeral,
 		});
 	}
-	const { guild } = interaction;
-	const client = interaction.client as BelleBotClient;
 	const match = interaction.options
 		.getString(FOLDER_LINK_ARG, true)
 		.match(
@@ -109,10 +113,7 @@ export async function createHunt(
 		return;
 	}
 	const documents =
-		existingAdminChannelId === undefined
-			? getSetupDocuments(client, guild)
-			: getHuntAdminBackend(client, guild, existingAdminChannelId)
-					.documents;
+		adminBackend?.documents ?? getSetupDocuments(client, guild);
 	let scope: HuntScope;
 	try {
 		scope = await documents.create(guild.id, { name });

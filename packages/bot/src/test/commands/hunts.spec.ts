@@ -29,9 +29,9 @@ describe('admin-channel hunt collection', () => {
 				admin
 			);
 			const reply = vi.mocked(interaction.editReply).mock.lastCall?.[0];
-			if (typeof reply !== 'object' || !('content' in reply))
+			if (typeof reply !== 'string')
 				throw new Error('Expected a text reply.');
-			return reply.content;
+			return reply;
 		};
 		const first = await page(1);
 		expect(first.length).toBeLessThanOrEqual(2000);
@@ -58,17 +58,11 @@ describe('admin-channel hunt collection', () => {
 		const list = () => runCommand('/hunts list', client, discord, admin);
 		const first = await list();
 		const message = vi.mocked(first.editReply).mock.lastCall?.[0];
-		expect(message).toMatchObject({
-			content: expect.stringContaining(
-				`**Active**: Incomplete  \`${incomplete.huntId}\``
-			),
-		});
-		expect(message).toMatchObject({
-			content: expect.stringContaining(original.huntId),
-		});
-		expect(message).not.toMatchObject({
-			content: expect.stringContaining(foreign.huntId),
-		});
+		expect(message).toContain(
+			`**Active**: Incomplete  \`${incomplete.huntId}\``
+		);
+		expect(message).toContain(original.huntId);
+		expect(message).not.toContain(foreign.huntId);
 		for (const action of ['set_active', 'delete']) {
 			const denied = await runCommand(
 				`/hunts ${action} hunt_id: ${foreign.huntId}`,
@@ -77,9 +71,7 @@ describe('admin-channel hunt collection', () => {
 				admin
 			);
 			expect(denied.editReply).toHaveBeenCalledWith(
-				expect.objectContaining({
-					content: expect.stringContaining('No hunt with that ID'),
-				})
+				expect.stringContaining('No hunt with that ID')
 			);
 		}
 		await runCommand(
@@ -90,11 +82,9 @@ describe('admin-channel hunt collection', () => {
 		);
 		expect((await getContext()).address.huntId).toBe(original.huntId);
 		expect((await list()).editReply).toHaveBeenCalledWith(
-			expect.objectContaining({
-				content: expect.stringContaining(
-					`**Active**: test-hunt  \`${original.huntId}\``
-				),
-			})
+			expect.stringContaining(
+				`**Active**: test-hunt  \`${original.huntId}\``
+			)
 		);
 	});
 
@@ -149,17 +139,10 @@ describe('admin-channel hunt collection', () => {
 				discord,
 				admin
 			);
-		const deleteHunt = vi.spyOn(
-			client.postgresHunt.worker,
-			'deleteHunt'
-		);
+		const deleteHunt = vi.spyOn(client.postgresHunt.worker, 'deleteHunt');
 		const active = await cmd(' confirm: true');
 		expect(active.editReply).toHaveBeenCalledWith(
-			expect.objectContaining({
-				content: expect.stringContaining(
-					'Cannot delete the active hunt'
-				),
-			})
+			expect.stringContaining('Cannot delete the active hunt')
 		);
 		const next = await documents.create(discord.getGuild().id, {
 			name: 'New',
@@ -167,9 +150,7 @@ describe('admin-channel hunt collection', () => {
 		for (const suffix of ['', ' confirm: false']) {
 			const preview = await cmd(suffix);
 			expect(preview.editReply).toHaveBeenCalledWith(
-				expect.objectContaining({
-					content: expect.stringContaining('Nothing deleted'),
-				})
+				expect.stringContaining('Nothing deleted')
 			);
 		}
 		expect(deleteHunt).not.toHaveBeenCalled();
@@ -177,9 +158,7 @@ describe('admin-channel hunt collection', () => {
 		const roles = discord.serverState.roles.map(({ id }) => id);
 		const confirmed = await cmd(' confirm: true');
 		expect(confirmed.editReply).toHaveBeenCalledWith(
-			expect.objectContaining({
-				content: expect.stringContaining('from PostgreSQL'),
-			})
+			expect.stringContaining('from PostgreSQL')
 		);
 		expect((await documents.list(next.guildId)).hunts).toEqual([
 			{ huntId: next.huntId, name: 'New', active: true },

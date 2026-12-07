@@ -6,8 +6,6 @@ import {
 } from 'discord.js';
 import {
 	HuntCommandError,
-	isUuid,
-	snowflake,
 	type HuntListing,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import type { BelleBotClient } from '../client.js';
@@ -24,86 +22,89 @@ const huntIdOption = (option: SlashCommandStringOption) =>
 		.setDescription('Hunt ID from /hunts list')
 		.setRequired(true);
 
-// Hunt names come from the document service, not just Discord slash options.
-function displayName(name: string) {
-	const line = name.replace(/\s+/g, ' ').trim();
-	return escapeMarkdown(line.length > 70 ? `${line.slice(0, 67)}...` : line);
+function formatHuntName(name: string) {
+	const singleLineName = name.replace(/\s+/g, ' ').trim();
+	return escapeMarkdown(
+		singleLineName.length > 70
+			? `${singleLineName.slice(0, 67)}...`
+			: singleLineName
+	);
 }
 
-function listPage(hunts: HuntListing['hunts'], page: number) {
+function formatHuntListPage(hunts: HuntListing['hunts'], page: number) {
 	if (!hunts.length) return 'No hunts are associated with this server.';
-	const size = 8;
-	const pages = Math.ceil(hunts.length / size);
-	if (page > pages)
-		return `There are only ${pages} page(s). Use /hunts list with a page from 1 to ${pages}.`;
+	const huntsPerPage = 8;
+	const pageCount = Math.ceil(hunts.length / huntsPerPage);
+	if (page > pageCount)
+		return `There are only ${pageCount} page(s). Use /hunts list with a page from 1 to ${pageCount}.`;
+	const firstIndex = (page - 1) * huntsPerPage;
 	return [
-		`Hunts for this server (page ${page}/${pages}):`,
+		`Hunts for this server (page ${page}/${pageCount}):`,
 		...hunts
-			.slice((page - 1) * size, page * size)
+			.slice(firstIndex, firstIndex + huntsPerPage)
 			.map(
 				(hunt) =>
-					`${hunt.active ? '**Active**: ' : ''}${displayName(
+					`${hunt.active ? '**Active**: ' : ''}${formatHuntName(
 						hunt.name
 					)}  \`${hunt.huntId}\``
 			),
 	].join('\n');
 }
 
-function adminBackend(interaction: ChatInputCommandInteraction) {
-	return getHuntAdminBackend(
+async function loadGuildHuntListing(interaction: ChatInputCommandInteraction) {
+	const { guild } = interaction;
+	if (!guild)
+		throw new HuntContextError(
+			403,
+			'Run /hunts in the server admin channel.'
+		);
+	const backend = getHuntAdminBackend(
 		interaction.client as BelleBotClient,
-		interaction.guild,
+		guild,
 		interaction.channelId
 	);
-}
-
-function reply(interaction: ChatInputCommandInteraction, content: string) {
-	return interaction.editReply({ content, allowedMentions: { parse: [] } });
-}
-
-async function getHuntCollection(interaction: ChatInputCommandInteraction) {
-	const backend = adminBackend(interaction);
-	const listing = await backend.documents.list(interaction.guild.id);
-	if (listing.guildId !== interaction.guild.id)
+	const listing = await backend.documents.list(guild.id);
+	if (listing.guildId !== guild.id)
 		throw new HuntContextError(
 			409,
 			'The hunt listing belongs to another server.'
 		);
-	return { backend, hunts: listing.hunts };
+	return { backend, listing };
 }
 
-async function getTargetHunt(interaction: ChatInputCommandInteraction) {
-	const { backend, hunts } = await getHuntCollection(interaction);
-	const huntId = interaction.options.getString('hunt_id', true);
-	const target = hunts.find((hunt) => hunt.huntId === huntId);
-	if (!isUuid(huntId) || !target) {
-		await reply(
-			interaction,
-			'No hunt with that ID in this server. Copy the ID from /hunts list.'
-		);
-		return;
-	}
-	const scope = { guildId: snowflake(interaction.guild.id), huntId };
-	const label = `${displayName(target.name)} (\`${huntId}\`)`;
-	return { backend, scope, label, active: target.active };
+const huntNotFoundMessage =
+	'No hunt with that ID in this server. Copy the ID from /hunts list.';
+
+async function findRequestedHunt(interaction: ChatInputCommandInteraction) {
+	const { backend, listing } = await loadGuildHuntListing(interaction);
+	const requestedId = interaction.options.getString('hunt_id', true);
+	const hunt = listing.hunts.find(({ huntId }) => huntId === requestedId);
+	if (!hunt) return;
+	const scope = { guildId: listing.guildId, huntId: hunt.huntId };
+	const label = `${formatHuntName(hunt.name)} (\`${hunt.huntId}\`)`;
+	return { backend, scope, label, active: hunt.active };
 }
 
 async function listHunts(interaction: ChatInputCommandInteraction) {
-	const { hunts } = await getHuntCollection(interaction);
-	await reply(
-		interaction,
-		listPage(hunts, interaction.options.getInteger('page') ?? 1)
+	const { listing } = await loadGuildHuntListing(interaction);
+	await interaction.editReply(
+		formatHuntListPage(
+			listing.hunts,
+			interaction.options.getInteger('page') ?? 1
+		)
 	);
 }
 
-async function createServerHunt(interaction: ChatInputCommandInteraction) {
-	adminBackend(interaction);
-	await createHunt(interaction, interaction.channelId);
+function createHuntFromAdminChannel(interaction: ChatInputCommandInteraction) {
+	return createHunt(interaction, interaction.channelId);
 }
 
 async function setActiveHunt(interaction: ChatInputCommandInteraction) {
-	const target = await getTargetHunt(interaction);
-	if (!target) return;
+	const target = await findRequestedHunt(interaction);
+	if (!target) {
+		await interaction.editReply(huntNotFoundMessage);
+		return;
+	}
 	const { backend, scope, label } = target;
 	const selected = await backend.documents.selectActive(scope);
 	if (selected.guildId !== scope.guildId || selected.huntId !== scope.huntId)
@@ -111,23 +112,24 @@ async function setActiveHunt(interaction: ChatInputCommandInteraction) {
 			409,
 			'Could not confirm the active selection. Check /hunts list.'
 		);
-	await reply(interaction, `Active hunt: ${label}.`);
+	await interaction.editReply(`Active hunt: ${label}.`);
 }
 
 async function deleteHunt(interaction: ChatInputCommandInteraction) {
-	const target = await getTargetHunt(interaction);
-	if (!target) return;
+	const target = await findRequestedHunt(interaction);
+	if (!target) {
+		await interaction.editReply(huntNotFoundMessage);
+		return;
+	}
 	const { backend, scope, label, active } = target;
 	if (active) {
-		await reply(
-			interaction,
+		await interaction.editReply(
 			'Cannot delete the active hunt. Select a different hunt with /hunts set_active first.'
 		);
 		return;
 	}
 	if (interaction.options.getBoolean('confirm') !== true) {
-		await reply(
-			interaction,
+		await interaction.editReply(
 			`Nothing deleted. To permanently delete ${label} and its PostgreSQL history, run \`/hunts delete hunt_id:${scope.huntId} confirm:True\`. Discord channels, roles, and Google Drive files will be kept.`
 		);
 		return;
@@ -138,8 +140,7 @@ async function deleteHunt(interaction: ChatInputCommandInteraction) {
 		if (!(error instanceof HuntCommandError)) throw error;
 		throw new HuntContextError(409, error.message, { cause: error });
 	}
-	await reply(
-		interaction,
+	await interaction.editReply(
 		`Deleted ${label} from PostgreSQL. Discord channels, roles, and Google Drive files were kept.`
 	);
 }
@@ -197,7 +198,7 @@ export const hunts: Command = {
 			case 'list':
 				return listHunts(interaction);
 			case 'create':
-				return createServerHunt(interaction);
+				return createHuntFromAdminChannel(interaction);
 			case 'set_active':
 				return setActiveHunt(interaction);
 			case 'delete':
