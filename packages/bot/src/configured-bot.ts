@@ -1,5 +1,4 @@
 import { createClient, type BelleBotClient } from './client.js';
-import { createPuzzlehuntProvider } from './puzzlehunt-provider.js';
 import { createPostgresHuntBackend } from './postgres-hunt.js';
 import { readPostgresHuntConfiguration } from './postgres-hunt-config.js';
 
@@ -25,7 +24,7 @@ export function createConfiguredBot(
 	);
 	const client = createClient({
 		token: process.env.DISCORD_TOKEN,
-		puzzlehuntProvider: createPuzzlehuntProvider(postgresHunt.documents),
+		puzzlehuntProvider: postgresHunt.provider,
 		postgresHunt,
 		allowList: process.env.GUILD_ALLOW_LIST?.split(',').map((id) =>
 			id.trim()

@@ -8,6 +8,7 @@
 		"./document": "./dist/document.js",
 		"./postgres": "./dist/postgres/index.js",
 		"./model": "./dist/model/index.js",
+		"./lruCache": "./dist/lruCache.js",
 		"./http": "./dist/http/index.js",
 		"./testing/model-contract": "./dist/test/model/contract.js",
 		"./testing/pglite": "./dist/test/fixtures/pglite.js",

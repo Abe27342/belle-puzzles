@@ -106,7 +106,11 @@ async function setActiveHunt(interaction: ChatInputCommandInteraction) {
 		return;
 	}
 	const { backend, scope, label } = target;
-	const selected = await backend.documents.selectActive(scope);
+	const provider = (interaction.client as BelleBotClient).puzzlehuntProvider;
+	const selected = await backend.documents.selectActive(scope).finally(() => {
+		// Even a lost reply may have changed the selection.
+		provider.invalidateActive(scope.guildId);
+	});
 	if (selected.guildId !== scope.guildId || selected.huntId !== scope.huntId)
 		throw new HuntContextError(
 			409,

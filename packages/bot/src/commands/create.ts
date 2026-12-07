@@ -123,6 +123,8 @@ export async function createHunt(
 			'Could not confirm PostgreSQL hunt creation. No Discord resources were created; check the active hunt before retrying.',
 			{ cause: error }
 		);
+	} finally {
+		client.puzzlehuntProvider.invalidateActive(guild.id);
 	}
 	if (scope.guildId !== guild.id) {
 		throw new HuntContextError(
@@ -199,6 +201,8 @@ export async function createHunt(
 			},
 		},
 	});
+	// This is a one-time setup confirmation, not an ordinary command lookup.
+	client.puzzlehuntProvider.invalidateActive(guild.id);
 	const active = await resolveHuntDescriptor(client, guild);
 	if (active?.huntId !== scope.huntId) {
 		throw new HuntContextError(

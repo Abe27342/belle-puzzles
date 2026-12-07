@@ -16,6 +16,14 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
 Commands and the website metadata endpoint use the guild's active PostgreSQL
 hunt. Creating a hunt will create several starter channels, including those for logging and an admin channel. Some commands, like `/resync`, can only be run from the admin channel.
 
+`PuzzlehuntProvider` shares a live model between Discord commands and authorized
+website metadata polls. The first access opens the model
+and subscribes to the service's SSE revision stream; a warm command does not check
+the revision or reread the document before submitting. The hunt page's five-minute
+polls renew the model's 15-minute idle expiry. Idle expiry, LRU eviction (16 hunts),
+and shutdown close the subscription. Active-hunt switches invalidate the guild's
+selection without redirecting outstanding work for the previous hunt.
+
 Older hunts can omit the Discord log channels. In that case the bot sends no
 puzzle-add, solve, or status announcements. If logging is configured, all three
 channel IDs are required.

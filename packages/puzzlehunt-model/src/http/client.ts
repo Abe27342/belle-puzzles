@@ -1,4 +1,5 @@
 import { applyHuntStateUpdate, isUuid } from '../document.js';
+import { LruCache } from '../lruCache.js';
 import type {
 	HuntCommandRequest,
 	HuntCommandResult,
@@ -34,6 +35,13 @@ import type {
 import type { PuzzlehuntModel } from '../model/puzzlehunt.js';
 export { HuntHttpError } from './protocol.js';
 
+/** The active lookup succeeded, but its document belongs to a different guild. */
+export class HuntActiveGuildMismatchError extends HuntProtocolError {
+	constructor() {
+		super('Active hunt response returned a different guild.');
+	}
+}
+
 export interface HttpHuntDocumentClientOptions {
 	readonly baseUrl: string;
 	/** Read credentials for each request; keep trusted-service credentials out of browsers. */
@@ -49,7 +57,8 @@ export class HttpHuntDocumentClient
 	private readonly baseUrl: string;
 	private readonly fetch: typeof globalThis.fetch;
 	private readonly timeoutMs: number;
-	private readonly snapshots = new Map<string, HuntSnapshot>();
+	// Bases are an optimization: dropping one merely makes the next read/submit full.
+	private readonly snapshots = new LruCache<string, HuntSnapshot>(16);
 
 	constructor(private readonly options: HttpHuntDocumentClientOptions) {
 		const url = new URL(options.baseUrl);
@@ -83,9 +92,7 @@ export class HttpHuntDocumentClient
 			await this.request(`${this.guildPath(guildId)}/hunts/active`)
 		);
 		if (snapshot.guildId !== guildId) {
-			throw new HuntProtocolError(
-				'Active hunt response returned a different guild.'
-			);
+			throw new HuntActiveGuildMismatchError();
 		}
 		return this.cache(snapshot);
 	}
@@ -226,6 +233,10 @@ export class HttpHuntDocumentClient
 			model,
 			options
 		);
+	}
+
+	forgetSnapshot(scope: HuntScope): void {
+		this.snapshots.delete(this.huntPath(scope));
 	}
 
 	private cache(snapshot: HuntSnapshot): HuntSnapshot {

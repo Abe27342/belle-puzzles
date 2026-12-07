@@ -17,6 +17,10 @@ import {
 } from './postgres-hunt-config.js';
 import { createDurableIntegrationWorker } from './sync/durableWorker.js';
 import type { DurableIntegrationWorker } from './sync/durableWorker.js';
+import {
+	createPuzzlehuntProvider,
+	type IPuzzlehuntProvider,
+} from './puzzlehunt-provider.js';
 
 /**
  * Server-only HTTP document access and trusted durable-worker ownership.
@@ -53,7 +57,7 @@ export function createPostgresHuntBackend(
 	authorizedGuildIds: () => readonly string[],
 	getGuild: (guildId: string) => Promise<Guild>,
 	onError: (error: Error, scope?: HuntScope) => void
-): PostgresHuntBackend {
+): PostgresHuntBackend & { provider: IPuzzlehuntProvider } {
 	const pool = new Pool({
 		connectionString: config.databaseUrl,
 		max: 5,
@@ -65,6 +69,7 @@ export function createPostgresHuntBackend(
 		authScheme: 'Service',
 		getToken: () => readPuzzlehuntServiceToken(environment),
 	});
+	const provider = createPuzzlehuntProvider(documents);
 	const worker = createDurableIntegrationWorker({
 		createChangeFeed: (wake) =>
 			new PostgresHuntChangeFeed(
@@ -80,7 +85,8 @@ export function createPostgresHuntBackend(
 							? error
 							: new Error(String(error))
 					),
-				wake
+				wake,
+				(guildId) => provider.invalidateActive(guildId)
 			),
 		documents: new PostgresPuzzlehuntStore(pool),
 		integrations: new PostgresHuntIntegrationStore(pool),
@@ -90,6 +96,7 @@ export function createPostgresHuntBackend(
 	});
 	return {
 		documents,
+		provider,
 		worker,
 		close: () => pool.end(),
 	};

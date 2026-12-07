@@ -1,9 +1,9 @@
 import type { IPuzzlehunt } from '@belle-puzzles/puzzlehunt-model';
+import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
 	HuntCommandError,
 	snowflake,
 	type HuntScope,
-	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import {
 	HuntHttpError,
@@ -87,15 +87,14 @@ export function getSetupDocuments(client: BelleBotClient, guild: Guild) {
 	return documents;
 }
 
-/** Resolve browser-safe metadata from the active hunt without opening a model. */
-export async function resolveHuntDescriptor(
+async function activeModel(
 	client: BelleBotClient,
 	guild: Guild
-): Promise<PostgresHuntDescriptor | undefined> {
-	const documents = guildDocuments(client, guild);
-	let snapshot: HuntSnapshot;
+): Promise<PuzzlehuntModel | undefined> {
+	if (!client.isGuildAllowed(guild.id))
+		throw new HuntContextError(403, 'The bot is disabled for this guild.');
 	try {
-		snapshot = await documents.readActive(guild.id);
+		return await client.puzzlehuntProvider.getActivePuzzlehunt(guild.id);
 	} catch (error) {
 		if (
 			(error instanceof HuntCommandError && error.code === 'not-found') ||
@@ -103,18 +102,18 @@ export async function resolveHuntDescriptor(
 		) {
 			return undefined;
 		}
+		if (error instanceof HuntCommandError && error.code === 'conflict')
+			throw new HuntContextError(409, error.message, { cause: error });
 		throw new HuntContextError(
 			503,
 			'The puzzlehunt service could not resolve the active hunt.',
 			{ cause: error }
 		);
 	}
-	if (snapshot.guildId !== guild.id) {
-		throw new HuntContextError(
-			409,
-			'The active hunt belongs to another guild.'
-		);
-	}
+}
+
+function descriptorOf(model: PuzzlehuntModel): PostgresHuntDescriptor {
+	const snapshot = model.committedSnapshot;
 	try {
 		return parsePuzzlehuntDescriptor({
 			backend: 'postgres',
@@ -132,13 +131,22 @@ export async function resolveHuntDescriptor(
 	}
 }
 
+/** An authorized metadata poll keeps the same live hunt warm as a Discord command. */
+export async function resolveHuntDescriptor(
+	client: BelleBotClient,
+	guild: Guild
+): Promise<PostgresHuntDescriptor | undefined> {
+	const model = await activeModel(client, guild);
+	return model && descriptorOf(model);
+}
+
 export async function getHuntContext(
 	client: BelleBotClient,
 	guild: Guild,
 	interaction?: Interaction
 ): Promise<PuzzlehuntContext | undefined> {
-	const descriptor = await resolveHuntDescriptor(client, guild);
-	if (!descriptor) {
+	const puzzlehunt = await activeModel(client, guild);
+	if (!puzzlehunt) {
 		if (interaction?.isRepliable()) {
 			const content =
 				'No active PostgreSQL hunt exists for this guild. Check the active selection or use /create for a new server.';
@@ -149,6 +157,8 @@ export async function getHuntContext(
 		return undefined;
 	}
 	const admin = uniqueHuntAdminChannel(guild);
+	if (puzzlehunt.isPending) await puzzlehunt.flush();
+	const descriptor = descriptorOf(puzzlehunt);
 	const address: HuntScope = {
 		guildId: snowflake(descriptor.guildId),
 		huntId: descriptor.huntId,
@@ -162,6 +172,6 @@ export async function getHuntContext(
 		googleFolderId,
 		indexId,
 		allPuzzlesRoleId,
-		puzzlehunt: await client.puzzlehuntProvider.getPuzzlehunt(address),
+		puzzlehunt,
 	};
 }
