@@ -40,6 +40,30 @@ function transport() {
 }
 
 describe('HTTP hunt document client', () => {
+	it('drops explicitly evicted and least recently used snapshot bases', async () => {
+		const { client, fetch } = transport();
+		for (let i = 0; i <= 16; i++) {
+			const guildId = `guild-${i}`;
+			fetch.mockResolvedValueOnce(json({ ...snapshot, guildId }));
+			await client.readActive(guildId);
+		}
+		const newest = { ...snapshot, guildId: snowflake('guild-16') };
+		fetch.mockResolvedValueOnce(
+			json({ type: 'snapshot', snapshot: newest })
+		);
+		await client.read(newest);
+		expect(fetch.mock.lastCall[0]).toMatch(/\?since=0$/);
+		client.forgetSnapshot(newest);
+		for (const guildId of ['guild-0', 'guild-16']) {
+			const evicted = { ...snapshot, guildId: snowflake(guildId) };
+			fetch.mockResolvedValueOnce(json(evicted));
+			await client.read(evicted);
+			expect(fetch.mock.lastCall[0]).toMatch(
+				new RegExp(`${scope.huntId}$`)
+			);
+		}
+	});
+
 	it('creates, lists, and selects hunts using scoped routes without rebinding open models', async () => {
 		const { client, fetch } = transport();
 		const created: HuntSnapshot = {

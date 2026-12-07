@@ -46,7 +46,9 @@ export class PostgresHuntChangeFeed implements HuntChangeFeed {
 	constructor(
 		private readonly createConnection: () => HuntListenerConnection,
 		private readonly onError: (error: unknown) => void = console.error,
-		private readonly onHuntChanged?: (scope: HuntScope) => void
+		private readonly onHuntChanged?: (scope: HuntScope) => void,
+		/** No guild means the listener (re)connected: selections may have changed while offline. */
+		private readonly onActiveChanged?: (guildId?: string) => void
 	) {}
 
 	/** Resolves after the first LISTEN attempt; failed connections retry in the background. */
@@ -120,14 +122,21 @@ export class PostgresHuntChangeFeed implements HuntChangeFeed {
 			)
 		);
 		connection.on('notification', (notification) => {
-			if (
-				!this.ready ||
-				this.connection !== connection ||
-				notification.channel !== 'hunt_changed'
-			) {
+			if (!this.ready || this.connection !== connection) {
 				return;
 			}
 			try {
+				if (
+					notification.channel === 'active_hunt_changed' &&
+					this.onActiveChanged
+				) {
+					const { guildId } = JSON.parse(notification.payload ?? '');
+					if (typeof guildId !== 'string' || !guildId)
+						throw new Error('Invalid active hunt notification.');
+					this.onActiveChanged(guildId);
+					return;
+				}
+				if (notification.channel !== 'hunt_changed') return;
 				const hint = huntRevisionNotificationSchema.parse(
 					JSON.parse(notification.payload ?? '')
 				);
@@ -148,9 +157,12 @@ export class PostgresHuntChangeFeed implements HuntChangeFeed {
 		try {
 			await connection.connect();
 			await connection.query('LISTEN hunt_changed');
+			if (this.onActiveChanged)
+				await connection.query('LISTEN active_hunt_changed');
 			if (this.connection === connection && !this.stopped) {
 				this.ready = true;
 				this.retryMs = 1000;
+				this.onActiveChanged?.();
 			}
 		} catch (error) {
 			this.failed(connection, error);

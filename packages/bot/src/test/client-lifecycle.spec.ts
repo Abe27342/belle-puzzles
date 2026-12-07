@@ -41,6 +41,8 @@ function fixture(login?: () => Promise<string>) {
 	};
 	const provider = {
 		getPuzzlehunt: vi.fn(),
+		getActivePuzzlehunt: vi.fn(),
+		invalidateActive: vi.fn(),
 		close: vi.fn(async () => {
 			order.push('provider');
 		}),
@@ -244,7 +246,11 @@ describe('Bot backend lifecycle', () => {
 			const client = createClient({
 				token: 'mock',
 				baseClient: discord.getClient(),
-				puzzlehuntProvider: { getPuzzlehunt: vi.fn() },
+				puzzlehuntProvider: {
+					getPuzzlehunt: vi.fn(),
+					getActivePuzzlehunt: vi.fn(),
+					invalidateActive: vi.fn(),
+				},
 				postgresHunt: backend,
 				allowList:
 					reason === 'unlisted guild' ? ['other-guild'] : undefined,

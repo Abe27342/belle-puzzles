@@ -70,7 +70,11 @@ async function fixture() {
 	const bot = createClient({
 		baseClient,
 		token: 'mock',
-		puzzlehuntProvider: { getPuzzlehunt: vi.fn() },
+		puzzlehuntProvider: {
+			getPuzzlehunt: vi.fn(),
+			getActivePuzzlehunt: vi.fn(),
+			invalidateActive: vi.fn(),
+		},
 		postgresHunt: {
 			documents: new HttpHuntDocumentClient({
 				baseUrl: `${origin}/puzzlehunt`,

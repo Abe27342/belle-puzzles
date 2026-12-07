@@ -35,6 +35,7 @@ export function usePostgresBotHunts() {
 		const guild = discord.getGuild();
 		const documents = new PostgresPuzzlehuntStore(db.pool);
 		const integrations = new PostgresHuntIntegrationStore(db.pool);
+		const provider = createPuzzlehuntProvider(documents);
 		const errors: Error[] = [];
 		const worker = createDurableIntegrationWorker({
 			documents,
@@ -49,7 +50,7 @@ export function usePostgresBotHunts() {
 		const client = createClient({
 			token: 'mock',
 			baseClient: discord.getClient(),
-			puzzlehuntProvider: createPuzzlehuntProvider(documents),
+			puzzlehuntProvider: provider,
 			postgresHunt: { documents, worker, close: async () => {} },
 		});
 		current = client;
@@ -70,8 +71,12 @@ export function usePostgresBotHunts() {
 				if (
 					!(await integrations.dueJobs(scope, 1)).length &&
 					!(await integrations.dueEvents(scope, 1)).length
-				)
+				) {
+					// This in-process fixture has no SSE transport. Deliver the last revision.
+					const model = await provider.getActivePuzzlehunt(guild.id);
+					await model.refresh(await documents.readRevision(model.committedSnapshot));
 					return;
+				}
 			}
 			throw new Error('Hunt worker did not drain pending work.');
 		}

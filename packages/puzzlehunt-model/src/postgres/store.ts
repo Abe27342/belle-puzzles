@@ -267,7 +267,8 @@ export class PostgresPuzzlehuntStore
 				 )
 				 INSERT INTO active_hunts (guild_id, hunt_id)
 				 SELECT guild_id, id FROM created
-				 ON CONFLICT (guild_id) DO UPDATE SET hunt_id = EXCLUDED.hunt_id`,
+				 ON CONFLICT (guild_id) DO UPDATE SET hunt_id = EXCLUDED.hunt_id
+				 RETURNING pg_notify('active_hunt_changed', json_build_object('guildId', guild_id)::text)`,
 				[
 					huntId,
 					guildId,
@@ -321,7 +322,8 @@ export class PostgresPuzzlehuntStore
 					SELECT guild_id, id FROM hunts WHERE id = $1 AND guild_id = $2
 					FOR KEY SHARE
 					ON CONFLICT (guild_id) DO UPDATE SET hunt_id = EXCLUDED.hunt_id
-					RETURNING hunt_id, guild_id
+					RETURNING hunt_id, guild_id,
+						pg_notify('active_hunt_changed', json_build_object('guildId', guild_id)::text)
 				 )
 				 ${snapshotQuery}
 				 JOIN selected a ON a.hunt_id = h.id AND a.guild_id = h.guild_id`,

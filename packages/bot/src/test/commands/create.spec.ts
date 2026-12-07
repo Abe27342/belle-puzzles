@@ -31,7 +31,11 @@ async function fixture() {
 	const client = createClient({
 		token: 'mock-token',
 		baseClient: discord.getClient(),
-		puzzlehuntProvider: { getPuzzlehunt: vi.fn() },
+		puzzlehuntProvider: {
+			getPuzzlehunt: vi.fn(),
+			getActivePuzzlehunt: vi.fn(),
+			invalidateActive: vi.fn(),
+		},
 		postgresHunt: {
 			documents,
 			worker: {
@@ -100,6 +104,7 @@ describe('create', () => {
 	it('does not open a model if the active hunt belongs to a different guild', async () => {
 		const { client, discord, documents, getContext } = await createHunt();
 		const snapshot = await documents.readActive(discord.getGuild().id);
+		client.puzzlehuntProvider.invalidateActive(snapshot.guildId);
 		vi.spyOn(documents, 'readActive').mockResolvedValueOnce({
 			...snapshot,
 			guildId: snowflake('another-guild'),

@@ -37,7 +37,8 @@ async function authorizeMember(token: string, guild: Guild): Promise<boolean> {
  * @remarks
  * `GET /guilds/:guildId/puzzlehunt` requires a Discord bearer token, guild membership,
  * and the bot's guild allow list before contacting the
- * puzzlehunt service. It returns only a `PuzzlehuntDescriptor`, never a live context.
+ * puzzlehunt provider. Successful polls keep the active model warm but return only
+ * its public descriptor, never the live context.
  * JSON errors distinguish unauthorized access (401), missing/out-of-scope guilds or
  * active hunts (404), invalid/incomplete setup (409),
  * rate limiting (429), and service or membership-verification failures (503).

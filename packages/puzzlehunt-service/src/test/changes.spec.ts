@@ -18,6 +18,29 @@ afterEach(async () => {
 });
 
 describe('Dedicated PostgreSQL LISTEN lifecycle', () => {
+	it('invalidates the active selection on a switch and all selections after reconnect', async () => {
+		vi.useFakeTimers();
+		const first = new Connection();
+		const second = new Connection();
+		const invalidate = vi.fn();
+		const feed = new PostgresHuntChangeFeed(
+			vi.fn(() => second).mockReturnValueOnce(first),
+			vi.fn(),
+			undefined,
+			invalidate
+		);
+		feeds.push(feed);
+		await feed.start();
+		expect(first.query).toHaveBeenCalledWith('LISTEN active_hunt_changed');
+		first.emit('notification', {
+			channel: 'active_hunt_changed',
+			payload: JSON.stringify({ guildId: 'guild' }),
+		});
+		first.emit('end');
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(invalidate.mock.calls).toEqual([[], ['guild'], []]);
+	});
+
 	it('registers only after LISTEN commits, multiplexes hunts, and releases subscriptions', async () => {
 		const connection = new Connection();
 		const feed = new PostgresHuntChangeFeed(() => connection, vi.fn());
