@@ -11,15 +11,6 @@ export interface User {
 	global_name: string | null;
 }
 
-export interface Guild {
-	id: string;
-	name: string;
-	icon: string;
-	owner: boolean;
-	permissions: string; // number
-	features: string[]; // Probably never relevant.
-}
-
 export const discordApi = createApi({
 	reducerPath: 'discordApi',
 	baseQuery: fetchBaseQuery({
@@ -33,9 +24,6 @@ export const discordApi = createApi({
 	}),
 	tagTypes: ['user'],
 	endpoints: (builder) => ({
-		getGuilds: builder.query<Guild[], void>({
-			query: () => '/users/@me/guilds',
-		}),
 		getUser: builder.query<User, void>({
 			query: () => '/users/@me',
 			providesTags: ['user'],
@@ -48,4 +36,4 @@ export const discordApi = createApi({
 	},
 });
 
-export const { useGetGuildsQuery, useGetUserQuery } = discordApi;
+export const { useGetUserQuery } = discordApi;

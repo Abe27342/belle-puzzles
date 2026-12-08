@@ -9,6 +9,7 @@ vendor/penpa-edit
 **/test
 
 **/local.settings.json
+packages/site-api/
 .env
 **/*.local
 **/*.log

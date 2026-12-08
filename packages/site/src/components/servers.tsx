@@ -1,16 +1,11 @@
 import * as React from 'react';
-import {
-	Navigate,
-	useLocation,
-	useNavigate,
-	useSearchParams,
-} from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import './css/servers.css';
 import { createAddBotToServerUrl } from '../store/auth';
 import { Button, Card, Combobox, Option, Toolbar } from '../fast';
 import { skipToken } from '@reduxjs/toolkit/dist/query';
-import { useGetGuildsQuery } from '../services/discordApi';
-import { useGetMutualGuildsQuery } from '../services/swaApi';
+import { useGetMutualGuildsQuery } from '../services/belleBotApi';
+import { useAppSelector } from '../store/hooks';
 import { useIsLoggedIn } from './login';
 import { setPostRedirectPath } from '../redirect';
 
@@ -26,42 +21,18 @@ const queryOptions = {
 
 export const Servers: React.FC = () => {
 	const isLoggedIn = useIsLoggedIn();
+	const owner = useAppSelector((state) => state.auth.aad?.userId);
 	const {
-		data: allGuilds,
-		// isLoading: isUserLoadLoading,
-		// isSuccess: isUserLoadSuccess,
-		// isError: isUserLoadError,
-		// error: getUserError,
-		refetch: refetchGuilds,
-	} = useGetGuildsQuery(isLoggedIn ? undefined : skipToken, queryOptions);
-
-	const guildIds = React.useMemo(() => {
-		if (!allGuilds) {
-			return undefined;
-		}
-		const sortedGuildIds = allGuilds.map((guild) => guild.id);
-		sortedGuildIds.sort();
-		return sortedGuildIds;
-	}, [allGuilds]);
-
-	const {
-		data: mutualGuildData,
+		currentData: mutualGuildData,
 		isLoading,
-		isSuccess,
-		isError,
 		error,
 		isUninitialized,
-		refetch: refetchMutualGuilds,
+		refetch,
 	} = useGetMutualGuildsQuery(
-		guildIds ? { guildIds } : skipToken,
+		isLoggedIn && owner ? owner : skipToken,
 		queryOptions
 	);
 	const { mutualGuilds: guilds } = mutualGuildData ?? { mutualGuilds: [] };
-
-	const refetch = () => {
-		refetchGuilds();
-		refetchMutualGuilds();
-	};
 
 	const navigate = useNavigate();
 	const onClick = React.useCallback(
@@ -101,7 +72,12 @@ export const Servers: React.FC = () => {
 				<div>
 					<Toolbar>
 						<Button onClick={onAddToNew}>Create new hunt</Button>
-						<Button onClick={refetch}>Refresh server list</Button>
+						<Button
+							disabled={isUninitialized}
+							onClick={() => refetch()}
+						>
+							Refresh server list
+						</Button>
 					</Toolbar>
 				</div>
 			</Card>

@@ -31,10 +31,24 @@ async function authorizeMember(token: string, guild: Guild): Promise<boolean> {
 	}
 }
 
+function requireBearerToken(req: express.Request, res: express.Response) {
+	res.set('Cache-Control', 'no-store');
+	const token = /^Bearer ([^\s]+)$/i.exec(
+		req.headers.authorization ?? ''
+	)?.[1];
+	if (!token)
+		res.status(401).json({
+			body: 'No auth or invalid bearer token provided',
+		});
+	return token;
+}
+
 /**
- * Constructs the bot metadata API without opening a listener.
+ * Constructs the bot API without opening a listener.
  *
  * @remarks
+ * `GET /api/discord/userId/mutualGuilds` lists guilds that the Discord bearer
+ * can access and that this bot serves. It does not open any hunt documents.
  * `GET /guilds/:guildId/puzzlehunt` requires a Discord bearer token, guild membership,
  * and the bot's guild allow list before contacting the
  * puzzlehunt provider. Successful polls keep the active model warm but return only
@@ -60,6 +74,7 @@ export function createBelleBotApi(
 	app.use(
 		cors({
 			origin: [...allowedOrigins],
+			exposedHeaders: ['Retry-After'],
 		})
 	);
 	// See https://learn.microsoft.com/en-us/azure/container-apps/health-probes?tabs=arm-template
@@ -71,15 +86,66 @@ export function createBelleBotApi(
 		legacyHeaders: false,
 		message: { body: 'Too many metadata requests. Try again later.' },
 	});
-	app.get('/guilds/:guildId/puzzlehunt', limitMetadata, async (req, res) => {
-		res.set('Cache-Control', 'no-store');
-		const authHeader = req.headers.authorization;
-		if (!authHeader?.startsWith('Bearer ') || authHeader.length === 7) {
-			res.status(401).json({
-				body: 'No auth or invalid bearer token provided',
-			});
-			return;
+	app.get(
+		'/api/discord/userId/mutualGuilds',
+		limitMetadata,
+		async (req, res) => {
+			const token = requireBearerToken(req, res);
+			if (!token) return;
+			try {
+				// With the guilds OAuth scope, Discord returns up to the user's maximum of 200 guilds.
+				const response = await fetch(
+					'https://discord.com/api/v10/users/@me/guilds?limit=200',
+					{
+						headers: { Authorization: `Bearer ${token}` },
+						redirect: 'error',
+						signal: AbortSignal.timeout(10000),
+					}
+				);
+				if (!response.ok) {
+					await response.body?.cancel();
+					if (response.status === 401 || response.status === 403) {
+						res.status(response.status).json({
+							body: 'Discord did not authorize guild discovery.',
+						});
+						return;
+					}
+					if (response.status === 429) {
+						const retryAfter = response.headers.get('Retry-After');
+						if (retryAfter) res.set('Retry-After', retryAfter);
+						res.status(429).json({
+							body: 'Discord guild discovery is rate limited.',
+						});
+						return;
+					}
+					throw new Error(
+						`Discord guild discovery returned HTTP ${response.status}.`
+					);
+				}
+				const guilds: unknown = await response.json();
+				if (
+					!Array.isArray(guilds) ||
+					!guilds.every((guild) => typeof guild?.id === 'string')
+				)
+					throw new Error('Discord returned an invalid guild list.');
+				const mutualGuilds = guilds.flatMap(({ id }) => {
+					const guild = client.guilds.cache.get(id);
+					return guild && client.isGuildAllowed(id)
+						? [{ id: guild.id, name: guild.name }]
+						: [];
+				});
+				res.json({ mutualGuilds });
+			} catch (error) {
+				console.error('Failed to list Discord guilds.', error);
+				res.status(503).json({
+					body: 'Discord guild discovery is unavailable.',
+				});
+			}
 		}
+	);
+	app.get('/guilds/:guildId/puzzlehunt', limitMetadata, async (req, res) => {
+		const token = requireBearerToken(req, res);
+		if (!token) return;
 		const guild = client.guilds.cache.get(req.params.guildId);
 		if (!guild || !client.isGuildAllowed(guild.id)) {
 			res.status(404).json({
@@ -88,7 +154,7 @@ export function createBelleBotApi(
 			return;
 		}
 		try {
-			if (!(await authorize(authHeader.substring(7), guild))) {
+			if (!(await authorize(token, guild))) {
 				res.status(401).json({
 					body: 'User does not have access to this resource.',
 				});

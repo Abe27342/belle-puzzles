@@ -29,7 +29,6 @@ import { readHuntEndpoints } from '../../services/huntEndpoints';
 import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
 import { belleBotApi } from '../../services/belleBotApi';
 import { discordApi } from '../../services/discordApi';
-import { swaApi } from '../../services/swaApi';
 import { rootReducer } from '../../store/reducer';
 import { clientPrincipalReceived, login, logout } from '../../store/auth';
 import type { AppStore } from '../../store/store';
@@ -45,6 +44,12 @@ vi.mock('../../fast', async (original) => ({
 	Anchor: (await original<typeof import('../../fast')>()).Anchor,
 	Button: ({ appearance, ...props }) => <button {...props} />,
 	Card: (props: React.HTMLAttributes<HTMLDivElement>) => <div {...props} />,
+	Combobox: (props: React.HTMLAttributes<HTMLDivElement>) => (
+		<div {...props} />
+	),
+	Option: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+		<button {...props} />
+	),
 	Dialog: ({ modal, ...props }) => <div role="dialog" {...props} />,
 	Menu: (props: React.HTMLAttributes<HTMLDivElement>) => <div {...props} />,
 	MenuItem: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
@@ -154,7 +159,6 @@ function makeStore(): AppStore {
 		middleware: (getDefault) =>
 			getDefault({ serializableCheck: false }).concat(
 				discordApi.middleware,
-				swaApi.middleware,
 				belleBotApi.middleware
 			),
 	});
@@ -230,6 +234,10 @@ function backend(
 			return metadata();
 		if (url.href === 'https://discord.com/api/v10/users/@me')
 			return json({ id: 'user', username: 'Test user' });
+		if (url.href === `${botOrigin}/api/discord/userId/mutualGuilds`)
+			return json({
+				mutualGuilds: [{ id: guildId, name: 'Shared server' }],
+			});
 		const huntUrl = `${documentBase}/guilds/${state.guildId}/hunts/${state.huntId}`;
 		if (url.href === `${huntUrl}/changes`) {
 			return new Response(
@@ -353,7 +361,6 @@ afterEach(() => {
 	cleanup();
 	store.dispatch(belleBotApi.util.resetApiState());
 	store.dispatch(discordApi.util.resetApiState());
-	store.dispatch(swaApi.util.resetApiState());
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
@@ -361,6 +368,33 @@ afterEach(() => {
 });
 
 describe('Local website configuration and metadata', () => {
+	it('opens a hunt from a single authenticated server-list request to the configured bot', async () => {
+		const service = backend();
+		openPage(store, '/servers');
+		const option = await screen.findByRole('button', {
+			name: 'Shared server',
+		});
+		const requests = service.fetch.mock.calls
+			.map(([input]) => input)
+			.filter((input): input is Request => input instanceof Request);
+		const discovery = requests.filter(({ url }) =>
+			url.endsWith('/mutualGuilds')
+		);
+		expect(discovery).toHaveLength(1);
+		expect(discovery[0].url).toBe(
+			`${localEnv.VITE_BELLE_BOT_BASE_URL}/api/discord/userId/mutualGuilds`
+		);
+		expect(discovery[0].headers.get('Authorization')).toBe(
+			'Bearer first-token'
+		);
+		expect(
+			requests.some(({ url }) => url.includes('/users/@me/guilds'))
+		).toBe(false);
+		fireEvent.click(option);
+		await screen.findByText('Puzzle');
+		expect(window.location.pathname).toBe(`/hunt/${guildId}`);
+	});
+
 	it('discards untrusted destination fields from PostgreSQL metadata', () => {
 		expect(
 			parsePuzzlehuntDescriptor({

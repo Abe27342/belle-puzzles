@@ -31,11 +31,13 @@ export function createFetchFn(
 			if (response.status === 401) {
 				onAuthFailure();
 			} else if (response.status === 429) {
-				currentRateLimitPromise = delay(
-					Number.parseFloat(
-						response.headers.get('x-ratelimit-reset-after')
-					) * 1000
+				const seconds = Number.parseFloat(
+					response.headers.get('x-ratelimit-reset-after') ??
+						response.headers.get('Retry-After') ??
+						''
 				);
+				if (!Number.isFinite(seconds) || seconds < 0) return response;
+				currentRateLimitPromise = delay(seconds * 1000);
 			} else {
 				await delay(1000 * Math.pow(2, retryCount));
 			}

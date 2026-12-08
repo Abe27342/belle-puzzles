@@ -20,10 +20,12 @@ it('isolates the solver documents without imposing isolation on hunt pages', () 
 	expect(deploymentConfig.navigationFallback.rewrite).toBe('/index.html');
 });
 
-it('keeps API authentication restrictions without adding restrictions to public solvers', () => {
-	expect(
-		deploymentConfig.routes.filter((route) => route.allowedRoles)
-	).toEqual([{ route: '/api/*', allowedRoles: ['authenticated'] }]);
+it('hosts public pages without a managed API', () => {
+	expect(deploymentConfig).not.toHaveProperty('platform.apiRuntime');
+	for (const rule of deploymentConfig.routes) {
+		expect(rule.route).not.toMatch(/^\/api(?:\/|$)/);
+		expect(rule).not.toHaveProperty('allowedRoles');
+	}
 });
 
 it('caches only versioned Z3 assets with a long immutable lifetime', () => {

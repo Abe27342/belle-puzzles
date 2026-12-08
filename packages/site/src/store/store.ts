@@ -13,7 +13,6 @@ import {
 import storage from 'redux-persist/lib/storage';
 import { rootReducer } from './reducer';
 import { discordApi } from '../services/discordApi';
-import { swaApi } from '../services/swaApi';
 import { belleBotApi } from '../services/belleBotApi';
 
 const persistConfig = {
@@ -39,11 +38,7 @@ export const store = configureStore({
 					REGISTER,
 				],
 			},
-		}).concat(
-			discordApi.middleware,
-			swaApi.middleware,
-			belleBotApi.middleware
-		),
+		}).concat(discordApi.middleware, belleBotApi.middleware),
 });
 export const persistor = persistStore(store);
 

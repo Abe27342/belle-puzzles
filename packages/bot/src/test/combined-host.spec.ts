@@ -167,3 +167,83 @@ it('closes the shared listener and database if Discord startup fails', async () 
 	expect(poolEnd).toHaveBeenCalledOnce();
 	await expect(fetch(`${origin}/puzzlehunt/liveness`)).rejects.toThrow();
 });
+
+it('lists only guilds shared with the caller and served by this bot', async () => {
+	const { origin, browser, bot, ready } = await fixture();
+	const [guild] = bot.guilds.cache.values();
+	const allow = vi.spyOn(bot, 'isGuildAllowed').mockReturnValue(true);
+	const request = globalThis.fetch;
+	const discord = vi.fn<typeof fetch>();
+	vi.stubGlobal('fetch', discord);
+	const url = `${origin}/api/discord/userId/mutualGuilds`;
+	const get = () =>
+		request(url, {
+			headers: {
+				Authorization: 'Bearer user-token',
+				Origin: browser,
+			},
+		});
+	const starting = startCombinedHost();
+	try {
+		await vi.waitFor(() =>
+			expect(createConfiguredBot).toHaveBeenCalledOnce()
+		);
+		ready();
+		await starting;
+		expect((await request(url)).status).toBe(401);
+		expect(discord).not.toHaveBeenCalled();
+		discord.mockImplementation(async () =>
+			Response.json([{ id: 'user-only' }, { id: guild.id }])
+		);
+		const result = await get();
+		expect(result.status).toBe(200);
+		expect(result.headers.get('Access-Control-Allow-Origin')).toBe(browser);
+		expect(result.headers.get('Cache-Control')).toBe('no-store');
+		expect(await result.json()).toEqual({
+			mutualGuilds: [{ id: guild.id, name: guild.name }],
+		});
+		expect(discord).toHaveBeenCalledWith(
+			'https://discord.com/api/v10/users/@me/guilds?limit=200',
+			expect.objectContaining({
+				headers: { Authorization: 'Bearer user-token' },
+				redirect: 'error',
+			})
+		);
+		allow.mockReturnValue(false);
+		expect(await (await get()).json()).toEqual({ mutualGuilds: [] });
+		allow.mockReturnValue(true);
+		discord.mockResolvedValueOnce(Response.json([]));
+		// A client-provided ID is not evidence of membership.
+		expect(
+			await (
+				await request(`${url}?guildIds=${guild.id}`, {
+					headers: { Authorization: 'Bearer user-token' },
+				})
+			).json()
+		).toEqual({ mutualGuilds: [] });
+		for (const [upstream, expected] of [
+			[401, 401],
+			[403, 403],
+			[429, 429],
+			[500, 503],
+		]) {
+			discord.mockResolvedValueOnce(
+				new Response(null, {
+					status: upstream,
+					headers: { 'Retry-After': '5' },
+				})
+			);
+			const result = await get();
+			expect(result.status).toBe(expected);
+			if (upstream === 429) {
+				expect(result.headers.get('Retry-After')).toBe('5');
+				expect(
+					result.headers.get('Access-Control-Expose-Headers')
+				).toContain('Retry-After');
+			}
+		}
+	} finally {
+		ready();
+		await (await starting).close();
+	}
+});

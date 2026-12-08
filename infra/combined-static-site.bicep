@@ -1,4 +1,4 @@
-@description('Region for the Static Web App and its managed functions, independent of the combined host region.')
+@description('Region for the Static Web App, independent of the combined host region.')
 param location string = 'centralus'
 
 param staticSiteName string = 'belle-puzzles-website'
