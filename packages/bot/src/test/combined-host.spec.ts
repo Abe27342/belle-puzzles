@@ -235,12 +235,12 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 				})
 			).json()
 		).toEqual({ mutualGuilds: [] });
-		for (const [upstream, expected] of [
-			[401, 401],
-			[403, 403],
-			[429, 429],
-			[500, 503],
-		]) {
+		for (const [upstream, expected, message] of [
+			[401, 401, 'User is unauthenticated.'],
+			[403, 403, 'User is not authorized to list mutual servers.'],
+			[429, 429, 'Too many requests. Try again later.'],
+			[500, 503, 'Discord guild discovery is unavailable.'],
+		] as const) {
 			discord.mockResolvedValueOnce(
 				new Response(null, {
 					status: upstream,
@@ -249,6 +249,7 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 			);
 			const result = await get('rejected-token');
 			expect(result.status).toBe(expected);
+			expect(await result.json()).toEqual({ body: message });
 			if (upstream === 429) {
 				expect(result.headers.get('Retry-After')).toBe('5');
 				expect(

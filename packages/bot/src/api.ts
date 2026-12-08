@@ -32,6 +32,12 @@ async function authorizeMember(token: string, guild: Guild): Promise<boolean> {
 	}
 }
 
+/**
+ * Returns the bearer token from the Authorization header, or sends a 401 if absent or malformed.
+ *
+ * @remarks
+ * This only checks that a bearer token is present. It does not validate the token or authenticate the caller.
+ */
 function requireBearerToken(req: express.Request, res: express.Response) {
 	res.set('Cache-Control', 'no-store');
 	const token = /^Bearer ([^\s]+)$/i.exec(
@@ -72,7 +78,9 @@ export function createBelleBotApi(
 	]
 ): express.Express {
 	const app = express();
-	const discovery = new GuildDiscovery();
+	const discovery = new GuildDiscovery((id) =>
+		client.isGuildAllowed(id) ? client.guilds.cache.get(id)?.name : undefined
+	);
 	app.use(
 		cors({
 			origin: [...allowedOrigins],
@@ -95,13 +103,7 @@ export function createBelleBotApi(
 			const token = requireBearerToken(req, res);
 			if (!token) return;
 			try {
-				const ids = await discovery.userGuildIds(token);
-				const mutualGuilds = ids.flatMap((id) => {
-					const guild = client.guilds.cache.get(id);
-					return guild && client.isGuildAllowed(id)
-						? [{ id: guild.id, name: guild.name }]
-						: [];
-				});
+				const mutualGuilds = await discovery.getMutualGuilds(token);
 				res.json({ mutualGuilds });
 			} catch (error) {
 				if (error instanceof DiscordDiscoveryError) {

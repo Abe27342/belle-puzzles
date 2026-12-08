@@ -1,19 +1,25 @@
 import { createHash } from 'node:crypto';
 import { LruCache } from '@belle-puzzles/puzzlehunt-model/lruCache';
 
-const capacity = 1000;
-const lifetimeMs = 60 * 60 * 1000;
+interface GuildDiscoveryOptions {
+	/** Maximum entries in each of the identity and membership caches. Defaults to 1,000. */
+	capacity?: number;
+	/** Milliseconds from lookup to expiry, regardless of reads. Defaults to one hour. */
+	lifetimeMs?: number;
+}
+
+const discoveryErrorMessages = {
+	401: 'User is unauthenticated.',
+	403: 'User is not authorized to list mutual servers.',
+	429: 'Too many requests. Try again later.',
+};
 
 export class DiscordDiscoveryError extends Error {
 	constructor(
 		readonly status: 401 | 403 | 429,
 		readonly retryAfter: string | null
 	) {
-		super(
-			status === 429
-				? 'Discord guild discovery is rate limited.'
-				: 'Discord did not authorize guild discovery.'
-		);
+		super(discoveryErrorMessages[status]);
 	}
 }
 
@@ -46,19 +52,51 @@ function discordId(value: unknown): string {
 	return value.id;
 }
 
-/** Cached memberships are for the server picker only, never for authorizing access to a hunt. */
+/**
+ * Lists the guilds a user shares with Belle for the website's server picker.
+ * Each lookup uses the names and availability of the guilds Belle currently serves.
+ *
+ * @remarks
+ * Reuse one instance across requests to avoid calling Discord on each visit.
+ * Identity and membership results may be stale until their cache entries expire; use them for
+ * discovery, not to authorize access to a hunt.
+ */
 export class GuildDiscovery {
-	private readonly userByTokenDigest = new LruCache<string, string>(capacity);
-	private readonly guildsByUser = new LruCache<string, readonly string[]>(
-		capacity
-	);
+	private readonly userByTokenDigest: LruCache<string, string>;
+	private readonly guildsByUser: LruCache<string, readonly string[]>;
+	private readonly lifetimeMs: number;
 
-	async userGuildIds(token: string): Promise<readonly string[]> {
+	constructor(
+		private readonly getServedGuildName: (id: string) => string | undefined,
+		{ capacity = 1000, lifetimeMs = 60 * 60 * 1000 }: GuildDiscoveryOptions = {}
+	) {
+		if (!Number.isFinite(lifetimeMs) || lifetimeMs < 0)
+			throw new RangeError('Cache lifetime must be finite and nonnegative.');
+		this.userByTokenDigest = new LruCache(capacity);
+		this.guildsByUser = new LruCache(capacity);
+		this.lifetimeMs = lifetimeMs;
+	}
+
+	/**
+	 * Returns the IDs and names of the user's guilds that Belle serves.
+	 * @param userToken - The user's Discord OAuth bearer token, so Belle can
+	 * identify the caller (`identify` scope) and read their memberships
+	 * (`guilds` scope) without trusting a client-supplied user ID or guild list.
+	 */
+	async getMutualGuilds(userToken: string) {
+		const ids = await this.getUserGuildIds(userToken);
+		return ids.flatMap((id) => {
+			const name = this.getServedGuildName(id);
+			return name === undefined ? [] : [{ id, name }];
+		});
+	}
+
+	private async getUserGuildIds(token: string): Promise<readonly string[]> {
 		const digest = createHash('sha256').update(token).digest('hex');
 		let userId = this.userByTokenDigest.get(digest);
 		if (!userId) {
 			userId = discordId(await discordGet('/users/@me', token));
-			this.userByTokenDigest.set(digest, userId, Date.now() + lifetimeMs);
+			this.userByTokenDigest.set(digest, userId, Date.now() + this.lifetimeMs);
 		}
 		const cached = this.guildsByUser.get(userId);
 		if (cached) return cached;
@@ -68,7 +106,7 @@ export class GuildDiscovery {
 		if (!Array.isArray(guilds))
 			throw new Error('Discord returned an invalid guild list.');
 		const ids = guilds.map(discordId);
-		this.guildsByUser.set(userId, ids, Date.now() + lifetimeMs);
+		this.guildsByUser.set(userId, ids, Date.now() + this.lifetimeMs);
 		return ids;
 	}
 }
