@@ -28,16 +28,15 @@ import { Router } from '../../router';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
 import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
 import { belleBotApi } from '../../services/belleBotApi';
-import { discordApi } from '../../services/discordApi';
 import { rootReducer } from '../../store/reducer';
-import { clientPrincipalReceived, login, logout } from '../../store/auth';
+import { login } from '../../store/auth';
+import { logout } from '../../store/logout';
 import type { AppStore } from '../../store/store';
 import { Puzzles } from './puzzles';
 import { HuntRoute } from './huntRoute';
 import { WorkspaceRoute } from './workspace';
 
 vi.mock('../../loaders', () => ({
-	fetchLoginInfo: async () => null,
 	finishAuthReturn: async () => null,
 }));
 vi.mock('../../fast', async (original) => ({
@@ -73,6 +72,8 @@ vi.mock('../../fast', async (original) => ({
 const id = (n: number) =>
 	`00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const guildId = '123456789012345678';
+const firstOwner = '100000000000000001';
+const secondOwner = '100000000000000002';
 const rootId = id(2);
 const puzzleId = id(3);
 const configuration = {
@@ -158,27 +159,28 @@ function makeStore(): AppStore {
 		reducer: persistReducer({ key: 'http-test', storage }, rootReducer),
 		middleware: (getDefault) =>
 			getDefault({ serializableCheck: false }).concat(
-				discordApi.middleware,
 				belleBotApi.middleware
 			),
 	});
-	store.dispatch(
-		clientPrincipalReceived({
-			identityProvider: 'aad',
-			userId: 'user',
-			userDetails: 'User',
-			userRoles: [],
-		})
-	);
 	setToken(store, 'first-token');
 	return store;
 }
 
-function setToken(store: AppStore, value: string) {
+function setToken(
+	store: AppStore,
+	value: string,
+	owner = firstOwner,
+	expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+) {
 	store.dispatch(
 		login({
-			service: 'discord',
-			context: { token: { value, expiry: '2999-01-01' }, scopes: [] },
+			user: {
+				id: owner,
+				username: 'hunter',
+				avatar: null,
+				global_name: null,
+			},
+			context: { token: { value, expiry }, scopes: [] },
 		})
 	);
 }
@@ -188,6 +190,9 @@ function backend(
 	documentBase = localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL
 ) {
 	const metadata = vi.fn(async () => json(postgres));
+	const mutualGuilds = vi.fn(async () =>
+		json({ mutualGuilds: [{ id: guildId, name: 'Shared server' }] })
+	);
 	let state = snapshot();
 	const receipts = new Map<string, number>();
 	const commands: HuntCommandRequest[] = [];
@@ -232,12 +237,8 @@ function backend(
 			/^\/guilds\/\d+\/puzzlehunt$/.test(url.pathname)
 		)
 			return metadata();
-		if (url.href === 'https://discord.com/api/v10/users/@me')
-			return json({ id: 'user', username: 'Test user' });
 		if (url.href === `${botOrigin}/api/discord/userId/mutualGuilds`)
-			return json({
-				mutualGuilds: [{ id: guildId, name: 'Shared server' }],
-			});
+			return mutualGuilds();
 		const huntUrl = `${documentBase}/guilds/${state.guildId}/hunts/${state.huntId}`;
 		if (url.href === `${huntUrl}/changes`) {
 			return new Response(
@@ -264,6 +265,7 @@ function backend(
 	return {
 		fetch,
 		metadata,
+		mutualGuilds,
 		streams: () =>
 			fetch.mock.calls.filter(([url]) =>
 				String(url).endsWith('/changes')
@@ -360,7 +362,6 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	store.dispatch(belleBotApi.util.resetApiState());
-	store.dispatch(discordApi.util.resetApiState());
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
@@ -374,25 +375,40 @@ describe('Local website configuration and metadata', () => {
 		const option = await screen.findByRole('button', {
 			name: 'Shared server',
 		});
-		const requests = service.fetch.mock.calls
-			.map(([input]) => input)
-			.filter((input): input is Request => input instanceof Request);
-		const discovery = requests.filter(({ url }) =>
-			url.endsWith('/mutualGuilds')
-		);
-		expect(discovery).toHaveLength(1);
-		expect(discovery[0].url).toBe(
+		expect(service.fetch).toHaveBeenCalledTimes(1);
+		const [request] = service.fetch.mock.calls[0];
+		if (!(request instanceof Request)) throw new Error('Expected a bot request');
+		expect(request.cache).toBe('no-store');
+		expect(request.url).toBe(
 			`${localEnv.VITE_BELLE_BOT_BASE_URL}/api/discord/userId/mutualGuilds`
 		);
-		expect(discovery[0].headers.get('Authorization')).toBe(
+		expect(request.headers.get('Authorization')).toBe(
 			'Bearer first-token'
 		);
-		expect(
-			requests.some(({ url }) => url.includes('/users/@me/guilds'))
-		).toBe(false);
 		fireEvent.click(option);
 		await screen.findByText('Puzzle');
 		expect(window.location.pathname).toBe(`/hunt/${guildId}`);
+	});
+
+	it('hides the previous account’s server list while loading the next one', async () => {
+		const service = backend();
+		openPage(store, '/servers');
+		await screen.findByRole('button', { name: 'Shared server' });
+		const pending = deferred<Response>();
+		service.mutualGuilds.mockImplementationOnce(() => pending.promise);
+		act(() => setToken(store, 'second-token', secondOwner));
+		expect(screen.queryByText('Shared server')).not.toBeInTheDocument();
+		await waitFor(() =>
+			expect(service.mutualGuilds).toHaveBeenCalledTimes(2)
+		);
+		const [request] = service.fetch.mock.lastCall;
+		expect((request as Request).headers.get('authorization')).toBe(
+			'Bearer second-token'
+		);
+		pending.resolve(
+			json({ mutualGuilds: [{ id: guildId, name: 'Second server' }] })
+		);
+		await screen.findByRole('button', { name: 'Second server' });
 	});
 
 	it('discards untrusted destination fields from PostgreSQL metadata', () => {
@@ -500,7 +516,7 @@ describe('Combined host website configuration', () => {
 		await store.dispatch(
 			belleBotApi.util.upsertQueryData(
 				'getPuzzlehuntContext',
-				{ guildId },
+				{ owner: firstOwner, guildId },
 				postgres
 			)
 		);
@@ -532,13 +548,13 @@ describe('Combined host website configuration', () => {
 
 describe('Persistent hunt snapshots', () => {
 	const partition = {
-		owner: 'user',
+		owner: firstOwner,
 		service: localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL,
 	};
 	const cacheFor = (options = partition) =>
 		new IndexedDbHuntSnapshotCache(options, () => true);
 	const cache = cacheFor();
-	const otherOwner = cacheFor({ ...partition, owner: 'other' });
+	const otherOwner = cacheFor({ ...partition, owner: secondOwner });
 	const scope = { guildId: snowflake(guildId), huntId: postgres.huntId };
 	const huntUrl = `${partition.service}/guilds/${guildId}/hunts/${scope.huntId}`;
 	beforeEach(() => {
@@ -633,6 +649,7 @@ describe('Persistent hunt snapshots', () => {
 		const now = Date.now();
 		await cache.save(service.state);
 		vi.spyOn(Date, 'now').mockReturnValue(now + 8 * 24 * 60 * 60 * 1000);
+		setToken(store, 'renewed-token');
 		showSite(store);
 		await screen.findByText('Puzzle');
 		expect(service.fetch).toHaveBeenCalledWith(huntUrl, expect.anything());
@@ -759,6 +776,68 @@ describe('Persistent hunt snapshots', () => {
 		expect(service.streams()).toHaveLength(0);
 	});
 
+	it('switches accounts in the same hunt without sharing metadata, an open model, or disk snapshots', async () => {
+		const service = backend();
+		service.state = { ...service.state, revision: 40 };
+		showSite(store);
+		await screen.findByText('Puzzle');
+		const firstStream = service.streams()[0][1].signal;
+		await waitFor(async () =>
+			expect((await cache.load(scope))?.revision).toBe(40)
+		);
+
+		const pending = deferred<Response>();
+		service.metadata.mockImplementationOnce(() => pending.promise);
+		service.fetch.mockClear();
+		act(() => setToken(store, 'second-token', secondOwner));
+		expect(firstStream.aborted).toBe(true);
+		expect(screen.queryByText('HTTP Hunt')).not.toBeInTheDocument();
+		expect(screen.queryByText('Puzzle')).not.toBeInTheDocument();
+		await waitFor(() => expect(service.fetch).toHaveBeenCalledTimes(1));
+		const [request] = service.fetch.mock.calls[0];
+		expect((request as Request).url).toBe(
+			`${localEnv.VITE_BELLE_BOT_BASE_URL}/guilds/${guildId}/puzzlehunt`
+		);
+		expect((request as Request).headers.get('authorization')).toBe(
+			'Bearer second-token'
+		);
+
+		// Even a late refetch for the old key must not use the new credentials.
+		const stale = await store.dispatch(
+			belleBotApi.endpoints.getPuzzlehuntContext.initiate(
+				{ owner: firstOwner, guildId },
+				{ subscribe: false, forceRefetch: true }
+			)
+		);
+		expect(stale.isError).toBe(true);
+		expect(service.fetch).toHaveBeenCalledTimes(1);
+
+		service.state = {
+			...service.state,
+			revision: 1,
+			document: { ...service.state.document, nodes: {} },
+		};
+		pending.resolve(json({ ...postgres, name: 'Second hunt' }));
+		await screen.findByText('Second hunt');
+		expect(screen.getByText('No puzzles yet!')).toBeInTheDocument();
+		expect(service.fetch).toHaveBeenCalledWith(
+			huntUrl,
+			expect.objectContaining({
+				headers: expect.objectContaining({
+					Authorization: 'Bearer second-token',
+				}),
+			})
+		);
+		expect(service.fetch).not.toHaveBeenCalledWith(
+			`${huntUrl}?since=40`,
+			expect.anything()
+		);
+		await waitFor(async () =>
+			expect((await otherOwner.load(scope))?.revision).toBe(1)
+		);
+		expect((await cache.load(scope))?.revision).toBe(40);
+	});
+
 	it('persists a revision learned from the change stream without a local edit', async () => {
 		const service = backend();
 		showSite(store);
@@ -783,15 +862,18 @@ describe('Persistent hunt snapshots', () => {
 });
 
 describe('Backend loading and lifecycle', () => {
-	it.each(['Microsoft identity', 'Discord token'])(
-		'does not open the hunt without a %s',
-		async (missing) => {
+	it.each(['signed out', 'expired'])(
+		'does not open the hunt when the Discord session is %s',
+		async (session) => {
 			const service = backend();
-			const principal = store.getState().auth.aad;
-			store.dispatch(logout());
-			if (missing === 'Microsoft identity')
-				setToken(store, 'discord-token');
-			else store.dispatch(clientPrincipalReceived(principal));
+			if (session === 'signed out') await store.dispatch(logout());
+			else
+				setToken(
+					store,
+					'expired-token',
+					firstOwner,
+					'2000-01-01T00:00:00Z'
+				);
 			showSite(store);
 			expect(await screen.findByRole('alert')).toHaveTextContent(
 				'Sign in to open this hunt.'
@@ -848,6 +930,7 @@ describe('Backend loading and lifecycle', () => {
 		expect(
 			service.fetch.mock.calls.filter(([url]) => url === huntUrl)
 		).toHaveLength(1);
+		expect(service.metadata).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -918,7 +1001,10 @@ describe('Live website and settlement', () => {
 	it('opens from a recent metadata response without fetching metadata again', async () => {
 		const service = backend();
 		const cached = store.dispatch(
-			belleBotApi.endpoints.getPuzzlehuntContext.initiate({ guildId })
+			belleBotApi.endpoints.getPuzzlehuntContext.initiate({
+				owner: firstOwner,
+				guildId,
+			})
 		);
 		await cached.unwrap();
 		cached.unsubscribe();
@@ -1257,17 +1343,13 @@ describe('Live website and settlement', () => {
 			const firstStream = service.streams()[0][1].signal;
 			service.onCommand();
 			if (exit === 'auth loss') {
-				const principal = store.getState().auth.aad;
-				act(() => {
-					store.dispatch(logout());
+				await act(async () => {
+					await store.dispatch(logout());
 				});
 				expect(await screen.findByRole('alert')).toHaveTextContent(
 					/sign in/i
 				);
-				act(() => {
-					store.dispatch(clientPrincipalReceived(principal));
-					setToken(store, 'renewed-token');
-				});
+				act(() => setToken(store, 'renewed-token'));
 			} else {
 				view.unmount();
 				showSite(store);

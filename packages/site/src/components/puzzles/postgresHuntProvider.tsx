@@ -9,7 +9,7 @@ import {
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
 import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
-import { getDiscordToken } from '../../store/auth';
+import { getDiscordToken, getDiscordUser, isLoggedIn } from '../../store/auth';
 import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';
@@ -45,7 +45,9 @@ export function PostgresHuntProvider({
 				);
 			function sessionToken() {
 				const state = store.getState();
-				return !closed && state.auth.aad?.userId === owner
+				return !closed &&
+					getDiscordUser(state)?.id === owner &&
+					isLoggedIn(state)
 					? getDiscordToken(state)
 					: undefined;
 			}

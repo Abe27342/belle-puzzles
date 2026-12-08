@@ -16,7 +16,7 @@ import {
 	Servers,
 	NavBar,
 } from './components';
-import { fetchLoginInfo, finishAuthReturn } from './loaders';
+import { finishAuthReturn } from './loaders';
 import { SolverPageSkeleton } from './solvers/solverSkeleton';
 import { WorkspaceRoute } from './components/puzzles/workspace';
 import { HuntRoute } from './components/puzzles/huntRoute';
@@ -44,7 +44,6 @@ export const Router: React.FC = () => {
 					<Route path="/" loader={finishAuthReturn} />,
 					<Route
 						path="/hunt/:guildId"
-						loader={fetchLoginInfo}
 						element={
 							<LoginGate>
 								<HuntRoute />
@@ -65,21 +64,19 @@ export const Router: React.FC = () => {
 							path="/solvers/:puzzleType"
 							element={solverPage}
 						/>
-						<Route loader={fetchLoginInfo}>
-							<Route path="/home" element={<Home />} />,
-							<Route path="/about" element={<About />} />,
-							<Route path="/login" element={<Login />} />
-							<Route
-								path="/servers"
-								element={
-									<LoginGate>
-										<Servers />
-									</LoginGate>
-								}
-							/>
-							{/* Redirect any unknown routes */}
-							<Route path="*" loader={redirectToHome} />
-						</Route>
+						<Route path="/home" element={<Home />} />
+						<Route path="/about" element={<About />} />
+						<Route path="/login" element={<Login />} />
+						<Route
+							path="/servers"
+							element={
+								<LoginGate>
+									<Servers />
+								</LoginGate>
+							}
+						/>
+						{/* Redirect any unknown routes */}
+						<Route path="*" loader={redirectToHome} />
 					</Route>,
 				])
 			),

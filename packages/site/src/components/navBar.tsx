@@ -2,9 +2,9 @@ import * as React from 'react';
 import { fillColor, neutralPalette } from '@microsoft/fast-components';
 import { headerPalette } from '../fast/design';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
-import { getMicrosoftUser, isLoggedInToDiscord } from '../store/auth';
+import { getDiscordUser, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
-import { type User, useGetUserQuery } from '../services/discordApi';
+import type { User } from '../services/discordApi';
 
 const destinations = [
 	['/home', 'Home'],
@@ -161,41 +161,34 @@ function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
 
 function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
 	const onSolverPage = !!useMatch('/solvers/*');
-	const discordConnected = useAppSelector(isLoggedInToDiscord);
-	const user = useAppSelector(getMicrosoftUser);
-	if (!discordConnected || !user) {
+	const signedIn = useAppSelector(isLoggedIn);
+	if (!signedIn) {
 		return (
 			<NavLink
 				to="/login"
 				reloadDocument={onSolverPage}
 				onClick={onNavigate}
 			>
-				{discordConnected || user ? 'Finish sign-in' : 'Sign in'}
+				Sign in
 			</NavLink>
 		);
 	}
 	return (
-		<AccountsDisplay
-			microsoftName={user.userDetails}
-			reloadDocument={onSolverPage}
-			onNavigate={onNavigate}
-		/>
+		<AccountDisplay reloadDocument={onSolverPage} onNavigate={onNavigate} />
 	);
 }
 
-function AccountsDisplay({
-	microsoftName,
+function AccountDisplay({
 	reloadDocument,
 	onNavigate,
 }: {
-	microsoftName: string;
 	reloadDocument: boolean;
 	onNavigate: () => void;
 }) {
 	const { open, setOpen, container, trigger } =
 		useNavigationDisclosure<HTMLDivElement>();
 	const panelId = React.useId();
-	const { data: discord, isError } = useGetUserQuery();
+	const discord = useAppSelector(getDiscordUser);
 	const avatar = discord?.avatar
 		? `https://cdn.discordapp.com/avatars/${discord.id}/${discord.avatar}.png?size=64`
 		: undefined;
@@ -220,15 +213,9 @@ function AccountsDisplay({
 						{discord ? (
 							<DiscordProfileLink user={discord} />
 						) : (
-							<span>
-								{isError
-									? 'Connected (profile unavailable)'
-									: 'Connected (loading profile…)'}
-							</span>
+							<span>Connected (profile unavailable)</span>
 						)}
 					</dd>
-					<dt>Microsoft</dt>
-					<dd>{microsoftName}</dd>
 				</dl>
 				<Link
 					to="/logout"

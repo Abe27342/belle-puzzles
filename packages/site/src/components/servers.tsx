@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import './css/servers.css';
-import { createAddBotToServerUrl } from '../store/auth';
+import { createAddBotToServerUrl, getDiscordUser } from '../store/auth';
 import { Button, Card, Combobox, Option, Toolbar } from '../fast';
 import { skipToken } from '@reduxjs/toolkit/dist/query';
 import { useGetMutualGuildsQuery } from '../services/belleBotApi';
@@ -21,7 +21,7 @@ const queryOptions = {
 
 export const Servers: React.FC = () => {
 	const isLoggedIn = useIsLoggedIn();
-	const owner = useAppSelector((state) => state.auth.aad?.userId);
+	const owner = useAppSelector((state) => getDiscordUser(state)?.id);
 	const {
 		currentData: mutualGuildData,
 		isLoading,
