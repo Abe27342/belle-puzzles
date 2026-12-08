@@ -3,6 +3,7 @@ import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import { Routes, REST, type Guild } from 'discord.js';
 import { BelleBotClient } from './client.js';
+import { DiscordDiscoveryError, GuildDiscovery } from './guild-discovery.js';
 import {
 	HuntContextError,
 	resolveHuntDescriptor,
@@ -71,6 +72,7 @@ export function createBelleBotApi(
 	]
 ): express.Express {
 	const app = express();
+	const discovery = new GuildDiscovery();
 	app.use(
 		cors({
 			origin: [...allowedOrigins],
@@ -93,42 +95,8 @@ export function createBelleBotApi(
 			const token = requireBearerToken(req, res);
 			if (!token) return;
 			try {
-				// With the guilds OAuth scope, Discord returns up to the user's maximum of 200 guilds.
-				const response = await fetch(
-					'https://discord.com/api/v10/users/@me/guilds?limit=200',
-					{
-						headers: { Authorization: `Bearer ${token}` },
-						redirect: 'error',
-						signal: AbortSignal.timeout(10000),
-					}
-				);
-				if (!response.ok) {
-					await response.body?.cancel();
-					if (response.status === 401 || response.status === 403) {
-						res.status(response.status).json({
-							body: 'Discord did not authorize guild discovery.',
-						});
-						return;
-					}
-					if (response.status === 429) {
-						const retryAfter = response.headers.get('Retry-After');
-						if (retryAfter) res.set('Retry-After', retryAfter);
-						res.status(429).json({
-							body: 'Discord guild discovery is rate limited.',
-						});
-						return;
-					}
-					throw new Error(
-						`Discord guild discovery returned HTTP ${response.status}.`
-					);
-				}
-				const guilds: unknown = await response.json();
-				if (
-					!Array.isArray(guilds) ||
-					!guilds.every((guild) => typeof guild?.id === 'string')
-				)
-					throw new Error('Discord returned an invalid guild list.');
-				const mutualGuilds = guilds.flatMap(({ id }) => {
+				const ids = await discovery.userGuildIds(token);
+				const mutualGuilds = ids.flatMap((id) => {
 					const guild = client.guilds.cache.get(id);
 					return guild && client.isGuildAllowed(id)
 						? [{ id: guild.id, name: guild.name }]
@@ -136,6 +104,12 @@ export function createBelleBotApi(
 				});
 				res.json({ mutualGuilds });
 			} catch (error) {
+				if (error instanceof DiscordDiscoveryError) {
+					if (error.status === 429 && error.retryAfter)
+						res.set('Retry-After', error.retryAfter);
+					res.status(error.status).json({ body: error.message });
+					return;
+				}
 				console.error('Failed to list Discord guilds.', error);
 				res.status(503).json({
 					body: 'Discord guild discovery is unavailable.',

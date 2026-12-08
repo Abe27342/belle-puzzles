@@ -176,10 +176,10 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 	const discord = vi.fn<typeof fetch>();
 	vi.stubGlobal('fetch', discord);
 	const url = `${origin}/api/discord/userId/mutualGuilds`;
-	const get = () =>
+	const get = (token = 'user-token') =>
 		request(url, {
 			headers: {
-				Authorization: 'Bearer user-token',
+				Authorization: `Bearer ${token}`,
 				Origin: browser,
 			},
 		});
@@ -192,8 +192,12 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 		await starting;
 		expect((await request(url)).status).toBe(401);
 		expect(discord).not.toHaveBeenCalled();
-		discord.mockImplementation(async () =>
-			Response.json([{ id: 'user-only' }, { id: guild.id }])
+		discord.mockImplementation(async (url) =>
+			Response.json(
+				String(url).endsWith('/@me')
+					? { id: 'user' }
+					: [{ id: 'user-only' }, { id: guild.id }]
+			)
 		);
 		const result = await get();
 		expect(result.status).toBe(200);
@@ -209,15 +213,25 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 				redirect: 'error',
 			})
 		);
+		expect(discord).toHaveBeenCalledTimes(2);
 		allow.mockReturnValue(false);
 		expect(await (await get()).json()).toEqual({ mutualGuilds: [] });
 		allow.mockReturnValue(true);
-		discord.mockResolvedValueOnce(Response.json([]));
+		bot.guilds.cache.delete(guild.id);
+		expect(await (await get()).json()).toEqual({ mutualGuilds: [] });
+		bot.guilds.cache.set(guild.id, guild);
+		expect(await (await get()).json()).toEqual({
+			mutualGuilds: [{ id: guild.id, name: guild.name }],
+		});
+		expect(discord).toHaveBeenCalledTimes(2);
+		discord
+			.mockResolvedValueOnce(Response.json({ id: 'another-user' }))
+			.mockResolvedValueOnce(Response.json([]));
 		// A client-provided ID is not evidence of membership.
 		expect(
 			await (
 				await request(`${url}?guildIds=${guild.id}`, {
-					headers: { Authorization: 'Bearer user-token' },
+					headers: { Authorization: 'Bearer another-user-token' },
 				})
 			).json()
 		).toEqual({ mutualGuilds: [] });
@@ -233,7 +247,7 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 					headers: { 'Retry-After': '5' },
 				})
 			);
-			const result = await get();
+			const result = await get('rejected-token');
 			expect(result.status).toBe(expected);
 			if (upstream === 429) {
 				expect(result.headers.get('Retry-After')).toBe('5');
