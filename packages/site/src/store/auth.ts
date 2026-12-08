@@ -29,6 +29,9 @@ export const getDiscordToken = (state: RootState): string | undefined =>
 export const getDiscordUser = (state: RootState): User | undefined =>
 	state.auth.session?.user;
 
+export const getDiscordUserId = (state: RootState): string | undefined =>
+	getDiscordUser(state)?.id;
+
 export const isLoggedIn = (state: RootState) =>
 	!!state.auth.session &&
 	Date.parse(state.auth.session.context.token.expiry) > Date.now();

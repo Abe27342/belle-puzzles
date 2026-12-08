@@ -8,7 +8,7 @@ import { REHYDRATE } from 'redux-persist';
 import {
 	authorizeToDiscord,
 	getDiscordToken,
-	getDiscordUser,
+	getDiscordUserId,
 } from '../store/auth';
 import type { RootState } from '../store/store';
 import { createFetchFn } from './createFetch';
@@ -22,22 +22,22 @@ export type PuzzlehuntContext = PuzzlehuntDescriptor;
 
 const fetchBot = fetchBaseQuery({
 	baseUrl: readHuntEndpoints(import.meta.env, window.location).botBaseUrl,
-	// The URLs are shared by all accounts; cache responses only in the owner-keyed query cache.
+	// The URLs are shared by all accounts; cache responses only in the per-user query cache.
 	cache: 'no-store',
 	credentials: 'omit',
 	redirect: 'error',
 	fetchFn: createFetchFn(authorizeToDiscord),
 });
 
-const fetchForOwner: BaseQueryFn<
-	{ owner: string; url: string },
+const fetchForUser: BaseQueryFn<
+	{ userId: string; url: string },
 	unknown,
 	FetchBaseQueryError
-> = ({ owner, url }, api, options) => {
+> = ({ userId, url }, api, options) => {
 	// A stale poll/refetch must not fill the old account's cache using the new token.
 	const state = api.getState() as RootState;
 	const token = getDiscordToken(state);
-	if (!token || getDiscordUser(state)?.id !== owner)
+	if (!token || getDiscordUserId(state) !== userId)
 		return { error: { status: 'CUSTOM_ERROR', error: 'Session changed.' } };
 	return fetchBot(
 		{ url, headers: { authorization: `Bearer ${token}` } },
@@ -48,24 +48,24 @@ const fetchForOwner: BaseQueryFn<
 
 export const belleBotApi = createApi({
 	reducerPath: 'belleBotApi',
-	baseQuery: fetchForOwner,
+	baseQuery: fetchForUser,
 	endpoints: (builder) => ({
 		// The account ID partitions the UI cache; only the bearer token identifies the caller to the bot.
 		getMutualGuilds: builder.query<
 			{ mutualGuilds: { id: string; name: string }[] },
 			string
 		>({
-			query: (owner) => ({
-				owner,
+			query: (userId) => ({
+				userId,
 				url: '/api/discord/userId/mutualGuilds',
 			}),
 		}),
 		getPuzzlehuntContext: builder.query<
 			PuzzlehuntContext,
-			{ owner: string; guildId: string }
+			{ userId: string; guildId: string }
 		>({
-			query: ({ owner, guildId }) => ({
-				owner,
+			query: ({ userId, guildId }) => ({
+				userId,
 				url: `/guilds/${guildId}/puzzlehunt`,
 			}),
 			transformResponse(value: unknown, _meta, { guildId }) {

@@ -72,8 +72,8 @@ vi.mock('../../fast', async (original) => ({
 const id = (n: number) =>
 	`00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const guildId = '123456789012345678';
-const firstOwner = '100000000000000001';
-const secondOwner = '100000000000000002';
+const firstUserId = '100000000000000001';
+const secondUserId = '100000000000000002';
 const rootId = id(2);
 const puzzleId = id(3);
 const configuration = {
@@ -169,13 +169,13 @@ function makeStore(): AppStore {
 function setToken(
 	store: AppStore,
 	value: string,
-	owner = firstOwner,
+	userId = firstUserId,
 	expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString()
 ) {
 	store.dispatch(
 		login({
 			user: {
-				id: owner,
+				id: userId,
 				username: 'hunter',
 				avatar: null,
 				global_name: null,
@@ -396,7 +396,7 @@ describe('Local website configuration and metadata', () => {
 		await screen.findByRole('button', { name: 'Shared server' });
 		const pending = deferred<Response>();
 		service.mutualGuilds.mockImplementationOnce(() => pending.promise);
-		act(() => setToken(store, 'second-token', secondOwner));
+		act(() => setToken(store, 'second-token', secondUserId));
 		expect(screen.queryByText('Shared server')).not.toBeInTheDocument();
 		await waitFor(() =>
 			expect(service.mutualGuilds).toHaveBeenCalledTimes(2)
@@ -516,7 +516,7 @@ describe('Combined host website configuration', () => {
 		await store.dispatch(
 			belleBotApi.util.upsertQueryData(
 				'getPuzzlehuntContext',
-				{ owner: firstOwner, guildId },
+				{ userId: firstUserId, guildId },
 				postgres
 			)
 		);
@@ -548,13 +548,13 @@ describe('Combined host website configuration', () => {
 
 describe('Persistent hunt snapshots', () => {
 	const partition = {
-		owner: firstOwner,
+		owner: firstUserId,
 		service: localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL,
 	};
 	const cacheFor = (options = partition) =>
 		new IndexedDbHuntSnapshotCache(options, () => true);
 	const cache = cacheFor();
-	const otherOwner = cacheFor({ ...partition, owner: secondOwner });
+	const otherOwner = cacheFor({ ...partition, owner: secondUserId });
 	const scope = { guildId: snowflake(guildId), huntId: postgres.huntId };
 	const huntUrl = `${partition.service}/guilds/${guildId}/hunts/${scope.huntId}`;
 	beforeEach(() => {
@@ -789,7 +789,7 @@ describe('Persistent hunt snapshots', () => {
 		const pending = deferred<Response>();
 		service.metadata.mockImplementationOnce(() => pending.promise);
 		service.fetch.mockClear();
-		act(() => setToken(store, 'second-token', secondOwner));
+		act(() => setToken(store, 'second-token', secondUserId));
 		expect(firstStream.aborted).toBe(true);
 		expect(screen.queryByText('HTTP Hunt')).not.toBeInTheDocument();
 		expect(screen.queryByText('Puzzle')).not.toBeInTheDocument();
@@ -805,7 +805,7 @@ describe('Persistent hunt snapshots', () => {
 		// Even a late refetch for the old key must not use the new credentials.
 		const stale = await store.dispatch(
 			belleBotApi.endpoints.getPuzzlehuntContext.initiate(
-				{ owner: firstOwner, guildId },
+				{ userId: firstUserId, guildId },
 				{ subscribe: false, forceRefetch: true }
 			)
 		);
@@ -871,7 +871,7 @@ describe('Backend loading and lifecycle', () => {
 				setToken(
 					store,
 					'expired-token',
-					firstOwner,
+					firstUserId,
 					'2000-01-01T00:00:00Z'
 				);
 			showSite(store);
@@ -1002,7 +1002,7 @@ describe('Live website and settlement', () => {
 		const service = backend();
 		const cached = store.dispatch(
 			belleBotApi.endpoints.getPuzzlehuntContext.initiate({
-				owner: firstOwner,
+				userId: firstUserId,
 				guildId,
 			})
 		);

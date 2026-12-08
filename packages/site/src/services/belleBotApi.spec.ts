@@ -59,7 +59,7 @@ it.each([
 			await store.dispatch(
 				api.endpoints.getPuzzlehuntContext.initiate({
 					guildId,
-					owner: '123',
+					userId: '123',
 				})
 			);
 			expect(fetch).toHaveBeenCalledTimes(1);

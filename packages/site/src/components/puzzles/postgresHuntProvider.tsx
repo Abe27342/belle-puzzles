@@ -9,17 +9,17 @@ import {
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
 import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
-import { getDiscordToken, getDiscordUser, isLoggedIn } from '../../store/auth';
+import { getDiscordToken, getDiscordUserId, isLoggedIn } from '../../store/auth';
 import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';
 
 export function PostgresHuntProvider({
 	descriptor,
-	owner,
+	userId,
 }: {
 	descriptor: PostgresHuntDescriptor;
-	owner: string;
+	userId: string;
 }) {
 	const store: AppStore = useStore();
 	const token = useAppSelector(getDiscordToken);
@@ -46,7 +46,7 @@ export function PostgresHuntProvider({
 			function sessionToken() {
 				const state = store.getState();
 				return !closed &&
-					getDiscordUser(state)?.id === owner &&
+					getDiscordUserId(state) === userId &&
 					isLoggedIn(state)
 					? getDiscordToken(state)
 					: undefined;
@@ -55,7 +55,7 @@ export function PostgresHuntProvider({
 				baseUrl: documentBaseUrl,
 				getToken: () => sessionToken() ?? '',
 				snapshotCache: new IndexedDbHuntSnapshotCache(
-					{ owner, service: documentBaseUrl },
+					{ owner: userId, service: documentBaseUrl },
 					() => Boolean(sessionToken())
 				),
 			});
@@ -77,7 +77,7 @@ export function PostgresHuntProvider({
 			closed = true;
 			unsubscribe?.();
 		};
-	}, [store, guildId, huntId, owner]);
+	}, [store, guildId, huntId, userId]);
 
 	// Renew the authenticated stream without replacing the open document or its edits.
 	React.useEffect(() => {
