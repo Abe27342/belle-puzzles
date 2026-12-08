@@ -43,7 +43,12 @@ it.each([
 		});
 		store.dispatch(
 			login({
-				service: 'discord',
+				user: {
+					id: '123',
+					username: 'hunter',
+					avatar: null,
+					global_name: null,
+				},
 				context: {
 					token: { value: 'user-token', expiry: '2999-01-01' },
 					scopes: [],
@@ -52,7 +57,10 @@ it.each([
 		);
 		try {
 			await store.dispatch(
-				api.endpoints.getPuzzlehuntContext.initiate({ guildId })
+				api.endpoints.getPuzzlehuntContext.initiate({
+					guildId,
+					userId: '123',
+				})
 			);
 			expect(fetch).toHaveBeenCalledTimes(1);
 			const [request] = fetch.mock.calls[0];

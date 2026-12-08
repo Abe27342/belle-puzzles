@@ -29,8 +29,13 @@ async function withStore<T>(
 	operation: (store: Store) => Promise<T>
 ): Promise<T | undefined> {
 	if (!globalThis.indexedDB) return;
-	const db = await openDB<SnapshotDatabase>('belle-hunt-snapshots', 1, {
-		upgrade(db) {
+	const db = await openDB<SnapshotDatabase>('belle-hunt-snapshots', 2, {
+		upgrade(db, oldVersion, _newVersion, tx) {
+			if (oldVersion === 1) {
+				// Old entries belong to Microsoft accounts, not Discord users.
+				void tx.objectStore('snapshots').clear();
+				return;
+			}
 			const store = db.createObjectStore('snapshots', {
 				keyPath: [
 					'owner',

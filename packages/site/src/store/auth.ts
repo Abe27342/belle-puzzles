@@ -1,83 +1,40 @@
-import {
-	createAction,
-	createAsyncThunk,
-	createReducer,
-} from '@reduxjs/toolkit';
-import type { AppDispatch, AppThunkApiConfig, RootState } from './store';
+import { createAction, createReducer } from '@reduxjs/toolkit';
+import type { RootState } from './store';
 import { AccessContext, OAuth2AuthCodePKCE } from '@bity/oauth2-auth-code-pkce';
 import { setPostRedirectPath } from '../redirect';
-import { IndexedDbHuntSnapshotCache } from '../services/huntSnapshots';
+import { fetchDiscordUser, type User } from '../services/discordApi';
 
-export interface ClientPrincipal {
-	identityProvider: string;
-	userId: string;
-	userDetails: string;
-	userRoles: string[];
+interface DiscordSession {
+	context: AccessContext;
+	user: User;
 }
 
-export const login = createAction<{
-	service: 'discord';
-	context: AccessContext;
-}>('auth/login');
-const loggedOut = createAction('auth/logout');
-
-/** Invalidate the session immediately, then remove this account's saved hunts. */
-export const logout =
-	() => async (dispatch: AppDispatch, getState: () => RootState) => {
-		const owner = getState().auth.aad?.userId;
-		dispatch(loggedOut());
-		if (owner) await IndexedDbHuntSnapshotCache.clearOwner(owner);
-	};
-
-export const clientPrincipalReceived = createAction<ClientPrincipal>('aadAuth');
+export const login = createAction<DiscordSession>('auth/login');
+export const loggedOut = createAction('auth/logout');
 
 const discordOauthApi = 'https://discord.com/api/oauth2';
 
-interface AuthState {
-	discord?: AccessContext;
-	aad?: ClientPrincipal;
-}
-
-export const authReducer = createReducer<AuthState>(
-	{ discord: undefined },
+export const authReducer = createReducer<{ session?: DiscordSession }>(
+	{},
 	(builder) => {
 		builder
-			.addCase(login, (state, action) => {
-				const { context, service } = action.payload;
-				state[service] = context;
-			})
-			.addCase(loggedOut, (state) => {
-				state.discord = undefined;
-				state.aad = undefined;
-			})
-			.addCase(clientPrincipalReceived, (state, action) => {
-				state.aad = action.payload;
-			});
+			.addCase(login, (_, { payload }) => ({ session: payload }))
+			.addCase(loggedOut, () => ({}));
 	}
 );
 
 export const getDiscordToken = (state: RootState): string | undefined =>
-	state.auth.discord?.token.value;
+	state.auth.session?.context.token.value;
 
-// Note: This is a bit of a kludge as it makes the selector not a pure function.
-// This shouldn't matter in practice as:
-// - state transitions from false to true are accompanied by page redirect to discord (so react components
-// will be reloaded, and thus selectors rerun)
-// - state transitions from true to false should never happen if the app is running smoothly and able to
-// invoke refresh tokens etc. Worst-case this results in some stale data display.
-export const isLoggedInToDiscord = (state: RootState) =>
-	state.auth.discord !== undefined &&
-	new Date(state.auth.discord.token.expiry) > new Date(Date.now());
+export const getDiscordUser = (state: RootState): User | undefined =>
+	state.auth.session?.user;
 
-export const getMicrosoftUser = (
-	state: RootState
-): ClientPrincipal | undefined => state.auth.aad;
+export const getDiscordUserId = (state: RootState): string | undefined =>
+	getDiscordUser(state)?.id;
 
-export const isLoggedInToMicrosoft = (state: RootState) =>
-	state.auth.aad !== undefined;
-
-export const isLoggedIn = (state: RootState): boolean =>
-	isLoggedInToMicrosoft(state) && isLoggedInToDiscord(state);
+export const isLoggedIn = (state: RootState) =>
+	!!state.auth.session &&
+	Date.parse(state.auth.session.context.token.expiry) > Date.now();
 
 // https://discord.com/developers/docs/topics/oauth2#shared-resources-oauth2-scopes
 const scopes = ['identify', 'guilds'];
@@ -95,24 +52,22 @@ const discordOAuth = new OAuth2AuthCodePKCE({
 	onInvalidGrant: () => {},
 });
 
-type StringMap<T> = {
-	[key: string]: T;
-};
-
-const oauthProviders: StringMap<OAuth2AuthCodePKCE> = {
-	discord: discordOAuth,
-};
-
 const discordAuthorizeApi = 'https://discord.com/oauth2/authorize';
 
 const REDIRECTING_FROM_SERVICE_KEY = 'REDIRECTING_FROM_SERVICE';
+
+export function resetDiscordLogin() {
+	discordOAuth.reset();
+	window.localStorage.removeItem(REDIRECTING_FROM_SERVICE_KEY);
+	setPostRedirectPath(null);
+}
 
 export async function authorizeToDiscord(
 	postLoginPathname?: string
 ): Promise<void> {
 	setPostRedirectPath(postLoginPathname ?? window.location.pathname);
 	window.localStorage.setItem(REDIRECTING_FROM_SERVICE_KEY, 'discord');
-	await discordOAuth.fetchAuthorizationCode({ prompt: 'none' });
+	await discordOAuth.fetchAuthorizationCode();
 }
 
 export function createAddBotToServerUrl(): string {
@@ -142,44 +97,15 @@ export function createAddBotToServerUrl(): string {
 	return `${discordAuthorizeApi}?${params}`;
 }
 
-export async function isReturningFromAuthServer(): Promise<boolean> {
-	const service = window.localStorage.getItem(REDIRECTING_FROM_SERVICE_KEY);
-	const provider = oauthProviders[service];
-	if (!provider) {
-		return false;
-	}
-	return provider.isReturningFromAuthServer();
+export async function readDiscordLogin(
+	signal: AbortSignal
+): Promise<DiscordSession | undefined> {
+	// Bot installation also redirects to the root, but isn't a user sign-in.
+	if (window.localStorage.getItem(REDIRECTING_FROM_SERVICE_KEY) !== 'discord')
+		return;
+	if (!(await discordOAuth.isReturningFromAuthServer())) return;
+	window.localStorage.removeItem(REDIRECTING_FROM_SERVICE_KEY);
+	const context = await discordOAuth.getAccessToken();
+	const user = await fetchDiscordUser(context.token.value, signal);
+	return { context, user };
 }
-
-// https://discord.com/oauth2/authorize?client_id=1019695303026290698&permissions=397552987216&redirect_uri=http%3A%2F%2Flocalhost%3A9000&response_type=code&scope=guilds%20bot
-
-export const fetchToken = createAsyncThunk<void, void, AppThunkApiConfig>(
-	'auth/getToken',
-	async (_, { dispatch, getState }) => {
-		const service = window.localStorage.getItem(
-			REDIRECTING_FROM_SERVICE_KEY
-		) as 'discord';
-		const provider = oauthProviders[service];
-		if (!service || !provider) {
-			console.error(`Unknown cached local storage service: ${service}`);
-			return;
-		}
-		const isReturning = await provider.isReturningFromAuthServer();
-		if (!isReturning) {
-			console.error(
-				'Attempted to fetch token from code in URL but no code present.'
-			);
-			return;
-		}
-		window.localStorage.removeItem(REDIRECTING_FROM_SERVICE_KEY);
-		let context: AccessContext;
-		try {
-			context = await oauthProviders[service].getAccessToken();
-		} catch (error) {
-			console.log(error);
-			return; // maybe re-throw here
-		}
-
-		dispatch(login({ service, context }));
-	}
-);

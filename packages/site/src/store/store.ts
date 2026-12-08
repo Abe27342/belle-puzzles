@@ -12,15 +12,22 @@ import {
 } from 'redux-persist';
 import storage from 'redux-persist/lib/storage';
 import { rootReducer } from './reducer';
-import { discordApi } from '../services/discordApi';
 import { belleBotApi } from '../services/belleBotApi';
 
 const persistConfig = {
 	key: 'root',
-	// Bump on incompatible changes to discard the entire saved Redux state.
-	version: 2,
-	migrate: async (saved, version) =>
-		saved?._persist?.version === version ? saved : undefined,
+	// Never restore account data across incompatible session schemas.
+	version: 3,
+	migrate: async (saved, version) => {
+		if (saved?._persist?.version === version) return saved;
+		if (saved?._persist?.version === 2 && 'solutionFormat' in saved) {
+			// Keep the public solver preference, not the old two-account login or query data.
+			return {
+				_persist: saved._persist,
+				solutionFormat: saved.solutionFormat,
+			};
+		}
+	},
 	storage,
 } satisfies PersistConfig<ReturnType<typeof rootReducer>>;
 
@@ -38,7 +45,7 @@ export const store = configureStore({
 					REGISTER,
 				],
 			},
-		}).concat(discordApi.middleware, belleBotApi.middleware),
+		}).concat(belleBotApi.middleware),
 });
 export const persistor = persistStore(store);
 

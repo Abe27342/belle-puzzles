@@ -16,7 +16,19 @@ it('rehydrates only a matching Redux schema without clearing other local storage
 	const initial = await reloadStore();
 	const { version } = initial._persist;
 	const saved = JSON.parse(localStorage.getItem(key)!);
-	const auth = { aad: { userId: 'returning-user' } };
+	const auth = {
+		session: {
+			user: {
+				id: '123',
+				username: 'returning-user',
+				avatar: null,
+				global_name: null,
+			},
+			context: {
+				token: { value: 'token', expiry: '2030-01-01T00:00:00Z' },
+			},
+		},
+	};
 	saved.auth = JSON.stringify(auth);
 	saved.solutionFormat = JSON.stringify('diagram');
 	const query = {
@@ -36,9 +48,20 @@ it('rehydrates only a matching Redux schema without clearing other local storage
 	expect(restored.solutionFormat).toBe('diagram');
 	expect(restored.belleBotApi.queries.cachedHunt).toMatchObject(query);
 
+	const legacy = {
+		...saved,
+		auth: JSON.stringify({ aad: { userId: 'old-owner' } }),
+		_persist: JSON.stringify({ version: 2, rehydrated: true }),
+	};
+	localStorage.setItem(key, JSON.stringify(legacy));
+	const migrated = await reloadStore();
+	expect(migrated.auth).toEqual(initial.auth);
+	expect(migrated.belleBotApi.queries).toEqual({});
+	expect(migrated.solutionFormat).toBe('diagram');
+
 	// redux-persist used -1 before the site set a version. Also cover absent
 	// metadata and a newer schema left by a rolled-back deployment.
-	for (const incompatible of [-1, undefined, version - 1, version + 1]) {
+	for (const incompatible of [-1, undefined, 1, version + 1]) {
 		localStorage.setItem(
 			key,
 			JSON.stringify({

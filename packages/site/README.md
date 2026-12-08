@@ -1,5 +1,9 @@
 # Belle Puzzles Website
 
+The hunt viewer requires only a Discord account. The **Account** menu shows the
+connected Discord profile and lets you sign out of Belle. Public pages and
+logic puzzle solvers do not require sign-in.
+
 ## Public logic puzzle solvers
 
 The public `/solvers/:puzzle` route provides a client-side logic puzzle solver
@@ -56,7 +60,7 @@ pnpm --filter @belle-puzzles/site start:local-postgres
 ```
 
 Use **http://localhost:9000**, not Vite's port directly. The script runs Vite on
-5173 behind the SWA emulator on 9000 for static hosting and login; API calls
+5173 behind the SWA emulator on 9000 for static hosting; API calls
 go directly to the configured bot and document service.
 Register `http://localhost:9000` as the local Discord application's OAuth redirect.
 Use that same application's ID for the site, bot `CLIENT_ID`, and service

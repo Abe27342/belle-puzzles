@@ -1,62 +1,43 @@
 import * as React from 'react';
 import './css/login.css';
-import { matchPath, Navigate, useLocation } from 'react-router';
-import { isLoggedIn, isLoggedInToMicrosoft } from '../store/auth';
+import { matchPath, Navigate, useSearchParams } from 'react-router-dom';
+import { authorizeToDiscord, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
-import { Button, Card, Toolbar } from '../fast';
-import { DiscordProfile } from './discordProfile';
-import { useSearchParams } from 'react-router-dom';
-import { localReturnPath, setPostRedirectPath } from '../redirect';
+import { Button, Card } from '../fast';
+import { localReturnPath } from '../redirect';
 
 export const Login: React.FC = () => {
-	const isLoggedIn = useIsLoggedIn();
-	const aadAccess = useAppSelector(isLoggedInToMicrosoft);
-	const postLoginPathname = usePostLoginPathname();
-	if (isLoggedIn) {
-		const returningToLogin = matchPath(
+	const signedIn = useIsLoggedIn();
+	const [searchParams] = useSearchParams();
+	const requestedPath = localReturnPath(
+		searchParams.get('postLoginPathname')
+	);
+	const returnPath =
+		requestedPath &&
+		!matchPath(
 			'/login',
-			new URL(postLoginPathname, window.location.origin).pathname
-		);
-		return (
-			<Navigate
-				replace
-				to={returningToLogin ? '/home' : postLoginPathname}
-			/>
-		);
-	}
-	const authenticateToAad = () => {
-		setPostRedirectPath(postLoginPathname);
-		window.location.pathname = '/.auth/login/aad';
-	};
+			new URL(requestedPath, window.location.origin).pathname
+		)
+			? requestedPath
+			: '/home';
+	if (signedIn) return <Navigate replace to={returnPath} />;
 	return (
 		<Card id="login">
 			<h1>Login</h1>
 			<p>
-				This website can display a simple view of your active
-				puzzlehunts. To get started, please log in to Discord and AAD
-				with any Microsoft account.
+				Sign in with the Discord account you use for your puzzlehunts to
+				view them here.
 			</p>
-			<Toolbar>
-				<DiscordProfile />
-				{!aadAccess && (
-					<Button onClick={authenticateToAad}>
-						Login to Microsoft
-					</Button>
-				)}
-			</Toolbar>
+			{searchParams.get('error') === 'discord' && (
+				<p role="alert">Discord sign-in failed. Please try again.</p>
+			)}
+			<Button onClick={() => authorizeToDiscord(returnPath)}>
+				Sign in with Discord
+			</Button>
 		</Card>
 	);
 };
 
 export function useIsLoggedIn(): boolean {
 	return useAppSelector(isLoggedIn);
-}
-
-export function usePostLoginPathname(): string {
-	const [searchParams] = useSearchParams();
-	const location = useLocation();
-	return (
-		localReturnPath(searchParams.get('postLoginPathname')) ??
-		location.pathname
-	);
 }

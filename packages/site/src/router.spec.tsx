@@ -10,18 +10,17 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { Router } from './router';
 import { Provider } from 'react-redux';
 import { store } from './store/store';
-import { fetchLoginInfo } from './loaders';
 import { setPostRedirectPath, getPostRedirectPath } from './redirect';
-import { isLoggedIn } from './store/auth';
+import { isLoggedIn, readDiscordLogin } from './store/auth';
 import { createSolverClient, prepareSolverWorker } from './solvers/client';
 
-vi.mock('./loaders', async (importOriginal) => ({
-	...(await importOriginal<typeof import('./loaders')>()),
-	fetchLoginInfo: vi.fn(async () => null),
-}));
 vi.mock('./store/auth', async (importOriginal) => {
 	const auth = await importOriginal<typeof import('./store/auth')>();
-	return { ...auth, isLoggedIn: vi.fn(auth.isLoggedIn) };
+	return {
+		...auth,
+		isLoggedIn: vi.fn(auth.isLoggedIn),
+		readDiscordLogin: vi.fn(),
+	};
 });
 vi.mock('./solvers/client', () => ({
 	createSolverClient: vi.fn(),
@@ -101,9 +100,6 @@ it('preserves the protected sheet destination at login', async () => {
 it('returns from OAuth to the stored viewer path once, after auth is available', async () => {
 	setPostRedirectPath('/servers');
 	window.history.replaceState(null, '', '/?code=test&state=test');
-	vi.mocked(fetch).mockResolvedValueOnce(
-		new Response(JSON.stringify({ clientPrincipal: null }))
-	);
 	vi.mocked(isLoggedIn).mockReturnValue(true);
 	render(
 		<Provider store={store}>
@@ -113,18 +109,16 @@ it('returns from OAuth to the stored viewer path once, after auth is available',
 	await screen.findByRole('heading', { name: 'Servers' });
 	expect(window.location.pathname + window.location.search).toBe('/servers');
 	expect(getPostRedirectPath()).toBeNull();
+	expect(readDiscordLogin).toHaveBeenCalledTimes(1);
 });
 
-it('leaves Login for the requested hunt when the auth loader completes signed in', async () => {
+it('leaves Login for the requested hunt when already signed in', async () => {
 	window.history.replaceState(
 		null,
 		'',
 		'/login?postLoginPathname=%2Fhunt%2F123'
 	);
-	vi.mocked(fetchLoginInfo).mockImplementationOnce(async () => {
-		vi.mocked(isLoggedIn).mockReturnValue(true);
-		return null;
-	});
+	vi.mocked(isLoggedIn).mockReturnValue(true);
 	render(
 		<Provider store={store}>
 			<Router />
@@ -150,7 +144,7 @@ async function renderSolverRoute() {
 
 it('loads solver routes without running authentication loaders', async () => {
 	await renderSolverRoute();
-	expect(fetchLoginInfo).not.toHaveBeenCalled();
+	expect(readDiscordLogin).not.toHaveBeenCalled();
 	expect(createSolverClient).not.toHaveBeenCalled();
 	expect(prepareSolverWorker).toHaveBeenCalledTimes(1);
 });
@@ -196,11 +190,11 @@ it('changes puzzle types through the SPA and disposes the old session', async ()
 	await waitFor(() => {
 		expect(dispose).toHaveBeenCalledTimes(1);
 	});
-	expect(fetchLoginInfo).not.toHaveBeenCalled();
+	expect(readDiscordLogin).not.toHaveBeenCalled();
 	expect(window.location.pathname).toBe('/solvers/masyu');
 });
 
-it('preserves authentication loading on existing pages and cleans up when leaving a solver', async () => {
+it('cleans up when leaving a solver without a sign-in round trip', async () => {
 	await renderSolverRoute();
 	fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
 	fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
@@ -208,7 +202,7 @@ it('preserves authentication loading on existing pages and cleans up when leavin
 	expect(
 		await screen.findByRole('heading', { name: 'Home page' })
 	).toBeInTheDocument();
-	expect(fetchLoginInfo).toHaveBeenCalledTimes(1);
+	expect(readDiscordLogin).not.toHaveBeenCalled();
 	await waitFor(() => {
 		expect(dispose).toHaveBeenCalledTimes(1);
 	});
@@ -216,5 +210,5 @@ it('preserves authentication loading on existing pages and cleans up when leavin
 	expect(
 		await screen.findByRole('heading', { name: 'Logic Puzzle Solvers' })
 	).toBeInTheDocument();
-	expect(fetchLoginInfo).toHaveBeenCalledTimes(1);
+	expect(readDiscordLogin).not.toHaveBeenCalled();
 });

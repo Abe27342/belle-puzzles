@@ -1,17 +1,19 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { logout } from '../store/auth';
+import { logout } from '../store/logout';
 import { useAppDispatch } from '../store/hooks';
-import { persistor } from '../store/store';
 
 export const Logout: React.FC = () => {
 	const dispatch = useAppDispatch();
 	const navigate = useNavigate();
 	React.useEffect(() => {
-		(async () => {
-			await Promise.all([dispatch(logout()), persistor.purge()]);
-			window.location.href = '/.auth/logout';
-		})();
+		let active = true;
+		void dispatch(logout()).then(() => {
+			if (active) navigate('/home', { replace: true });
+		});
+		return () => {
+			active = false;
+		};
 	}, [dispatch, navigate]);
 	return null;
 };

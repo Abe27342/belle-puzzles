@@ -1,29 +1,36 @@
 import * as React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import {
+	MemoryRouter,
+	Route,
+	Routes,
+	useNavigationType,
+} from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as auth from '../store/auth';
+import * as session from '../store/logout';
 import { store } from '../store/store';
+import { Login } from './login';
+import { Logout } from './logout';
 import { NavBar } from './navBar';
-import { discordApi } from '../services/discordApi';
 
 afterEach(() => vi.restoreAllMocks());
 
-const microsoftUser = {
-	identityProvider: 'aad',
-	userId: 'test',
-	userDetails: 'long-account-name@example.test',
-	userRoles: [],
-};
+function Home() {
+	return <main>Home via {useNavigationType()}</main>;
+}
 
 function renderHeader(path: string) {
 	return render(
 		<Provider store={store}>
 			<MemoryRouter initialEntries={[path]}>
 				<Routes>
+					<Route path="/logout" element={<Logout />} />
 					<Route element={<NavBar />}>
+						<Route path="/login" element={<Login />} />
+						<Route path="/home" element={<Home />} />
 						<Route path="*" element={<main>Page content</main>} />
 					</Route>
 				</Routes>
@@ -70,28 +77,49 @@ it.each([
 ])(
 	'links the Discord identity with display name %s',
 	async (global_name, label) => {
-		store.dispatch(discordApi.util.resetApiState());
-		vi.spyOn(auth, 'getMicrosoftUser').mockReturnValue(microsoftUser);
-		vi.spyOn(auth, 'isLoggedInToDiscord').mockReturnValue(true);
-		vi.mocked(fetch).mockResolvedValueOnce(
-			new Response(
-				JSON.stringify({
-					id: '123',
-					username: 'puzzler',
-					global_name,
-				})
-			)
-		);
+		vi.spyOn(auth, 'isLoggedIn').mockReturnValue(true);
+		vi.spyOn(auth, 'getDiscordUser').mockReturnValue({
+			id: '123',
+			username: 'puzzler',
+			avatar: 'portrait',
+			global_name,
+		});
+		vi.mocked(fetch).mockClear();
 		renderHeader('/solvers');
-		await userEvent.click(screen.getByRole('button', { name: 'Account' }));
+		const user = userEvent.setup();
+		const trigger = screen.getByRole('button', { name: 'Account' });
+		expect(trigger.querySelector('img')).toHaveAttribute(
+			'src',
+			'https://cdn.discordapp.com/avatars/123/portrait.png?size=64'
+		);
+		expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+		trigger.focus();
+		await user.keyboard('{Enter}');
+		expect(trigger).toHaveAttribute('aria-expanded', 'true');
+		const panel = document.getElementById(
+			trigger.getAttribute('aria-controls')!
+		)!;
+		const profile = within(panel).getByRole('link', { name: label });
+		expect(profile).toHaveAttribute(
+			'href',
+			'https://discord.com/users/123'
+		);
+		await user.tab();
+		expect(profile).toHaveFocus();
+		await user.tab();
 		expect(
-			await screen.findByRole('link', { name: label })
-		).toHaveAttribute('href', 'https://discord.com/users/123');
+			within(panel).getByRole('link', { name: 'Sign out' })
+		).toHaveFocus();
+		await user.keyboard('{Escape}');
+		expect(trigger).toHaveAttribute('aria-expanded', 'false');
+		expect(trigger).toHaveFocus();
+		expect(fetch).not.toHaveBeenCalled();
 	}
 );
 
 it('dismisses outside the header and on navigation, with a login link when signed out', async () => {
 	renderHeader('/about');
+	expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
 	const user = userEvent.setup();
 	const trigger = screen.getByRole('button', {
 		name: 'Main navigation',
@@ -106,38 +134,33 @@ it('dismisses outside the header and on navigation, with a login link when signe
 		'href',
 		'/login'
 	);
+	expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it.each(['Microsoft', 'Discord'])(
-	'offers to finish sign-in with only %s connected',
-	(provider) => {
-		vi.spyOn(auth, 'getMicrosoftUser').mockReturnValue(
-			provider === 'Microsoft' ? microsoftUser : undefined
-		);
-		vi.spyOn(auth, 'isLoggedInToDiscord').mockReturnValue(
-			provider === 'Discord'
-		);
-		renderHeader('/home');
-		expect(
-			screen.getByRole('link', { name: 'Finish sign-in' })
-		).toHaveAttribute('href', '/login');
-		expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
-	}
-);
+it('announces a failed Discord callback and retries with the requested destination', async () => {
+	const authorize = vi.spyOn(auth, 'authorizeToDiscord').mockResolvedValue();
+	const destination = '/hunt/123?view=grid#puzzle';
+	const params = new URLSearchParams({
+		error: 'discord',
+		postLoginPathname: destination,
+	});
+	renderHeader(`/login?${params}`);
+	expect(screen.getByRole('alert')).toHaveTextContent(
+		'Discord sign-in failed. Please try again.'
+	);
+	await userEvent.click(screen.getByText('Sign in with Discord'));
+	expect(authorize).toHaveBeenCalledOnce();
+	expect(authorize).toHaveBeenCalledWith(destination);
+});
 
 it('keeps account access and keyboard dismissal when the Discord profile is unavailable', async () => {
-	store.dispatch(discordApi.util.resetApiState());
-	vi.spyOn(auth, 'getMicrosoftUser').mockReturnValue(microsoftUser);
-	vi.spyOn(auth, 'isLoggedInToDiscord').mockReturnValue(true);
-	vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+	vi.spyOn(auth, 'isLoggedIn').mockReturnValue(true);
+	vi.spyOn(auth, 'getDiscordUser').mockReturnValue(undefined);
 	renderHeader('/solvers');
 	const user = userEvent.setup();
 	const trigger = screen.getByRole('button', { name: 'Account' });
 	await user.click(trigger);
-	expect(
-		await screen.findByText('Connected (profile unavailable)')
-	).toBeVisible();
-	expect(screen.getByText(microsoftUser.userDetails)).toBeVisible();
+	expect(screen.getByText('Connected (profile unavailable)')).toBeVisible();
 	const signOut = screen.getByRole('link', { name: 'Sign out' });
 	expect(signOut).toHaveAttribute('href', '/logout');
 	await user.tab();
@@ -145,4 +168,19 @@ it('keeps account access and keyboard dismissal when the Discord profile is unav
 	await user.keyboard('{Escape}');
 	expect(trigger).toHaveAttribute('aria-expanded', 'false');
 	expect(trigger).toHaveFocus();
+});
+
+it('replaces the logout route with home once session cleanup finishes', async () => {
+	let finish!: () => void;
+	const cleanup = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const logout = vi.spyOn(session, 'logout').mockReturnValue(() => cleanup);
+	renderHeader('/logout');
+	expect(logout).toHaveBeenCalledOnce();
+	expect(screen.queryByRole('main')).toBeNull();
+	finish();
+	expect(await screen.findByRole('main')).toHaveTextContent(
+		'Home via REPLACE'
+	);
 });

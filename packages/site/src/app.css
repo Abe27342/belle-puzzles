@@ -215,32 +215,6 @@ body {
 	}
 }
 
-.nav-bar-card {
-	height: calc(
-		(var(--base-height-multiplier) + var(--density)) * var(--design-unit) *
-			1px
-	);
-	display: flex;
-	align-items: center;
-	color: var(--neutral-foreground-rest);
-	background: var(--neutral-fill-rest);
-}
-
-.discord-avatar {
-	clip-path: circle(50%);
-	width: 36px;
-	height: 36px;
-}
-
-.discord-username {
-	padding-left: 5px;
-}
-
-.discord-account {
-	display: flex;
-	align-items: center;
-}
-
 :not(:defined) {
 	visibility: hidden;
 }
