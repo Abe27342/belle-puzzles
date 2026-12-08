@@ -1,8 +1,10 @@
 # Belle Puzzles Website
 
 The hunt viewer requires only a Discord account. The **Account** menu shows the
-connected Discord profile and lets you sign out of Belle. Public pages and
-logic puzzle solvers do not require sign-in.
+connected Discord profile and lets you sign out of Belle. In **Account > Settings**,
+choose **Light**, **Dark**, or **System** (the default) to follow your device's
+color scheme. The preference is saved in this browser and also applies to public
+pages and logic puzzle solvers, which do not require sign-in.
 
 ## Public logic puzzle solvers
 

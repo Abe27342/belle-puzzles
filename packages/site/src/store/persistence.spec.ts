@@ -16,6 +16,8 @@ it('rehydrates only a matching Redux schema without clearing other local storage
 	const initial = await reloadStore();
 	const { version } = initial._persist;
 	const saved = JSON.parse(localStorage.getItem(key)!);
+	expect(initial.theme).toBe('system');
+	saved.theme = JSON.stringify('dark');
 	const auth = {
 		session: {
 			user: {
@@ -46,7 +48,15 @@ it('rehydrates only a matching Redux schema without clearing other local storage
 	const restored = await reloadStore();
 	expect(restored.auth).toEqual(auth);
 	expect(restored.solutionFormat).toBe('diagram');
+	expect(restored.theme).toBe('dark');
 	expect(restored.belleBotApi.queries.cachedHunt).toMatchObject(query);
+
+	// A current-schema session saved before theming has no theme key.
+	delete saved.theme;
+	localStorage.setItem(key, JSON.stringify(saved));
+	const upgraded = await reloadStore();
+	expect(upgraded.theme).toBe('system');
+	expect(upgraded.auth).toEqual(auth);
 
 	const legacy = {
 		...saved,

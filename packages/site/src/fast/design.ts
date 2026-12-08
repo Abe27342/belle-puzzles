@@ -53,7 +53,14 @@ accentColor.withDefault(
 	SwatchRGB.from({ r: 6 / 256, g: 45 / 256, b: 77 / 256 })
 );
 
-baseLayerLuminance.withDefault(StandardLuminance.LightMode);
+export function applyColorScheme(scheme: 'light' | 'dark') {
+	baseLayerLuminance.withDefault(
+		scheme === 'dark'
+			? StandardLuminance.DarkMode
+			: StandardLuminance.LightMode
+	);
+	document.documentElement.style.colorScheme = scheme;
+}
 
 // Ink teal #243f43 .
 export const headerPalette = PaletteRGB.from(

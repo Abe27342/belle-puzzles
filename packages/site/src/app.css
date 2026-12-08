@@ -1,4 +1,6 @@
 :root {
+	background-color: var(--fill-color);
+	color: var(--neutral-foreground-rest);
 	--header-height: 3.125rem;
 	--card-padding: 30px;
 	--page-margin: 16px;
@@ -26,6 +28,29 @@ body {
 
 .page-body-no-margin {
 	margin: 0;
+}
+
+.site-settings {
+	max-width: 36rem;
+	margin-inline: auto;
+	padding: 0 var(--page-margin);
+}
+
+.site-settings fieldset {
+	border: 1px solid var(--neutral-stroke-divider-rest);
+	border-radius: calc(var(--control-corner-radius) * 1px);
+}
+
+.site-settings legend {
+	font-weight: 600;
+}
+
+.site-settings label {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2.5rem;
+	cursor: pointer;
 }
 
 .site-header {

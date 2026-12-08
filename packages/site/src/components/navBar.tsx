@@ -218,6 +218,13 @@ function AccountDisplay({
 					</dd>
 				</dl>
 				<Link
+					to="/settings"
+					reloadDocument={reloadDocument}
+					onClick={onNavigate}
+				>
+					Settings
+				</Link>
+				<Link
 					to="/logout"
 					reloadDocument={reloadDocument}
 					onClick={onNavigate}
