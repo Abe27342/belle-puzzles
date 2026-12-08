@@ -16,6 +16,12 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
 Commands and the website metadata endpoint use the guild's active PostgreSQL
 hunt. Creating a hunt will create several starter channels, including those for logging and an admin channel. Some commands, like `/resync`, can only be run from the admin channel.
 
+The website's server picker caches Discord token digests mapped to user IDs and
+user IDs mapped to guild IDs. Both caches hold at most 1,000 entries and expire
+one hour after lookup, even if read repeatedly. The picker always uses the bot's
+current guilds, names, and allow list. A user's membership changes can take up to
+one hour to appear in the picker; hunt access is authorized separately.
+
 `PuzzlehuntProvider` shares a live model between Discord commands and authorized
 website metadata polls. The first access opens the model
 and subscribes to the service's SSE revision stream; a warm command does not check

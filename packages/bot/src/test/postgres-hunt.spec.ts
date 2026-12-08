@@ -972,6 +972,14 @@ describe('HTTP-backed PostgreSQL bot', () => {
 });
 
 describe('Authorized public bot metadata', () => {
+	// A store write commits before the bot is guaranteed to process its LISTEN notification.
+	async function waitForActiveSelection({ guildId, huntId }: HuntScope) {
+		await expect.poll(async () => {
+			const model = await provider.getActivePuzzlehunt(guildId);
+			return model.committedSnapshot.huntId;
+		}).toBe(huntId);
+	}
+
 	it('uses one warm model to add a puzzle, provision it and update both embeds without a full read', async () => {
 		const { round } = await createPuzzle();
 		await client.shutdown();
@@ -1059,6 +1067,7 @@ describe('Authorized public bot metadata', () => {
 			name: 'Selected later',
 			configuration,
 		});
+		await waitForActiveSelection(next);
 		const load = vi.spyOn(client.puzzlehuntProvider, 'getActivePuzzlehunt');
 		const response = await fetch(await metadataUrl(), {
 			headers: { Authorization: 'Bearer member' },
@@ -1080,9 +1089,10 @@ describe('Authorized public bot metadata', () => {
 			fetch(url, { headers: { Authorization: 'Bearer member' } });
 		expect((await get()).status).toBe(404);
 		await runCommand(createCommand, client, discord);
-		await database.store.create(discord.getGuild().id, {
+		const incomplete = await database.store.create(discord.getGuild().id, {
 			name: 'Incomplete',
 		});
+		await waitForActiveSelection(incomplete);
 		expect((await get()).status).toBe(409);
 		await database.pool.query('DELETE FROM active_hunts');
 		// Raw SQL bypasses the selection-change notification.

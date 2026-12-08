@@ -4,6 +4,9 @@ dist
 *.local
 node_modules
 
+# Retired package: keep any existing local settings and emulator data private.
+/packages/site-api/
+
 **/*.log
 
 **/coverage

@@ -24,6 +24,13 @@ export const belleBotApi = createApi({
 		},
 	}),
 	endpoints: (builder) => ({
+		// The account ID partitions the UI cache; only the bearer token identifies the caller to the bot.
+		getMutualGuilds: builder.query<
+			{ mutualGuilds: { id: string; name: string }[] },
+			string
+		>({
+			query: () => '/api/discord/userId/mutualGuilds',
+		}),
 		getPuzzlehuntContext: builder.query<
 			PuzzlehuntContext,
 			{ guildId: string }
@@ -48,4 +55,5 @@ export const belleBotApi = createApi({
 	},
 });
 
-export const { useGetPuzzlehuntContextQuery } = belleBotApi;
+export const { useGetMutualGuildsQuery, useGetPuzzlehuntContextQuery } =
+	belleBotApi;

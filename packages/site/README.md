@@ -28,11 +28,12 @@ VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
 
 The public Discord client ID comes from the checked-in [`.env`](./.env).
 Use a bare HTTPS origin without credentials, path, query, or fragment. The site
-requests guild metadata from that origin and opens the document service under
-`/puzzlehunt` on the same host. Register the website's origin (`http://localhost:9000`
+lists shared servers with `GET /api/discord/userId/mutualGuilds` at the configured
+bot origin, using the signed-in user's Discord OAuth bearer. It requests guild
+metadata from the bot and opens the document service under `/puzzlehunt` on the
+same host. Register the website's origin (`http://localhost:9000`
 when developing locally) as a Discord OAuth redirect and add it to the host's
-`PUZZLEHUNT_ALLOWED_ORIGINS`. For guild discovery, set `DISCORD_TOKEN` on
-`site-api` (`Values.DISCORD_TOKEN` in `packages/site-api/local.settings.json` locally).
+`PUZZLEHUNT_ALLOWED_ORIGINS`. The static site needs no bot token.
 
 -   **Build:** `pnpm --filter @belle-puzzles/site build`. A missing or malformed host origin fails the build. CI supplies a placeholder origin for its build check only.
 
@@ -55,19 +56,16 @@ pnpm --filter @belle-puzzles/site start:local-postgres
 ```
 
 Use **http://localhost:9000**, not Vite's port directly. The script runs Vite on
-5173 behind the SWA emulator on 9000 and starts the `site-api` Azure Functions.
+5173 behind the SWA emulator on 9000 for static hosting and login; API calls
+go directly to the configured bot and document service.
 Register `http://localhost:9000` as the local Discord application's OAuth redirect.
 Use that same application's ID for the site, bot `CLIENT_ID`, and service
 `VITE_BELLE_BOT_CLIENT_ID`. The VS Code launch target allows the site's
 `http://localhost:9000` origin. If starting the service manually, set
-`PUZZLEHUNT_ALLOWED_ORIGINS=http://localhost:9000` in the root `.env`. In the ignored
-`packages/site-api/local.settings.json`, `Values.DISCORD_TOKEN` must be the same
-**local** bot's token so server discovery finds the right guilds.
+`PUZZLEHUNT_ALLOWED_ORIGINS=http://localhost:9000` in the root `.env`.
 
 See [the bot's PostgreSQL settings](../bot/README.md#postgresql-hunts) for
 guild routing, the loopback database/service, and server-only credentials.
-For tips on debugging `site-api`, see the
-[SWA local development guide](https://learn.microsoft.com/en-us/azure/static-web-apps/local-development).
 Create the hunt through Discord `/create` and its
 first root round with `/add_round`; there is no browser creation/root-round flow.
 

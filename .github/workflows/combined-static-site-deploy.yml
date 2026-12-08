@@ -55,7 +55,7 @@ jobs:
                   fi
                   echo "::add-mask::$token"
                   echo "token=$token" >> "$GITHUB_OUTPUT"
-            - name: Upload website and build managed Functions
+            - name: Upload static website
               uses: Azure/static-web-apps-deploy@v1
               with:
                   action: upload
@@ -63,5 +63,3 @@ jobs:
                   app_location: packages/site/dist
                   skip_app_build: true
                   output_location: ''
-                  api_location: packages/site-api
-                  api_build_command: npm run build

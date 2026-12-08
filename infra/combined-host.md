@@ -199,8 +199,8 @@ az deployment group create --subscription $SUBSCRIPTION -g $RESOURCE_GROUP -n co
 ```
 
 - Register the `siteOrigin` output as a Discord OAuth redirect and append it to `PUZZLEHUNT_ALLOWED_ORIGINS` on the combined Web App. Keep that list in `allowedOrigins` on future Web App deployments.
-- In the new Static Web App's production environment settings, set `DISCORD_TOKEN` for the `site-api` managed functions. Use the matching bot token, not a Key Vault reference or a `VITE_` variable.
+- The browser calls `GET /api/discord/userId/mutualGuilds` on the combined Web App with the user's Discord OAuth bearer. The Static Web App needs no bot token; after cutover, remove any old `DISCORD_TOKEN` setting from the Static Web App only.
 - Set three GitHub **repository Actions variables**: `COMBINED_STATIC_SITE` to the `staticSiteName` output, `COMBINED_HOST_ORIGIN` to the **Web App** HTTPS origin (`$appUrl`, not `siteOrigin`), and `COMBINED_DISCORD_CLIENT_ID` to the bot's Discord application ID (`$discordId`, not the Azure identity).
 - [Deploy Postgres puzzlehunt website](../.github/workflows/combined-static-site-deploy.yml) deploys on every push to `main` and can also be run manually on `main`. It reuses the `COMBINED_*` Azure login variables and retrieves the deployment token at runtime; no GitHub secret or portal connection is needed.
 
-Test sign-in, an authenticated puzzle edit, and live updates on `siteOrigin` before adding a custom domain.
+Test sign-in, server discovery, an authenticated puzzle edit, and live updates on `siteOrigin` before adding a custom domain.
