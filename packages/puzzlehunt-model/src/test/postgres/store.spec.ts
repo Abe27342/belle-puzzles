@@ -910,59 +910,95 @@ describe('PostgreSQL hunt store', () => {
 		expect(rows.filter((row) => row.completed_at === null)).toHaveLength(6);
 	});
 
-	it('records and clears a Google sheet association through the worker store', async () => {
+	it('queues only missing associations and still records events for provisioned nodes', async () => {
 		await seed();
-		const result = await complete({
+		const targetsFor = async (commandId: number) =>
+			(
+				await database.query<{ target: HuntIntegrationTarget }>(
+					'SELECT target FROM integration_jobs WHERE hunt_id = $1 AND command_id = $2 ORDER BY target',
+					[scope.huntId, id(commandId)]
+				)
+			).rows.map((row) => row.target);
+		const rename = (commandId: number, nodeId: string) =>
+			submit(commandId, {
+				type: 'set-property',
+				property: 'name',
+				nodeId,
+				value: `Renamed ${commandId}`,
+			});
+		await complete({
 			type: 'set-property',
 			property: 'sheetId',
 			nodeId: puzzleId,
 			value: 'sheet',
 		});
-		expect(result.snapshot.document.nodes[puzzleId]).toMatchObject({
-			sheetId: 'sheet',
+		await rename(101, puzzleId);
+		expect(await targetsFor(101)).toEqual(['discord']);
+
+		const discord = {
+			channelId: snowflake('channel'),
+			roleId: snowflake('role'),
+		};
+		await complete({
+			type: 'set-property',
+			property: 'discord',
+			nodeId: puzzleId,
+			value: discord,
 		});
+		await rename(102, puzzleId);
+		expect(await targetsFor(102)).toEqual([]);
+		await complete({
+			type: 'set-property',
+			property: 'discord',
+			nodeId: rootId,
+			value: {
+				...discord,
+				channelId: snowflake('category'),
+				indexChannelId: snowflake('index'),
+			},
+		});
+		await rename(103, rootId);
+		expect(await targetsFor(103)).toEqual([]);
+		await submit(104, {
+			type: 'set-property',
+			property: 'status',
+			nodeId: puzzleId,
+			value: 'Working',
+		});
+		expect(await targetsFor(104)).toEqual([]);
 		expect(
 			(
 				await database.query(
-					'SELECT sheet_id FROM hunt_nodes WHERE id = $1',
-					[puzzleId]
+					'SELECT payload FROM integration_events WHERE hunt_id = $1 AND command_id = $2',
+					[scope.huntId, id(104)]
 				)
 			).rows
-		).toEqual([{ sheet_id: 'sheet' }]);
-		await submit(102, {
+		).toMatchObject([
+			{ payload: { event: { type: 'puzzle-status-updated' } } },
+		]);
+
+		await submit(105, {
 			type: 'set-property',
-			property: 'name',
+			property: 'sheetId',
 			nodeId: puzzleId,
-			value: 'Renamed',
+			value: null,
 		});
-		const cleared = await complete(
+		expect(
+			(await store.read(scope)).document.nodes[puzzleId]
+		).not.toHaveProperty('sheetId');
+		expect(await targetsFor(105)).toEqual(['google']);
+		const restored = await complete(
 			{
 				type: 'set-property',
 				property: 'sheetId',
 				nodeId: puzzleId,
-				value: null,
+				value: 'new-sheet',
 			},
-			102
+			105
 		);
-		expect(cleared.snapshot.document.nodes[puzzleId]).not.toHaveProperty(
-			'sheetId'
-		);
-		expect(await store.read(scope)).toEqual(cleared.snapshot);
-		expect(
-			(
-				await database.query(
-					'SELECT sheet_id FROM hunt_nodes WHERE id = $1',
-					[puzzleId]
-				)
-			).rows
-		).toEqual([{ sheet_id: null }]);
-		expect(
-			(
-				await database.query(
-					'SELECT target FROM integration_jobs WHERE completed_at IS NOT NULL ORDER BY target'
-				)
-			).rows
-		).toEqual([{ target: 'google' }, { target: 'google' }]);
+		expect(restored.snapshot.document.nodes[puzzleId]).toMatchObject({
+			sheetId: 'new-sheet',
+		});
 	});
 
 	it('does not replay a Google result or reschedule completed work after a later result', async () => {
@@ -979,9 +1015,6 @@ describe('PostgreSQL hunt store', () => {
 			...command,
 			value: 'later-sheet',
 		});
-		const laterWorkId = await workId(puzzleId, 'google', 102);
-		const noChange = await integrations.completeJob(scope, laterWorkId);
-		expect(noChange.snapshot.revision).toBe(3);
 		const retried = await integrations.completeJob(
 			scope,
 			originalWorkId,
@@ -999,10 +1032,10 @@ describe('PostgreSQL hunt store', () => {
 					'SELECT id FROM integration_jobs WHERE completed_at IS NOT NULL ORDER BY source_revision'
 				)
 			).rows
-		).toEqual([{ id: originalWorkId }, { id: laterWorkId }]);
+		).toEqual([{ id: originalWorkId }]);
 		expect(
 			(await database.query('SELECT * FROM command_receipts')).rows
-		).toHaveLength(4);
+		).toHaveLength(3);
 		expect(
 			(await database.query('SELECT * FROM integration_events')).rows
 		).toHaveLength(2);
@@ -1303,21 +1336,12 @@ describe('PostgreSQL hunt store', () => {
 			nodeId: puzzleId,
 			value: null,
 		});
-		await submit(109, {
+		const cleared = await submit(109, {
 			type: 'set-property',
 			property: 'answer',
 			value: null,
 			nodeId: puzzleId,
 		});
-		const cleared = await complete(
-			{
-				type: 'set-property',
-				property: 'discord',
-				nodeId: puzzleId,
-				value: null,
-			},
-			109
-		);
 		const reread = await store.read(scope);
 		expect(reread).toEqual(cleared.snapshot);
 		expect(reread.document.nodes[puzzleId]).toEqual({
@@ -1327,6 +1351,7 @@ describe('PostgreSQL hunt store', () => {
 			url: '',
 			parentId: rootId,
 			position: 0,
+			discord: { channelId: 'puzzle-channel', roleId: 'puzzle-role' },
 		});
 	});
 

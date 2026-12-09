@@ -110,9 +110,29 @@ export async function recordPendingIntegrationWork(
 	events: readonly HuntDocumentEvent[],
 	changedIds: readonly string[]
 ): Promise<void> {
-	const removed = changedIds.filter(
-		(id) => committed.document.nodes[id] === undefined
-	);
+	const removed: string[] = [];
+	const jobs: {
+		node: DocumentNode;
+		target: HuntIntegrationTarget;
+		kind: string;
+	}[] = [];
+	for (const id of changedIds) {
+		const node = committed.document.nodes[id];
+		if (node === undefined) {
+			removed.push(id);
+			continue;
+		}
+		if (node.discord === undefined) {
+			jobs.push({
+				node,
+				target: 'discord',
+				kind: 'ensure-discord-association',
+			});
+		}
+		if (node.type === 'puzzle' && node.sheetId === undefined) {
+			jobs.push({ node, target: 'google', kind: 'ensure-google-sheet' });
+		}
+	}
 	if (removed.length > 0) {
 		await connection.query(
 			`UPDATE integration_jobs SET cancelled_at = clock_timestamp()
@@ -121,28 +141,19 @@ export async function recordPendingIntegrationWork(
 			[committed.huntId, removed]
 		);
 	}
-	const nodes = changedIds.flatMap((id) => {
-		const node = committed.document.nodes[id];
-		return node === undefined ? [] : [node];
-	});
 	const configuration = JSON.stringify(committed.document.configuration);
-	if (nodes.length > 0) {
+	if (jobs.length > 0) {
 		await connection.query(
 			`INSERT INTO integration_jobs
 			 (hunt_id, command_id, node_id, target, kind, source_revision, payload)
 			 SELECT $1, $2, (node->>'id')::uuid, target, kind, $3,
 				jsonb_build_object('node', node, 'configuration', $5::jsonb)
-			 FROM jsonb_array_elements($4::jsonb) AS changed(node)
-			 CROSS JOIN (VALUES
-				('discord', 'ensure-discord-association'),
-				('google', 'ensure-google-sheet')
-			 ) AS work(target, kind)
-			 WHERE target = 'discord' OR node->>'type' = 'puzzle'`,
+			 FROM jsonb_to_recordset($4::jsonb) AS work(node jsonb, target text, kind text)`,
 			[
 				committed.huntId,
 				commandId,
 				committed.revision,
-				JSON.stringify(nodes),
+				JSON.stringify(jobs),
 				configuration,
 			]
 		);
