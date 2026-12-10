@@ -1,5 +1,9 @@
 import * as React from 'react';
-import type { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import type {
+	IPuzzlehunt,
+	Puzzle,
+	Round,
+} from '@belle-puzzles/puzzlehunt-model';
 import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { Menu, MenuItem } from '../../fast';
 import {
@@ -12,111 +16,55 @@ import {
 import type { EditDialogActions } from './modals/singleInputModal';
 import { SolveModal } from './modals/solveModal';
 
-export function useEditingUI(
-	puzzlehunt: IPuzzlehunt,
-	canEdit: () => boolean,
-	httpModel?: PuzzlehuntModel
-): {
-	onContextMenu: React.MouseEventHandler<HTMLElement>;
-	ui: JSX.Element | undefined;
-} {
-	const [anchorPoint, setAnchorPoint] = React.useState({ x: 0, y: 0 });
-	const [showMenu, setShowMenu] = React.useState(false);
-	const [showModal, setShowModal] = React.useState(false);
-	const [puzzleObj, setPuzzleObj] = React.useState<
-		Round | Puzzle | undefined
-	>(undefined);
-	const [modalArgs, setModalArgs] = React.useState<ModalSpec | undefined>(
-		undefined
-	);
+type HuntNode = Round | Puzzle;
+type EditAction =
+	| 'addPuzzle'
+	| 'addRound'
+	| 'editName'
+	| 'editUrl'
+	| 'editSheetId'
+	| 'delete'
+	| 'solve';
+type Editor =
+	| { kind: 'menu'; node: HuntNode; x: number; y: number }
+	| { kind: 'dialog'; node: HuntNode; action: EditAction };
+
+/** Owns editing for both views. A tree row supplies its model node, not a DOM id. */
+export function useHuntEditing(
+	puzzlehunt: IPuzzlehunt | undefined,
+	model?: PuzzlehuntModel
+) {
+	const [editor, setEditor] = React.useState<Editor>();
+	React.useEffect(() => setEditor(undefined), [puzzlehunt]);
+	const open = !!editor;
 	React.useEffect(() => {
-		setShowMenu(false);
-		setShowModal(false);
-		setModalArgs(undefined);
-	}, [puzzlehunt]);
-
-	const onContextMenu: React.MouseEventHandler<HTMLElement> =
-		React.useCallback(
-			(event) => {
-				const target = event.target as HTMLElement;
-				const tryGetPuzzleObj = (
-					node: HTMLElement
-				): Puzzle | Round | undefined => {
-					const [, type, strId] =
-						node.id.match(/^(puzzle|round)-obj-(.+)$/) ?? [];
-					if (strId) {
-						return type === 'round'
-							? puzzlehunt.getRound(strId)
-							: puzzlehunt.getPuzzle(strId);
-					}
-					return undefined;
-				};
-
-				let puzzleObj = tryGetPuzzleObj(target);
-				if (puzzleObj === undefined) {
-					if (target.matches('p')) {
-						let current = target;
-						while (
-							current !== undefined &&
-							tryGetPuzzleObj(current) === undefined
-						) {
-							current = current.parentElement;
-						}
-						puzzleObj = tryGetPuzzleObj(current);
-					}
-				}
-
-				if (puzzleObj) {
-					setPuzzleObj(puzzleObj);
-					setAnchorPoint({ x: event.pageX, y: event.pageY });
-					setShowMenu(true);
-					event.preventDefault();
-				}
-			},
-			[puzzlehunt]
-		);
-
-	React.useEffect(() => {
-		const onClick = (event: MouseEvent) => {
-			if (showMenu) {
-				setShowMenu(false);
-			} else if (showModal) {
-				setShowModal(false);
-			}
-		};
+		if (!open) return;
+		const dismiss = () => setEditor(undefined);
 		const onKeyUp = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				setShowMenu(false);
-				setShowModal(false);
-			}
+			if (event.key === 'Escape') dismiss();
 		};
-
-		window.document.addEventListener('keyup', onKeyUp);
-		window.document.addEventListener('click', onClick);
+		document.addEventListener('click', dismiss);
+		document.addEventListener('keyup', onKeyUp);
 		return () => {
-			window.document.removeEventListener('keyup', onKeyUp);
-			window.document.removeEventListener('click', onClick);
+			document.removeEventListener('click', dismiss);
+			document.removeEventListener('keyup', onKeyUp);
 		};
-	}, [showMenu, showModal]);
+	}, [open]);
 
-	const openModal = React.useCallback(
-		(event: React.MouseEvent, args: ModalSpec) => {
-			setShowMenu(false);
-			setShowModal(true);
-			setModalArgs(args);
-			event.stopPropagation();
-		},
-		[]
-	);
-
+	function onContextMenu(
+		event: React.MouseEvent<HTMLElement>,
+		node: HuntNode
+	) {
+		event.preventDefault();
+		event.stopPropagation();
+		setEditor({ kind: 'menu', node, x: event.pageX, y: event.pageY });
+	}
 	const dialog: EditDialogActions = {
-		canSubmit: canEdit(),
-		close() {
-			setShowModal(false);
-			setModalArgs(undefined);
-		},
+		canSubmit: !!puzzlehunt && !model?.isPending,
+		close: () => setEditor(undefined),
 		submitEdit(edit) {
-			if (!canEdit()) return 'This hunt is not currently editable.';
+			if (!puzzlehunt || model?.isPending)
+				return 'This hunt is not currently editable.';
 			try {
 				const result = edit();
 				if (result && result.type === 'error')
@@ -124,190 +72,104 @@ export function useEditingUI(
 			} catch (error) {
 				return error instanceof Error ? error.message : String(error);
 			}
-			if (httpModel?.failures.length) httpModel.clearFailures();
+			if (model?.failures.length) model.clearFailures();
 			dialog.close();
 		},
 	};
-	let ui: JSX.Element | undefined;
-	if (showMenu) {
-		ui = (
-			<PuzzlePageMenu
-				puzzleObj={puzzleObj}
+	const overlay =
+		!editor || !puzzlehunt ? null : editor.kind === 'menu' ? (
+			<Menu
+				style={{ position: 'absolute', left: editor.x, top: editor.y }}
+			>
+				<EditMenuItems
+					node={editor.node}
+					choose={(action) =>
+						setEditor({ kind: 'dialog', node: editor.node, action })
+					}
+				/>
+			</Menu>
+		) : (
+			<EditDialog
+				action={editor.action}
+				puzzleObj={editor.node}
 				puzzlehunt={puzzlehunt}
-				pageX={anchorPoint.x}
-				pageY={anchorPoint.y}
-				openModal={openModal}
+				{...dialog}
 			/>
 		);
-	} else if (showModal) {
-		if (modalArgs.modalType === 'add') {
-			ui = (
-				<AddModal
-					puzzleObj={puzzleObj}
-					puzzlehunt={puzzlehunt}
-					createType={modalArgs.createType}
-					{...dialog}
-				/>
-			);
-		} else if (modalArgs.modalType === 'delete') {
-			ui = (
-				<DeleteModal
-					puzzleObj={puzzleObj}
-					puzzlehunt={puzzlehunt}
-					{...dialog}
-				/>
-			);
-		} else if (modalArgs.modalType === 'editName') {
-			ui = (
-				<EditNameModal
-					puzzleObj={puzzleObj}
-					puzzlehunt={puzzlehunt}
-					{...dialog}
-				/>
-			);
-		} else if (modalArgs.modalType === 'editUrl') {
-			ui = (
-				<EditUrlModal
-					puzzleObj={puzzleObj}
-					puzzlehunt={puzzlehunt}
-					{...dialog}
-				/>
-			);
-		} else if (modalArgs.modalType === 'solve') {
-			ui = (
-				<SolveModal
-					puzzleObj={puzzleObj}
-					puzzlehunt={puzzlehunt}
-					{...dialog}
-				/>
-			);
-		} else if (
-			modalArgs.modalType === 'editSheetId' &&
-			puzzleObj.type === 'puzzle'
-		) {
-			ui = (
-				<EditSheetIdModal
-					puzzleObj={puzzleObj}
-					puzzlehunt={puzzlehunt}
-					{...dialog}
-				/>
-			);
-		}
-	}
-
-	return { onContextMenu, ui };
+	return {
+		onContextMenu: dialog.canSubmit ? onContextMenu : undefined,
+		overlay,
+	};
 }
 
-type ModalSpec =
-	| {
-			modalType: 'add';
-			createType: 'puzzle' | 'round';
-	  }
-	| {
-			modalType: 'editName';
-	  }
-	| { modalType: 'editUrl' }
-	| {
-			modalType: 'editSheetId';
-	  }
-	| {
-			modalType: 'delete';
-	  }
-	| {
-			modalType: 'solve';
-	  };
-
-interface PuzzlePageMenu {
-	puzzleObj: Round | Puzzle;
-	puzzlehunt: IPuzzlehunt;
-	pageX: number;
-	pageY: number;
-	openModal: (event: React.MouseEvent, args: ModalSpec) => void;
-}
-
-const PuzzlePageMenu: React.FC<PuzzlePageMenu> = ({
-	pageX,
-	pageY,
-	puzzleObj,
-	openModal,
-}) => {
+function EditMenuItems({
+	node,
+	choose,
+}: {
+	node: HuntNode;
+	choose(action: EditAction): void;
+}) {
+	const open = (action: EditAction) => (event: React.MouseEvent) => {
+		event.stopPropagation();
+		choose(action);
+	};
 	return (
-		<Menu style={{ position: 'absolute', left: pageX, top: pageY }}>
-			{puzzleObj.type === 'round' && (
-				<>
-					<MenuItem
-						onClick={(event) =>
-							openModal(event, {
-								modalType: 'add',
-								createType: 'puzzle',
-							})
-						}
-					>
-						Add a puzzle
-					</MenuItem>
-					<MenuItem
-						onClick={(event) =>
-							openModal(event, {
-								modalType: 'add',
-								createType: 'round',
-							})
-						}
-					>
-						Add a round
-					</MenuItem>
-				</>
-			)}
-			{puzzleObj.type === 'puzzle' && (
-				<MenuItem
-					onClick={(event) =>
-						openModal(event, {
-							modalType: 'add',
-							createType: 'puzzle',
-						})
-					}
-				>
-					Add a sibling puzzle
-				</MenuItem>
-			)}
-			<MenuItem
-				onClick={(event) => openModal(event, { modalType: 'editName' })}
-			>
-				Change name
+		<>
+			<MenuItem onClick={open('addPuzzle')}>
+				{node.type === 'round'
+					? 'Add a puzzle'
+					: 'Add a sibling puzzle'}
 			</MenuItem>
-			<MenuItem
-				onClick={(event) => openModal(event, { modalType: 'editUrl' })}
-			>
-				Change URL
-			</MenuItem>
-			{puzzleObj.type === 'puzzle' && (
-				<MenuItem
-					onClick={(event) =>
-						openModal(event, { modalType: 'editSheetId' })
-					}
-				>
+			{node.type === 'round' && (
+				<MenuItem onClick={open('addRound')}>Add a round</MenuItem>
+			)}
+			<MenuItem onClick={open('editName')}>Change name</MenuItem>
+			<MenuItem onClick={open('editUrl')}>Change URL</MenuItem>
+			{node.type === 'puzzle' && (
+				<MenuItem onClick={open('editSheetId')}>
 					Change sheet ID
 				</MenuItem>
 			)}
-			{(puzzleObj.type === 'puzzle' ||
-				(puzzleObj.type === 'round' &&
-					puzzleObj.children.length === 0)) && (
-				<MenuItem
-					onClick={(event) =>
-						openModal(event, { modalType: 'delete' })
-					}
-				>
-					Delete this {puzzleObj.type}
+			{(node.type === 'puzzle' || !node.children.length) && (
+				<MenuItem onClick={open('delete')}>
+					Delete this {node.type}
 				</MenuItem>
 			)}
-			{puzzleObj.type === 'puzzle' && (
-				<MenuItem
-					onClick={(event) =>
-						openModal(event, { modalType: 'solve' })
-					}
-				>
-					Solve
-				</MenuItem>
+			{node.type === 'puzzle' && (
+				<MenuItem onClick={open('solve')}>Solve</MenuItem>
 			)}
-		</Menu>
+		</>
 	);
-};
+}
+
+function EditDialog({
+	action,
+	...props
+}: EditDialogActions & {
+	action: EditAction;
+	puzzleObj: HuntNode;
+	puzzlehunt: IPuzzlehunt;
+}) {
+	switch (action) {
+		case 'addPuzzle':
+		case 'addRound':
+			return (
+				<AddModal
+					{...props}
+					createType={action === 'addRound' ? 'round' : 'puzzle'}
+				/>
+			);
+		case 'delete':
+			return <DeleteModal {...props} />;
+		case 'editName':
+			return <EditNameModal {...props} />;
+		case 'editUrl':
+			return <EditUrlModal {...props} />;
+		case 'editSheetId':
+			return props.puzzleObj.type === 'puzzle' ? (
+				<EditSheetIdModal {...props} puzzleObj={props.puzzleObj} />
+			) : null;
+		case 'solve':
+			return <SolveModal {...props} />;
+	}
+}

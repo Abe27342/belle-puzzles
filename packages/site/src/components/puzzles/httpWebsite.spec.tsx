@@ -1110,6 +1110,39 @@ describe('Live website and settlement', () => {
 		);
 	});
 
+	it.each(['tree', 'recent'])('edits the chosen puzzle in the %s view', async (view) => {
+		const service = backend();
+		service.commit({
+			commandId: id(10),
+			command: {
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'status',
+				value: 'Working',
+			},
+		});
+		showSite(store);
+		await screen.findByText('HTTP Hunt');
+		if (view === 'recent') {
+			fireEvent.click(
+				screen.getByText('Switch to most recent status change view')
+			);
+		}
+		expect(fireEvent.contextMenu(screen.getByText('Puzzle Link'))).toBe(
+			true
+		);
+		expect(screen.queryByText('Change name')).not.toBeInTheDocument();
+		fireEvent.contextMenu(screen.getByText('Puzzle'));
+		expect(screen.queryByText('Add a round')).not.toBeInTheDocument();
+		fireEvent.click(screen.getByText('Change name'));
+		expect(
+			screen.getByText('Enter a new name for "Puzzle"')
+		).toBeInTheDocument();
+		fireEvent.keyUp(document, { key: 'Escape' });
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(service.commands).toHaveLength(0);
+	});
+
 	it.each([
 		['Change name', 'new puzzle name', 'Renamed', 'Change Name'],
 		['Change URL', 'new puzzle URL', 'https://new.test', 'Change URL'],

@@ -1,8 +1,17 @@
 import * as React from 'react';
-import type { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import type {
+	IPuzzlehunt,
+	Puzzle,
+	Round,
+} from '@belle-puzzles/puzzlehunt-model';
 import { Anchor, TreeItem } from '../../fast';
 import { useHuntSession } from './huntSession';
 import TimeAgo from './timeAgo';
+
+type NodeContextMenu = (
+	event: React.MouseEvent<HTMLElement>,
+	node: Round | Puzzle
+) => void;
 
 const PuzzleObjCommonListItems: React.FC<{
 	puzzleObj: Puzzle | Round;
@@ -78,7 +87,8 @@ const PuzzleListItems: React.FC<{
 const RoundListItems: React.FC<{
 	puzzleObj: Round;
 	guildId: string;
-}> = ({ puzzleObj, guildId }) => {
+	onContextMenu?: NodeContextMenu;
+}> = ({ puzzleObj, guildId, onContextMenu }) => {
 	return (
 		<>
 			<PuzzleObjCommonListItems puzzleObj={puzzleObj} guildId={guildId} />
@@ -87,24 +97,45 @@ const RoundListItems: React.FC<{
 					puzzleObj={child}
 					key={child.id}
 					guildId={guildId}
+					onContextMenu={onContextMenu}
 				/>
 			))}
 		</>
 	);
 };
 
-export const PuzzleTree: React.FC<{ puzzleObj: Puzzle | Round; guildId: string }> = ({
-	puzzleObj,
-	guildId,
-}) => {
+export const PuzzleTree: React.FC<{
+	puzzleObj: Puzzle | Round;
+	guildId: string;
+	onContextMenu?: NodeContextMenu;
+}> = ({ puzzleObj, guildId, onContextMenu }) => {
 	const { id, type } = puzzleObj;
 	return (
-		<TreeItem id={`${type}-obj-${id}`}>
+		<TreeItem
+			id={`${type}-obj-${id}`}
+			onContextMenu={
+				onContextMenu &&
+				((event) => {
+					// The item and its text open the editor; links keep their browser menu.
+					if (
+						event.target === event.currentTarget ||
+						(event.target instanceof Element &&
+							event.target.matches('p'))
+					) {
+						onContextMenu(event, puzzleObj);
+					}
+				})
+			}
+		>
 			{type === 'puzzle' && (
 				<PuzzleListItems puzzleObj={puzzleObj} guildId={guildId} />
 			)}
 			{type === 'round' && (
-				<RoundListItems puzzleObj={puzzleObj} guildId={guildId} />
+				<RoundListItems
+					puzzleObj={puzzleObj}
+					guildId={guildId}
+					onContextMenu={onContextMenu}
+				/>
 			)}
 		</TreeItem>
 	);
@@ -113,20 +144,21 @@ export const PuzzleTree: React.FC<{ puzzleObj: Puzzle | Round; guildId: string }
 export const MostRecentlyUsed: React.FC<{
 	puzzlehunt: IPuzzlehunt;
 	guildId: string;
-}> = ({ puzzlehunt, guildId }) => {
+	onContextMenu?: NodeContextMenu;
+}> = ({ puzzlehunt, guildId, onContextMenu }) => {
 	const sortedPuzzles = Array.from(puzzlehunt.puzzles)
 		.filter((puzzle) => puzzle.status !== undefined)
 		.sort((a, b) => b.lastStatusUpdate - a.lastStatusUpdate);
 	return (
 		<>
-			{sortedPuzzles.map((puzzle) => {
-				const { id, type } = puzzle;
-				return (
-					<TreeItem id={`${type}-obj-${id}`} key={id}>
-						<PuzzleListItems puzzleObj={puzzle} guildId={guildId} />
-					</TreeItem>
-				);
-			})}
+			{sortedPuzzles.map((puzzle) => (
+				<PuzzleTree
+					key={puzzle.id}
+					puzzleObj={puzzle}
+					guildId={guildId}
+					onContextMenu={onContextMenu}
+				/>
+			))}
 		</>
 	);
 };
