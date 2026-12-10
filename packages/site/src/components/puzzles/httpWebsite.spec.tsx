@@ -66,7 +66,7 @@ vi.mock('../../fast', async (original) => ({
 	Toolbar: (props: React.HTMLAttributes<HTMLDivElement>) => (
 		<div {...props} />
 	),
-	Skeleton: () => <div>Loading hunt</div>,
+	Skeleton: (await original<typeof import('../../fast')>()).Skeleton,
 }));
 
 const id = (n: number) =>
@@ -862,6 +862,25 @@ describe('Persistent hunt snapshots', () => {
 });
 
 describe('Backend loading and lifecycle', () => {
+	it('replaces the loading skeleton with the hunt overview when the document is ready', async () => {
+		const service = backend();
+		const pending = deferred<Response>();
+		const read = vi.fn(() => pending.promise);
+		service.onRead(read);
+		showSite(store);
+		await waitFor(() => expect(read).toHaveBeenCalled());
+		expect(
+			screen.getByRole('status', { name: 'Loading puzzlehunt' })
+		).toBeInTheDocument();
+		expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+
+		await act(async () => pending.resolve(json(service.state)));
+		expect(await screen.findByRole('searchbox')).toBeInTheDocument();
+		expect(
+			screen.queryByRole('status', { name: 'Loading puzzlehunt' })
+		).not.toBeInTheDocument();
+	});
+
 	it.each(['signed out', 'expired'])(
 		'does not open the hunt when the Discord session is %s',
 		async (session) => {
@@ -935,6 +954,42 @@ describe('Backend loading and lifecycle', () => {
 });
 
 describe('Live website and settlement', () => {
+	it('keeps the active filter as live changes arrive, without stealing focus from an editor', async () => {
+		const service = backend();
+		showSite(store);
+		const filter = await screen.findByRole('searchbox');
+		fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+		expect(filter).toHaveFocus();
+		fireEvent.change(filter, { target: { value: 'cipher' } });
+		expect(screen.queryByText('Puzzle')).not.toBeInTheDocument();
+
+		await act(async () => {
+			service.commit({
+				commandId: id(10),
+				command: {
+					type: 'set-property',
+					nodeId: puzzleId,
+					property: 'name',
+					value: 'Hidden Cipher',
+				},
+			});
+			service.notify();
+		});
+		const match = await screen.findByText('Hidden Cipher');
+		expect(screen.getByText('Root')).toBeInTheDocument();
+		fireEvent.contextMenu(match);
+		fireEvent.click(screen.getByText('Change name'));
+		const editor = screen.getByPlaceholderText('new puzzle name');
+		editor.focus();
+		fireEvent.keyDown(editor, { key: 'k', ctrlKey: true });
+		expect(editor).toHaveFocus();
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+		expect(filter).toHaveFocus();
+		expect(filter).toHaveValue('cipher');
+		expect(service.streams()).toHaveLength(1);
+	});
+
 	it('opens a Postgres puzzle URL directly and renders the associated sheet', async () => {
 		const service = backend();
 		service.commit({
@@ -1125,7 +1180,7 @@ describe('Live website and settlement', () => {
 		await screen.findByText('HTTP Hunt');
 		if (view === 'recent') {
 			fireEvent.click(
-				screen.getByText('Switch to most recent status change view')
+				screen.getByRole('button', { name: 'Recent status changes' })
 			);
 		}
 		expect(fireEvent.contextMenu(screen.getByText('Puzzle Link'))).toBe(
@@ -1328,6 +1383,9 @@ describe('Live website and settlement', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			/not found/i
 		);
+		expect(
+			screen.queryByRole('status', { name: 'Loading puzzlehunt' })
+		).not.toBeInTheDocument();
 		expect(service.fetch).toHaveBeenCalledTimes(1);
 	});
 
