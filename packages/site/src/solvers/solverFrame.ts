@@ -85,6 +85,15 @@ function prepareInFrame(host: Window, onClose: () => void): FrameWorker {
 	};
 }
 
+/**
+ * Opens a hidden same-origin frame and asks whether it can host Z3's worker
+ * while the solver UI stays in the current document. The probe does not load Z3.
+ *
+ * On success, each call to `prepare()` creates a worker in that frame with
+ * its own MessagePort. If the probe fails, times out, or is aborted, this
+ * resolves to `null`; the caller decides whether to navigate to the fallback.
+ * Aborting after connection disposes the workers and removes the frame.
+ */
 export function connectSolverFrame(
 	signal: AbortSignal
 ): Promise<{ prepare: () => PreparedSolverWorker } | null> {

@@ -2,6 +2,11 @@ import type { PreparedSolverWorker, SolverClient } from './client';
 import type { SolverRequest, SolverResponse } from './protocol';
 import * as handshake from './solverFrameProtocol';
 
+/**
+ * Connects one port from the parent to one worker in this frame. Requests and
+ * replies use that port for the worker's lifetime. The disposal acknowledgement
+ * tells the parent it no longer needs to keep the frame alive for this worker.
+ */
 function hostWorker(port: MessagePort, sessions: Set<() => void>) {
 	let disposed = false;
 	let worker: PreparedSolverWorker | undefined;
@@ -72,6 +77,14 @@ function hostWorker(port: MessagePort, sessions: Set<() => void>) {
 	};
 }
 
+/**
+ * Implements the frame side of the handshake in `solver-host.html`. Only the
+ * same-origin parent can probe this frame. A successful probe does not start
+ * a worker; the parent requests one separately by transferring a MessagePort.
+ *
+ * On pagehide, the host disposes its workers. If the browser caches the page
+ * for back/forward navigation, the host can accept new ports after restoration.
+ */
 export function installSolverHost(host: Window & typeof globalThis) {
 	if (host === host.parent) return;
 	const sessions = new Set<() => void>();
