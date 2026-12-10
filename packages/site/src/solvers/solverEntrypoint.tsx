@@ -11,9 +11,13 @@ import {
 
 /**
  * Gives the Z3 worker access to shared memory without isolating the whole site.
- * On canonical solver routes, it tries an isolated frame so navigation stays
+ * On canonical solver routes (e.g. /solvers/sudoku), it tries an isolated frame so navigation stays
  * in the same document. If the frame cannot provide shared memory, it navigates
  * to `/isolated/solvers`, where the page can launch the worker directly.
+ *
+ * As of 12/9/26, iframes with cross-origin isolation are not *widely* supported,
+ * but common enough to worth optimizing the experience for those users (notably,
+ * they are supported in Chromium browsers but not firefox & safari).
  */
 export function SolverEntrypoint() {
 	const { pathname } = useLocation();
