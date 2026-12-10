@@ -22,15 +22,15 @@ import { WorkspaceRoute } from './components/puzzles/workspace';
 import { HuntRoute } from './components/puzzles/huntRoute';
 import { Settings } from './components/settings';
 
-const SolverEntry = React.lazy(() =>
-	import('./solvers/solverEntry').then(({ SolverEntry }) => ({
-		default: SolverEntry,
+const SolverEntrypoint = React.lazy(() =>
+	import('./solvers/solverEntrypoint').then(({ SolverEntrypoint }) => ({
+		default: SolverEntrypoint,
 	}))
 );
 
 const solverPage = (
 	<React.Suspense fallback={<SolverPageSkeleton />}>
-		<SolverEntry />
+		<SolverEntrypoint />
 	</React.Suspense>
 );
 

@@ -9,8 +9,13 @@ import {
 	solverHomePath,
 } from './solverPaths';
 
-/** Only the fallback document needs isolation; keep the canonical UI in the SPA. */
-export function SolverEntry() {
+/**
+ * Gives the Z3 worker access to shared memory without isolating the whole site.
+ * On canonical solver routes, it tries an isolated frame so navigation stays
+ * in the same document. If the frame cannot provide shared memory, it navigates
+ * to `/isolated/solvers`, where the page can launch the worker directly.
+ */
+export function SolverEntrypoint() {
 	const { pathname } = useLocation();
 	if (!isIsolatedSolverPath(pathname)) return <FramedSolver />;
 	if (
