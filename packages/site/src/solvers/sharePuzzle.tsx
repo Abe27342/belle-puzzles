@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { puzzleRouteName } from './routes';
+import { solverHomePath } from './solverPaths';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 
 export const gridPrefix = '#grid=v1.text.';
@@ -18,7 +19,7 @@ export function SharePuzzle({
 	}>();
 	const share = React.useCallback(async () => {
 		const url = new URL(
-			`/solvers/${puzzleRouteName(puzzleType)}`,
+			`${solverHomePath}/${puzzleRouteName(puzzleType)}`,
 			window.location.origin
 		);
 		try {

@@ -225,3 +225,17 @@ it('logs and preserves the original browser error when an idle worker fails', ()
 	expect(() => prepared.start('Sudoku', 'example', vi.fn())).toThrow(error);
 	expect(worker.terminate).toHaveBeenCalledTimes(1);
 });
+
+it('bounds disposal when a cancelled worker never finishes initializing', async () => {
+	vi.useFakeTimers();
+	try {
+		const closed = vi.fn();
+		const prepared = prepareSolverWorker(closed);
+		prepared.dispose();
+		await vi.runAllTimersAsync();
+		expect(closed).toHaveBeenCalledOnce();
+		expect(FakeWorker.current.terminate).toHaveBeenCalledTimes(1);
+	} finally {
+		vi.useRealTimers();
+	}
+});

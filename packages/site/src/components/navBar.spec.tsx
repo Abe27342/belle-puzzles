@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
 	MemoryRouter,
@@ -39,14 +39,74 @@ function renderHeader(path: string) {
 	);
 }
 
-it.each(['/solvers', '/solvers/sudoku', '/home'])(
+it.each([
+	['/solvers', true],
+	['/solvers/sudoku', true],
+	['/isolated/solvers/', true],
+	['/isolated/solvers/sudoku', true],
+	['/isolated/solvers-extra', false],
+	['/home', false],
+] as const)(
 	'uses the viewport pane layout only for solver routes: %s',
-	(path) => {
+	(path, solverLayout) => {
 		const { container } = renderHeader(path);
 		expect(container.querySelector('.solver-site-layout') !== null).toBe(
-			path.startsWith('/solvers')
+			solverLayout
 		);
 		expect(container.querySelector('header')).not.toBeNull();
+	}
+);
+
+it('enters and leaves the canonical solver via SPA navigation', () => {
+	renderHeader('/home');
+	const solvers = screen.getByRole('link', { name: 'Logic Puzzle Solvers' });
+	expect(solvers).toHaveAttribute('href', '/solvers');
+	fireEvent.click(solvers);
+	expect(screen.getByRole('main')).toHaveTextContent('Page content');
+	fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+	expect(screen.getByRole('main')).toHaveTextContent('Home via PUSH');
+});
+
+function clickWouldReload(link: HTMLElement): boolean {
+	let wouldReload = false;
+	document.addEventListener(
+		'click',
+		(event) => {
+			// Check whether React Router intercepted the click, then keep jsdom
+			// from attempting a real document navigation.
+			wouldReload = !event.defaultPrevented;
+			event.preventDefault();
+		},
+		{ once: true }
+	);
+	fireEvent.click(link);
+	return wouldReload;
+}
+
+it.each([true, false])(
+	'stays isolated for solver home, but reloads every site exit (signed in: %s)',
+	(signedIn) => {
+		vi.spyOn(auth, 'isLoggedIn').mockReturnValue(signedIn);
+		renderHeader('/isolated/solvers/sudoku');
+		const solvers = screen.getByRole('link', {
+			name: 'Logic Puzzle Solvers',
+			current: 'page',
+		});
+		expect(solvers).toHaveAttribute('href', '/isolated/solvers');
+		expect(clickWouldReload(solvers)).toBe(false);
+		if (signedIn)
+			fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+		for (const name of [
+			'Belle Puzzles Bot',
+			'Home',
+			'About',
+			'Puzzlehunt Viewer',
+			...(signedIn ? ['Settings', 'Sign out'] : ['Sign in']),
+		]) {
+			expect(clickWouldReload(screen.getByRole('link', { name }))).toBe(
+				true
+			);
+		}
 	}
 );
 

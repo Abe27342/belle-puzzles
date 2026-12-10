@@ -21,6 +21,11 @@ import {
 } from '../store/solutionFormat';
 import type { SolverSolution } from './protocol';
 import { puzzleRouteName, puzzleTypeFromRouteParam } from './routes';
+import {
+	isIsolatedSolverPath,
+	isolatedSolverPath,
+	solverHomePath,
+} from './solverPaths';
 import './solvers.css';
 
 type Phase = 'idle' | 'first' | 'uniqueness' | 'ready' | 'next' | 'done';
@@ -42,6 +47,9 @@ const uniquenessLabels: Record<Uniqueness, string> = {
 };
 
 export function SolverNavigation() {
+	const menuPath = isIsolatedSolverPath(useLocation().pathname)
+		? isolatedSolverPath(solverHomePath)
+		: solverHomePath;
 	const [expanded, setExpanded] = React.useState(true);
 	const [mobile, setMobile] = React.useState(
 		() => window.matchMedia('(max-width: 640px)').matches
@@ -207,7 +215,7 @@ export function SolverNavigation() {
 						{matches.map(([type, { name }]) => (
 							<li key={type}>
 								<NavLink
-									to={`/solvers/${puzzleRouteName(type)}`}
+									to={`${menuPath}/${puzzleRouteName(type)}`}
 									onClick={() => {
 										if (mobile) {
 											setMobileOpen(false);
@@ -232,7 +240,9 @@ export function SolverNavigation() {
 	);
 }
 
-export function SolverRoute() {
+export function SolverRoute({
+	prepareWorker = prepareSolverWorker,
+}: { prepareWorker?: () => PreparedSolverWorker }) {
 	const { hash } = useLocation();
 	React.useEffect(preparePenpaRenderer, []);
 	const { puzzleType: puzzleRouteParam } = useParams();
@@ -249,7 +259,7 @@ export function SolverRoute() {
 		const warm = () => {
 			if (prepared.current) return;
 			try {
-				prepared.current = prepareSolverWorker();
+				prepared.current = prepareWorker();
 			} catch (error) {
 				console.error(error);
 			}
@@ -266,7 +276,7 @@ export function SolverRoute() {
 		} else {
 			stopPreparing();
 		}
-	}, [puzzleRouteParam, puzzleType, stopPreparing]);
+	}, [prepareWorker, puzzleRouteParam, puzzleType, stopPreparing]);
 	React.useEffect(() => {
 		window.addEventListener('pagehide', stopPreparing);
 		return () => {
@@ -276,13 +286,11 @@ export function SolverRoute() {
 	}, [stopPreparing]);
 	const createClient = React.useCallback<typeof createSolverClient>(
 		(type, text, onResponse) => {
-			const idle = prepared.current;
+			const worker = prepared.current ?? prepareWorker();
 			prepared.current = undefined;
-			return idle
-				? idle.start(type, text, onResponse)
-				: createSolverClient(type, text, onResponse);
+			return worker.start(type, text, onResponse);
 		},
-		[]
+		[prepareWorker]
 	);
 	const [inputShare, setInputShare] = React.useState(50);
 	const style: React.CSSProperties & {

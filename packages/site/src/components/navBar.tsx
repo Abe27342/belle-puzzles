@@ -3,19 +3,25 @@ import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { getDiscordUser, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
 import type { User } from '../services/discordApi';
+import {
+	isIsolatedSolverPath,
+	isolatedSolverPath,
+	solverHomePath,
+} from '../solvers/solverPaths';
 
 const destinations = [
 	['/home', 'Home'],
 	['/about', 'About'],
 	['/servers', 'Puzzlehunt Viewer'],
-	['/solvers', 'Logic Puzzle Solvers'],
+	[solverHomePath, 'Logic Puzzle Solvers'],
 ] as const;
 
 export const NavBar: React.FC = () => {
-	const solverLayout = useMatch('/solvers/*');
+	const isolated = isIsolatedSolverPath(useLocation().pathname);
+	const solverLayout = useMatch(`${solverHomePath}/*`) || isolated;
 	const content = (
 		<>
-			<SiteHeader onSolverPage={!!solverLayout} />
+			<SiteHeader isolated={isolated} />
 			<Outlet />
 		</>
 	);
@@ -72,7 +78,7 @@ function useNavigationDisclosure<T extends HTMLElement>() {
 	return { open, setOpen, container, trigger };
 }
 
-function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
+function SiteHeader({ isolated }: { isolated: boolean }) {
 	const {
 		open,
 		setOpen,
@@ -82,11 +88,7 @@ function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
 	const panelId = React.useId();
 	return (
 		<header className="site-header" ref={header}>
-			<Link
-				className="site-brand"
-				to="/home"
-				reloadDocument={onSolverPage}
-			>
+			<Link className="site-brand" to="/home" reloadDocument={isolated}>
 				Belle Puzzles Bot
 			</Link>
 			<button
@@ -121,30 +123,40 @@ function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
 					{destinations.map(([path, label]) => (
 						<NavLink
 							key={path}
-							to={path}
-							reloadDocument={
-								onSolverPage !== (path === '/solvers')
+							to={
+								isolated && path === solverHomePath
+									? isolatedSolverPath(path)
+									: path
 							}
+							reloadDocument={isolated && path !== solverHomePath}
 							onClick={() => setOpen(false)}
 						>
 							{label}
 						</NavLink>
 					))}
 				</nav>
-				<AccountNavigation onNavigate={() => setOpen(false)} />
+				<AccountNavigation
+					reloadDocument={isolated}
+					onNavigate={() => setOpen(false)}
+				/>
 			</div>
 		</header>
 	);
 }
 
-function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
-	const onSolverPage = !!useMatch('/solvers/*');
+function AccountNavigation({
+	reloadDocument,
+	onNavigate,
+}: {
+	reloadDocument: boolean;
+	onNavigate: () => void;
+}) {
 	const signedIn = useAppSelector(isLoggedIn);
 	if (!signedIn) {
 		return (
 			<NavLink
 				to="/login"
-				reloadDocument={onSolverPage}
+				reloadDocument={reloadDocument}
 				onClick={onNavigate}
 			>
 				Sign in
@@ -152,7 +164,10 @@ function AccountNavigation({ onNavigate }: { onNavigate: () => void }) {
 		);
 	}
 	return (
-		<AccountDisplay reloadDocument={onSolverPage} onNavigate={onNavigate} />
+		<AccountDisplay
+			reloadDocument={reloadDocument}
+			onNavigate={onNavigate}
+		/>
 	);
 }
 

@@ -74,7 +74,18 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
-	it('shares the current draft from the button and save shortcuts without solving', async () => {
+	it('shares the canonical draft URL from the isolated page without leaving it or solving', async ({
+		onTestFinished,
+	}) => {
+		const previousUrl = window.location.href;
+		onTestFinished(() =>
+			window.history.replaceState(window.history.state, '', previousUrl)
+		);
+		window.history.replaceState(
+			null,
+			'',
+			'/isolated/solvers/sudoku?view=grid'
+		);
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		vi.stubGlobal(
 			'navigator',
@@ -90,6 +101,8 @@ describe('solver page', () => {
 			await screen.findByText('URL copied to clipboard.')
 		).toBeVisible();
 		expect(writeText).toHaveBeenLastCalledWith(prefix);
+		expect(window.location.pathname).toBe('/isolated/solvers/sudoku');
+		expect(window.location.search).toBe('?view=grid');
 		expect(window.location.hash).toBe('#grid=v1.text.');
 		fireEvent.keyDown(input, { key: 'Escape' });
 		expect(
@@ -982,6 +995,21 @@ describe('solver page', () => {
 			)
 		).toHaveTextContent('Enter a puzzle');
 	});
+
+	it.each(['/solvers', '/isolated/solvers'])(
+		'keeps puzzle menu navigation within %s',
+		(base) => {
+			render(
+				<MemoryRouter initialEntries={[`${base}/masyu`]}>
+					<SolverNavigation />
+				</MemoryRouter>
+			);
+			const sudoku = screen.getByRole('link', { name: 'Sudoku' });
+			expect(sudoku).toHaveAttribute('href', `${base}/sudoku`);
+			fireEvent.click(sudoku);
+			expect(screen.getByRole('link', { current: 'page' })).toBe(sudoku);
+		}
+	);
 
 	it('lists puzzles alphabetically by name, including search results', () => {
 		render(
