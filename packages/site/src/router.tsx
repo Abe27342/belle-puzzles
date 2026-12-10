@@ -20,6 +20,7 @@ import { finishAuthReturn } from './loaders';
 import { SolverPageSkeleton } from './solvers/solverSkeleton';
 import { WorkspaceRoute } from './components/puzzles/workspace';
 import { HuntRoute } from './components/puzzles/huntRoute';
+import { Settings } from './components/settings';
 
 const SolverRoute = React.lazy(() =>
 	import('./solvers/solverPage').then(({ SolverRoute }) => ({
@@ -66,6 +67,7 @@ export const Router: React.FC = () => {
 						/>
 						<Route path="/home" element={<Home />} />
 						<Route path="/about" element={<About />} />
+						<Route path="/settings" element={<Settings />} />
 						<Route path="/login" element={<Login />} />
 						<Route
 							path="/servers"

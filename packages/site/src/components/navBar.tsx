@@ -1,6 +1,4 @@
 import * as React from 'react';
-import { fillColor, neutralPalette } from '@microsoft/fast-components';
-import { headerPalette } from '../fast/design';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { getDiscordUser, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
@@ -82,26 +80,6 @@ function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
 		trigger,
 	} = useNavigationDisclosure<HTMLElement>();
 	const panelId = React.useId();
-	React.useLayoutEffect(
-		function applyHeaderSurface() {
-			const element = header.current!;
-			const page = element.parentElement!;
-			neutralPalette.setValueFor(element, headerPalette);
-			// Start at the brand swatch and move only as far as the page contrast requires.
-			fillColor.setValueFor(element, () =>
-				headerPalette.colorContrast(
-					fillColor.getValueFor(page),
-					3,
-					headerPalette.closestIndexOf(headerPalette.source)
-				)
-			);
-			return () => {
-				fillColor.deleteValueFor(element);
-				neutralPalette.deleteValueFor(element);
-			};
-		},
-		[header]
-	);
 	return (
 		<header className="site-header" ref={header}>
 			<Link
@@ -217,6 +195,13 @@ function AccountDisplay({
 						)}
 					</dd>
 				</dl>
+				<Link
+					to="/settings"
+					reloadDocument={reloadDocument}
+					onClick={onNavigate}
+				>
+					Settings
+				</Link>
 				<Link
 					to="/logout"
 					reloadDocument={reloadDocument}

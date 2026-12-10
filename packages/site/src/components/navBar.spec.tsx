@@ -107,6 +107,10 @@ it.each([
 		await user.tab();
 		expect(profile).toHaveFocus();
 		await user.tab();
+		const settings = within(panel).getByRole('link', { name: 'Settings' });
+		expect(settings).toHaveFocus();
+		expect(settings).toHaveAttribute('href', '/settings');
+		await user.tab();
 		expect(
 			within(panel).getByRole('link', { name: 'Sign out' })
 		).toHaveFocus();
@@ -163,6 +167,8 @@ it('keeps account access and keyboard dismissal when the Discord profile is unav
 	expect(screen.getByText('Connected (profile unavailable)')).toBeVisible();
 	const signOut = screen.getByRole('link', { name: 'Sign out' });
 	expect(signOut).toHaveAttribute('href', '/logout');
+	await user.tab();
+	expect(screen.getByRole('link', { name: 'Settings' })).toHaveFocus();
 	await user.tab();
 	expect(signOut).toHaveFocus();
 	await user.keyboard('{Escape}');
