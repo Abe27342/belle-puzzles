@@ -733,6 +733,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 
 	it('requires the admin channel, not administrator permission, and reports missing channels without widening scope', async () => {
 		const { puzzle, round } = await createPuzzle();
+		await settleSetupRenders();
 		const id = puzzle.discord.channelId;
 		const repair = vi.spyOn(backend.worker, 'resync');
 		const wrongSource = await runCommand(
@@ -764,7 +765,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		});
 		client.emit('interactionCreate', missing);
 		await expect(client.ensurePendingWorkProcessed()).rejects.toThrow();
-		expect(errors.splice(0)[0].message).toContain(
+		expect(errors.shift()?.message).toContain(
 			`Channel <#${id}> is missing`
 		);
 		expect(pins).not.toHaveBeenCalled();
