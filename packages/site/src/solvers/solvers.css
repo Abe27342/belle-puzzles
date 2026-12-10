@@ -583,7 +583,7 @@
 	}
 
 	.solver-menu .puzzle-filter {
-		padding-top: 1rem;
+		padding-block-start: var(--space-4);
 	}
 
 	.solver-page-skeleton .solver-menu > .solver-skeleton-line,

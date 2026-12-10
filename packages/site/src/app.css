@@ -1,9 +1,15 @@
 :root {
 	background-color: var(--fill-color);
 	color: var(--neutral-foreground-rest);
+	/* FAST's design unit is a number; expose its multiples as CSS lengths. */
+	--space-1: calc(var(--design-unit, 4) * 1px);
+	--space-2: calc(2 * var(--space-1));
+	--space-3: calc(3 * var(--space-1));
+	--space-4: calc(4 * var(--space-1));
+	--space-6: calc(6 * var(--space-1));
 	--header-height: 3.125rem;
 	--card-padding: 30px;
-	--page-margin: 16px;
+	--page-margin: var(--space-4);
 }
 
 :root[data-theme='light'] {
