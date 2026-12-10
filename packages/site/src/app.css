@@ -6,6 +6,19 @@
 	--page-margin: 16px;
 }
 
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	accent-color: var(--accent-fill-rest);
+}
+
+:where([data-theme='dark'] a:any-link) {
+	color: var(--accent-foreground-rest);
+}
+
 .link {
 	padding-left: 15px;
 	padding-right: 15px;

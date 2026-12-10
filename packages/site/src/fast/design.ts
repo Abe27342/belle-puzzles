@@ -1,75 +1,64 @@
 import {
+	accentColor,
 	baseLayerLuminance,
+	controlCornerRadius,
+	fillColor,
+	neutralColor,
+	neutralForegroundRecipe,
+	neutralForegroundRest,
+	PaletteRGB,
 	provideFASTDesignSystem,
 	StandardLuminance,
+	SwatchRGB,
 	typeRampBaseFontSize,
 } from '@microsoft/fast-components';
 import * as unwrappedComponents from './unwrapped';
 import { DesignToken } from '@microsoft/fast-foundation';
-import {
-	neutralColor,
-	accentColor,
-	PaletteRGB,
-	SwatchRGB,
-	controlCornerRadius,
-	fillColor,
-} from '@microsoft/fast-components';
 
-/**
- * Some other useful design tokens provided by @microsoft/fast-components:
- *   baseHeightMultiplier,
- *   bodyFont,
- *   density,
- *   designUnit,
- *   disabledOpacity,
- *   focusStrokeOuter,
- *   focusStrokeWidth,
- *   neutralFillActive,
- *   neutralFillHover,
- *   neutralFillRecipe,
- *   neutralFillRest,
- *   neutralFillStealthActive,
- *   neutralFillStealthHover,
- *   neutralFillStealthRecipe,
- *   neutralFillStealthRest,
- *   neutralForegroundRest,
- *   strokeWidth,
- *   typeRampBaseFontSize,
- *   typeRampBaseLineHeight,
- *   neutralFillRecipe
- *   neutralPalette
- */
+function rgb(r: number, g: number, b: number) {
+	return SwatchRGB.create(r / 255, g / 255, b / 255);
+}
 
-// https://github.com/microsoft/fast/blob/df9a22c9ffb2d97eeeb3e37ebd98a57b3f892144/examples/design-system-tutorial/src/main.ts
-// neutralPalette.withDefault(PaletteRGB.from({ r: 139, g: 137, b: 137 }));
-// accentPalette.withDefault(PaletteRGB.from({ r: 0, g: 120, b: 212 }));
-// Useful website: https://color.fast.design/
-// Eucalyptus green #6cc38f .
-neutralColor.withDefault(SwatchRGB.create(108 / 255, 195 / 255, 143 / 255));
+const palettes = {
+	light: {
+		base: StandardLuminance.LightMode,
+		neutral: rgb(108, 195, 143),
+		header: PaletteRGB.from(rgb(36, 63, 67)),
+		accent: rgb(6, 45, 77),
+	},
+	dark: {
+		base: 0x1e / 255,
+		neutral: rgb(128, 128, 128),
+		header: PaletteRGB.from(rgb(37, 37, 38)),
+		accent: rgb(79, 166, 235),
+	},
+};
+const editorText = rgb(212, 212, 212);
+
+export const headerPalette = DesignToken.create<PaletteRGB>({
+	name: 'site-header-palette',
+	cssCustomPropertyName: null,
+}).withDefault(palettes.light.header);
 
 typeRampBaseFontSize.withDefault('16px');
 controlCornerRadius.withDefault(5);
-accentColor.withDefault(
-	SwatchRGB.from({ r: 6 / 256, g: 45 / 256, b: 77 / 256 })
-);
 
-export function applyColorScheme(scheme: 'light' | 'dark') {
-	baseLayerLuminance.withDefault(
-		scheme === 'dark'
-			? StandardLuminance.DarkMode
-			: StandardLuminance.LightMode
+export function applyColorScheme(scheme: keyof typeof palettes) {
+	const palette = palettes[scheme];
+	baseLayerLuminance.withDefault(palette.base);
+	neutralColor.withDefault(palette.neutral);
+	accentColor.withDefault(palette.accent);
+	headerPalette.withDefault(palette.header);
+	neutralForegroundRest.withDefault((el) =>
+		scheme === 'dark' &&
+		editorText.contrast(fillColor.getValueFor(el)) >= 4.5
+			? editorText
+			: neutralForegroundRecipe.getValueFor(el).evaluate(el)
 	);
-	document.documentElement.style.colorScheme = scheme;
+	document.documentElement.dataset.theme = scheme;
 }
 
-// Ink teal #243f43 .
-export const headerPalette = PaletteRGB.from(
-	SwatchRGB.create(36 / 255, 63 / 255, 67 / 255)
-);
-
-const errorPalette = PaletteRGB.from(
-	SwatchRGB.create(157 / 255, 22 / 255, 22 / 255)
-);
+const errorPalette = PaletteRGB.from(rgb(157, 22, 22));
 DesignToken.create<SwatchRGB>('solver-error-foreground').withDefault(
 	(element) => errorPalette.colorContrast(fillColor.getValueFor(element), 7)
 );

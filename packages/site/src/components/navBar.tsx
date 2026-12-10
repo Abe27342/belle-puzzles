@@ -85,15 +85,10 @@ function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
 	React.useLayoutEffect(
 		function applyHeaderSurface() {
 			const element = header.current!;
-			const page = element.parentElement!;
 			neutralPalette.setValueFor(element, headerPalette);
-			// Start at the brand swatch and move only as far as the page contrast requires.
-			fillColor.setValueFor(element, () =>
-				headerPalette.colorContrast(
-					fillColor.getValueFor(page),
-					3,
-					headerPalette.closestIndexOf(headerPalette.source)
-				)
+			fillColor.setValueFor(
+				element,
+				(el) => headerPalette.getValueFor(el).source
 			);
 			return () => {
 				fillColor.deleteValueFor(element);

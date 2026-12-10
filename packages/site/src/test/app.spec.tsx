@@ -2,8 +2,9 @@ import * as React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
-	baseLayerLuminance,
-	StandardLuminance,
+	accentColor,
+	fillColor,
+	neutralForegroundRest,
 } from '@microsoft/fast-components';
 import { expect, it, vi } from 'vitest';
 import { App } from '../app';
@@ -28,11 +29,20 @@ it('follows the device theme live unless Settings explicitly selects light or da
 		});
 	};
 	const expectTheme = (scheme: 'light' | 'dark') => {
-		expect(document.documentElement.style.colorScheme).toBe(scheme);
-		expect(baseLayerLuminance.getValueFor(document.body)).toBe(
-			scheme === 'dark'
-				? StandardLuminance.DarkMode
-				: StandardLuminance.LightMode
+		expect(document.documentElement.dataset.theme).toBe(scheme);
+		const page = fillColor.getValueFor(document.body);
+		const header = screen.getByRole('banner');
+		expect(fillColor.getValueFor(header).toColorString()).toBe(
+			scheme === 'dark' ? '#252526' : '#243f43'
+		);
+		expect(
+			neutralForegroundRest.getValueFor(document.body).contrast(page)
+		).toBeGreaterThanOrEqual(4.5);
+		expect(accentColor.getValueFor(document.body).toColorString()).toBe(
+			scheme === 'dark' ? '#4fa6eb' : '#062d4d'
+		);
+		expect(page.toColorString()).toBe(
+			scheme === 'dark' ? '#1e1e1e' : '#ffffff'
 		);
 	};
 	window.history.replaceState(null, '', '/settings');
