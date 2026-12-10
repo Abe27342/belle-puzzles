@@ -13,6 +13,7 @@ import { store } from './store/store';
 import { setPostRedirectPath, getPostRedirectPath } from './redirect';
 import { isLoggedIn, readDiscordLogin } from './store/auth';
 import { createSolverClient, prepareSolverWorker } from './solvers/client';
+import { connectSolverFrame } from './solvers/solverFrame';
 
 vi.mock('./store/auth', async (importOriginal) => {
 	const auth = await importOriginal<typeof import('./store/auth')>();
@@ -26,6 +27,7 @@ vi.mock('./solvers/client', () => ({
 	createSolverClient: vi.fn(),
 	prepareSolverWorker: vi.fn(),
 }));
+vi.mock('./solvers/solverFrame', () => ({ connectSolverFrame: vi.fn() }));
 vi.mock('./components/puzzles/huntRoute', async () => ({
 	HuntRoute: (await import('react-router-dom')).Outlet,
 }));
@@ -53,6 +55,7 @@ vi.mock('./components', async () => {
 });
 
 const dispose = vi.fn();
+const prepareInFrame = vi.fn<typeof prepareSolverWorker>();
 beforeEach(() => {
 	vi.clearAllMocks();
 	vi.mocked(isLoggedIn).mockReturnValue(false);
@@ -61,6 +64,13 @@ beforeEach(() => {
 		start: createSolverClient,
 		dispose: vi.fn(),
 	}));
+	prepareInFrame.mockImplementation(() => ({
+		start: createSolverClient,
+		dispose: vi.fn(),
+	}));
+	vi.mocked(connectSolverFrame).mockResolvedValue({
+		prepare: prepareInFrame,
+	});
 	vi.mocked(createSolverClient).mockReturnValue({ next: vi.fn(), dispose });
 	window.history.replaceState(null, '', '/solvers/sudoku');
 });
@@ -137,7 +147,7 @@ async function renderSolverRoute() {
 	await screen.findByRole('heading', { name: 'Sudoku' }, { timeout: 5000 });
 	// The lazy-loaded heading can appear before the preload effect runs.
 	await waitFor(() => {
-		expect(prepareSolverWorker).toHaveBeenCalledTimes(1);
+		expect(prepareInFrame).toHaveBeenCalledTimes(1);
 	});
 	return view;
 }
@@ -146,22 +156,24 @@ it('loads solver routes without running authentication loaders', async () => {
 	await renderSolverRoute();
 	expect(readDiscordLogin).not.toHaveBeenCalled();
 	expect(createSolverClient).not.toHaveBeenCalled();
-	expect(prepareSolverWorker).toHaveBeenCalledTimes(1);
+	expect(connectSolverFrame).toHaveBeenCalledTimes(1);
+	expect(prepareSolverWorker).not.toHaveBeenCalled();
 });
 
 it('reuses an unused preloaded worker across puzzle types and hands it to the first solve', async () => {
 	const idle = { start: createSolverClient, dispose: vi.fn() };
-	vi.mocked(prepareSolverWorker).mockReturnValueOnce(idle);
+	prepareInFrame.mockReturnValueOnce(idle);
 	const view = await renderSolverRoute();
 	fireEvent.click(screen.getByRole('link', { name: 'Masyu' }));
 	await screen.findByRole('heading', { name: 'Masyu' });
-	expect(prepareSolverWorker).toHaveBeenCalledTimes(1);
+	expect(prepareInFrame).toHaveBeenCalledTimes(1);
+	expect(connectSolverFrame).toHaveBeenCalledTimes(1);
 	expect(idle.dispose).not.toHaveBeenCalled();
 	expect(createSolverClient).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
 	fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
 	expect(createSolverClient).toHaveBeenCalledTimes(1);
-	expect(prepareSolverWorker).toHaveBeenCalledTimes(1);
+	expect(prepareInFrame).toHaveBeenCalledTimes(1);
 	view.unmount();
 	expect(dispose).toHaveBeenCalledTimes(1);
 	expect(idle.dispose).not.toHaveBeenCalled();
@@ -169,7 +181,7 @@ it('reuses an unused preloaded worker across puzzle types and hands it to the fi
 
 it('disposes an unused preloaded worker when leaving solver routes', async () => {
 	const idle = { start: createSolverClient, dispose: vi.fn() };
-	vi.mocked(prepareSolverWorker).mockReturnValueOnce(idle);
+	prepareInFrame.mockReturnValueOnce(idle);
 	await renderSolverRoute();
 	fireEvent.click(screen.getByRole('link', { name: 'Home' }));
 	await screen.findByRole('heading', { name: 'Home page' });
@@ -177,7 +189,57 @@ it('disposes an unused preloaded worker when leaving solver routes', async () =>
 		expect(idle.dispose).toHaveBeenCalledTimes(1);
 	});
 	expect(createSolverClient).not.toHaveBeenCalled();
+	expect(vi.mocked(connectSolverFrame).mock.calls[0][0].aborted).toBe(true);
 });
+
+it('does not redirect after leaving during the capability probe', async () => {
+	let finish!: () => void;
+	vi.mocked(connectSolverFrame).mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finish = () => resolve(null);
+			})
+	);
+	render(
+		<Provider store={store}>
+			<Router />
+		</Provider>
+	);
+	await waitFor(() => expect(connectSolverFrame).toHaveBeenCalledOnce());
+	fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+	await screen.findByRole('heading', { name: 'Home page' });
+	await act(async () => finish());
+	expect(vi.mocked(connectSolverFrame).mock.calls[0][0].aborted).toBe(true);
+	expect(prepareInFrame).not.toHaveBeenCalled();
+	expect(window.location.pathname).toBe('/home');
+});
+
+it.each([true, false])(
+	'uses the fallback document without probing or redirecting again (isolated: %s)',
+	async (isolated) => {
+		window.history.replaceState(null, '', '/isolated/solvers/sudoku');
+		vi.stubGlobal('crossOriginIsolated', isolated);
+		try {
+			render(
+				<Provider store={store}>
+					<Router />
+				</Provider>
+			);
+			if (isolated) {
+				await screen.findByRole('heading', { name: 'Sudoku' });
+				expect(prepareSolverWorker).toHaveBeenCalledOnce();
+			} else {
+				expect(await screen.findByRole('alert')).toHaveTextContent(
+					'shared memory'
+				);
+				expect(prepareSolverWorker).not.toHaveBeenCalled();
+			}
+			expect(connectSolverFrame).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	}
+);
 
 it('changes puzzle types through the SPA and disposes the old session', async () => {
 	await renderSolverRoute();

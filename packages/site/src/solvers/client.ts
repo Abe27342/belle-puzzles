@@ -17,7 +17,7 @@ export interface PreparedSolverWorker {
 	dispose(): void;
 }
 
-export function prepareSolverWorker(): PreparedSolverWorker {
+export function prepareSolverWorker(onClose?: () => void): PreparedSolverWorker {
 	if (
 		!window.crossOriginIsolated ||
 		typeof SharedArrayBuffer === 'undefined'
@@ -27,6 +27,7 @@ export function prepareSolverWorker(): PreparedSolverWorker {
 		);
 	}
 	const worker = new Worker(bootstrapUrl);
+	let cleanupTimeout: number | undefined;
 	let ready = false;
 	let disposed = false;
 	let closed = false;
@@ -37,13 +38,18 @@ export function prepareSolverWorker(): PreparedSolverWorker {
 	let failure: unknown;
 	const send = (request: SolverRequest) => worker.postMessage(request);
 	const close = () => {
+		if (closed) return;
 		closed = true;
+		window.clearTimeout(cleanupTimeout);
 		worker.terminate();
+		onClose?.();
 	};
 	const dispose = () => {
 		if (disposed || closed) return;
 		disposed = true;
 		// Terminating only the parent worker can leave Emscripten threads alive.
+		// Prefer its acknowledgement, but don't retain a wedged worker forever.
+		cleanupTimeout = window.setTimeout(close, 5_000);
 		if (ready) send({ type: 'dispose' });
 	};
 	const failWhileIdle = (error: unknown) => {
@@ -122,13 +128,18 @@ export function prepareSolverWorker(): PreparedSolverWorker {
 		}
 		close();
 	};
-	worker.postMessage({
-		moduleUrl: new URL(moduleUrl, window.location.href).href,
-		z3AssetBase: new URL(
-			import.meta.env.VITE_Z3_ASSET_BASE,
-			window.location.href
-		).href,
-	});
+	try {
+		worker.postMessage({
+			moduleUrl: new URL(moduleUrl, window.location.href).href,
+			z3AssetBase: new URL(
+				import.meta.env.VITE_Z3_ASSET_BASE,
+				window.location.href
+			).href,
+		});
+	} catch (error) {
+		close();
+		throw error;
+	}
 	return {
 		start(type, text, callback) {
 			if (failed) throw failure;

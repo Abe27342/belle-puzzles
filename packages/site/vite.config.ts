@@ -1,4 +1,5 @@
 /// <reference types="vitest" />
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { isolationHeaders, solverAssets } from './solver-assets';
@@ -11,10 +12,16 @@ import type { Connect } from 'vite';
 
 const setPageHeaders: Connect.NextHandleFunction = (req, res, next) => {
 	const path = req.url?.split('?')[0];
-	if (path === '/solvers' || path?.startsWith('/solvers/')) {
+	if (
+		path === '/isolated/solvers' ||
+		path?.startsWith('/isolated/solvers/')
+	) {
 		for (const [name, value] of Object.entries(isolationHeaders)) {
 			res.setHeader(name, value);
 		}
+	} else if (path === '/solver-host.html') {
+		res.setHeader('Document-Isolation-Policy', 'isolate-and-require-corp');
+		res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
 	} else if (
 		path?.startsWith('/assets/bootstrap-') ||
 		path?.startsWith('/solver-assets/z3/') ||
@@ -33,6 +40,14 @@ export default defineConfig(({ command, isPreview }) => ({
 	mode: command === 'serve' && !isPreview ? 'local-postgres' : undefined,
 	build: {
 		sourcemap: true,
+		rollupOptions: {
+			input: {
+				main: fileURLToPath(new URL('./index.html', import.meta.url)),
+				solverHost: fileURLToPath(
+					new URL('./solver-host.html', import.meta.url)
+				),
+			},
+		},
 	},
 	worker: {
 		format: 'es',

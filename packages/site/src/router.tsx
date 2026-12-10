@@ -22,15 +22,15 @@ import { WorkspaceRoute } from './components/puzzles/workspace';
 import { HuntRoute } from './components/puzzles/huntRoute';
 import { Settings } from './components/settings';
 
-const SolverRoute = React.lazy(() =>
-	import('./solvers/solverPage').then(({ SolverRoute }) => ({
-		default: SolverRoute,
+const SolverEntry = React.lazy(() =>
+	import('./solvers/solverEntry').then(({ SolverEntry }) => ({
+		default: SolverEntry,
 	}))
 );
 
 const solverPage = (
 	<React.Suspense fallback={<SolverPageSkeleton />}>
-		<SolverRoute />
+		<SolverEntry />
 	</React.Suspense>
 );
 
@@ -60,9 +60,12 @@ export const Router: React.FC = () => {
 						/>
 					</Route>,
 					<Route element={<NavBar />}>
-						<Route path="/solvers" element={solverPage} />
 						<Route
-							path="/solvers/:puzzleType"
+							path="/solvers/:puzzleType?"
+							element={solverPage}
+						/>
+						<Route
+							path="/isolated/solvers/:puzzleType?"
 							element={solverPage}
 						/>
 						<Route path="/home" element={<Home />} />
