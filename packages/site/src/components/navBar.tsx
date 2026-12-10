@@ -1,6 +1,4 @@
 import * as React from 'react';
-import { fillColor, neutralPalette } from '@microsoft/fast-components';
-import { headerPalette } from '../fast/design';
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom';
 import { getDiscordUser, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
@@ -82,21 +80,6 @@ function SiteHeader({ onSolverPage }: { onSolverPage: boolean }) {
 		trigger,
 	} = useNavigationDisclosure<HTMLElement>();
 	const panelId = React.useId();
-	React.useLayoutEffect(
-		function applyHeaderSurface() {
-			const element = header.current!;
-			neutralPalette.setValueFor(element, headerPalette);
-			fillColor.setValueFor(
-				element,
-				(el) => headerPalette.getValueFor(el).source
-			);
-			return () => {
-				fillColor.deleteValueFor(element);
-				neutralPalette.deleteValueFor(element);
-			};
-		},
-		[header]
-	);
 	return (
 		<header className="site-header" ref={header}>
 			<Link

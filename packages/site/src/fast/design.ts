@@ -15,6 +15,22 @@ import {
 import * as unwrappedComponents from './unwrapped';
 import { DesignToken } from '@microsoft/fast-foundation';
 
+/*
+ * Other useful design tokens provided by @microsoft/fast-components:
+ * - Layout and type: baseHeightMultiplier, bodyFont, density, designUnit,
+ *   typeRampBaseFontSize, typeRampBaseLineHeight.
+ * - Fills: neutralFillRecipe, neutralFillRest, neutralFillHover, neutralFillActive,
+ *   neutralFillStealthRecipe, neutralFillStealthRest, neutralFillStealthHover,
+ *   neutralFillStealthActive.
+ * - Text, focus and borders: neutralForegroundRest, disabledOpacity,
+ *   focusStrokeOuter, focusStrokeWidth, strokeWidth.
+ * - Palettes: neutralPalette, accentPalette.
+ *
+ * Preview palettes and contrast: https://color.fast.design/
+ * FAST design system tutorial:
+ * https://github.com/microsoft/fast/blob/df9a22c9ffb2d97eeeb3e37ebd98a57b3f892144/examples/design-system-tutorial/src/main.ts
+ */
+
 function rgb(r: number, g: number, b: number) {
 	return SwatchRGB.create(r / 255, g / 255, b / 255);
 }
@@ -35,10 +51,15 @@ const palettes = {
 };
 const editorText = rgb(212, 212, 212);
 
-export const headerPalette = DesignToken.create<PaletteRGB>({
-	name: 'site-header-palette',
-	cssCustomPropertyName: null,
-}).withDefault(palettes.light.header);
+// The header is a distinct surface, not a scoped override of the page's fill.
+export const headerTokens = {
+	surface: DesignToken.create<SwatchRGB>('site-header-surface'),
+	foreground: DesignToken.create<SwatchRGB>('site-header-foreground'),
+	hover: DesignToken.create<SwatchRGB>('site-header-hover'),
+	active: DesignToken.create<SwatchRGB>('site-header-active'),
+	divider: DesignToken.create<SwatchRGB>('site-header-divider'),
+	focus: DesignToken.create<SwatchRGB>('site-header-focus'),
+};
 
 typeRampBaseFontSize.withDefault('16px');
 controlCornerRadius.withDefault(5);
@@ -48,7 +69,15 @@ export function applyColorScheme(scheme: keyof typeof palettes) {
 	baseLayerLuminance.withDefault(palette.base);
 	neutralColor.withDefault(palette.neutral);
 	accentColor.withDefault(palette.accent);
-	headerPalette.withDefault(palette.header);
+	const { header } = palette;
+	headerTokens.surface.withDefault(header.source);
+	headerTokens.foreground.withDefault(
+		scheme === 'dark' ? editorText : rgb(255, 255, 255)
+	);
+	headerTokens.hover.withDefault(header.colorContrast(header.source, 1.4));
+	headerTokens.active.withDefault(header.colorContrast(header.source, 1.8));
+	headerTokens.divider.withDefault(header.colorContrast(header.source, 1.6));
+	headerTokens.focus.withDefault(header.colorContrast(header.source, 7));
 	neutralForegroundRest.withDefault((el) =>
 		scheme === 'dark' &&
 		editorText.contrast(fillColor.getValueFor(el)) >= 4.5

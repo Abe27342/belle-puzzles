@@ -70,9 +70,9 @@ body {
 	box-sizing: border-box;
 	position: relative;
 	z-index: 5;
-	background: var(--fill-color);
-	border-block-end: 1px solid var(--neutral-stroke-divider-rest);
-	color: var(--neutral-foreground-rest);
+	background: var(--site-header-surface);
+	border-block-end: 1px solid var(--site-header-divider);
+	color: var(--site-header-foreground);
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -100,12 +100,12 @@ body {
 .site-header a:hover,
 .site-header button:hover,
 .site-header :is(a, button):focus-visible {
-	background: var(--neutral-fill-hover);
+	background: var(--site-header-hover);
 }
 
 .site-header a:active,
 .site-header button:active {
-	background: var(--neutral-fill-active);
+	background: var(--site-header-active);
 }
 
 .site-header a[aria-current='page'] {
@@ -116,7 +116,7 @@ body {
 
 .site-header :is(a, button):focus-visible {
 	outline: calc(var(--focus-stroke-width) * 1px) solid
-		var(--focus-stroke-outer);
+		var(--site-header-focus);
 	outline-offset: 1px;
 }
 
@@ -132,7 +132,7 @@ body {
 	position: absolute;
 	inset-inline: 0;
 	top: 100%;
-	background: var(--fill-color);
+	background: var(--site-header-surface);
 	padding: 0.25rem 0.75rem 0.5rem;
 	max-height: calc(100dvh - var(--header-height));
 	overflow-y: auto;
@@ -163,7 +163,7 @@ body {
 }
 
 .site-account-panel {
-	border-block-start: 1px solid var(--neutral-stroke-divider-rest);
+	border-block-start: 1px solid var(--site-header-divider);
 	overflow-wrap: anywhere;
 }
 
@@ -189,7 +189,7 @@ body {
 .site-account-panel dd {
 	margin: 0;
 	padding: 0.125rem 0.7rem 0.65rem;
-	border-block-end: 1px solid var(--neutral-stroke-divider-rest);
+	border-block-end: 1px solid var(--site-header-divider);
 }
 
 .site-account-panel > a {
@@ -243,8 +243,8 @@ body {
 		width: 18rem;
 		max-height: calc(100dvh - var(--header-height));
 		overflow-y: auto;
-		background: var(--fill-color);
-		border: 1px solid var(--neutral-stroke-divider-rest);
+		background: var(--site-header-surface);
+		border: 1px solid var(--site-header-divider);
 		border-radius: calc(var(--control-corner-radius) * 1px);
 	}
 
