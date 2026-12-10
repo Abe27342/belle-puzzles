@@ -8,9 +8,6 @@ logic puzzle solvers do not require sign-in.
 
 The public `/solvers/:puzzle` route provides a client-side logic puzzle solver
 powered by Z3. Puzzle input and solving stay in the browser.
-The canonical `/solvers` pages do not require top-level isolation. They can
-embed the same-origin `/solver-host.html`, which uses `Document-Isolation-Policy`.
-Only `/isolated/solvers` and its subroutes use COOP and COEP for top-level isolation.
 Solver input and output use a self-hosted copy of [Monaspace Neon Regular](https://github.com/githubnext/monaspace/tree/f31794b6e9e65698a062262e2f826f679dcb7070)
 to align grid symbols, with a system monospace fallback. The [font license](./public/fonts/monaspace/LICENSE.txt) ships alongside the webfont.
 
