@@ -2,7 +2,7 @@ import * as React from 'react';
 import './huntOverview.css';
 import { useParams } from 'react-router-dom';
 import { Anchor, Skeleton, TreeView, Card, Toolbar, Button } from '../../fast';
-import { useEditingUI } from './huntEditing';
+import { useHuntEditing } from './huntEditing';
 import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
 import { PuzzleTree, MostRecentlyUsed } from './huntTree';
@@ -19,15 +19,12 @@ export const Puzzles: React.FC = () => {
 		postgresModel,
 		navigationBlocked,
 	} = useHuntSession();
-	const canEdit = () => !!puzzlehunt && !postgresModel?.isPending;
-
 	const [sortByStatus, setSortByStatus] = React.useState(false);
 
 	const rounds = Array.from(puzzlehunt?.rounds ?? []);
 	rounds.sort((a, b) => a.name.localeCompare(b.name));
-	const { onContextMenu, ui } = useEditingUI(
+	const { onContextMenu, overlay } = useHuntEditing(
 		puzzlehunt,
-		canEdit,
 		postgresModel
 	);
 	return (
@@ -77,18 +74,14 @@ export const Puzzles: React.FC = () => {
 								</Button>
 							</Toolbar>
 							{rounds.length === 0 && <div>No puzzles yet!</div>}
-							<TreeView
-								className="puzzle-view"
-								onContextMenu={
-									canEdit() ? onContextMenu : undefined
-								}
-							>
+							<TreeView className="puzzle-view">
 								{!sortByStatus &&
 									rounds.map((round) => (
 										<PuzzleTree
 											puzzleObj={round}
 											key={round.id}
 											guildId={guildId}
+											onContextMenu={onContextMenu}
 										/>
 									))}
 								{/* The abstractions around MRU here are tech debt and should be revisited before doing much more */}
@@ -96,6 +89,7 @@ export const Puzzles: React.FC = () => {
 									<MostRecentlyUsed
 										puzzlehunt={puzzlehunt}
 										guildId={guildId}
+										onContextMenu={onContextMenu}
 									/>
 								)}
 							</TreeView>
@@ -103,7 +97,7 @@ export const Puzzles: React.FC = () => {
 					)}
 				</Card>
 			</div>
-			{ui}
+			{overlay}
 		</>
 	);
 };
