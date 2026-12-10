@@ -1,28 +1,21 @@
-import * as React from 'react';
 import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { Button } from '../../fast';
 
 export function HuntSaveStatus({
-	postgresModel,
+	model,
 	navigationBlocked,
 }: {
-	postgresModel: PuzzlehuntModel;
+	model: PuzzlehuntModel;
 	navigationBlocked?: boolean;
 }) {
-	const uncertain = postgresModel?.pendingChanges.some(
+	const uncertain = model.pendingChanges.some(
 		(change) => change.status === 'uncertain'
 	);
-	const failure = postgresModel?.failures.at(-1);
+	const failure = model.failures.at(-1);
 	return (
 		<>
-			{postgresModel.isPending && (
-				<p
-					role={
-						uncertain || navigationBlocked
-							? 'alert'
-							: 'status'
-					}
-				>
+			{model.isPending && (
+				<p role={uncertain || navigationBlocked ? 'alert' : 'status'}>
 					{uncertain
 						? 'You may have unsaved changes. Try again before leaving the page.'
 						: navigationBlocked
@@ -33,8 +26,8 @@ export function HuntSaveStatus({
 			{uncertain && (
 				<Button
 					onClick={() => {
-						// The model publishes the outcome for the status above and error below.
-						void postgresModel
+						// The model publishes retry failures to the alert below.
+						void model
 							.retryPending()
 							.catch((error) =>
 								console.warn(

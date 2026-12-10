@@ -1,134 +1,132 @@
 import * as React from 'react';
-import './huntOverview.css';
-import { useParams } from 'react-router-dom';
-import { Anchor, Skeleton, TreeView, Card, Toolbar, Button } from '../../fast';
+import type {
+	IPuzzlehunt,
+	PuzzlehuntView,
+} from '@belle-puzzles/puzzlehunt-model';
+import { Skeleton } from '../../fast';
+import { PuzzleFilter } from '../puzzleFilter';
 import { useHuntEditing } from './huntEditing';
-import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
-import { PuzzleTree, MostRecentlyUsed } from './huntTree';
-import loadingPuzzlehuntUrl from './assets/loading-puzzlehunt.svg';
-import libraLogoUrl from './assets/libralogo.png';
+import { HuntTree } from './huntTree';
+import type { HuntTreeView } from './huntTreeProjection';
+import { HuntSaveStatus } from './huntSaveStatus';
+import './huntOverview.css';
 
-export const Puzzles: React.FC = () => {
-	const { guildId } = useParams() as { guildId: string };
-	const {
-		puzzlehunt,
-		name,
-		googleFolderId,
-		loadError,
-		postgresModel,
-		navigationBlocked,
-	} = useHuntSession();
-	const [sortByStatus, setSortByStatus] = React.useState(false);
+export function Puzzles() {
+	const { puzzlehunt, loadError, postgresModel, navigationBlocked } =
+		useHuntSession();
+	return (
+		<main className="hunt-overview">
+			{loadError && <p role="alert">{loadError}</p>}
+			{!loadError && !puzzlehunt && <HuntOverviewSkeleton />}
+			{postgresModel && (
+				<HuntSaveStatus
+					model={postgresModel}
+					navigationBlocked={navigationBlocked}
+				/>
+			)}
+			{puzzlehunt && (
+				<HuntOverview
+					puzzlehunt={puzzlehunt}
+					snapshot={puzzlehunt.view}
+				/>
+			)}
+		</main>
+	);
+}
 
-	const rounds = Array.from(puzzlehunt?.rounds ?? []);
-	rounds.sort((a, b) => a.name.localeCompare(b.name));
+function HuntOverviewSkeleton() {
+	return (
+		<div role="status" aria-label="Loading puzzlehunt">
+			<div className="hunt-overview-skeleton" aria-hidden="true">
+				<div className="hunt-overview-heading">
+					<Skeleton className="hunt-skeleton-title" />
+				</div>
+				<Skeleton className="hunt-skeleton-filter" />
+				<Skeleton className="hunt-skeleton-round" />
+				<Skeleton className="hunt-skeleton-puzzle" />
+				<Skeleton className="hunt-skeleton-puzzle" />
+			</div>
+		</div>
+	);
+}
+
+function HuntOverview({
+	puzzlehunt,
+	snapshot,
+}: {
+	puzzlehunt: IPuzzlehunt;
+	snapshot: PuzzlehuntView;
+}) {
+	const { guildId } = puzzlehunt;
+	const { name, googleFolderId, postgresModel } = useHuntSession();
+	const [query, setQuery] = React.useState('');
+	const [view, setView] = React.useState<HuntTreeView>('tree');
 	const { onContextMenu, overlay } = useHuntEditing(
 		puzzlehunt,
 		postgresModel
 	);
+
 	return (
 		<>
-			<div id="puzzles" className="page-body">
-				<Card>
-					<img id="libralogo" src={libraLogoUrl} />
-					{!puzzlehunt && !loadError && <LoadingSkeleton />}
-					{loadError && <p role="alert">{loadError}</p>}
-					{postgresModel && (
-						<HuntSaveStatus
-							postgresModel={postgresModel}
-							navigationBlocked={navigationBlocked}
-						/>
-					)}
-					{puzzlehunt && (
-						<>
-							<h1>{name}</h1>
-							<p style={{ width: '50%' }}>
-								This page contains a tree view of all the
-								puzzles in this hunt along with links to
-								associated resources. You can create new rounds
-								or puzzles by right-clicking on the parent and
-								using the context menu.
-							</p>
-							<Toolbar>
-								<Anchor
-									href={`https://drive.google.com/drive/folders/${googleFolderId}`}
-									target="_blank"
-								>
-									Google Drive Puzzle Folder
-								</Anchor>
-								<Anchor
-									href={`discord://discord.com/channels/${guildId}`}
-									target="_blank"
-								>
-									Discord Server
-								</Anchor>
-								<Button
-									onClick={() => {
-										setSortByStatus((status) => !status);
-									}}
-								>
-									{sortByStatus
-										? 'Switch to tree view'
-										: 'Switch to most recent status change view'}
-								</Button>
-							</Toolbar>
-							{rounds.length === 0 && <div>No puzzles yet!</div>}
-							<TreeView className="puzzle-view">
-								{!sortByStatus &&
-									rounds.map((round) => (
-										<PuzzleTree
-											puzzleObj={round}
-											key={round.id}
-											guildId={guildId}
-											onContextMenu={onContextMenu}
-										/>
-									))}
-								{/* The abstractions around MRU here are tech debt and should be revisited before doing much more */}
-								{sortByStatus && (
-									<MostRecentlyUsed
-										puzzlehunt={puzzlehunt}
-										guildId={guildId}
-										onContextMenu={onContextMenu}
-									/>
-								)}
-							</TreeView>
-						</>
-					)}
-				</Card>
+			<header className="hunt-overview-heading">
+				<h1>{name}</h1>
+				<nav aria-label="Hunt resources">
+					<a
+						href={`https://drive.google.com/drive/folders/${googleFolderId}`}
+						target="_blank"
+						rel="noreferrer"
+					>
+						Google Drive Puzzle Folder
+					</a>
+					<a
+						href={`discord://discord.com/channels/${guildId}`}
+						target="_blank"
+						rel="noreferrer"
+					>
+						Discord Server
+					</a>
+				</nav>
+			</header>
+			<div className="hunt-overview-controls">
+				<PuzzleFilter
+					value={query}
+					onChange={setQuery}
+					shortcutEnabled={!overlay}
+				/>
+				<div
+					role="group"
+					aria-label="Puzzle view"
+					className="hunt-view-switch"
+				>
+					<button
+						type="button"
+						aria-pressed={view === 'tree'}
+						onClick={() => setView('tree')}
+					>
+						Round tree
+					</button>
+					<button
+						type="button"
+						aria-pressed={view === 'recent'}
+						onClick={() => setView('recent')}
+					>
+						Recent status changes
+					</button>
+				</div>
 			</div>
+			<p className="hunt-overview-help">
+				Right-click a round or puzzle for editing options.
+			</p>
+			<HuntTree
+				hunt={snapshot}
+				showPending={!!postgresModel}
+				guildId={guildId}
+				query={query}
+				view={view}
+				onContextMenu={onContextMenu}
+			/>
 			{overlay}
 		</>
 	);
-};
-
-const LoadingSkeleton: React.FC = () => {
-	const [visibility, setVisibility] = React.useState<'hidden' | undefined>(
-		'hidden'
-	);
-	React.useEffect(() => {
-		let isActive = true;
-		// Arbitrary timeout to prevent showing loading UI on fast networks / transitions.
-		// This also fixes an ugly flickering where the svg mask hasn't loaded yet.
-		setTimeout(() => {
-			if (isActive) {
-				setVisibility(undefined);
-			}
-		}, 750);
-		return () => {
-			isActive = false;
-		};
-	}, []);
-	return (
-		<Skeleton
-			className="card-pattern"
-			style={{
-				width: '600px',
-				height: '480px',
-				visibility,
-			}}
-			pattern={loadingPuzzlehuntUrl}
-			shimmer
-		/>
-	);
-};
+}

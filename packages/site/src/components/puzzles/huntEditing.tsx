@@ -79,7 +79,8 @@ export function useHuntEditing(
 	const overlay =
 		!editor || !puzzlehunt ? null : editor.kind === 'menu' ? (
 			<Menu
-				style={{ position: 'absolute', left: editor.x, top: editor.y }}
+				className="hunt-edit-menu"
+				style={{ left: editor.x, top: editor.y }}
 			>
 				<EditMenuItems
 					node={editor.node}

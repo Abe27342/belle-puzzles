@@ -1,0 +1,19 @@
+.puzzle-filter-heading {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	column-gap: 0.5rem;
+	margin-bottom: 0.5rem;
+}
+
+.puzzle-filter label {
+	font-weight: 600;
+}
+
+.puzzle-filter input {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0.5rem;
+	font: inherit;
+}

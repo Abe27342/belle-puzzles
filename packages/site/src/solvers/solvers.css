@@ -77,18 +77,11 @@
 	overflow-y: auto;
 }
 
-.solver-menu-search {
+.solver-menu .puzzle-filter {
 	position: sticky;
 	top: 0;
 	z-index: 1;
 	background: var(--solver-menu-surface);
-}
-
-.solver-menu input {
-	box-sizing: border-box;
-	width: 100%;
-	padding: 0.5rem;
-	font: inherit;
 }
 
 .solver-menu ul {
@@ -166,7 +159,8 @@
 	margin-top: 0;
 }
 
-.solver-area label {
+.solver-input label,
+.solver-output label {
 	display: block;
 	margin-bottom: 0.5rem;
 	font-weight: 600;
@@ -588,7 +582,7 @@
 		box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--neutral-foreground-rest) 18%, transparent);
 	}
 
-	.solver-menu-search {
+	.solver-menu .puzzle-filter {
 		padding-top: 1rem;
 	}
 
