@@ -14,6 +14,7 @@ import { SolutionView } from './solutionView';
 import { gridPrefix, SharePuzzle } from './sharePuzzle';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
+import { PuzzleFilter } from '../components/puzzleFilter';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import {
 	setSolutionFormat,
@@ -199,17 +200,11 @@ export function SolverNavigation() {
 				role={mobile ? 'dialog' : undefined}
 				aria-label={mobile ? 'Choose a puzzle' : undefined}
 			>
-				<div className="solver-menu-search">
-					<label htmlFor="puzzle-search">Search puzzles</label>
-					<input
-						ref={searchInput}
-						id="puzzle-search"
-						type="search"
-						value={search}
-						onChange={(event) => setSearch(event.target.value)}
-						placeholder="Puzzle name"
-					/>
-				</div>
+				<PuzzleFilter
+					inputRef={searchInput}
+					value={search}
+					onChange={setSearch}
+				/>
 				<nav aria-label="Puzzle solvers">
 					<ul>
 						{matches.map(([type, { name }]) => (
