@@ -1,8 +1,8 @@
-import { isButton, queuedControl } from '../interaction-dispatch.js';
+import { button, inHunt } from '../interaction-dispatch.js';
 
-export const toggleAll = queuedControl(isButton, {
-	name: 'toggleAll',
-	async execute({ allPuzzlesRoleId }, interaction) {
+export const toggleAll = button(
+	'toggleAll',
+	inHunt(async ({ allPuzzlesRoleId }, interaction) => {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -14,5 +14,6 @@ export const toggleAll = queuedControl(isButton, {
 			await member.roles.add(allPuzzlesRoleId);
 			await interaction.editReply('All channels are now visible.');
 		}
-	},
-});
+	}),
+	0
+);

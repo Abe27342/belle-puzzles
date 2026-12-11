@@ -3,12 +3,16 @@ import {
 	ComponentType,
 	InteractionType,
 	MessageFlags,
+	ModalSubmitInteraction,
+	StringSelectMenuInteraction,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
-	controlRoute,
-	isButton,
-	queuedControl,
+	button,
+	indexControls,
+	inHunt,
+	modalSubmit,
+	stringSelect,
 } from '../interaction-dispatch.js';
 import { usePostgresBotHunts } from './postgresBotHunt.js';
 
@@ -49,32 +53,28 @@ describe('registered Discord controls', () => {
 			release = resolve;
 		});
 		const order: string[] = [];
-		const queued = queuedControl(isButton, {
-			name: 'queued:',
-			async execute(_, button) {
-				order.push(button.customId);
-				if (button.customId === 'queued:first') await blocked;
-			},
-		});
-		const immediate = controlRoute(
-			'immediate',
-			isButton,
-			async (button) => {
-				await button.reply({
+		client.interactions = indexControls([
+			button(
+				'queued',
+				inHunt(async (_, _interaction, [step]) => {
+					order.push(step);
+					if (step === 'first') await blocked;
+				})
+			),
+			button('immediate', async (interaction) => {
+				await interaction.reply({
 					content: 'Ready',
 					flags: MessageFlags.Ephemeral,
 				});
-			}
-		);
-		client.interactions.set(queued.name, queued);
-		client.interactions.set(immediate.name, immediate);
+			}),
+		]);
 		const lookup = vi.spyOn(
 			client.puzzlehuntProvider,
 			'getActivePuzzlehunt'
 		);
 		try {
 			const first = press('queued:first');
-			await vi.waitFor(() => expect(order).toEqual(['queued:first']));
+			await vi.waitFor(() => expect(order).toEqual(['first']));
 			const second = press('queued:second');
 			const fast = press('immediate');
 			for (const { defer } of [first, second])
@@ -88,7 +88,112 @@ describe('registered Discord controls', () => {
 			release();
 			await client.ensurePendingWorkProcessed();
 		}
-		expect(order).toEqual(['queued:first', 'queued:second']);
+		expect(order).toEqual(['first', 'second']);
 		expect(lookup).toHaveBeenCalledTimes(2);
+	});
+
+	it('dispatches the same action name by kind and passes only the remaining ID segments', async () => {
+		const { client, discord } = await setup();
+		const hit = vi.fn();
+		client.interactions = indexControls([
+			button('pick', async (i, args) => {
+				hit('button', i.customId, args);
+			}),
+			stringSelect('pick', async (i, args) => {
+				hit('select', i.values, args);
+			}),
+			modalSubmit('pick', async (i, args) => {
+				hit('modal', i.fields.fields.size, args);
+			}),
+		]);
+		const common = {
+			guild_id: discord.getGuild().id,
+			entitlements: [] as const,
+			user: { id: '123' },
+			message: { id: '456', author: { id: client.user.id } },
+		};
+		client.emit(
+			'interactionCreate',
+			Reflect.construct(ButtonInteraction, [
+				client,
+				{
+					...common,
+					type: InteractionType.MessageComponent,
+					data: {
+						component_type: ComponentType.Button,
+						custom_id: 'pick',
+					},
+				},
+			])
+		);
+		client.emit(
+			'interactionCreate',
+			Reflect.construct(StringSelectMenuInteraction, [
+				client,
+				{
+					...common,
+					type: InteractionType.MessageComponent,
+					data: {
+						component_type: ComponentType.StringSelect,
+						custom_id: 'pick:token:select',
+						values: ['choice'],
+					},
+				},
+			])
+		);
+		client.emit(
+			'interactionCreate',
+			Reflect.construct(ModalSubmitInteraction, [
+				client,
+				{
+					...common,
+					type: InteractionType.ModalSubmit,
+					data: { custom_id: 'pick:hunt:puzzle', components: [] },
+				},
+			])
+		);
+		await client.ensurePendingWorkProcessed();
+		expect(hit.mock.calls).toEqual([
+			['button', 'pick', []],
+			['select', ['choice'], ['token', 'select']],
+			['modal', 0, ['hunt', 'puzzle']],
+		]);
+	});
+
+	it('rejects duplicate names within a kind at registration', () => {
+		const entry = button('pick', async () => {});
+		expect(() => indexControls([entry, entry])).toThrow(/duplicate.*pick/);
+	});
+
+	it('does not execute a legacy toggle with unexpected ID arguments', async () => {
+		const { client, discord } = await setup();
+		const malformed: ButtonInteraction = Reflect.construct(
+			ButtonInteraction,
+			[
+				client,
+				{
+					guild_id: discord.getGuild().id,
+					entitlements: [],
+					user: { id: '123' },
+					message: { id: '456', author: { id: client.user.id } },
+					type: InteractionType.MessageComponent,
+					data: {
+						component_type: ComponentType.Button,
+						custom_id: 'toggleAll:extra',
+					},
+				},
+			]
+		);
+		const reply = vi.spyOn(malformed, 'reply').mockResolvedValue(undefined);
+		const lookup = vi.spyOn(
+			client.puzzlehuntProvider,
+			'getActivePuzzlehunt'
+		);
+		client.emit('interactionCreate', malformed);
+		await client.ensurePendingWorkProcessed();
+		expect(reply).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ flags: MessageFlags.Ephemeral })
+		);
+		expect(lookup).not.toHaveBeenCalled();
 	});
 });

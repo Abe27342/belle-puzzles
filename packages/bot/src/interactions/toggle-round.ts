@@ -1,8 +1,8 @@
-import { isButton, queuedControl } from '../interaction-dispatch.js';
+import { button, inHunt } from '../interaction-dispatch.js';
 
-export const toggleRound = queuedControl(isButton, {
-	name: 'toggleRound',
-	async execute({ puzzlehunt }, interaction) {
+export const toggleRound = button(
+	'toggleRound',
+	inHunt(async ({ puzzlehunt }, interaction) => {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -23,5 +23,6 @@ export const toggleRound = queuedControl(isButton, {
 				'All puzzles in this round are now visible.'
 			);
 		}
-	},
-});
+	}),
+	0
+);

@@ -11,7 +11,7 @@ import {
 import * as commandsModule from './commands/index.js';
 import * as interactionsModule from './interactions/index.js';
 import type { Command } from './commands/types.js';
-import { dispatchInteraction, type ControlRoute } from './interaction-dispatch.js';
+import { dispatchInteraction, indexControls } from './interaction-dispatch.js';
 import {
 	getHuntContext,
 	HuntContextError,
@@ -37,7 +37,7 @@ export type AsyncWorkTypes = 'command' | 'channelUpdate' | 'startup';
  */
 export interface BelleBotClient extends Client<boolean> {
 	commands: Collection<string, Command>;
-	interactions: Collection<string, ControlRoute>;
+	interactions: ReturnType<typeof indexControls>;
 	puzzlehuntProvider: IPuzzlehuntProvider;
 	postgresHunt: PostgresHuntBackend;
 	getPostgresHuntForGuild(guildId: string): PostgresHuntBackend | undefined;
@@ -80,14 +80,6 @@ function getCommandsCollection(): Collection<string, Command> {
 		commands.set(commandImport.data.name, commandImport);
 	}
 	return commands;
-}
-
-function getInteractionsCollection(): Collection<string, ControlRoute> {
-	const interactions = new Collection<string, ControlRoute>();
-	for (const interactionImport of Object.values(interactionsModule)) {
-		interactions.set(interactionImport.name, interactionImport);
-	}
-	return interactions;
 }
 
 export interface ClientOptions {
@@ -143,7 +135,7 @@ export function createClient({
 		new Client({ intents: [GatewayIntentBits.Guilds] })) as BelleBotClient;
 	const onError = onErrorArg ?? surfaceError;
 	client.commands = getCommandsCollection();
-	client.interactions = getInteractionsCollection();
+	client.interactions = indexControls(Object.values(interactionsModule));
 	client.puzzlehuntProvider = puzzlehuntProvider;
 	const shouldProcessInteraction = guildRoute(allowList, blockList);
 	client.postgresHunt = postgresHunt;

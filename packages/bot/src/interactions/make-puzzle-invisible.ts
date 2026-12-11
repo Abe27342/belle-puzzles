@@ -1,9 +1,9 @@
-import { isStringSelect, queuedControl } from '../interaction-dispatch.js';
+import { stringSelect, inHunt } from '../interaction-dispatch.js';
 import { getAncestorRounds } from '../utils/index.js';
 
-export const makePuzzleInvisible = queuedControl(isStringSelect, {
-	name: 'makePuzzleInvisible',
-	async execute({ puzzlehunt }, interaction) {
+export const makePuzzleInvisible = stringSelect(
+	'makePuzzleInvisible',
+	inHunt(async ({ puzzlehunt }, interaction) => {
 		if (interaction.values.length === 0) {
 			await interaction.message.edit('');
 			await interaction.editReply('No channels selected.');
@@ -40,5 +40,6 @@ export const makePuzzleInvisible = queuedControl(isStringSelect, {
 				interaction.values.length !== 1 ? 's' : ''
 			}.`
 		);
-	},
-});
+	}),
+	0
+);

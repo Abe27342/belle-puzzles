@@ -1,8 +1,8 @@
-import { isStringSelect, queuedControl } from '../interaction-dispatch.js';
+import { stringSelect, inHunt } from '../interaction-dispatch.js';
 
-export const makePuzzleVisible = queuedControl(isStringSelect, {
-	name: 'makePuzzleVisible',
-	async execute({ puzzlehunt }, interaction) {
+export const makePuzzleVisible = stringSelect(
+	'makePuzzleVisible',
+	inHunt(async ({ puzzlehunt }, interaction) => {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -21,5 +21,6 @@ export const makePuzzleVisible = queuedControl(isStringSelect, {
 				interaction.values.length !== 1 ? 's' : ''
 			}.`
 		);
-	},
-});
+	}),
+	0
+);

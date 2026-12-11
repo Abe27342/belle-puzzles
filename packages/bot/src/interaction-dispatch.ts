@@ -2,6 +2,7 @@ import {
 	MessageFlags,
 	type Interaction,
 	type ButtonInteraction,
+	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from 'discord.js';
 import type { BelleBotClient } from './client.js';
@@ -10,11 +11,14 @@ import {
 	type PuzzlehuntContext,
 } from './puzzlehunt-context.js';
 
-type Control = Extract<Interaction, { customId: string }>;
+type Control =
+	| ButtonInteraction
+	| StringSelectMenuInteraction
+	| ModalSubmitInteraction;
 type HuntAction = (context: PuzzlehuntContext) => Promise<void>;
 type Enqueue = (run: () => Promise<void>) => Promise<void>;
 
-interface ControlWork {
+export interface ControlWork {
 	/** Defer privately (or use the supplied acknowledgement), then load the hunt inside the guild queue. */
 	withHunt(
 		run: HuntAction,
@@ -24,44 +28,82 @@ interface ControlWork {
 	loadHunt(): Promise<PuzzlehuntContext | undefined>;
 }
 
-export interface ControlRoute {
+type Handler<I extends Control> = (
+	interaction: I,
+	args: readonly string[],
+	work: ControlWork
+) => Promise<void>;
+
+interface Action<I extends Control> {
 	name: string;
-	dispatch(interaction: Control, work: ControlWork): Promise<void>;
+	run: Handler<I>;
+	argCount?: number;
 }
 
-/** Bare names match exactly; a name ending in ':' owns that custom-ID namespace. */
-export function controlRoute<I extends Control>(
+export function button(
 	name: string,
-	accepts: (interaction: Control) => interaction is I,
-	run: (interaction: I, work: ControlWork) => Promise<void>
-): ControlRoute {
+	run: Handler<ButtonInteraction>,
+	argCount?: number
+) {
+	return { kind: 'button' as const, name, run, argCount };
+}
+export function stringSelect(
+	name: string,
+	run: Handler<StringSelectMenuInteraction>,
+	argCount?: number
+) {
+	return { kind: 'stringSelect' as const, name, run, argCount };
+}
+export function modalSubmit(
+	name: string,
+	run: Handler<ModalSubmitInteraction>,
+	argCount?: number
+) {
+	return { kind: 'modalSubmit' as const, name, run, argCount };
+}
+
+type Registration = ReturnType<
+	typeof button | typeof stringSelect | typeof modalSubmit
+>;
+
+export function indexControls(registrations: readonly Registration[]) {
+	function byName<I extends Control>(actions: Action<I>[]) {
+		const map = new Map<string, Action<I>>();
+		for (const action of actions) {
+			if (
+				!action.name ||
+				action.name.includes(':') ||
+				map.has(action.name)
+			)
+				throw new Error(
+					`Invalid or duplicate Discord action name: ${action.name}`
+				);
+			map.set(action.name, action);
+		}
+		return map;
+	}
 	return {
-		name,
-		async dispatch(interaction, work) {
-			if (accepts(interaction)) await run(interaction, work);
-			else
-				await interaction.reply({
-					content: 'This control is not valid for this interaction.',
-					flags: MessageFlags.Ephemeral,
-				});
-		},
+		buttons: byName<ButtonInteraction>(
+			registrations.filter((r) => r.kind === 'button')
+		),
+		selects: byName<StringSelectMenuInteraction>(
+			registrations.filter((r) => r.kind === 'stringSelect')
+		),
+		modals: byName<ModalSubmitInteraction>(
+			registrations.filter((r) => r.kind === 'modalSubmit')
+		),
 	};
 }
 
-export const isButton = (i: Control): i is ButtonInteraction => i.isButton();
-export const isStringSelect = (i: Control): i is StringSelectMenuInteraction =>
-	i.isStringSelectMenu();
-
-export function queuedControl<I extends Control>(
-	accepts: (interaction: Control) => interaction is I,
-	handler: {
-		name: string;
-		execute(context: PuzzlehuntContext, interaction: I): Promise<void>;
-	}
-) {
-	return controlRoute(handler.name, accepts, (interaction, work) =>
-		work.withHunt((context) => handler.execute(context, interaction))
-	);
+export function inHunt<I extends Control>(
+	run: (
+		context: PuzzlehuntContext,
+		interaction: I,
+		args: readonly string[]
+	) => Promise<void>
+): Handler<I> {
+	return (interaction, args, work) =>
+		work.withHunt((context) => run(context, interaction, args));
 }
 
 export async function dispatchInteraction(
@@ -91,6 +133,22 @@ export async function dispatchInteraction(
 			});
 		},
 	};
+	async function dispatch<I extends Control>(
+		control: I,
+		actions: ReadonlyMap<string, Action<I>>
+	) {
+		const [name, ...args] = control.customId.split(':');
+		const action = actions.get(name);
+		if (!action) return defer();
+		if (action.argCount !== undefined && action.argCount !== args.length) {
+			await control.reply({
+				content: 'This control has invalid arguments.',
+				flags: MessageFlags.Ephemeral,
+			});
+			return;
+		}
+		await action.run(control, args, work);
+	}
 	if (interaction.isChatInputCommand()) {
 		const command = client.commands.get(interaction.commandName);
 		if (command) {
@@ -101,17 +159,12 @@ export async function dispatchInteraction(
 			await defer();
 			return enqueue(() => command.execute(undefined, interaction));
 		}
-	} else if (
-		interaction.isMessageComponent() ||
-		interaction.isModalSubmit()
-	) {
-		const id = interaction.customId;
-		const colon = id.indexOf(':');
-		const route = client.interactions.get(
-			colon < 0 ? id : id.slice(0, colon + 1)
-		);
-		if (route) return route.dispatch(interaction, work);
-	}
+	} else if (interaction.isButton())
+		return dispatch(interaction, client.interactions.buttons);
+	else if (interaction.isStringSelectMenu())
+		return dispatch(interaction, client.interactions.selects);
+	else if (interaction.isModalSubmit())
+		return dispatch(interaction, client.interactions.modals);
 	// Keep the existing acknowledgement for unregistered interactions.
 	await defer();
 }
