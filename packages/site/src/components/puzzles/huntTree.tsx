@@ -100,14 +100,15 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 			}}
 			onKeyDownCapture={(event) => {
 				if (
-					event.key !== 'Enter' ||
-					event.target !== event.currentTarget
-				)
-					return;
-				event.preventDefault();
-				row.current
-					.querySelector<HTMLElement>('.hunt-tree-name')
-					?.click();
+					event.key === 'Enter' &&
+					event.target === event.currentTarget
+				) {
+					// Make 'Enter' on a focused tree item behave as if the user clicked it.
+					event.preventDefault();
+					row.current
+						.querySelector<HTMLElement>('.hunt-tree-name')
+						?.click();
+				}
 			}}
 		>
 			<div
