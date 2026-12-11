@@ -41,11 +41,14 @@ describe('Resource provisioning', () => {
 		const second = puzzlehunt.addRound('Second', '');
 		const third = puzzlehunt.addRound('Third', '');
 		const moved = puzzlehunt.addRound('Moved', '', first);
-		const descendant = puzzlehunt.addPuzzle('Descendant', '', moved);
+		const nested = puzzlehunt.addRound('Nested', '', moved);
+		const descendant = puzzlehunt.addPuzzle('Descendant', '', nested);
+		const incoming = puzzlehunt.addPuzzle('Incoming', '', first);
 		const removed = puzzlehunt.addPuzzle('Removed', '', third);
 		await puzzlehunt.flush();
 		const before = puzzlehunt.view;
 		puzzlehunt.move(moved, second);
+		puzzlehunt.move(incoming, nested);
 		puzzlehunt.delete(removed);
 		await puzzlehunt.flush();
 		const work = calculateChangeWork(
@@ -53,10 +56,10 @@ describe('Resource provisioning', () => {
 		);
 
 		expect(new Set(work.channelsToSync.map((node) => node.id))).toEqual(
-			new Set([moved.id, first.id, second.id, third.id])
+			new Set([moved.id, first.id, second.id, third.id, incoming.id, nested.id])
 		);
 		expect(new Set(work.rolesToSync.map((node) => node.id))).toEqual(
-			new Set([moved.id, descendant.id])
+			new Set([moved.id, nested.id, descendant.id, incoming.id])
 		);
 	});
 
