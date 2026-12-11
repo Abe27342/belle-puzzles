@@ -48,6 +48,10 @@
 	margin: 0;
 }
 
+.puzzle-switcher .hunt-tree-row {
+	align-self: stretch;
+}
+
 .puzzle-switcher [aria-current='page'] {
 	text-decoration-thickness: 0.15em;
 }
