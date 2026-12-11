@@ -335,14 +335,22 @@ describe('Resource provisioning', () => {
 		}
 	});
 
-	it('updates moved rounds and all descendant permissions using current ancestry', async () => {
-		const { context, serverState, sync } = await createContext();
+	it('updates descendant permissions and pins after a round move without renaming the puzzle channel', async () => {
+		const { context, serverState, guild, sync } = await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
 		const destination = puzzlehunt.addRound('Destination', '');
 		const moved = puzzlehunt.addRound('Moved', '', root);
-		const puzzle = puzzlehunt.addPuzzle('Puzzle', '', moved);
+		const puzzle = puzzlehunt.addPuzzle('Hidden Cipher', '', moved);
 		await sync();
+		const channelId = puzzlehunt.getPuzzle(puzzle.id).discord.channelId;
+		expect(serverState.findChannelBy('id', channelId).name).toBe(
+			'hidden-cipher'
+		);
+		expect(pinnedCard(serverState, channelId)).toContain('Root');
+
+		const patch = vi.spyOn(guild.client.rest, 'patch');
+		patch.mockClear();
 		puzzlehunt.move(moved, destination);
 		await sync();
 
@@ -358,12 +366,15 @@ describe('Resource provisioning', () => {
 			);
 			expect(permissionRoles).not.toContain(currentRoot.discord.roleId);
 		}
-		const puzzlePin = pinnedCard(
-			serverState,
-			puzzlehunt.getPuzzle(puzzle.id).discord.channelId
-		);
+		const puzzlePin = pinnedCard(serverState, channelId);
 		expect(puzzlePin).toContain('Destination');
 		expect(puzzlePin).not.toContain('Root');
+		expect(patch).not.toHaveBeenCalledWith(
+			Routes.channel(channelId),
+			expect.objectContaining({
+				body: expect.objectContaining({ name: expect.any(String) }),
+			})
+		);
 	});
 
 	it('upgrades a classic pin in place and leaves an equivalent V2 card alone', async () => {
