@@ -6,6 +6,7 @@ import { useHuntEditing } from './huntEditing';
 import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
 import { httpsUrl } from './httpsUrl';
+import { useWorkspaceFavicon } from './useWorkspaceFavicon';
 import { PuzzleSwitcher } from './puzzleSwitcher';
 import { WorkspaceIcon } from './workspaceIcon';
 import { WorkspaceMore } from './workspaceMore';
@@ -13,6 +14,7 @@ import { WorkspacePullDown } from './workspacePullDown';
 import './workspace.css';
 
 export function WorkspaceRoute() {
+	useWorkspaceFavicon();
 	const { guildId, puzzleId } = useParams();
 	const { puzzlehunt, loadError } = useHuntSession();
 	const huntPath = `/hunt/${encodeURIComponent(guildId)}`;
