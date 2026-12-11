@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 import { Command } from './types.js';
+import { puzzleForChannel, savePuzzleAnswer } from './puzzle-write.js';
 
 const ANSWER_ARG = 'answer';
 
@@ -28,22 +29,17 @@ export const solve: Command = {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 		}
 
-		const matchingPuzzles = Array.from(puzzlehunt.puzzles).filter(
-			(puzzle) => puzzle.discord?.channelId === interaction.channelId
-		);
-
-		if (matchingPuzzles.length === 0) {
+		const puzzle = puzzleForChannel(puzzlehunt, interaction.channelId);
+		if (!puzzle) {
 			await interaction.editReply(
 				'No puzzle is associated with this channel!'
 			);
 			return;
 		}
 
-		let [puzzle] = matchingPuzzles;
 		const answer = interaction.options.getString(ANSWER_ARG);
-		puzzlehunt.solve(puzzle.id, answer);
-		await puzzlehunt.flush();
-
-		await interaction.editReply(`Puzzle solved with "${answer}".`);
+		await interaction.editReply(
+			await savePuzzleAnswer(puzzlehunt, puzzle, answer)
+		);
 	},
 };
