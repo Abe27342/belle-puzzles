@@ -1,10 +1,12 @@
 import * as React from 'react';
 import type { IPuzzlehunt, Puzzle } from '@belle-puzzles/puzzlehunt-model';
 import { Link, useParams } from 'react-router-dom';
+import { useDocumentTitle } from '../../useDocumentTitle';
 import { useHuntEditing } from './huntEditing';
 import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
 import { httpsUrl } from './httpsUrl';
+import { useWorkspaceFavicon } from './useWorkspaceFavicon';
 import { PuzzleSwitcher } from './puzzleSwitcher';
 import { WorkspaceIcon } from './workspaceIcon';
 import { WorkspaceMore } from './workspaceMore';
@@ -12,6 +14,7 @@ import { WorkspacePullDown } from './workspacePullDown';
 import './workspace.css';
 
 export function WorkspaceRoute() {
+	useWorkspaceFavicon();
 	const { guildId, puzzleId } = useParams();
 	const { puzzlehunt, loadError } = useHuntSession();
 	const huntPath = `/hunt/${encodeURIComponent(guildId)}`;
@@ -50,6 +53,7 @@ function Workspace({
 	guildId: string;
 }) {
 	const { postgresModel, navigationBlocked } = useHuntSession();
+	useDocumentTitle(puzzle.name);
 	const { openSolve, overlay, canEdit } = useHuntEditing(
 		hunt,
 		hunt.view,

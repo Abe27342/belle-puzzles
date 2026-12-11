@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
+import siteHtml from '../../../index.html?raw';
 import { WorkspaceRoute } from './workspace';
 
 vi.mock('./huntSession', () => ({
@@ -46,6 +47,30 @@ function open(id: string) {
 		</MemoryRouter>
 	);
 }
+
+it('swaps both tab icons on a workspace and restores the original icons on exit', () => {
+	const head = new DOMParser().parseFromString(siteHtml, 'text/html').head;
+	const links = [
+		...head.querySelectorAll<HTMLLinkElement>('link[rel$="icon"]'),
+	];
+	const tabs = links.filter((link) => link.rel === 'icon');
+	document.head.append(...links);
+	const originals = links.map((link) => link.href);
+	try {
+		const page = open('b'); // A workspace does not need a provisioned sheet.
+		expect(tabs.map((link) => new URL(link.href).pathname)).toEqual([
+			'/workspace-favicon-32x32.png',
+			'/workspace-favicon-16x16.png',
+		]);
+		links.forEach((link, index) => {
+			if (link.rel !== 'icon') expect(link.href).toBe(originals[index]);
+		});
+		page.unmount();
+		expect(links.map((link) => link.href)).toEqual(originals);
+	} finally {
+		links.forEach((link) => link.remove());
+	}
+});
 
 it('keeps the sheet mounted while showing and dismissing its controls', async () => {
 	const user = userEvent.setup();

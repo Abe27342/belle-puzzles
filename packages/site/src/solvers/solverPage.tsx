@@ -241,9 +241,7 @@ export function SolverRoute({
 	const { hash } = useLocation();
 	React.useEffect(preparePenpaRenderer, []);
 	const { puzzleType: puzzleRouteParam } = useParams();
-	const puzzleType = puzzleRouteParam
-		? puzzleTypeFromRouteParam(puzzleRouteParam)
-		: undefined;
+	const puzzleType = puzzleTypeFromRouteParam(puzzleRouteParam);
 	const [text, setText] = React.useState('');
 	const prepared = React.useRef<PreparedSolverWorker>();
 	const stopPreparing = React.useCallback(() => {

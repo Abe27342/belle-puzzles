@@ -1008,6 +1008,15 @@ describe('Live website and settlement', () => {
 			'src',
 			'https://docs.google.com/spreadsheets/d/team-sheet/edit'
 		);
+		expect(document.title).toBe('Puzzle | Belle Puzzles');
+		await act(async () => {
+			service.commit({
+				commandId: id(11),
+				command: { type: 'set-property', nodeId: puzzleId, property: 'name', value: 'Hidden Cipher' },
+			});
+			service.notify();
+		});
+		await waitFor(() => expect(document.title).toBe('Hidden Cipher | Belle Puzzles'));
 		fireEvent.click(screen.getByLabelText('Belle workspace controls'));
 		expect(
 			screen.getByRole('link', { name: 'Back to hunt' })
@@ -1018,6 +1027,7 @@ describe('Live website and settlement', () => {
 		const service = backend();
 		openPage(store, `/hunt/${guildId}`);
 		const link = await screen.findByRole('link', { name: 'Puzzle' });
+		expect(document.title).toBe('HTTP Hunt | Belle Puzzles');
 		const { streams } = service;
 		await waitFor(() => expect(streams()).toHaveLength(1));
 		const { headers, signal } = streams()[0][1];
@@ -1047,6 +1057,7 @@ describe('Live website and settlement', () => {
 		await screen.findByText('Answer: BINGO');
 		fireEvent.click(screen.getByRole('link', { name: 'Back to hunt' }));
 		await screen.findByText('Answer: BINGO');
+		expect(document.title).toBe('HTTP Hunt | Belle Puzzles');
 		expect(
 			screen.queryByRole('button', { name: /refresh/i })
 		).not.toBeInTheDocument();
@@ -1054,6 +1065,7 @@ describe('Live website and settlement', () => {
 		expect(signal.aborted).toBe(false);
 		fireEvent.click(screen.getByRole('link', { name: 'Home', hidden: true }));
 		await screen.findByText('Install on Discord');
+		expect(document.title).toBe('Belle Puzzles');
 		expect(signal.aborted).toBe(true);
 	});
 
@@ -1095,6 +1107,7 @@ describe('Live website and settlement', () => {
 		expect(await screen.findByTitle('Hidden Cipher spreadsheet')).toHaveAttribute(
 			'src', 'https://docs.google.com/spreadsheets/d/cipher-sheet/edit'
 		);
+		expect(document.title).toBe('Hidden Cipher | Belle Puzzles');
 		expect(screen.queryByRole('dialog')).toBeNull();
 		// The host shortcut must still work with the new sheet's toolbar collapsed.
 		const handle = screen.getByLabelText('Belle workspace controls');
