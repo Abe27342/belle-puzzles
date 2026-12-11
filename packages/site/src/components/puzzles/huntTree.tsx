@@ -87,8 +87,7 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 		<TreeItem
 			id={`${type}-obj-${id}`}
 			onContextMenu={(event) => {
-				if (!menus?.canEdit || (event.target as Element).closest('a'))
-					return;
+				if (!menus?.canEdit) return;
 				event.preventDefault();
 				event.stopPropagation();
 				const trigger = event.currentTarget;

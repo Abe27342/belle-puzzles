@@ -194,10 +194,12 @@ it('shows only the name, status and actions trigger, targeting the same node in 
 	expect(screen.getByText('Answer: BEES')).toBeInTheDocument();
 	expect(screen.queryByText(/Working/)).toBeNull();
 	expect(screen.getByText(/Status: "Need help"/)).toBeInTheDocument();
-	expect(fireEvent.contextMenu(screen.getByText('Cipher'))).toBe(true);
+	const title = screen.getByRole('link', { name: 'Cipher' });
+	expect(fireEvent.contextMenu(title)).toBe(false);
 	fireEvent.click(screen.getByRole('button', { name: 'Actions for Cipher' }));
 	expect(edit.mock.calls.map(([node]) => node.id)).toEqual([
 		inner.id,
+		cipher.id,
 		cipher.id,
 	]);
 });

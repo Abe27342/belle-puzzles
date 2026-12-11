@@ -1230,11 +1230,8 @@ describe('Live website and settlement', () => {
 				screen.getByRole('button', { name: 'Recent status changes' })
 			);
 		}
-		expect(fireEvent.contextMenu(screen.getByText('Puzzle'))).toBe(
-			true
-		);
-		expect(screen.queryByText('Change name')).not.toBeInTheDocument();
-		fireEvent.contextMenu(screen.getByText('Puzzle').closest('.hunt-tree-row'));
+		const title = screen.getByRole('link', { name: 'Puzzle' });
+		expect(fireEvent.contextMenu(title)).toBe(false);
 		expect(screen.queryByText('Back')).not.toBeInTheDocument();
 		expect(screen.queryByText('Add a round')).not.toBeInTheDocument();
 		fireEvent.click(screen.getByText('Change name'));
