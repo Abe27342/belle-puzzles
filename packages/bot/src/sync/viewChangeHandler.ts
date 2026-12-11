@@ -1,6 +1,8 @@
 import type {
 	PuzzlehuntChangeEvent,
 	DocumentNode,
+	Puzzle,
+	Round,
 } from '@belle-puzzles/puzzlehunt-model';
 
 /** Existing nodes affected by changes between two committed views. */
@@ -14,7 +16,7 @@ export function calculateChangeWork({
 	after,
 	changes,
 }: PuzzlehuntChangeEvent): PuzzlehuntSyncWork {
-	const nodes = new Map<string, DocumentNode>(
+	const nodes = new Map<string, Puzzle | Round>(
 		[...after.rounds, ...after.puzzles].map((node) => [node.id, node])
 	);
 	const channelsToSync = new Set<string>(/* document node id_s */);
@@ -25,11 +27,12 @@ export function calculateChangeWork({
 		}
 	};
 
-	const refreshRoles = (node: DocumentNode) => {
-		rolesToSync.add(node.id);
-		for (const child of after.rounds.find((round) => round.id === node.id)
-			?.children ?? []) {
-			refreshRoles(child);
+	const refreshRoles = (id: string) => {
+		if (rolesToSync.has(id)) return;
+		rolesToSync.add(id);
+		const node = nodes.get(id);
+		if (node?.type === 'round') {
+			for (const child of node.children) refreshRoles(child.id);
 		}
 	};
 
@@ -47,7 +50,7 @@ export function calculateChangeWork({
 				change.before.parentId !== change.after.parentId ||
 				change.before.discord?.roleId !== change.after.discord?.roleId
 			) {
-				refreshRoles(change.after);
+				refreshRoles(change.after.id);
 			}
 			if (
 				change.before.discord?.indexChannelId !==
