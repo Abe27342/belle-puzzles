@@ -130,7 +130,8 @@
 	gap: var(--space-1) var(--space-3);
 	min-width: 0;
 	flex: 1;
-	padding-block: var(--space-1);
+	padding: var(--space-1);
+	border-inline-start: var(--space-1) solid transparent;
 }
 
 .hunt-tree-name {
@@ -141,7 +142,7 @@
 
 .hunt-tree-row[data-search-active] {
 	background: var(--neutral-fill-hover, Highlight);
-	box-shadow: inset var(--space-1) 0 var(--accent-foreground-rest, currentColor);
+	border-inline-start-color: var(--accent-foreground-rest, currentColor);
 }
 
 @media (forced-colors: active) {
