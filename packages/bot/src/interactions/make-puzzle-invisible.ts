@@ -1,4 +1,4 @@
-import { stringSelect, inHunt } from '../interaction-dispatch.js';
+import { stringSelect, inHunt } from '../interaction-registrations.js';
 import { getAncestorRounds } from '../utils/index.js';
 
 export const makePuzzleInvisible = stringSelect(

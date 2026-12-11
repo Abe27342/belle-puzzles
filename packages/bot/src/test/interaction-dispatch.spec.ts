@@ -7,13 +7,13 @@ import {
 	StringSelectMenuInteraction,
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
+import { indexControls } from '../interaction-dispatch.js';
 import {
 	button,
-	indexControls,
 	inHunt,
 	modalSubmit,
 	stringSelect,
-} from '../interaction-dispatch.js';
+} from '../interaction-registrations.js';
 import { usePostgresBotHunts } from './postgresBotHunt.js';
 
 describe('registered Discord controls', () => {

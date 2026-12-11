@@ -1,4 +1,4 @@
-import { button, inHunt } from '../interaction-dispatch.js';
+import { button, inHunt } from '../interaction-registrations.js';
 
 export const toggleRound = button(
 	'toggleRound',

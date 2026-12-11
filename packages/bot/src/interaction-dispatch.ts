@@ -6,65 +6,16 @@ import {
 	type StringSelectMenuInteraction,
 } from 'discord.js';
 import type { BelleBotClient } from './client.js';
-import {
-	getHuntContext,
-	type PuzzlehuntContext,
-} from './puzzlehunt-context.js';
+import type {
+	Action,
+	Control,
+	ControlWork,
+	Registration,
+} from './interaction-registrations.js';
+import { getHuntContext } from './puzzlehunt-context.js';
 
-type Control =
-	| ButtonInteraction
-	| StringSelectMenuInteraction
-	| ModalSubmitInteraction;
-type HuntAction = (context: PuzzlehuntContext) => Promise<void>;
+/** Schedule work on the originating guild's queue and resolve when it finishes. */
 type Enqueue = (run: () => Promise<void>) => Promise<void>;
-
-export interface ControlWork {
-	/** Defer privately (or use the supplied acknowledgement), then load the hunt inside the guild queue. */
-	withHunt(
-		run: HuntAction,
-		acknowledge?: () => Promise<unknown>
-	): Promise<void>;
-	/** An initial response such as a modal may need to decide how to acknowledge for itself. */
-	loadHunt(): Promise<PuzzlehuntContext | undefined>;
-}
-
-type Handler<I extends Control> = (
-	interaction: I,
-	args: readonly string[],
-	work: ControlWork
-) => Promise<void>;
-
-interface Action<I extends Control> {
-	name: string;
-	run: Handler<I>;
-	argCount?: number;
-}
-
-export function button(
-	name: string,
-	run: Handler<ButtonInteraction>,
-	argCount?: number
-) {
-	return { kind: 'button' as const, name, run, argCount };
-}
-export function stringSelect(
-	name: string,
-	run: Handler<StringSelectMenuInteraction>,
-	argCount?: number
-) {
-	return { kind: 'stringSelect' as const, name, run, argCount };
-}
-export function modalSubmit(
-	name: string,
-	run: Handler<ModalSubmitInteraction>,
-	argCount?: number
-) {
-	return { kind: 'modalSubmit' as const, name, run, argCount };
-}
-
-type Registration = ReturnType<
-	typeof button | typeof stringSelect | typeof modalSubmit
->;
 
 export function indexControls(registrations: readonly Registration[]) {
 	function byName<I extends Control>(actions: Action<I>[]) {
@@ -93,17 +44,6 @@ export function indexControls(registrations: readonly Registration[]) {
 			registrations.filter((r) => r.kind === 'modalSubmit')
 		),
 	};
-}
-
-export function inHunt<I extends Control>(
-	run: (
-		context: PuzzlehuntContext,
-		interaction: I,
-		args: readonly string[]
-	) => Promise<void>
-): Handler<I> {
-	return (interaction, args, work) =>
-		work.withHunt((context) => run(context, interaction, args));
 }
 
 export async function dispatchInteraction(
