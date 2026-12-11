@@ -6,6 +6,7 @@ import {
 } from 'discord.js';
 import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 import { Command } from './types.js';
+import { puzzleForChannel, savePuzzleStatus } from './puzzle-write.js';
 
 const STATUS_ARG = 'status';
 
@@ -29,27 +30,17 @@ export const updateStatus: Command = {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 		}
 
-		const matchingPuzzles = Array.from(puzzlehunt.puzzles).filter(
-			(puzzle) => puzzle.discord?.channelId === interaction.channelId
-		);
-
-		if (matchingPuzzles.length === 0) {
+		const puzzle = puzzleForChannel(puzzlehunt, interaction.channelId);
+		if (!puzzle) {
 			await interaction.editReply(
 				'No puzzle is associated with this channel!'
 			);
 			return;
 		}
 
-		let [puzzle] = matchingPuzzles;
 		const status = interaction.options.getString(STATUS_ARG);
-		if (!!status) {
-			puzzlehunt.updateStatus(puzzle, status);
-		} else {
-			puzzlehunt.clearStatus(puzzle);
-		}
-
-		await puzzlehunt.flush();
-
-		await interaction.editReply('Puzzle status updated.');
+		await interaction.editReply(
+			await savePuzzleStatus(puzzlehunt, puzzle, status)
+		);
 	},
 };
