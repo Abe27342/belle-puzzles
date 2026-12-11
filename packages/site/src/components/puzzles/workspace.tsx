@@ -8,6 +8,7 @@ import { httpsUrl } from './httpsUrl';
 import { PuzzleSwitcher } from './puzzleSwitcher';
 import { WorkspaceIcon } from './workspaceIcon';
 import { WorkspaceMore } from './workspaceMore';
+import { WorkspacePullDown } from './workspacePullDown';
 import './workspace.css';
 
 export function WorkspaceRoute() {
@@ -55,7 +56,6 @@ function Workspace({
 		postgresModel
 	);
 	const toolbar = React.useRef<HTMLDetailsElement>(null);
-	const handle = React.useRef<HTMLElement>(null);
 	const frame = React.useRef<HTMLIFrameElement>(null);
 	const reveal = React.useCallback(() => {
 		if (toolbar.current) toolbar.current.open = true;
@@ -141,32 +141,9 @@ function Workspace({
 		<main className="puzzle-workspace">
 			{sheet ? (
 				<>
-					<header className="workspace-overlay">
-						<details
-							ref={toolbar}
-							onKeyDown={(event) => {
-								if (
-									event.key !== 'Escape' ||
-									!event.currentTarget.open ||
-									event.currentTarget.querySelector(
-										'dialog[open]'
-									)
-								)
-									return;
-								event.preventDefault();
-								event.currentTarget.open = false;
-								handle.current.focus();
-							}}
-						>
-							<summary
-								ref={handle}
-								aria-label="Belle workspace controls"
-							>
-								Belle
-							</summary>
-							{controls}
-						</details>
-					</header>
+					<WorkspacePullDown toolbar={toolbar}>
+						{controls}
+					</WorkspacePullDown>
 					<iframe
 						ref={frame}
 						title={`${puzzle.name} spreadsheet`}

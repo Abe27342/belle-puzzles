@@ -35,7 +35,7 @@ vi.mock('./huntSession', () => ({
 }));
 
 function open(id: string) {
-	render(
+	return render(
 		<MemoryRouter initialEntries={[`/hunt/team/puzzle/${id}`]}>
 			<Routes>
 				<Route
@@ -141,4 +141,72 @@ it('links back to the hunt if the puzzle no longer exists', () => {
 		'href',
 		'/hunt/team'
 	);
+});
+
+it('drags the Belle tab without toggling, remembers its relative position, and still accepts taps', () => {
+	const key = 'belle.workspace.tabPosition';
+	localStorage.removeItem(key);
+	try {
+		const page = open('a');
+		const tab = screen.getByLabelText('Belle workspace controls');
+		const rail = tab.closest('header');
+		const details = tab.closest('details');
+		const position = () =>
+			Number(rail.style.getPropertyValue('--tab-position'));
+		const capture = vi.fn();
+		Object.defineProperty(tab, 'setPointerCapture', { value: capture });
+		for (const [el, width] of [
+			[rail, 880],
+			[tab, 80],
+		] as const) {
+			vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+				...el.getBoundingClientRect(),
+				width,
+			});
+		}
+		const pointer = (kind: string, clientX: number) => {
+			const event = new MouseEvent(kind, {
+				bubbles: true,
+				clientX,
+				button: 0,
+			});
+			Object.defineProperties(event, {
+				pointerId: { value: 1 },
+				isPrimary: { value: true },
+			});
+			fireEvent(tab, event);
+		};
+		expect(position()).toBe(0.5);
+		pointer('pointerdown', 440);
+		expect(capture).toHaveBeenCalledWith(1);
+		pointer('pointermove', 640);
+		expect(position()).toBe(0.75);
+		expect(localStorage.getItem(key)).toBeNull();
+		pointer('pointerup', 640);
+		fireEvent.click(tab, { detail: 1 });
+		expect(details.open).toBe(false);
+		expect(localStorage.getItem(key)).toBe('0.75');
+
+		pointer('pointerdown', 640);
+		pointer('pointerup', 642);
+		fireEvent.click(tab, { detail: 1 });
+		expect(details.open).toBe(true);
+		pointer('pointerdown', 640);
+		pointer('pointermove', -1000);
+		expect(position()).toBe(0);
+		pointer('pointercancel', -1000);
+		expect(position()).toBe(0.75);
+		expect(details.open).toBe(true);
+
+		page.unmount();
+		open('a');
+		const restored = screen.getByLabelText('Belle workspace controls');
+		expect(
+			restored.closest('header').style.getPropertyValue('--tab-position')
+		).toBe('0.75');
+		fireEvent.keyDown(restored, { key: 'ArrowLeft' });
+		expect(localStorage.getItem(key)).toBe('0.7');
+	} finally {
+		localStorage.removeItem(key);
+	}
 });

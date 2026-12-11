@@ -121,9 +121,6 @@ a.workspace-identity {
 	position: absolute;
 	inset-block-start: 0;
 	inset-inline: var(--space-2);
-	margin-inline: auto;
-	width: fit-content;
-	max-width: calc(100% - 2 * var(--space-2));
 	z-index: 1;
 	pointer-events: none;
 }
@@ -138,18 +135,44 @@ a.workspace-identity {
 }
 
 .workspace-overlay summary {
+	position: relative;
+	left: calc(100% * var(--tab-position));
+	transform: translateX(calc(-100% * var(--tab-position)));
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: var(--space-2);
 	width: fit-content;
 	min-height: var(--space-6);
-	margin-inline: auto;
 	padding-inline: var(--space-3);
 	border-block-start: 0;
 	font-weight: 600;
-	cursor: pointer;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
 	list-style: none;
+}
+
+.workspace-overlay summary:active {
+	cursor: grabbing;
+}
+
+.workspace-tray {
+	display: flex;
+}
+
+/* Divide free space on either side without transforming the fixed-position menu. */
+.workspace-tray::before,
+.workspace-tray::after {
+	content: '';
+}
+
+.workspace-tray::before {
+	flex: var(--tab-position) 0 0;
+}
+
+.workspace-tray::after {
+	flex: calc(1 - var(--tab-position)) 0 0;
 }
 
 .workspace-overlay summary::-webkit-details-marker {
@@ -170,6 +193,7 @@ a.workspace-identity {
 }
 
 .workspace-overlay .workspace-controls {
+	min-width: 0;
 	justify-content: center;
 }
 
