@@ -89,7 +89,7 @@ function SiteHeader({ isolated }: { isolated: boolean }) {
 	return (
 		<header className="site-header" ref={header}>
 			<Link className="site-brand" to="/home" reloadDocument={isolated}>
-				Belle Puzzles Bot
+				Belle Puzzles
 			</Link>
 			<button
 				className="site-nav-toggle"

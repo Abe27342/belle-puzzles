@@ -97,7 +97,7 @@ it.each([true, false])(
 		if (signedIn)
 			fireEvent.click(screen.getByRole('button', { name: 'Account' }));
 		for (const name of [
-			'Belle Puzzles Bot',
+			'Belle Puzzles',
 			'Home',
 			'About',
 			'Puzzlehunt Viewer',
