@@ -5,40 +5,35 @@ import type {
 } from 'discord.js';
 import type { PuzzlehuntContext } from './puzzlehunt-context.js';
 
-/** A Discord interaction routed by its custom ID, rather than a slash command name. */
+/** The interaction Discord sends when a user clicks a button, chooses from a string select, or submits a modal. */
 export type Control =
 	| ButtonInteraction
 	| StringSelectMenuInteraction
 	| ModalSubmitInteraction;
 
-/** Work that runs inside the guild queue once the active hunt has been loaded. */
-type HuntAction = (context: PuzzlehuntContext) => Promise<void>;
+/**
+ * A routing entry that binds a kind of control and an action name to a handler.
+ * For example, a button with custom ID `pick:round:next` uses the `button`
+ * registration named `pick`. A modal can have its own `pick` registration.
+ */
+export type Registration = ReturnType<
+	typeof button | typeof stringSelect | typeof modalSubmit
+>;
 
-/** Hunt access available to a control handler. Neither method runs until called. */
-export interface ControlWork {
-	/**
-	 * Acknowledge before waiting for the guild queue, then load the active hunt
-	 * and run the action. If there is no active hunt, the action is not run.
-	 * The default is a deferred private reply; pass a callback to acknowledge
-	 * differently (for example, to update the original message).
-	 */
-	withHunt(
-		run: HuntAction,
-		acknowledge?: () => Promise<unknown>
-	): Promise<void>;
-	/**
-	 * Read the active hunt without acknowledging or entering the guild queue.
-	 * Returns undefined if there is no active hunt. Use this when the handler
-	 * must choose its own initial response, such as opening a modal.
-	 */
-	loadHunt(): Promise<PuzzlehuntContext | undefined>;
+/** A named operation for a control of type `I`. */
+export interface Action<I extends Control> {
+	/** First segment of the custom ID. Names must be nonempty and unique within each control kind. */
+	name: string;
+	/** Callback the dispatcher invokes when the name and argument count match. */
+	run: Handler<I>;
+	/** Expected number of colon-separated segments after the name. Zero requires a bare name; omitting the count allows any number. */
+	argCount?: number;
 }
 
 /**
- * Receives the interaction narrowed to its registered kind and the raw segments
- * after the action name: `pick:round:next` passes `['round', 'next']`.
- * A bare `pick` passes `[]`. The handler owns its initial response unless it
- * delegates acknowledgement to {@link ControlWork.withHunt} or {@link inHunt}.
+ * The callback for a matched interaction. It receives the Discord payload,
+ * the custom-ID arguments in order (`['round', 'next']` in the `pick` example),
+ * and access to the guild's active hunt. It owns the initial response to Discord.
  */
 export type Handler<I extends Control> = (
 	interaction: I,
@@ -46,16 +41,29 @@ export type Handler<I extends Control> = (
 	work: ControlWork
 ) => Promise<void>;
 
-/** The part of a registration shared by all three kinds of control. */
-export interface Action<I extends Control> {
-	/** First custom-ID segment: nonempty, colon-free, and unique within this kind. */
-	name: string;
-	run: Handler<I>;
-	/** Exact number of trailing segments; 0 requires a bare ID, omitted accepts any count. */
-	argCount?: number;
+/** The hunt lookup and scheduling operations available to a handler for this interaction. */
+export interface ControlWork {
+	/**
+	 * Acknowledge the interaction, wait for the guild queue, and call `run` if
+	 * the guild has an active hunt. The default acknowledgement defers a private
+	 * reply. A handler can supply its own, such as a deferred message update.
+	 */
+	withHunt(
+		run: HuntAction,
+		acknowledge?: () => Promise<unknown>
+	): Promise<void>;
+	/**
+	 * Look up the active hunt outside the guild queue. The handler retains
+	 * responsibility for the initial response, such as opening a modal.
+	 * Returns `undefined` when the guild has no active hunt.
+	 */
+	loadHunt(): Promise<PuzzlehuntContext | undefined>;
 }
 
-/** Register a button click; `run` receives a ButtonInteraction. */
+/** A callback that receives the active hunt context when its turn in the guild queue begins. */
+type HuntAction = (context: PuzzlehuntContext) => Promise<void>;
+
+/** Create a registration for a button click. */
 export function button(
 	name: string,
 	run: Handler<ButtonInteraction>,
@@ -64,7 +72,7 @@ export function button(
 	return { kind: 'button' as const, name, run, argCount };
 }
 
-/** Register a string select; selected options are on `interaction.values`, not in the ID arguments. */
+/** Create a registration for a string select. The user's selections are available in `interaction.values`. */
 export function stringSelect(
 	name: string,
 	run: Handler<StringSelectMenuInteraction>,
@@ -73,7 +81,7 @@ export function stringSelect(
 	return { kind: 'stringSelect' as const, name, run, argCount };
 }
 
-/** Register submission of a modal by its custom ID, independently of the button that opened it. */
+/** Create a registration for a modal submission using the modal's custom ID. */
 export function modalSubmit(
 	name: string,
 	run: Handler<ModalSubmitInteraction>,
@@ -81,11 +89,6 @@ export function modalSubmit(
 ) {
 	return { kind: 'modalSubmit' as const, name, run, argCount };
 }
-
-/** An action paired with its Discord kind; a button and a modal may use the same action name. */
-export type Registration = ReturnType<
-	typeof button | typeof stringSelect | typeof modalSubmit
->;
 
 /** Adapt a hunt action to a handler that defers privately and executes in the guild queue. */
 export function inHunt<I extends Control>(
