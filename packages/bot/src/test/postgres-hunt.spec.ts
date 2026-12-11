@@ -981,7 +981,7 @@ describe('Authorized public bot metadata', () => {
 		}).toBe(huntId);
 	}
 
-	it('uses one warm model to add a puzzle, provision it and update both embeds without a full read', async () => {
+	it('uses one warm model to add a puzzle, provision it and update both pins without a full read', async () => {
 		const { round } = await createPuzzle();
 		await client.shutdown();
 		client = makeClient();
@@ -1018,8 +1018,9 @@ describe('Authorized public bot metadata', () => {
 			const pinned = (channelId: string) =>
 				JSON.stringify(discord.serverState.messages.get(channelId)?.filter((m) => m.pinned) ?? []);
 			const index = pinned(round.discord.indexChannelId);
-			return pinned(puzzle.discord.channelId).includes(puzzle.url) &&
-				index.includes(puzzle.discord.channelId) && index.includes(puzzle.sheetId);
+			const card = pinned(puzzle.discord.channelId);
+			return card.includes(puzzle.url) && card.includes(puzzle.sheetId) &&
+				index.includes(`/puzzle/${puzzle.id}`) && index.includes(puzzle.name);
 		}).toBe(true);
 		expect(fullRead).not.toHaveBeenCalled();
 		expect(activeRead).not.toHaveBeenCalled();

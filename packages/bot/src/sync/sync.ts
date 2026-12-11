@@ -1,22 +1,19 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
 	ChannelType,
 	DiscordAPIError,
 	Guild,
-	Message,
+	MessageFlags,
 	OverwriteData,
 	OverwriteType,
-	StringSelectMenuBuilder,
-	StringSelectMenuComponent,
 	TextChannel,
 } from 'discord.js';
+import { assert, BELLE_USER_ID, getAncestorRounds } from '../utils/index.js';
 import {
-	assert,
-	BELLE_USER_ID,
-	EmbedContent,
-	generatePuzzleEmbed,
-	generateRoundEmbed,
-	getAncestorRounds,
-} from '../utils/index.js';
+	generatePuzzleCard,
+	generateRoundCard,
+	type PinContent,
+} from '../utils/pin-cards.js';
 import type {
 	DocumentNode,
 	Puzzle,
@@ -27,7 +24,7 @@ import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 
 export type PuzzlehuntSyncContext = Pick<
 	PuzzlehuntContext,
-	'googleFolderId' | 'indexId' | 'allPuzzlesRoleId'
+	'googleFolderId' | 'indexId' | 'allPuzzlesRoleId' | 'address'
 > & {
 	puzzlehunt: Pick<
 		PuzzlehuntContext['puzzlehunt'],
@@ -327,10 +324,6 @@ async function syncPuzzleChannel(
 			await channel.setName(expectedChannelName);
 		}
 	};
-	const updatePuzzleEmbed = updateEmbedFactory(
-		channel,
-		generatePuzzleEmbed(puzzle, guild.id)
-	);
 	const updateParent = async () => {
 		const parentId = context.puzzlehunt.getRound(puzzle.parentId).discord
 			.channelId;
@@ -341,7 +334,14 @@ async function syncPuzzleChannel(
 
 	await settleSync([
 		updateChannelName(),
-		updatePuzzleEmbed(),
+		syncPin(
+			channel,
+			generatePuzzleCard(
+				puzzle,
+				context.puzzlehunt,
+				context.address.huntId
+			)
+		),
 		updateParent(),
 	]);
 }
@@ -362,10 +362,6 @@ async function syncRoundChannels(
 		'Expected round to have a category channel.'
 	);
 
-	const updateIndex = updateEmbedFactory(
-		indexChannel,
-		generateRoundEmbed(round, context.puzzlehunt)
-	);
 	const updateCategoryChannelName = async () => {
 		let expectedChannelName = round.name
 			.toLocaleLowerCase()
@@ -385,85 +381,58 @@ async function syncRoundChannels(
 	};
 
 	await settleSync([
-		updateIndex(),
+		syncPin(indexChannel, generateRoundCard(round, context.puzzlehunt)),
 		updateCategoryChannelName(),
 		updateIndexChannelName(),
 	]);
 }
 
-const updateEmbedFactory =
-	(channel: TextChannel, embedData: EmbedContent): (() => Promise<void>) =>
-	async () => {
-		await channel.messages.fetchPinned();
-		const message = findEmbed(channel);
-		if (message !== undefined) {
-			const component = message.resolveComponent('makePuzzleVisible');
-			const expected = embedData.components?.[0]?.components[0];
-			// At the menu cap, a puzzle can be replaced without changing the option count.
-			const puzzleOptionsAreDifferent =
-				expected instanceof StringSelectMenuBuilder
-					? !(component instanceof StringSelectMenuComponent) ||
-					  component.options.length !== expected.options.length ||
-					  expected.options.some(({ data }, i) =>
-						  data.value !== component.options[i].value ||
-						  data.label !== component.options[i].label
-					  )
-					: component instanceof StringSelectMenuComponent;
-
-			if (
-				puzzleOptionsAreDifferent ||
-				message.embeds.length !== embedData.embeds.length ||
-				message.embeds
-					.map((embed, i) => ({
-						embed,
-						embedOther: embedData.embeds[i],
-					}))
-					.some(({ embed, embedOther }) => {
-						// Note: this method is highly custom w.r.t the content of the embeds we generate.
-						// If the embeds use more features than title / fields / description, it needs to be
-						// updated.
-						const { data: other } = embedOther;
-						const otherFields = other.fields ?? [];
-						let fieldsAreEquivalent: boolean =
-							embed.fields.length === otherFields.length;
-						if (
-							embed.fields.length > 0 &&
-							otherFields.length > 0 &&
-							embed.fields.length === otherFields.length
-						) {
-							for (let i = 0; i < embed.fields.length; i++) {
-								if (
-									embed.fields[i].name !==
-										otherFields[i].name ||
-									embed.fields[i].value !==
-										otherFields[i].value
-								) {
-									fieldsAreEquivalent = false;
-									break;
-								}
-							}
-						}
-
-						return (
-							embed.title !== other.title ||
-							embed.description?.trim() !==
-								other.description?.trim() ||
-							!fieldsAreEquivalent
-						);
-					})
-			) {
-				await message.edit(embedData);
-			}
-		} else {
-			const message = await channel.send(embedData);
-			await message.pin();
-		}
-	};
-
-function findEmbed(channel: TextChannel): Message {
-	return channel.messages.cache.find(
-		(message) => message.author.id === BELLE_USER_ID && message.pinned
+// Discord assigns numeric component IDs and may echo defaults omitted by the builder.
+// Compare the wire representations, preserving interactive custom_ids and array order.
+function comparableComponents(components: readonly unknown[]): unknown {
+	return JSON.parse(
+		JSON.stringify(components, (key, value: unknown) =>
+			(key === 'id' && (typeof value === 'number' || value === null)) ||
+			(key === 'accent_color' && value === null) ||
+			((key === 'spoiler' || key === 'disabled' || key === 'animated') &&
+				value === false) ||
+			(key === 'spacing' && value === 1) ||
+			(key === 'divider' && value === true)
+				? undefined
+				: value
+		)
 	);
+}
+
+async function syncPin(channel: TextChannel, card: PinContent): Promise<void> {
+	const pins = await channel.messages.fetchPinned();
+	// A solver may also have pinned a bot announcement. Only upgrade hunt cards.
+	const pin = pins.find(
+		(message) =>
+			message.author.id === BELLE_USER_ID &&
+			(message.flags.has(MessageFlags.IsComponentsV2) ||
+				message.embeds.some(
+					(embed) =>
+						embed.title === 'List of Puzzles' ||
+						embed.fields.some(
+							(field) => field.name === 'Puzzle Page'
+						)
+				))
+	);
+	if (!pin) {
+		const message = await channel.send(card);
+		await message.pin();
+	} else if (!pin.flags.has(MessageFlags.IsComponentsV2)) {
+		// Upgrade the legacy embed in place so message links and the pin survive.
+		await pin.edit({ ...card, embeds: [] });
+	} else if (
+		!isDeepStrictEqual(
+			comparableComponents(pin.components),
+			comparableComponents(card.components)
+		)
+	) {
+		await pin.edit(card);
+	}
 }
 
 /** Permission updates resolve ancestor roles from the current model. */

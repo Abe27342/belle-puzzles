@@ -40,12 +40,16 @@ export type Action<I extends Control> = {
 			runWithHunt?: never;
 	  }
 	| {
-			/** Runs in the guild queue with the active hunt. The dispatcher defers a private reply before queueing. */
+			/** Runs in the guild queue with the active hunt after the dispatcher acknowledges the interaction. */
 			runWithHunt: (
 				context: PuzzlehuntContext,
 				interaction: I,
 				args: readonly string[]
 			) => Promise<void>;
+			/** Defaults to a new private reply. A component on a private message can defer an update to that message instead. */
+			acknowledgement?: I extends ModalSubmitInteraction
+				? never
+				: 'updatePrivateMessage';
 			run?: never;
 	  }
 );

@@ -387,6 +387,7 @@ export class DurableIntegrationWorker {
 		}
 		return {
 			puzzlehunt: committedHunt(snapshot, view),
+			address: { guildId: snapshot.guildId, huntId: snapshot.huntId },
 			googleFolderId,
 			indexId,
 			allPuzzlesRoleId,

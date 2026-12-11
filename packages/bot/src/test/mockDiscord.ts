@@ -22,6 +22,7 @@ import {
 	TextChannel,
 	OverwriteType,
 	DiscordAPIError,
+	type APIMessageTopLevelComponent,
 } from 'discord.js';
 import { BELLE_USER_ID } from '../utils/index.js';
 
@@ -59,6 +60,8 @@ export type EmbedData = any;
 export interface MessageData extends HasId {
 	content: string;
 	embeds?: EmbedData[];
+	components?: APIMessageTopLevelComponent[];
+	flags?: number;
 	channel_id: string;
 	guild_id: string;
 	author: UserData;
@@ -356,6 +359,8 @@ export class MockDiscord {
 					const message: MessageData = {
 						id: makeId(),
 						content: (options.body as any).content,
+						components: (options.body as any).components ?? [],
+						flags: (options.body as any).flags ?? 0,
 						channel_id: channelId,
 						guild_id: 'guild-id',
 						author: { id: BELLE_USER_ID, username: 'belle-bot' },
@@ -393,6 +398,10 @@ export class MockDiscord {
 						(message) => message.id === messageId
 					);
 
+					if ((options.body as any).components !== undefined)
+						message.components = (options.body as any).components;
+					if ((options.body as any).flags !== undefined)
+						message.flags = (options.body as any).flags;
 					if ((options.body as any).content) {
 						message.content = (options.body as any).content;
 					}

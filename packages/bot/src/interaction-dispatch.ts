@@ -61,10 +61,9 @@ export async function dispatchInteraction(
 		)
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 	};
-	async function withHunt(
+	async function enqueueWithHunt(
 		run: (context: PuzzlehuntContext) => Promise<void>
 	) {
-		await defer();
 		await enqueue(async () => {
 			const context = await getHuntContext(
 				client,
@@ -97,18 +96,35 @@ export async function dispatchInteraction(
 			return;
 		}
 		if (action.run) return action.run(control, args);
-		return withHunt((context) =>
+		if (
+			'acknowledgement' in action &&
+			action.acknowledgement === 'updatePrivateMessage'
+		) {
+			if (
+				!control.isMessageComponent() ||
+				!control.message.flags.has(MessageFlags.Ephemeral)
+			) {
+				await control.reply({
+					content:
+						'This control can only be used in a private message.',
+					flags: MessageFlags.Ephemeral,
+				});
+				return;
+			}
+			await control.deferUpdate();
+		} else await defer();
+		return enqueueWithHunt((context) =>
 			action.runWithHunt(context, control, args)
 		);
 	}
 	if (interaction.isChatInputCommand()) {
 		const command = client.commands.get(interaction.commandName);
 		if (command) {
+			await defer();
 			if (command.requiresSerializedContext !== false)
-				return withHunt((context) =>
+				return enqueueWithHunt((context) =>
 					command.execute(context, interaction)
 				);
-			await defer();
 			return enqueue(() => command.execute(undefined, interaction));
 		}
 	} else if (interaction.isButton())
