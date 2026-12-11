@@ -6,6 +6,7 @@ import {
 	screen,
 	waitFor,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model';
@@ -283,6 +284,27 @@ it('keeps focus in search and selects only visible puzzles in tree or recent ord
 	expect(input).not.toHaveAttribute('aria-activedescendant');
 	expect(press('ArrowDown')).toBe(true);
 	expect(press('Enter')).toBe(true);
+	expect(press('Tab')).toBe(true);
+});
+
+it('tabs from search to the highlighted puzzle link, then to that row’s actions', async () => {
+	const user = userEvent.setup();
+	render(setup().tree());
+	const input = screen.getByRole('searchbox');
+	act(() => input.focus());
+	filterBy('Inner');
+	await user.keyboard('{ArrowDown}');
+	expect(input).toHaveAttribute('aria-activedescendant', `puzzle-obj-${solved.id}`);
+	expect(fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })).toBe(true);
+
+	const link = screen.getByRole('link', { name: solved.name });
+	const click = vi.fn();
+	link.addEventListener('click', click);
+	await user.tab();
+	expect(link).toHaveFocus();
+	expect(click).not.toHaveBeenCalled();
+	await user.tab();
+	expect(screen.getByRole('button', { name: `Actions for ${solved.name}` })).toHaveFocus();
 });
 
 it('keeps the highlighted puzzle across edits and does not resurrect a filtered-out selection', () => {

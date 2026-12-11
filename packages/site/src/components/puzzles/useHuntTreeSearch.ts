@@ -95,7 +95,11 @@ export function useHuntTreeSearch(
 			!puzzles.length
 		)
 			return;
-		if (event.key === 'Enter' && activeLink.current) {
+		if (event.key === 'Tab' && activeLink.current) {
+			const link = activeLink.current;
+			link.focus();
+			if (link.ownerDocument.activeElement === link) event.preventDefault();
+		} else if (event.key === 'Enter' && activeLink.current) {
 			event.preventDefault();
 			if (!event.repeat) activeLink.current.click();
 		} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
