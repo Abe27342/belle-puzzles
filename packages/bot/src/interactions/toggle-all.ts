@@ -1,17 +1,8 @@
-import { ButtonInteraction, MessageFlags } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
-import { InteractionHandler } from './types.js';
+import { isButton, queuedControl } from '../interaction-dispatch.js';
 
-export const toggleAll: InteractionHandler = {
+export const toggleAll = queuedControl(isButton, {
 	name: 'toggleAll',
-	async execute(
-		{ allPuzzlesRoleId }: PuzzlehuntContext,
-		interaction: ButtonInteraction
-	) {
-		if (!interaction.deferred) {
-			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		}
-
+	async execute({ allPuzzlesRoleId }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -24,4 +15,4 @@ export const toggleAll: InteractionHandler = {
 			await interaction.editReply('All channels are now visible.');
 		}
 	},
-};
+});

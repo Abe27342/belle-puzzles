@@ -1,17 +1,8 @@
-import { ButtonInteraction, MessageFlags } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
-import { InteractionHandler } from './types.js';
+import { isButton, queuedControl } from '../interaction-dispatch.js';
 
-export const toggleRound: InteractionHandler = {
+export const toggleRound = queuedControl(isButton, {
 	name: 'toggleRound',
-	async execute(
-		{ puzzlehunt }: PuzzlehuntContext,
-		interaction: ButtonInteraction
-	) {
-		if (!interaction.deferred) {
-			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		}
-
+	async execute({ puzzlehunt }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -33,4 +24,4 @@ export const toggleRound: InteractionHandler = {
 			);
 		}
 	},
-};
+});

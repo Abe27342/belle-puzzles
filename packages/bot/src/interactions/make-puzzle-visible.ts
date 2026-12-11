@@ -1,17 +1,8 @@
-import { MessageFlags, SelectMenuInteraction } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
-import { InteractionHandler } from './types.js';
+import { isStringSelect, queuedControl } from '../interaction-dispatch.js';
 
-export const makePuzzleVisible: InteractionHandler = {
+export const makePuzzleVisible = queuedControl(isStringSelect, {
 	name: 'makePuzzleVisible',
-	async execute(
-		{ puzzlehunt }: PuzzlehuntContext,
-		interaction: SelectMenuInteraction
-	) {
-		if (!interaction.deferred) {
-			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		}
-
+	async execute({ puzzlehunt }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -31,4 +22,4 @@ export const makePuzzleVisible: InteractionHandler = {
 			}.`
 		);
 	},
-};
+});

@@ -11,11 +11,10 @@ import {
 import * as commandsModule from './commands/index.js';
 import * as interactionsModule from './interactions/index.js';
 import type { Command } from './commands/types.js';
-import type { InteractionHandler } from './interactions/types.js';
+import { dispatchInteraction, type ControlRoute } from './interaction-dispatch.js';
 import {
 	getHuntContext,
 	HuntContextError,
-	type PuzzlehuntContext,
 } from './puzzlehunt-context.js';
 import {
 	IPuzzlehuntProvider,
@@ -38,7 +37,7 @@ export type AsyncWorkTypes = 'command' | 'channelUpdate' | 'startup';
  */
 export interface BelleBotClient extends Client<boolean> {
 	commands: Collection<string, Command>;
-	interactions: Collection<string, InteractionHandler>;
+	interactions: Collection<string, ControlRoute>;
 	puzzlehuntProvider: IPuzzlehuntProvider;
 	postgresHunt: PostgresHuntBackend;
 	getPostgresHuntForGuild(guildId: string): PostgresHuntBackend | undefined;
@@ -83,8 +82,8 @@ function getCommandsCollection(): Collection<string, Command> {
 	return commands;
 }
 
-function getInteractionsCollection(): Collection<string, InteractionHandler> {
-	const interactions = new Collection<string, InteractionHandler>();
+function getInteractionsCollection(): Collection<string, ControlRoute> {
+	const interactions = new Collection<string, ControlRoute>();
 	for (const interactionImport of Object.values(interactionsModule)) {
 		interactions.set(interactionImport.name, interactionImport);
 	}
@@ -292,20 +291,10 @@ export function createClient({
 			return;
 		}
 
-		const acknowledged =
-			interaction.isRepliable() &&
-			!interaction.deferred &&
-			!interaction.replied
-				? interaction.deferReply({ flags: MessageFlags.Ephemeral })
-				: Promise.resolve();
 		client.pushAsyncWork(
 			'command',
-			// TODO: Handle DMs.
-			// TODO: Generally consider usage of deferReply as its a bit jank right now.
-			acknowledged.then(() =>
-				runGuildWork(interaction.guild.id, () =>
-					runInteraction(interaction)
-				)
+			dispatchInteraction(client, interaction, (run) =>
+				runGuildWork(interaction.guild.id, run)
 			),
 			interaction
 		);
@@ -348,41 +337,6 @@ export function createClient({
 			puzzlehunt.move(puzzle, newParentRound);
 			await puzzlehunt.flush();
 		}
-	}
-
-	async function runInteraction(interaction: Interaction): Promise<void> {
-		const client = interaction.client as BelleBotClient;
-		let handler: {
-			execute: (
-				context: PuzzlehuntContext,
-				interaction: Interaction
-			) => Promise<void>;
-			requiresSerializedContext?: boolean;
-		};
-		if (interaction.isChatInputCommand()) {
-			handler = client.commands.get(interaction.commandName);
-		} else if (interaction.isSelectMenu() || interaction.isButton()) {
-			handler = client.interactions.get(interaction.customId);
-		} else {
-			return;
-		}
-		if (!handler) return;
-
-		let context: PuzzlehuntContext;
-		if (handler.requiresSerializedContext !== false) {
-			context = await getHuntContext(
-				client,
-				interaction.guild,
-				interaction
-			);
-			if (!context) {
-				// Don't bother trying to execute the command. Something went wrong getting the context
-				// and the command requires it, and this was communicated to the user.
-				return;
-			}
-		}
-
-		await handler.execute(context, interaction);
 	}
 
 	const gateway = new Promise<void>((resolve, reject) => {
