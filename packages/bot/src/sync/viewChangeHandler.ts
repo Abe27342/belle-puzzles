@@ -27,17 +27,21 @@ export function calculateChangeWork({
 		}
 	};
 
-	const subtree = (id: string, target: Set<string>) => {
-		if (target.has(id)) return;
-		target.add(id);
+	const subtree = function* (id: string): Iterable<string> {
+		yield id;
 		const node = nodes.get(id);
 		if (node?.type === 'round') {
 			for (const child of node.children) {
-				subtree(child.id, target);
+				yield* subtree(child.id);
 			}
 		}
 	};
-	const breadcrumbChanges = new Set<string>();
+
+	const addSubtreeIds = (id: string, target: Set<string>) => {
+		for (const subId of subtree(id)) {
+			target.add(subId);
+		}
+	};
 
 	for (const change of changes) {
 		if (change.type === 'node-removed') {
@@ -53,7 +57,7 @@ export function calculateChangeWork({
 				change.before.parentId !== change.after.parentId ||
 				change.before.discord?.roleId !== change.after.discord?.roleId
 			) {
-				subtree(change.after.id, rolesToSync);
+				addSubtreeIds(change.after.id, rolesToSync);
 			}
 			if (
 				change.after.type === 'round' &&
@@ -62,7 +66,9 @@ export function calculateChangeWork({
 					change.before.discord?.indexChannelId !==
 						change.after.discord?.indexChannelId)
 			) {
-				subtree(change.after.id, breadcrumbChanges);
+				// Puzzle embeds display the spine of their round heritage.
+				// Renaming or moving this round changes that path for puzzles at any depth below it.
+				addSubtreeIds(change.after.id, channelsToSync);
 			}
 		}
 	}
@@ -73,9 +79,7 @@ export function calculateChangeWork({
 			return node === undefined ? [] : [node];
 		});
 	return {
-		channelsToSync: resolveNodes(
-			new Set([...channelsToSync, ...breadcrumbChanges])
-		),
+		channelsToSync: resolveNodes(channelsToSync),
 		rolesToSync: resolveNodes(rolesToSync),
 	};
 }

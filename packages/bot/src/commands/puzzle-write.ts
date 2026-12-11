@@ -11,7 +11,10 @@ export function puzzleForChannel(
 	return matches.length === 1 ? matches[0] : undefined;
 }
 
-/** Used by slash commands and card submits. Never confirm an optimistic write. */
+/**
+ * Used by slash commands and card submits.
+ * @returns A user-facing message indicating the result of the save operation.
+ */
 export async function savePuzzleAnswer(
 	puzzlehunt: IPuzzlehunt,
 	puzzle: Puzzle,
