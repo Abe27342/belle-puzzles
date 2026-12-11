@@ -28,12 +28,24 @@
 	color: var(--neutral-foreground-rest, CanvasText);
 }
 
+.puzzle-switcher[open] {
+	display: flex;
+	flex-direction: column;
+}
+
 .puzzle-switcher::backdrop {
 	background: rgb(0 0 0 / 55%);
 }
 
 .puzzle-switcher-body {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
 	padding: var(--space-4);
+}
+
+.puzzle-switcher .hunt-tree {
+	overflow-y: auto;
 }
 
 .puzzle-switcher-heading {

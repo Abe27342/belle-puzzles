@@ -56,9 +56,21 @@
 }
 
 .hunt-overview-controls {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background: var(--fill-color, Canvas);
 	align-items: end;
 	justify-content: space-between;
-	margin-block-start: var(--space-4);
+	padding-block: var(--space-4) var(--space-3);
+}
+
+.hunt-overview > .hunt-tree {
+	margin-block-start: 0;
+}
+
+.hunt-overview .hunt-tree :is(fast-tree-item, a, button) {
+	scroll-margin-block-start: calc(var(--hunt-controls-height, 0px) + var(--space-3));
 }
 
 .hunt-overview-controls,

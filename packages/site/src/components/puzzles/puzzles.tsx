@@ -68,6 +68,28 @@ function HuntOverview({
 		snapshot,
 		postgresModel
 	);
+	const controls = React.useRef<HTMLDivElement>(null);
+	React.useLayoutEffect(() => {
+		// Keep keyboard scroll targets below the sticky controls, even when they wrap.
+		const bar = controls.current;
+		const overview = bar.parentElement;
+		const measure = () => {
+			overview.style.setProperty(
+				'--hunt-controls-height',
+				`${bar.getBoundingClientRect().height}px`
+			);
+		};
+		measure();
+		const observer =
+			typeof ResizeObserver !== 'undefined'
+				? new ResizeObserver(measure)
+				: undefined;
+		observer?.observe(bar, { box: 'border-box' });
+		return () => {
+			observer?.disconnect();
+			overview.style.removeProperty('--hunt-controls-height');
+		};
+	}, []);
 
 	return (
 		<>
@@ -90,7 +112,7 @@ function HuntOverview({
 					</a>
 				</nav>
 			</header>
-			<div className="hunt-overview-controls">
+			<div ref={controls} className="hunt-overview-controls">
 				<PuzzleFilter {...filter} shortcutEnabled={!overlay} />
 				<div
 					role="group"
