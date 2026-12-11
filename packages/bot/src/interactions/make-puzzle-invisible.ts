@@ -1,18 +1,10 @@
-import { MessageFlags, SelectMenuInteraction } from 'discord.js';
+import type { Registration } from '../interaction-registrations.js';
 import { getAncestorRounds } from '../utils/index.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
-import { InteractionHandler } from './types.js';
 
-export const makePuzzleInvisible: InteractionHandler = {
+export const makePuzzleInvisible: Registration = {
+	kind: 'stringSelect',
 	name: 'makePuzzleInvisible',
-	async execute(
-		{ puzzlehunt }: PuzzlehuntContext,
-		interaction: SelectMenuInteraction
-	) {
-		if (!interaction.deferred) {
-			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		}
-
+	async runWithHunt({ puzzlehunt }, interaction) {
 		if (interaction.values.length === 0) {
 			await interaction.message.edit('');
 			await interaction.editReply('No channels selected.');

@@ -1,17 +1,9 @@
-import { MessageFlags, SelectMenuInteraction } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
-import { InteractionHandler } from './types.js';
+import type { Registration } from '../interaction-registrations.js';
 
-export const makePuzzleVisible: InteractionHandler = {
+export const makePuzzleVisible: Registration = {
+	kind: 'stringSelect',
 	name: 'makePuzzleVisible',
-	async execute(
-		{ puzzlehunt }: PuzzlehuntContext,
-		interaction: SelectMenuInteraction
-	) {
-		if (!interaction.deferred) {
-			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		}
-
+	async runWithHunt({ puzzlehunt }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);

@@ -1,17 +1,9 @@
-import { ButtonInteraction, MessageFlags } from 'discord.js';
-import { PuzzlehuntContext } from '../puzzlehunt-context.js';
-import { InteractionHandler } from './types.js';
+import type { Registration } from '../interaction-registrations.js';
 
-export const toggleAll: InteractionHandler = {
+export const toggleAll: Registration = {
+	kind: 'button',
 	name: 'toggleAll',
-	async execute(
-		{ allPuzzlesRoleId }: PuzzlehuntContext,
-		interaction: ButtonInteraction
-	) {
-		if (!interaction.deferred) {
-			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		}
-
+	async runWithHunt({ allPuzzlesRoleId }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
