@@ -1,10 +1,10 @@
-import { inHunt, type Registration } from '../interaction-registrations.js';
+import type { Registration } from '../interaction-registrations.js';
 import { getAncestorRounds } from '../utils/index.js';
 
 export const makePuzzleInvisible: Registration = {
 	kind: 'stringSelect',
 	name: 'makePuzzleInvisible',
-	run: inHunt(async ({ puzzlehunt }, interaction) => {
+	async runWithHunt({ puzzlehunt }, interaction) {
 		if (interaction.values.length === 0) {
 			await interaction.message.edit('');
 			await interaction.editReply('No channels selected.');
@@ -41,5 +41,5 @@ export const makePuzzleInvisible: Registration = {
 				interaction.values.length !== 1 ? 's' : ''
 			}.`
 		);
-	}),
+	},
 };

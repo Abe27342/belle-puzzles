@@ -9,10 +9,12 @@ import type { BelleBotClient } from './client.js';
 import type {
 	Action,
 	Control,
-	ControlWork,
 	Registration,
 } from './interaction-registrations.js';
-import { getHuntContext } from './puzzlehunt-context.js';
+import {
+	getHuntContext,
+	type PuzzlehuntContext,
+} from './puzzlehunt-context.js';
 
 /** Schedule work on the originating guild's queue and resolve when it finishes. */
 type Enqueue = (run: () => Promise<void>) => Promise<void>;
@@ -59,20 +61,19 @@ export async function dispatchInteraction(
 		)
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 	};
-	const work: ControlWork = {
-		loadHunt: () => getHuntContext(client, interaction.guild),
-		async withHunt(run, acknowledge = defer) {
-			await acknowledge();
-			await enqueue(async () => {
-				const context = await getHuntContext(
-					client,
-					interaction.guild,
-					interaction
-				);
-				if (context) await run(context);
-			});
-		},
-	};
+	async function withHunt(
+		run: (context: PuzzlehuntContext) => Promise<void>
+	) {
+		await defer();
+		await enqueue(async () => {
+			const context = await getHuntContext(
+				client,
+				interaction.guild,
+				interaction
+			);
+			if (context) await run(context);
+		});
+	}
 	async function dispatch<I extends Control>(
 		control: I,
 		actions: ReadonlyMap<string, Action<I>>
@@ -95,13 +96,16 @@ export async function dispatchInteraction(
 			});
 			return;
 		}
-		await action.run(control, args, work);
+		if (action.run) return action.run(control, args);
+		return withHunt((context) =>
+			action.runWithHunt(context, control, args)
+		);
 	}
 	if (interaction.isChatInputCommand()) {
 		const command = client.commands.get(interaction.commandName);
 		if (command) {
 			if (command.requiresSerializedContext !== false)
-				return work.withHunt((context) =>
+				return withHunt((context) =>
 					command.execute(context, interaction)
 				);
 			await defer();

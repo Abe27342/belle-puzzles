@@ -1,9 +1,9 @@
-import { inHunt, type Registration } from '../interaction-registrations.js';
+import type { Registration } from '../interaction-registrations.js';
 
 export const makePuzzleVisible: Registration = {
 	kind: 'stringSelect',
 	name: 'makePuzzleVisible',
-	run: inHunt(async ({ puzzlehunt }, interaction) => {
+	async runWithHunt({ puzzlehunt }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -22,5 +22,5 @@ export const makePuzzleVisible: Registration = {
 				interaction.values.length !== 1 ? 's' : ''
 			}.`
 		);
-	}),
+	},
 };

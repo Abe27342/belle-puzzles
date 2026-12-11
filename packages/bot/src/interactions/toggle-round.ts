@@ -1,9 +1,9 @@
-import { inHunt, type Registration } from '../interaction-registrations.js';
+import type { Registration } from '../interaction-registrations.js';
 
 export const toggleRound: Registration = {
 	kind: 'button',
 	name: 'toggleRound',
-	run: inHunt(async ({ puzzlehunt }, interaction) => {
+	async runWithHunt({ puzzlehunt }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -24,5 +24,5 @@ export const toggleRound: Registration = {
 				'All puzzles in this round are now visible.'
 			);
 		}
-	}),
+	},
 };

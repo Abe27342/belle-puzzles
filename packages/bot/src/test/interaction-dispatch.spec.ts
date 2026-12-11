@@ -8,7 +8,7 @@ import {
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import { indexControls } from '../interaction-dispatch.js';
-import { inHunt, type Registration } from '../interaction-registrations.js';
+import type { Registration } from '../interaction-registrations.js';
 import { usePostgresBotHunts } from './postgresBotHunt.js';
 
 describe('registered Discord controls', () => {
@@ -53,10 +53,10 @@ describe('registered Discord controls', () => {
 				kind: 'button',
 				name: 'queued',
 				argCount: 1,
-				run: inHunt(async (_, _interaction, [step]) => {
+				async runWithHunt(_, _interaction, [step]) {
 					order.push(step);
 					if (step === 'first') await blocked;
-				}),
+				},
 			},
 			{
 				kind: 'button',

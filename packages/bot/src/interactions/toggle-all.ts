@@ -1,9 +1,9 @@
-import { inHunt, type Registration } from '../interaction-registrations.js';
+import type { Registration } from '../interaction-registrations.js';
 
 export const toggleAll: Registration = {
 	kind: 'button',
 	name: 'toggleAll',
-	run: inHunt(async ({ allPuzzlesRoleId }, interaction) => {
+	async runWithHunt({ allPuzzlesRoleId }, interaction) {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -15,5 +15,5 @@ export const toggleAll: Registration = {
 			await member.roles.add(allPuzzlesRoleId);
 			await interaction.editReply('All channels are now visible.');
 		}
-	}),
+	},
 };
