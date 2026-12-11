@@ -8,6 +8,7 @@ import { PuzzleFilter } from '../puzzleFilter';
 import { useHuntEditing } from './huntEditing';
 import { useHuntSession } from './huntSession';
 import { HuntTree } from './huntTree';
+import { useHuntTreeSearch } from './useHuntTreeSearch';
 import type { HuntTreeView } from './huntTreeProjection';
 import { HuntSaveStatus } from './huntSaveStatus';
 import './huntOverview.css';
@@ -60,10 +61,11 @@ function HuntOverview({
 }) {
 	const { guildId } = puzzlehunt;
 	const { name, googleFolderId, postgresModel } = useHuntSession();
-	const [query, setQuery] = React.useState('');
 	const [view, setView] = React.useState<HuntTreeView>('tree');
-	const { onContextMenu, overlay } = useHuntEditing(
+	const { filter, ...tree } = useHuntTreeSearch(snapshot, view);
+	const { overlay, ...menus } = useHuntEditing(
 		puzzlehunt,
+		snapshot,
 		postgresModel
 	);
 
@@ -89,11 +91,7 @@ function HuntOverview({
 				</nav>
 			</header>
 			<div className="hunt-overview-controls">
-				<PuzzleFilter
-					value={query}
-					onChange={setQuery}
-					shortcutEnabled={!overlay}
-				/>
+				<PuzzleFilter {...filter} shortcutEnabled={!overlay} />
 				<div
 					role="group"
 					aria-label="Puzzle view"
@@ -115,17 +113,7 @@ function HuntOverview({
 					</button>
 				</div>
 			</div>
-			<p className="hunt-overview-help">
-				Right-click a round or puzzle for editing options.
-			</p>
-			<HuntTree
-				hunt={snapshot}
-				showPending={!!postgresModel}
-				guildId={guildId}
-				query={query}
-				view={view}
-				onContextMenu={onContextMenu}
-			/>
+			<HuntTree {...tree} guildId={guildId} view={view} menus={menus} />
 			{overlay}
 		</>
 	);

@@ -2,10 +2,16 @@ import * as React from 'react';
 import type {
 	IPuzzlehunt,
 	Puzzle,
+	PuzzlehuntView,
 	Round,
 } from '@belle-puzzles/puzzlehunt-model';
 import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
-import { Menu, MenuItem } from '../../fast';
+import {
+	HuntRowMenu,
+	MenuButton,
+	RowActions,
+	type RowMenuAnchor,
+} from './huntRowMenu';
 import {
 	AddModal,
 	DeleteModal,
@@ -26,22 +32,41 @@ type EditAction =
 	| 'delete'
 	| 'solve';
 type Editor =
-	| { kind: 'menu'; node: HuntNode; x: number; y: number }
-	| { kind: 'dialog'; node: HuntNode; action: EditAction };
+	| { kind: 'actions' | 'manage'; node: HuntNode; anchor: RowMenuAnchor }
+	| {
+			kind: 'dialog';
+			node: HuntNode;
+			anchor: RowMenuAnchor;
+			action: EditAction;
+	  };
 
 /** Owns editing for both views. A tree row supplies its model node, not a DOM id. */
 export function useHuntEditing(
-	puzzlehunt: IPuzzlehunt | undefined,
+	puzzlehunt: IPuzzlehunt,
+	snapshot: PuzzlehuntView,
 	model?: PuzzlehuntModel
 ) {
 	const [editor, setEditor] = React.useState<Editor>();
 	React.useEffect(() => setEditor(undefined), [puzzlehunt]);
-	const open = !!editor;
+	const node =
+		editor &&
+		(editor.node.type === 'round'
+			? snapshot.rounds
+			: snapshot.puzzles
+		).find((candidate) => candidate.id === editor.node.id);
+	const trigger = editor?.anchor.trigger;
 	React.useEffect(() => {
-		if (!open) return;
+		if (!trigger) return;
+		if (!node || !trigger.isConnected) {
+			setEditor(undefined);
+			return;
+		}
 		const dismiss = () => setEditor(undefined);
 		const onKeyUp = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') dismiss();
+			if (event.key === 'Escape') {
+				dismiss();
+				trigger.focus();
+			}
 		};
 		document.addEventListener('click', dismiss);
 		document.addEventListener('keyup', onKeyUp);
@@ -49,22 +74,24 @@ export function useHuntEditing(
 			document.removeEventListener('click', dismiss);
 			document.removeEventListener('keyup', onKeyUp);
 		};
-	}, [open]);
+	}, [trigger, node]);
 
-	function onContextMenu(
-		event: React.MouseEvent<HTMLElement>,
-		node: HuntNode
-	) {
-		event.preventDefault();
-		event.stopPropagation();
-		setEditor({ kind: 'menu', node, x: event.pageX, y: event.pageY });
+	function openMenu(node: HuntNode, anchor: RowMenuAnchor) {
+		setEditor((current) =>
+			current?.anchor.trigger === anchor.trigger && !anchor.point
+				? undefined
+				: { kind: anchor.point ? 'manage' : 'actions', node, anchor }
+		);
+	}
+	function close() {
+		setEditor(undefined);
+		trigger?.focus();
 	}
 	const dialog: EditDialogActions = {
-		canSubmit: !!puzzlehunt && !model?.isPending,
-		close: () => setEditor(undefined),
+		canSubmit: !model?.isPending,
+		close,
 		submitEdit(edit) {
-			if (!puzzlehunt || model?.isPending)
-				return 'This hunt is not currently editable.';
+			if (model?.isPending) return 'This hunt is not currently editable.';
 			try {
 				const result = edit();
 				if (result && result.type === 'error')
@@ -76,29 +103,59 @@ export function useHuntEditing(
 			dialog.close();
 		},
 	};
+	function choose(action: EditAction) {
+		if (editor && node && dialog.canSubmit)
+			setEditor({ ...editor, kind: 'dialog', node, action });
+	}
 	const overlay =
-		!editor || !puzzlehunt ? null : editor.kind === 'menu' ? (
-			<Menu
-				className="hunt-edit-menu"
-				style={{ left: editor.x, top: editor.y }}
-			>
-				<EditMenuItems
-					node={editor.node}
-					choose={(action) =>
-						setEditor({ kind: 'dialog', node: editor.node, action })
-					}
-				/>
-			</Menu>
-		) : (
+		!node || !editor ? null : editor.kind === 'dialog' ? (
 			<EditDialog
 				action={editor.action}
-				puzzleObj={editor.node}
+				puzzleObj={node}
 				puzzlehunt={puzzlehunt}
 				{...dialog}
 			/>
+		) : (
+			<HuntRowMenu
+				key={editor.kind}
+				anchor={editor.anchor}
+				label={`${
+					editor.kind === 'manage' ? 'Manage' : 'Actions for'
+				} ${node.name}`}
+				onLeave={() => setEditor(undefined)}
+			>
+				{editor.kind === 'actions' ? (
+					<RowActions
+						node={node}
+						guildId={puzzlehunt.guildId}
+						canEdit={dialog.canSubmit}
+						close={close}
+						solve={() => choose('solve')}
+						manage={() =>
+							dialog.canSubmit &&
+							setEditor({ ...editor, kind: 'manage' })
+						}
+					/>
+				) : (
+					<>
+						{!editor.anchor.point && (
+							<MenuButton
+								onClick={() =>
+									setEditor({ ...editor, kind: 'actions' })
+								}
+							>
+								Back
+							</MenuButton>
+						)}
+						<EditMenuItems node={node} choose={choose} />
+					</>
+				)}
+			</HuntRowMenu>
 		);
 	return {
-		onContextMenu: dialog.canSubmit ? onContextMenu : undefined,
+		openMenu,
+		menuNodeId: editor && editor.kind !== 'dialog' ? node?.id : undefined,
+		canEdit: dialog.canSubmit,
 		overlay,
 	};
 }
@@ -110,34 +167,31 @@ function EditMenuItems({
 	node: HuntNode;
 	choose(action: EditAction): void;
 }) {
-	const open = (action: EditAction) => (event: React.MouseEvent) => {
-		event.stopPropagation();
-		choose(action);
-	};
+	const open = (action: EditAction) => () => choose(action);
 	return (
 		<>
-			<MenuItem onClick={open('addPuzzle')}>
+			<MenuButton onClick={open('addPuzzle')}>
 				{node.type === 'round'
 					? 'Add a puzzle'
 					: 'Add a sibling puzzle'}
-			</MenuItem>
+			</MenuButton>
 			{node.type === 'round' && (
-				<MenuItem onClick={open('addRound')}>Add a round</MenuItem>
+				<MenuButton onClick={open('addRound')}>Add a round</MenuButton>
 			)}
-			<MenuItem onClick={open('editName')}>Change name</MenuItem>
-			<MenuItem onClick={open('editUrl')}>Change URL</MenuItem>
+			<MenuButton onClick={open('editName')}>Change name</MenuButton>
+			<MenuButton onClick={open('editUrl')}>Change URL</MenuButton>
 			{node.type === 'puzzle' && (
-				<MenuItem onClick={open('editSheetId')}>
+				<MenuButton onClick={open('editSheetId')}>
 					Change sheet ID
-				</MenuItem>
+				</MenuButton>
 			)}
 			{(node.type === 'puzzle' || !node.children.length) && (
-				<MenuItem onClick={open('delete')}>
+				<MenuButton onClick={open('delete')}>
 					Delete this {node.type}
-				</MenuItem>
+				</MenuButton>
 			)}
 			{node.type === 'puzzle' && (
-				<MenuItem onClick={open('solve')}>Solve</MenuItem>
+				<MenuButton onClick={open('solve')}>Solve</MenuButton>
 			)}
 		</>
 	);
