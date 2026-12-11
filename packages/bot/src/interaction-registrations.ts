@@ -16,9 +16,10 @@ export type Control =
  * For example, a button with custom ID `pick:round:next` uses the `button`
  * registration named `pick`. A modal can have its own `pick` registration.
  */
-export type Registration = ReturnType<
-	typeof button | typeof stringSelect | typeof modalSubmit
->;
+export type Registration =
+	| ({ kind: 'button' } & Action<ButtonInteraction>)
+	| ({ kind: 'stringSelect' } & Action<StringSelectMenuInteraction>)
+	| ({ kind: 'modalSubmit' } & Action<ModalSubmitInteraction>);
 
 /** A named operation for a control of type `I`. */
 export interface Action<I extends Control> {
@@ -62,33 +63,6 @@ export interface ControlWork {
 
 /** A callback that receives the active hunt context when its turn in the guild queue begins. */
 type HuntAction = (context: PuzzlehuntContext) => Promise<void>;
-
-/** Create a registration for a button click. */
-export function button(
-	name: string,
-	run: Handler<ButtonInteraction>,
-	argCount?: number
-) {
-	return { kind: 'button' as const, name, run, argCount };
-}
-
-/** Create a registration for a string select. The user's selections are available in `interaction.values`. */
-export function stringSelect(
-	name: string,
-	run: Handler<StringSelectMenuInteraction>,
-	argCount?: number
-) {
-	return { kind: 'stringSelect' as const, name, run, argCount };
-}
-
-/** Create a registration for a modal submission using the modal's custom ID. */
-export function modalSubmit(
-	name: string,
-	run: Handler<ModalSubmitInteraction>,
-	argCount?: number
-) {
-	return { kind: 'modalSubmit' as const, name, run, argCount };
-}
 
 /** Adapt a hunt action to a handler that defers privately and executes in the guild queue. */
 export function inHunt<I extends Control>(

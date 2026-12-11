@@ -1,8 +1,10 @@
-import { button, inHunt } from '../interaction-registrations.js';
+import { inHunt, type Registration } from '../interaction-registrations.js';
 
-export const toggleAll = button(
-	'toggleAll',
-	inHunt(async ({ allPuzzlesRoleId }, interaction) => {
+export const toggleAll: Registration = {
+	kind: 'button',
+	name: 'toggleAll',
+	argCount: 0,
+	run: inHunt(async ({ allPuzzlesRoleId }, interaction) => {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -15,5 +17,4 @@ export const toggleAll = button(
 			await interaction.editReply('All channels are now visible.');
 		}
 	}),
-	0
-);
+};

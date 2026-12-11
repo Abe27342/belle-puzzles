@@ -1,8 +1,10 @@
-import { stringSelect, inHunt } from '../interaction-registrations.js';
+import { inHunt, type Registration } from '../interaction-registrations.js';
 
-export const makePuzzleVisible = stringSelect(
-	'makePuzzleVisible',
-	inHunt(async ({ puzzlehunt }, interaction) => {
+export const makePuzzleVisible: Registration = {
+	kind: 'stringSelect',
+	name: 'makePuzzleVisible',
+	argCount: 0,
+	run: inHunt(async ({ puzzlehunt }, interaction) => {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id
 		);
@@ -22,5 +24,4 @@ export const makePuzzleVisible = stringSelect(
 			}.`
 		);
 	}),
-	0
-);
+};

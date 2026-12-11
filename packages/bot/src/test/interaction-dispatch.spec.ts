@@ -8,12 +8,7 @@ import {
 } from 'discord.js';
 import { describe, expect, it, vi } from 'vitest';
 import { indexControls } from '../interaction-dispatch.js';
-import {
-	button,
-	inHunt,
-	modalSubmit,
-	stringSelect,
-} from '../interaction-registrations.js';
+import { inHunt, type Registration } from '../interaction-registrations.js';
 import { usePostgresBotHunts } from './postgresBotHunt.js';
 
 describe('registered Discord controls', () => {
@@ -54,19 +49,24 @@ describe('registered Discord controls', () => {
 		});
 		const order: string[] = [];
 		client.interactions = indexControls([
-			button(
-				'queued',
-				inHunt(async (_, _interaction, [step]) => {
+			{
+				kind: 'button',
+				name: 'queued',
+				run: inHunt(async (_, _interaction, [step]) => {
 					order.push(step);
 					if (step === 'first') await blocked;
-				})
-			),
-			button('immediate', async (interaction) => {
-				await interaction.reply({
-					content: 'Ready',
-					flags: MessageFlags.Ephemeral,
-				});
-			}),
+				}),
+			},
+			{
+				kind: 'button',
+				name: 'immediate',
+				async run(interaction) {
+					await interaction.reply({
+						content: 'Ready',
+						flags: MessageFlags.Ephemeral,
+					});
+				},
+			},
 		]);
 		const lookup = vi.spyOn(
 			client.puzzlehuntProvider,
@@ -96,15 +96,27 @@ describe('registered Discord controls', () => {
 		const { client, discord } = await setup();
 		const hit = vi.fn();
 		client.interactions = indexControls([
-			button('pick', async (i, args) => {
-				hit('button', i.customId, args);
-			}),
-			stringSelect('pick', async (i, args) => {
-				hit('select', i.values, args);
-			}),
-			modalSubmit('pick', async (i, args) => {
-				hit('modal', i.fields.fields.size, args);
-			}),
+			{
+				kind: 'button',
+				name: 'pick',
+				async run(i, args) {
+					hit('button', i.customId, args);
+				},
+			},
+			{
+				kind: 'stringSelect',
+				name: 'pick',
+				async run(i, args) {
+					hit('select', i.values, args);
+				},
+			},
+			{
+				kind: 'modalSubmit',
+				name: 'pick',
+				async run(i, args) {
+					hit('modal', i.fields.fields.size, args);
+				},
+			},
 		]);
 		const common = {
 			guild_id: discord.getGuild().id,
@@ -161,7 +173,11 @@ describe('registered Discord controls', () => {
 	});
 
 	it('rejects duplicate names within a kind at registration', () => {
-		const entry = button('pick', async () => {});
+		const entry: Registration = {
+			kind: 'button',
+			name: 'pick',
+			async run() {},
+		};
 		expect(() => indexControls([entry, entry])).toThrow(/duplicate.*pick/);
 	});
 
