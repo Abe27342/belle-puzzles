@@ -4,6 +4,7 @@ import type {
 	PuzzlehuntView,
 } from '@belle-puzzles/puzzlehunt-model';
 import { Skeleton } from '../../fast';
+import { useDocumentTitle } from '../../useDocumentTitle';
 import { PuzzleFilter } from '../puzzleFilter';
 import { useHuntEditing } from './huntEditing';
 import { useHuntSession } from './huntSession';
@@ -14,8 +15,9 @@ import { HuntSaveStatus } from './huntSaveStatus';
 import './huntOverview.css';
 
 export function Puzzles() {
-	const { puzzlehunt, loadError, postgresModel, navigationBlocked } =
+	const { name, puzzlehunt, loadError, postgresModel, navigationBlocked } =
 		useHuntSession();
+	useDocumentTitle(name);
 	return (
 		<main className="hunt-overview">
 			{loadError && <p role="alert">{loadError}</p>}

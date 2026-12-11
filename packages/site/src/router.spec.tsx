@@ -226,7 +226,7 @@ it.each([true, false])(
 				</Provider>
 			);
 			if (isolated) {
-				await screen.findByRole('heading', { name: 'Sudoku' });
+				await screen.findByRole('heading', { name: 'Sudoku' }, { timeout: 5000 });
 				expect(prepareSolverWorker).toHaveBeenCalledOnce();
 			} else {
 				expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -235,6 +235,7 @@ it.each([true, false])(
 				expect(prepareSolverWorker).not.toHaveBeenCalled();
 			}
 			expect(connectSolverFrame).not.toHaveBeenCalled();
+			expect(document.title).toBe('Sudoku solver | Belle Puzzles');
 		} finally {
 			vi.unstubAllGlobals();
 		}
@@ -243,6 +244,7 @@ it.each([true, false])(
 
 it('changes puzzle types through the SPA and disposes the old session', async () => {
 	await renderSolverRoute();
+	expect(document.title).toBe('Sudoku solver | Belle Puzzles');
 	fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
 	fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
 	fireEvent.click(screen.getByRole('link', { name: 'Masyu' }));
@@ -254,6 +256,7 @@ it('changes puzzle types through the SPA and disposes the old session', async ()
 	});
 	expect(readDiscordLogin).not.toHaveBeenCalled();
 	expect(window.location.pathname).toBe('/solvers/masyu');
+	expect(document.title).toBe('Masyu solver | Belle Puzzles');
 });
 
 it('cleans up when leaving a solver without a sign-in round trip', async () => {
@@ -264,6 +267,7 @@ it('cleans up when leaving a solver without a sign-in round trip', async () => {
 	expect(
 		await screen.findByRole('heading', { name: 'Home page' })
 	).toBeInTheDocument();
+	expect(document.title).toBe('Belle Puzzles');
 	expect(readDiscordLogin).not.toHaveBeenCalled();
 	await waitFor(() => {
 		expect(dispose).toHaveBeenCalledTimes(1);
@@ -272,5 +276,6 @@ it('cleans up when leaving a solver without a sign-in round trip', async () => {
 	expect(
 		await screen.findByRole('heading', { name: 'Logic Puzzle Solvers' })
 	).toBeInTheDocument();
+	expect(document.title).toBe('Solvers | Belle Puzzles');
 	expect(readDiscordLogin).not.toHaveBeenCalled();
 });

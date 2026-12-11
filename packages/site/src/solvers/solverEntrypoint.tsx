@@ -1,5 +1,8 @@
 import * as React from 'react';
-import { matchPath, useLocation } from 'react-router-dom';
+import { matchPath, useLocation, useParams } from 'react-router-dom';
+import { puzzleTypes } from '@belle-puzzles/solver';
+import { useDocumentTitle } from '../useDocumentTitle';
+import { puzzleTypeFromRouteParam } from './routes';
 import { connectSolverFrame } from './solverFrame';
 import { SolverPageSkeleton } from './solverSkeleton';
 import { SolverRoute } from './solverPage';
@@ -21,6 +24,10 @@ import {
  */
 export function SolverEntrypoint() {
 	const { pathname } = useLocation();
+	const puzzleType = puzzleTypeFromRouteParam(useParams().puzzleType);
+	useDocumentTitle(
+		puzzleType ? `${puzzleTypes[puzzleType].name} solver` : 'Solvers'
+	);
 	if (!isIsolatedSolverPath(pathname)) return <FramedSolver />;
 	if (
 		window.crossOriginIsolated &&

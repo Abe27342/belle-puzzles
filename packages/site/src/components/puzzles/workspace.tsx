@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { IPuzzlehunt, Puzzle } from '@belle-puzzles/puzzlehunt-model';
 import { Link, useParams } from 'react-router-dom';
+import { useDocumentTitle } from '../../useDocumentTitle';
 import { useHuntEditing } from './huntEditing';
 import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
@@ -50,6 +51,7 @@ function Workspace({
 	guildId: string;
 }) {
 	const { postgresModel, navigationBlocked } = useHuntSession();
+	useDocumentTitle(puzzle.name);
 	const { openSolve, overlay, canEdit } = useHuntEditing(
 		hunt,
 		hunt.view,
