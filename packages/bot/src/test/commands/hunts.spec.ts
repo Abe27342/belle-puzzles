@@ -20,7 +20,9 @@ describe('admin-channel hunt collection', () => {
 		);
 		const name = '*'.repeat(500);
 		for (let i = 0; i < 8; ++i) await documents.create(guild.id, { name });
-		const { huntId } = await documents.readActive(guild.id);
+		// Hunts with the same creation timestamp are ordered by ID, not insertion.
+		const { hunts } = await documents.list(guild.id);
+		expect(hunts).toHaveLength(9);
 		const page = async (n: number) => {
 			const interaction = await runCommand(
 				`/hunts list page: ${n}`,
@@ -33,11 +35,16 @@ describe('admin-channel hunt collection', () => {
 				throw new Error('Expected a text reply.');
 			return reply;
 		};
-		const first = await page(1);
-		expect(first.length).toBeLessThanOrEqual(2000);
-		expect(first).toContain('page 1/2');
-		expect(first).not.toContain(huntId);
-		expect(await page(2)).toContain(huntId);
+		for (const n of [1, 2]) {
+			const reply = await page(n);
+			expect(reply.length).toBeLessThanOrEqual(2000);
+			expect(reply.split('\n')).toEqual([
+				`Hunts for this server (page ${n}/2):`,
+				...hunts.slice((n - 1) * 8, n * 8).map(({ huntId }) =>
+					expect.stringContaining(`\`${huntId}\``)
+				),
+			]);
+		}
 		expect(await page(3)).toContain('page from 1 to 2');
 	});
 
