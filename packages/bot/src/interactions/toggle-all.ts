@@ -3,7 +3,6 @@ import { inHunt, type Registration } from '../interaction-registrations.js';
 export const toggleAll: Registration = {
 	kind: 'button',
 	name: 'toggleAll',
-	argCount: 0,
 	run: inHunt(async ({ allPuzzlesRoleId }, interaction) => {
 		const member = await interaction.guild.members.fetch(
 			interaction.user.id

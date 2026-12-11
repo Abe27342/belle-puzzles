@@ -80,11 +80,12 @@ export async function dispatchInteraction(
 		const [name, ...args] = control.customId.split(':');
 		const action = actions.get(name);
 		if (!action) return defer();
-		if (action.argCount !== undefined && action.argCount !== args.length) {
+		const expected = action.argCount ?? 0;
+		if (args.length !== expected) {
 			console.log('Discord control argument count mismatch', {
 				control: control.constructor.name,
 				action: name,
-				expected: action.argCount,
+				expected,
 				received: args.length,
 			});
 			await control.reply({

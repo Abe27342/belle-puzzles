@@ -12,9 +12,15 @@ export type Control =
 	| ModalSubmitInteraction;
 
 /**
- * A routing entry that binds a kind of control and an action name to a handler.
- * For example, a button with custom ID `pick:round:next` uses the `button`
- * registration named `pick`. A modal can have its own `pick` registration.
+ * A routing entry for one control kind and action name. Discord custom IDs
+ * have the form `name:arg1:arg2`. Register only the first segment as `name`.
+ * For example, a button with ID `pick:round:next` matches a button registration
+ * named `pick` with `argCount: 2`. Its handler receives `['round', 'next']`.
+ * A modal can register `pick` separately.
+ *
+ * A bare ID has zero arguments, the default. The dispatcher checks the exact
+ * count before calling the handler. Every colon is a separator, so `pick:`
+ * has one empty-string argument. Handlers validate the argument values.
  */
 export type Registration =
 	| ({ kind: 'button' } & Action<ButtonInteraction>)
@@ -27,13 +33,13 @@ export interface Action<I extends Control> {
 	name: string;
 	/** Callback the dispatcher invokes when the name and argument count match. */
 	run: Handler<I>;
-	/** Expected number of colon-separated segments after the name. Zero requires a bare name; omitting the count allows any number. */
+	/** Exact number of segments after the action name. Defaults to zero. */
 	argCount?: number;
 }
 
 /**
  * The callback for a matched interaction. It receives the Discord payload,
- * the custom-ID arguments in order (`['round', 'next']` in the `pick` example),
+ * the raw custom-ID arguments in order,
  * and access to the guild's active hunt. It owns the initial response to Discord.
  */
 export type Handler<I extends Control> = (

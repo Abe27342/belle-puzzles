@@ -52,6 +52,7 @@ describe('registered Discord controls', () => {
 			{
 				kind: 'button',
 				name: 'queued',
+				argCount: 1,
 				run: inHunt(async (_, _interaction, [step]) => {
 					order.push(step);
 					if (step === 'first') await blocked;
@@ -106,6 +107,7 @@ describe('registered Discord controls', () => {
 			{
 				kind: 'stringSelect',
 				name: 'pick',
+				argCount: 2,
 				async run(i, args) {
 					hit('select', i.values, args);
 				},
@@ -113,6 +115,7 @@ describe('registered Discord controls', () => {
 			{
 				kind: 'modalSubmit',
 				name: 'pick',
+				argCount: 2,
 				async run(i, args) {
 					hit('modal', i.fields.fields.size, args);
 				},
@@ -160,7 +163,7 @@ describe('registered Discord controls', () => {
 				{
 					...common,
 					type: InteractionType.ModalSubmit,
-					data: { custom_id: 'pick:hunt:puzzle', components: [] },
+					data: { custom_id: 'pick:hunt:', components: [] },
 				},
 			])
 		);
@@ -168,7 +171,7 @@ describe('registered Discord controls', () => {
 		expect(hit.mock.calls).toEqual([
 			['button', 'pick', []],
 			['select', ['choice'], ['token', 'select']],
-			['modal', 0, ['hunt', 'puzzle']],
+			['modal', 0, ['hunt', '']],
 		]);
 	});
 

@@ -4,7 +4,6 @@ import { getAncestorRounds } from '../utils/index.js';
 export const makePuzzleInvisible: Registration = {
 	kind: 'stringSelect',
 	name: 'makePuzzleInvisible',
-	argCount: 0,
 	run: inHunt(async ({ puzzlehunt }, interaction) => {
 		if (interaction.values.length === 0) {
 			await interaction.message.edit('');
