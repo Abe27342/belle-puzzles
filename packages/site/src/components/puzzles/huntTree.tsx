@@ -1,49 +1,47 @@
 import * as React from 'react';
 import type { TreeItem as FastTreeItem } from '@microsoft/fast-foundation';
-import type {
-	Puzzle,
-	PuzzlehuntView,
-	Round,
-} from '@belle-puzzles/puzzlehunt-model';
-import { Anchor, TreeItem, TreeView } from '../../fast';
-import {
-	projectHuntTree,
-	type HuntTreeEntry,
-	type HuntTreeView,
-} from './huntTreeProjection';
+import type { Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
+import { NavLink } from 'react-router-dom';
+import { TreeItem, TreeView } from '../../fast';
+import type { RowMenuAnchor } from './huntRowMenu';
+import type { HuntTreeEntry, HuntTreeView } from './huntTreeProjection';
 import TimeAgo from './timeAgo';
 
-type ContextMenuHandler = (
-	event: React.MouseEvent<HTMLElement>,
-	node: Puzzle | Round
-) => void;
+interface RowMenus {
+	openMenu(node: Puzzle | Round, anchor: RowMenuAnchor): void;
+	menuNodeId?: string;
+	canEdit: boolean;
+}
 
-interface HuntTreeProps {
-	hunt: PuzzlehuntView;
-	showPending: boolean;
+interface RowInteraction {
+	menus?: RowMenus;
+	onNavigate?(): void;
+	activeId?: string;
+	activeLink: React.RefObject<HTMLAnchorElement>;
+	isExpanded(id: string): boolean;
+	onExpand(id: string, open: boolean): void;
+}
+
+interface HuntTreeProps extends RowInteraction {
+	treeId: string;
+	entries: HuntTreeEntry[];
+	emptyMessage?: string;
 	guildId: string;
-	query: string;
 	view: HuntTreeView;
-	onContextMenu?: ContextMenuHandler;
 }
 
 export function HuntTree({
-	hunt,
-	showPending,
+	treeId,
+	entries,
+	emptyMessage,
 	guildId,
-	query,
 	view,
-	onContextMenu,
+	...interaction
 }: HuntTreeProps) {
-	const expanded = React.useRef(new Set<string>()).current;
-	const { entries, emptyMessage } = React.useMemo(
-		() => projectHuntTree(hunt, query, view),
-		[hunt, query, view]
-	);
-	const normalizedQuery = query.trim().toLowerCase();
 	if (!entries.length) return <p role="status">{emptyMessage}</p>;
 	return (
 		<TreeView
+			id={treeId}
 			className="hunt-tree"
 			aria-label={
 				view === 'tree' ? 'Rounds and puzzles' : 'Recent status changes'
@@ -54,65 +52,128 @@ export function HuntTree({
 					key={entry.node.id}
 					entry={entry}
 					guildId={guildId}
-					query={normalizedQuery}
-					expanded={expanded}
-					showPending={showPending}
-					onContextMenu={onContextMenu}
+					{...interaction}
 				/>
 			))}
 		</TreeView>
 	);
 }
 
-interface ItemProps {
+interface ItemProps extends RowInteraction {
 	entry: HuntTreeEntry;
 	guildId: string;
-	query: string;
-	expanded: Set<string>;
-	showPending: boolean;
-	onContextMenu?: ContextMenuHandler;
 }
 
 function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
-	const { query, expanded, onContextMenu } = props;
+	const { onExpand, menus, onNavigate } = props;
 	const { id, type } = node;
+	const expanded = type === 'round' && props.isExpanded(id);
+	const active = props.activeId === id;
 	const row = React.useRef<HTMLDivElement>(null);
 	React.useLayoutEffect(() => {
 		if (type !== 'round') return;
 		const el = row.current.parentElement as FastTreeItem;
 		// FAST owns interactive expansion. Passing `expanded` as a React prop
 		// would write it again on every wrapper update, undoing arrow-key edits.
-		el.expanded = !!query || expanded.has(id);
-		if (query) return;
+		el.expanded = expanded;
 		const remember = (event: Event) => {
-			if (event.target !== el) return; // expanded-change bubbles
-			if (el.expanded) expanded.add(id);
-			else expanded.delete(id);
+			if (event.target === el) onExpand(id, el.expanded);
 		};
 		el.addEventListener('expanded-change', remember);
 		return () => el.removeEventListener('expanded-change', remember);
-	}, [expanded, query, id, type]);
+	}, [expanded, onExpand, id, type]);
 
 	return (
 		<TreeItem
 			id={`${type}-obj-${id}`}
-			onContextMenu={
-				onContextMenu &&
-				((event) => {
-					// Resource links keep their browser menu.
-					if ((event.target as Element).closest('a, fast-anchor'))
-						return;
-					event.stopPropagation();
-					onContextMenu(event, node);
-				})
-			}
+			onContextMenu={(event) => {
+				if (!menus?.canEdit) return;
+				event.preventDefault();
+				event.stopPropagation();
+				const trigger = event.currentTarget;
+				const rect = trigger.getBoundingClientRect();
+				const point =
+					event.clientX || event.clientY
+						? { x: event.clientX, y: event.clientY }
+						: { x: rect.left, y: rect.top };
+				menus.openMenu(node, { trigger, point });
+			}}
+			onKeyDownCapture={(event) => {
+				if (
+					event.key === 'Enter' &&
+					event.target === event.currentTarget
+				) {
+					// Make 'Enter' on a focused tree item behave as if the user clicked it.
+					event.preventDefault();
+					row.current
+						.querySelector<HTMLElement>('.hunt-tree-name')
+						?.click();
+				}
+			}}
 		>
-			<div className="hunt-tree-row" ref={row}>
-				<HuntRow
-					node={node}
-					guildId={props.guildId}
-					showPending={props.showPending}
-				/>
+			<div
+				className="hunt-tree-row"
+				data-search-active={active || undefined}
+				ref={row}
+				onKeyDownCapture={(e) => {
+					// FAST handles Enter on tree items; links and buttons need native activation.
+					if (e.key === 'Enter') e.stopPropagation();
+				}}
+			>
+				{node.type === 'puzzle' ? (
+					<NavLink
+						ref={active ? props.activeLink : undefined}
+						className="hunt-tree-name"
+						onClick={(event) => {
+							if (
+								event.button === 0 &&
+								!event.ctrlKey &&
+								!event.metaKey &&
+								!event.shiftKey &&
+								!event.altKey
+							)
+								onNavigate?.();
+						}}
+						to={`/hunt/${encodeURIComponent(
+							props.guildId
+						)}/puzzle/${encodeURIComponent(id)}`}
+					>
+						{node.name}
+					</NavLink>
+				) : children?.length ? (
+					<button
+						className="hunt-tree-name"
+						type="button"
+						tabIndex={-1}
+						onClick={() => {
+							const item = row.current
+								.parentElement as FastTreeItem;
+							item.expanded = !item.expanded;
+						}}
+					>
+						{node.name}
+					</button>
+				) : (
+					<span className="hunt-tree-name">{node.name}</span>
+				)}
+				{node.type === 'puzzle' && <PuzzleStatus node={node} />}
+				{menus && (
+					<button
+						type="button"
+						className="hunt-row-more"
+						aria-label={`Actions for ${node.name}`}
+						aria-haspopup="menu"
+						aria-expanded={menus.menuNodeId === node.id}
+						onClick={(event) => {
+							event.stopPropagation();
+							menus.openMenu(node, {
+								trigger: event.currentTarget,
+							});
+						}}
+					>
+						&hellip;
+					</button>
+				)}
 			</div>
 			{children?.map((entry) => (
 				<HuntItem key={entry.node.id} entry={entry} {...props} />
@@ -121,72 +182,11 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 	);
 }
 
-function HuntRow({
-	node,
-	guildId,
-	showPending,
-}: {
-	node: Round | Puzzle;
-	guildId: string;
-	showPending: boolean;
-}) {
-	const channel =
-		node.type === 'round'
-			? node.discord?.indexChannelId
-			: node.discord?.channelId;
-	return (
-		<>
-			<span className="hunt-tree-name">{node.name}</span>
-			<div className="hunt-tree-links">
-				<Anchor href={node.url} target="_blank">
-					{node.type === 'puzzle' ? 'Puzzle' : 'Round'} Link
-				</Anchor>
-				{channel ? (
-					<Anchor
-						href={`discord://discord.com/channels/${guildId}/${channel}`}
-						target="_blank"
-					>
-						Discord
-					</Anchor>
-				) : (
-					showPending && <span>Discord pending</span>
-				)}
-				{node.type === 'puzzle' && (
-					<>
-						<Anchor
-							href={`/hunt/${encodeURIComponent(
-								guildId
-							)}/puzzle/${encodeURIComponent(node.id)}`}
-						>
-							Open sheet in Belle
-						</Anchor>
-						{node.sheetId ? (
-							<Anchor
-								href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(
-									node.sheetId
-								)}`}
-								target="_blank"
-							>
-								Spreadsheet
-							</Anchor>
-						) : (
-							showPending && <span>Spreadsheet pending</span>
-						)}
-					</>
-				)}
-			</div>
-			{node.type === 'puzzle' &&
-				(node.answer ? (
-					<span>Answer: {node.answer}</span>
-				) : (
-					node.status &&
-					node.lastStatusUpdate != null && (
-						<span>
-							Status: "{node.status}"{' '}
-							<TimeAgo date={node.lastStatusUpdate} />
-						</span>
-					)
-				))}
-		</>
-	);
+function PuzzleStatus({ node }: { node: Puzzle }) {
+	if (node.answer) return <span>Answer: {node.answer}</span>;
+	return node.status && node.lastStatusUpdate != null ? (
+		<span>
+			Status: "{node.status}" <TimeAgo date={node.lastStatusUpdate} />
+		</span>
+	) : null;
 }

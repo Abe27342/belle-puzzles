@@ -8,6 +8,7 @@ import { PuzzleFilter } from '../puzzleFilter';
 import { useHuntEditing } from './huntEditing';
 import { useHuntSession } from './huntSession';
 import { HuntTree } from './huntTree';
+import { useHuntTreeSearch } from './useHuntTreeSearch';
 import type { HuntTreeView } from './huntTreeProjection';
 import { HuntSaveStatus } from './huntSaveStatus';
 import './huntOverview.css';
@@ -60,12 +61,35 @@ function HuntOverview({
 }) {
 	const { guildId } = puzzlehunt;
 	const { name, googleFolderId, postgresModel } = useHuntSession();
-	const [query, setQuery] = React.useState('');
 	const [view, setView] = React.useState<HuntTreeView>('tree');
-	const { onContextMenu, overlay } = useHuntEditing(
+	const { filter, ...tree } = useHuntTreeSearch(snapshot, view);
+	const { overlay, ...menus } = useHuntEditing(
 		puzzlehunt,
+		snapshot,
 		postgresModel
 	);
+	const controls = React.useRef<HTMLDivElement>(null);
+	React.useLayoutEffect(() => {
+		// Keep keyboard scroll targets below the sticky controls, even when they wrap.
+		const bar = controls.current;
+		const overview = bar.parentElement;
+		const measure = () => {
+			overview.style.setProperty(
+				'--hunt-controls-height',
+				`${bar.getBoundingClientRect().height}px`
+			);
+		};
+		measure();
+		const observer =
+			typeof ResizeObserver !== 'undefined'
+				? new ResizeObserver(measure)
+				: undefined;
+		observer?.observe(bar, { box: 'border-box' });
+		return () => {
+			observer?.disconnect();
+			overview.style.removeProperty('--hunt-controls-height');
+		};
+	}, []);
 
 	return (
 		<>
@@ -88,12 +112,8 @@ function HuntOverview({
 					</a>
 				</nav>
 			</header>
-			<div className="hunt-overview-controls">
-				<PuzzleFilter
-					value={query}
-					onChange={setQuery}
-					shortcutEnabled={!overlay}
-				/>
+			<div ref={controls} className="hunt-overview-controls">
+				<PuzzleFilter {...filter} shortcutEnabled={!overlay} />
 				<div
 					role="group"
 					aria-label="Puzzle view"
@@ -115,17 +135,7 @@ function HuntOverview({
 					</button>
 				</div>
 			</div>
-			<p className="hunt-overview-help">
-				Right-click a round or puzzle for editing options.
-			</p>
-			<HuntTree
-				hunt={snapshot}
-				showPending={!!postgresModel}
-				guildId={guildId}
-				query={query}
-				view={view}
-				onContextMenu={onContextMenu}
-			/>
+			<HuntTree {...tree} guildId={guildId} view={view} menus={menus} />
 			{overlay}
 		</>
 	);

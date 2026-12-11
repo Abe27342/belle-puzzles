@@ -1,18 +1,8 @@
 import { Link, useParams } from 'react-router-dom';
 import { useHuntSession } from './huntSession';
+import { httpsUrl } from './httpsUrl';
+import { PuzzleSwitcher } from './puzzleSwitcher';
 import './workspace.css';
-
-function httpsUrl(value: string) {
-	try {
-		const url = new URL(value);
-		return url.protocol === 'https:' && !url.username && !url.password
-			? url.href
-			: undefined;
-	} catch (error) {
-		if (error instanceof TypeError) return undefined;
-		throw error;
-	}
-}
 
 export function WorkspaceRoute() {
 	const { guildId, puzzleId } = useParams();
@@ -56,6 +46,7 @@ export function WorkspaceRoute() {
 						<path d="M20 12H4m7-7-7 7 7 7" />
 					</svg>
 				</Link>
+				<PuzzleSwitcher hunt={puzzlehunt} puzzleId={puzzle.id} />
 				{puzzle.answer && (
 					<span role="status">Solved: {puzzle.answer}</span>
 				)}

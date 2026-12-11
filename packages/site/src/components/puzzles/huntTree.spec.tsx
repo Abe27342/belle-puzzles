@@ -6,6 +6,7 @@ import {
 	screen,
 	waitFor,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model';
@@ -16,6 +17,8 @@ import {
 	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import { HuntTree } from './huntTree';
+import { PuzzleFilter } from '../puzzleFilter';
+import { useHuntTreeSearch } from './useHuntTreeSearch';
 import { projectHuntTree } from './huntTreeProjection';
 
 const id = (n: number) =>
@@ -77,19 +80,30 @@ function setup() {
 		snapshot(nodes)
 	);
 	const edit = vi.fn();
-	const tree = (query = '', view: 'recent' | 'tree' = 'tree') => (
+	function Search({ view }: { view: 'recent' | 'tree' }) {
+		const { filter, ...tree } = useHuntTreeSearch(hunt.view, view);
+		return (
+			<>
+				<PuzzleFilter {...filter} />
+				<HuntTree
+					{...tree}
+					guildId={guildId}
+					view={view}
+					menus={{ canEdit: true, openMenu: edit }}
+				/>
+			</>
+		);
+	}
+	const tree = (view: 'recent' | 'tree' = 'tree') => (
 		<MemoryRouter>
-			<HuntTree
-				hunt={hunt.view}
-				showPending
-				guildId={guildId}
-				query={query}
-				view={view}
-				onContextMenu={edit}
-			/>
+			<Search view={view} />
 		</MemoryRouter>
 	);
 	return { hunt, read, tree, edit };
+}
+
+function filterBy(value: string) {
+	fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
 }
 
 it('projects sorted roots once, retaining model child order and whole matching rounds', () => {
@@ -118,7 +132,7 @@ it('projects sorted roots once, retaining model child order and whole matching r
 
 it('uses real FAST arrow-key expansion and restores it even after no matches', async () => {
 	const { tree } = setup();
-	const { rerender } = render(tree());
+	render(tree());
 	const round = () => document.getElementById(`round-obj-${alpha.id}`);
 	const nested = () => document.getElementById(`round-obj-${inner.id}`);
 	const expectExpanded = (el: HTMLElement, expanded: boolean) =>
@@ -132,7 +146,7 @@ it('uses real FAST arrow-key expansion and restores it even after no matches', a
 	await expectExpanded(round(), true);
 	expect(nested()).toHaveAttribute('aria-expanded', 'false');
 
-	rerender(tree('  iPh  '));
+	filterBy('  iPh  ');
 	await expectExpanded(nested(), true);
 	expect(
 		document.getElementById(`puzzle-obj-${cipher.id}`).parentElement
@@ -143,51 +157,36 @@ it('uses real FAST arrow-key expansion and restores it even after no matches', a
 	fireEvent.keyDown(round(), { key: 'ArrowLeft' });
 	await expectExpanded(round(), false);
 
-	rerender(tree('absent'));
+	filterBy('absent');
 	expect(screen.getByRole('status')).toHaveTextContent(
 		'No rounds or puzzles match'
 	);
-	rerender(tree());
+	filterBy('');
 	await expectExpanded(round(), true);
 	expect(nested()).toHaveAttribute('aria-expanded', 'false');
 	fireEvent.keyDown(round(), { key: 'ArrowLeft' });
 	await expectExpanded(round(), false);
 });
 
-it('preserves each resource, pending label, answer and row edit target in both views', async () => {
+it('shows only the name, status and actions trigger, targeting the same node in both views', async () => {
 	const { tree, edit } = setup();
 	const { rerender } = render(tree());
-	const hrefs = (node: DocumentNode) =>
-		Array.from(
-			document
-				.getElementById(`${node.type}-obj-${node.id}`)
-				.querySelectorAll(':scope > .hunt-tree-row fast-anchor'),
-			(anchor) => anchor.getAttribute('href')
-		);
-	await waitFor(() =>
-		expect(hrefs(alpha)).toEqual([
-			alpha.url,
-			`discord://discord.com/channels/${guildId}/789`,
-		])
+	expect(screen.getByText('Cipher')).toHaveAttribute(
+		'href',
+		`/hunt/${guildId}/puzzle/${cipher.id}`
 	);
-	expect(hrefs(cipher)).toEqual([
-		cipher.url,
-		`discord://discord.com/channels/${guildId}/123`,
-		`/hunt/${guildId}/puzzle/${cipher.id}`,
-		'https://docs.google.com/spreadsheets/d/team-sheet',
-	]);
-	expect(screen.getAllByText('Discord pending')).toHaveLength(4);
-	expect(screen.getAllByText('Spreadsheet pending')).toHaveLength(2);
+	expect(screen.queryByText('Spreadsheet pending')).toBeNull();
+	expect(screen.queryByText('Open Discord channel')).toBeNull();
 	const rootItem = document.getElementById(`round-obj-${alpha.id}`);
 	const nestedItem = document.getElementById(`round-obj-${inner.id}`);
-	fireEvent.keyDown(rootItem, { key: 'ArrowRight' });
+	fireEvent.click(screen.getByText('Alpha'));
 	await waitFor(() => expect(rootItem).toHaveAttribute('expanded'));
 	nestedItem.focus();
 	expect(nestedItem).toHaveFocus();
 	fireEvent.contextMenu(document.activeElement);
-	expect(edit.mock.calls.map(([, node]) => node.id)).toEqual([inner.id]);
+	expect(edit.mock.calls.map(([node]) => node.id)).toEqual([inner.id]);
 
-	rerender(tree('', 'recent'));
+	rerender(tree('recent'));
 	expect(screen.getAllByRole('treeitem').map((el) => el.id)).toEqual([
 		`puzzle-obj-${solved.id}`,
 		`puzzle-obj-${cipher.id}`,
@@ -195,17 +194,20 @@ it('preserves each resource, pending label, answer and row edit target in both v
 	expect(screen.getByText('Answer: BEES')).toBeInTheDocument();
 	expect(screen.queryByText(/Working/)).toBeNull();
 	expect(screen.getByText(/Status: "Need help"/)).toBeInTheDocument();
-	fireEvent.contextMenu(screen.getByText('Cipher'));
-	expect(fireEvent.contextMenu(screen.getByText('Spreadsheet'))).toBe(true);
-	expect(edit.mock.calls.map(([, node]) => node.id)).toEqual([
+	const title = screen.getByRole('link', { name: 'Cipher' });
+	expect(fireEvent.contextMenu(title)).toBe(false);
+	fireEvent.click(screen.getByRole('button', { name: 'Actions for Cipher' }));
+	expect(edit.mock.calls.map(([node]) => node.id)).toEqual([
 		inner.id,
+		cipher.id,
 		cipher.id,
 	]);
 });
 
 it('updates an active recent filter when the model changes, distinguishing empty states', async () => {
 	const { hunt, tree, read } = setup();
-	const { rerender } = render(tree('BEES', 'recent'));
+	const { rerender } = render(tree('recent'));
+	filterBy('BEES');
 	expect(screen.getByRole('status')).toHaveTextContent(
 		'No puzzles with status updates match'
 	);
@@ -218,7 +220,7 @@ it('updates an active recent filter when the model changes, distinguishing empty
 			snapshot(items, hunt.committedSnapshot.revision + 1)
 		);
 		await act(() => hunt.refresh());
-		rerender(tree('BEES', view));
+		rerender(tree(view));
 	}
 	await refresh([alpha, { ...waiting, name: 'Hidden bees' }]);
 	expect(screen.getByRole('status')).toHaveTextContent(
@@ -235,8 +237,98 @@ it('updates an active recent filter when the model changes, distinguishing empty
 	]);
 	expect(screen.getByText('Hidden bees')).toBeInTheDocument();
 	expect(screen.queryByText('Alpha')).toBeNull();
-	rerender(tree('BEES'));
+	rerender(tree());
 	expect(screen.getByText('Alpha')).toBeInTheDocument();
 	await refresh([], 'tree');
 	expect(screen.getByRole('status')).toHaveTextContent('No puzzles yet!');
+});
+
+it('keeps focus in search and selects only visible puzzles in tree or recent order', async () => {
+	const { tree } = setup();
+	const { rerender } = render(tree());
+	const input = screen.getByRole('searchbox');
+	act(() => input.focus());
+	const press = (key: string) => fireEvent.keyDown(input, { key });
+	function expectActive(puzzle: DocumentPuzzle) {
+		expect(input).toHaveFocus();
+		expect(input).toHaveAttribute(
+			'aria-activedescendant',
+			`puzzle-obj-${puzzle.id}`
+		);
+		expect(
+			screen.getByText(puzzle.name).closest('.hunt-tree-row')
+		).toHaveAttribute('data-search-active');
+	}
+	// A round match shows all of its descendants in tree order.
+	filterBy('Alpha');
+	expectActive(cipher);
+	press('ArrowDown');
+	expectActive(solved);
+	press('ArrowDown');
+	press('ArrowDown');
+	expectActive(waiting);
+	press('ArrowUp');
+	expectActive(solved);
+	filterBy('Inner');
+	expectActive(solved);
+	fireEvent.click(screen.getByText('Inner'));
+	expect(input).not.toHaveAttribute('aria-activedescendant');
+	expect(press('Enter')).toBe(true);
+
+	filterBy('a');
+	rerender(tree('recent'));
+	expectActive(solved);
+	filterBy('');
+	expectActive(solved);
+	press('ArrowDown');
+	expectActive(cipher);
+	filterBy('not present');
+	expect(input).not.toHaveAttribute('aria-activedescendant');
+	expect(press('ArrowDown')).toBe(true);
+	expect(press('Enter')).toBe(true);
+	expect(press('Tab')).toBe(true);
+});
+
+it('tabs from search to the highlighted puzzle link, then to that row’s actions', async () => {
+	const user = userEvent.setup();
+	render(setup().tree());
+	const input = screen.getByRole('searchbox');
+	act(() => input.focus());
+	filterBy('Inner');
+	await user.keyboard('{ArrowDown}');
+	expect(input).toHaveAttribute('aria-activedescendant', `puzzle-obj-${solved.id}`);
+	expect(fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })).toBe(true);
+
+	const link = screen.getByRole('link', { name: solved.name });
+	const click = vi.fn();
+	link.addEventListener('click', click);
+	await user.tab();
+	expect(link).toHaveFocus();
+	expect(click).not.toHaveBeenCalled();
+	await user.tab();
+	expect(screen.getByRole('button', { name: `Actions for ${solved.name}` })).toHaveFocus();
+});
+
+it('keeps the highlighted puzzle across edits and does not resurrect a filtered-out selection', () => {
+	const { tree } = setup();
+	render(tree());
+	const input = screen.getByRole('searchbox');
+	act(() => input.focus());
+	const expectActive = (puzzle: DocumentPuzzle) =>
+		expect(input).toHaveAttribute('aria-activedescendant', `puzzle-obj-${puzzle.id}`);
+
+	filterBy('a'); // Alpha includes Cipher, Anagram and Untouched.
+	fireEvent.keyDown(input, { key: 'ArrowDown' });
+	expectActive(solved);
+	filterBy('an'); // Anagram moves to the first position.
+	expectActive(solved);
+	filterBy('a');
+	expectActive(solved);
+
+	filterBy('cipher');
+	expectActive(cipher);
+	filterBy('a');
+	expectActive(cipher);
+	filterBy('no match');
+	expect(input).not.toHaveAttribute('aria-activedescendant');
 });

@@ -50,10 +50,8 @@ vi.mock('../../fast', async (original) => ({
 		<button {...props} />
 	),
 	Dialog: ({ modal, ...props }) => <div role="dialog" {...props} />,
-	Menu: (props: React.HTMLAttributes<HTMLDivElement>) => <div {...props} />,
-	MenuItem: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-		<button {...props} />
-	),
+	Menu: (await original<typeof import('../../fast')>()).Menu,
+	MenuItem: (await original<typeof import('../../fast')>()).MenuItem,
 	TextField: ({ autofocus, value = '', ...props }) => (
 		<input value={value} {...props} />
 	),
@@ -977,7 +975,7 @@ describe('Live website and settlement', () => {
 		});
 		const match = await screen.findByText('Hidden Cipher');
 		expect(screen.getByText('Root')).toBeInTheDocument();
-		fireEvent.contextMenu(match);
+		fireEvent.contextMenu(match.closest('.hunt-tree-row'));
 		fireEvent.click(screen.getByText('Change name'));
 		const editor = screen.getByPlaceholderText('new puzzle name');
 		editor.focus();
@@ -987,6 +985,9 @@ describe('Live website and settlement', () => {
 		fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
 		expect(filter).toHaveFocus();
 		expect(filter).toHaveValue('cipher');
+		expect(filter).toHaveAttribute('aria-activedescendant', `puzzle-obj-${puzzleId}`);
+		fireEvent.keyDown(filter, { key: 'Enter' });
+		expect(await screen.findByRole('button', { name: 'Switch puzzle' })).toBeVisible();
 		expect(service.streams()).toHaveLength(1);
 	});
 
@@ -1014,7 +1015,7 @@ describe('Live website and settlement', () => {
 	it('shares one authenticated stream across the hunt and puzzle workspace and renders a remote solve', async () => {
 		const service = backend();
 		openPage(store, `/hunt/${guildId}`);
-		const link = await screen.findByText('Open sheet in Belle');
+		const link = await screen.findByRole('link', { name: 'Puzzle' });
 		const { streams } = service;
 		await waitFor(() => expect(streams()).toHaveLength(1));
 		const { headers, signal } = streams()[0][1];
@@ -1038,6 +1039,7 @@ describe('Live website and settlement', () => {
 					value: 'BINGO',
 				},
 			});
+
 			service.notify();
 		});
 		await screen.findByText('Solved: BINGO');
@@ -1051,6 +1053,49 @@ describe('Live website and settlement', () => {
 		fireEvent.click(screen.getByRole('link', { name: 'Home', hidden: true }));
 		await screen.findByText('Install on Discord');
 		expect(signal.aborted).toBe(true);
+	});
+
+	it('switches directly between puzzles using the searchable tree and the same live session', async () => {
+		const service = backend();
+		const next = id(15);
+		const { document: doc } = service.state;
+		service.state = { ...service.state, document: { ...doc, nodes: {
+			...doc.nodes,
+			[next]: { id: next, parentId: rootId, type: 'puzzle', name: 'Hidden Cipher',
+				url: 'https://hunt.test/cipher', position: 1, sheetId: 'cipher-sheet' },
+		} } };
+		openPage(store, `/hunt/${guildId}/puzzle/${puzzleId}`);
+		const trigger = await screen.findByRole('button', { name: 'Switch puzzle' });
+		await waitFor(() => expect(service.streams()).toHaveLength(1));
+		const reads = service.fetch.mock.calls.length;
+		// jsdom doesn't implement the native dialog's top layer or close event.
+		const dialog = document.querySelector('dialog');
+		dialog.showModal = () => { dialog.open = true; };
+		dialog.close = () => { dialog.open = false; fireEvent(dialog, new Event('close')); };
+		fireEvent.click(trigger);
+		expect(screen.getByRole('dialog', { name: 'Switch puzzle' })).toBeVisible();
+		expect(screen.getByRole('searchbox')).toHaveFocus();
+		expect(screen.getByRole('link', { name: 'Puzzle' })).toHaveAttribute('aria-current', 'page');
+		expect(screen.queryByRole('button', { name: 'Actions for Puzzle' })).toBeNull();
+		fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		expect(trigger).toHaveFocus();
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(false);
+		const search = screen.getByRole('searchbox');
+		fireEvent.change(search, { target: { value: 'root' } });
+		expect(search).toHaveAttribute('aria-activedescendant', `puzzle-obj-${puzzleId}`);
+		fireEvent.keyDown(search, { key: 'ArrowDown' });
+		expect(search).toHaveFocus();
+		expect(search).toHaveAttribute('aria-activedescendant', `puzzle-obj-${next}`);
+		expect(fireEvent.keyDown(search, { key: 'Enter', isComposing: true })).toBe(true);
+		expect(screen.getByRole('dialog')).toBeVisible();
+		fireEvent.keyDown(search, { key: 'Enter' });
+		expect(await screen.findByTitle('Hidden Cipher spreadsheet')).toHaveAttribute(
+			'src', 'https://docs.google.com/spreadsheets/d/cipher-sheet/edit'
+		);
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(service.fetch).toHaveBeenCalledTimes(reads);
+		expect(service.streams()[0][1].signal.aborted).toBe(false);
 	});
 
 	it('opens from a recent metadata response without fetching metadata again', async () => {
@@ -1067,7 +1112,9 @@ describe('Live website and settlement', () => {
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		expect(service.metadata).not.toHaveBeenCalled();
-		expect(screen.getAllByText('Discord pending')).toHaveLength(2);
+		expect(screen.queryByText('Discord pending')).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole('button', { name: 'Actions for Puzzle' }));
+		expect(screen.getByText('Discord pending')).toBeInTheDocument();
 		expect(screen.getByText('Spreadsheet pending')).toBeInTheDocument();
 		expect(document.querySelector('a[href*="undefined"]')).toBeNull();
 	});
@@ -1107,6 +1154,7 @@ describe('Live website and settlement', () => {
 		const service = backend();
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
+		fireEvent.click(screen.getByRole('button', { name: 'Actions for Puzzle' }));
 		service.state = {
 			...service.state,
 			revision: 1,
@@ -1121,10 +1169,9 @@ describe('Live website and settlement', () => {
 				1234
 			).document,
 		};
-		expect(screen.queryByText('Spreadsheet')).not.toBeInTheDocument();
+		expect(screen.getByText('Spreadsheet pending')).toBeInTheDocument();
 		await act(async () => service.notify());
-		await screen.findByText('Spreadsheet');
-		expect(screen.getByText('Spreadsheet')).toHaveProperty(
+		expect(await screen.findByText('Open in Google Sheets')).toHaveProperty(
 			'href',
 			'https://docs.google.com/spreadsheets/d/new-sheet'
 		);
@@ -1183,11 +1230,9 @@ describe('Live website and settlement', () => {
 				screen.getByRole('button', { name: 'Recent status changes' })
 			);
 		}
-		expect(fireEvent.contextMenu(screen.getByText('Puzzle Link'))).toBe(
-			true
-		);
-		expect(screen.queryByText('Change name')).not.toBeInTheDocument();
-		fireEvent.contextMenu(screen.getByText('Puzzle'));
+		const title = screen.getByRole('link', { name: 'Puzzle' });
+		expect(fireEvent.contextMenu(title)).toBe(false);
+		expect(screen.queryByText('Back')).not.toBeInTheDocument();
 		expect(screen.queryByText('Add a round')).not.toBeInTheDocument();
 		fireEvent.click(screen.getByText('Change name'));
 		expect(
@@ -1196,6 +1241,37 @@ describe('Live website and settlement', () => {
 		fireEvent.keyUp(document, { key: 'Escape' });
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(service.commands).toHaveLength(0);
+	});
+
+	it('offers Solve below the puzzle destinations, and a separate management page with Back', async () => {
+		const service = backend();
+		showSite(store);
+		const trigger = await screen.findByRole('button', { name: 'Actions for Puzzle' });
+		fireEvent.click(trigger);
+		const original = screen.getByRole('menuitem', { name: 'Open original puzzle' });
+		expect(original).toHaveAttribute('href', 'https://hunt.test/puzzle');
+		expect(original).toHaveFocus();
+		expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+			'Open original puzzle', 'Spreadsheet pending', 'Discord pending', 'Solve', 'Manage puzzle…',
+		]);
+		const divider = screen.getByText('Solve').nextElementSibling;
+		expect(screen.getAllByRole('separator')).toContain(divider);
+		expect(divider?.nextElementSibling).toBe(screen.getByText('Manage puzzle…'));
+		fireEvent.click(screen.getByText('Manage puzzle…'));
+		expect(screen.getByText('Change name')).toBeInTheDocument();
+		fireEvent.click(screen.getByText('Back'));
+		expect(screen.queryByText('Change name')).not.toBeInTheDocument();
+		fireEvent.click(screen.getByText('Solve'));
+		expect(screen.getByText('Solve "Puzzle"')).toBeInTheDocument();
+		fireEvent.change(screen.getByPlaceholderText('Answer'), { target: { value: 'BINGO' } });
+		fireEvent.click(screen.getByText('Solve puzzle'));
+		await screen.findByText('Answer: BINGO');
+		expect(service.commands).toHaveLength(1);
+		expect(trigger).toHaveFocus();
+
+		fireEvent.click(screen.getByRole('button', { name: 'Actions for Root' }));
+		expect(screen.getByText('Open original round')).toBeInTheDocument();
+		expect(screen.queryByText('Solve')).not.toBeInTheDocument();
 	});
 
 	it.each([

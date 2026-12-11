@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { usePuzzleSearchShortcut } from './usePuzzleSearchShortcut';
 import './puzzleFilter.css';
 
 interface PuzzleFilterProps {
@@ -6,6 +7,14 @@ interface PuzzleFilterProps {
 	onChange: (value: string) => void;
 	shortcutEnabled?: boolean;
 	inputRef?: React.RefObject<HTMLInputElement>;
+	inputProps?: Pick<
+		React.InputHTMLAttributes<HTMLInputElement>,
+		| 'onKeyDown'
+		| 'onFocus'
+		| 'onBlur'
+		| 'aria-controls'
+		| 'aria-activedescendant'
+	>;
 }
 
 export function PuzzleFilter({
@@ -13,42 +22,32 @@ export function PuzzleFilter({
 	onChange,
 	shortcutEnabled = false,
 	inputRef,
+	inputProps,
 }: PuzzleFilterProps) {
 	const id = React.useId();
 	const localRef = React.useRef<HTMLInputElement>(null);
 	const ref = inputRef ?? localRef;
 
-	React.useEffect(() => {
-		if (!shortcutEnabled) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (
-				event.defaultPrevented ||
-				event.isComposing ||
-				event.keyCode === 229 ||
-				event.altKey ||
-				event.shiftKey ||
-				event.ctrlKey === event.metaKey ||
-				event.key.toLowerCase() !== 'k'
-			) {
-				return;
-			}
-
-			const input = ref.current;
-			if (
-				!input?.isConnected ||
-				input.matches(':disabled') ||
-				input.closest('[hidden], [inert]')
-			) {
-				return;
-			}
-			input.focus();
-			if (input.ownerDocument.activeElement !== input) return;
-			input.select();
-			event.preventDefault();
-		};
-		document.addEventListener('keydown', onKeyDown);
-		return () => document.removeEventListener('keydown', onKeyDown);
-	}, [ref, shortcutEnabled]);
+	usePuzzleSearchShortcut(
+		shortcutEnabled,
+		React.useCallback(
+			(event: KeyboardEvent) => {
+				const input = ref.current;
+				if (
+					!input?.isConnected ||
+					input.matches(':disabled') ||
+					input.closest('[hidden], [inert]')
+				) {
+					return;
+				}
+				input.focus();
+				if (input.ownerDocument.activeElement !== input) return;
+				input.select();
+				event.preventDefault();
+			},
+			[ref]
+		)
+	);
 
 	return (
 		<div className="puzzle-filter">
@@ -57,6 +56,7 @@ export function PuzzleFilter({
 				{shortcutEnabled && <small>Ctrl+K / Cmd+K</small>}
 			</div>
 			<input
+				{...inputProps}
 				ref={ref}
 				id={id}
 				type="search"
