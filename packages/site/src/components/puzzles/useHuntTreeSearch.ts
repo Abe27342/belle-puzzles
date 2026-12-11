@@ -6,15 +6,15 @@ import {
 	type HuntTreeView,
 } from './huntTreeProjection';
 
-function ancestorIds(hunt: PuzzlehuntView, puzzleId?: string) {
+function initiallyExpanded(hunt: PuzzlehuntView, nodeId?: string) {
 	const ids = new Set<string>();
-	if (puzzleId) {
+	if (nodeId) {
 		const parents = new Map(
 			hunt.rounds.map((round) => [round.id, round.parentId])
 		);
-		let parent = hunt.puzzles.find(
-			(puzzle) => puzzle.id === puzzleId
-		)?.parentId;
+		let parent = parents.has(nodeId)
+			? nodeId
+			: hunt.puzzles.find((puzzle) => puzzle.id === nodeId)?.parentId;
 		while (parent) {
 			ids.add(parent);
 			parent = parents.get(parent);
@@ -27,11 +27,11 @@ function ancestorIds(hunt: PuzzlehuntView, puzzleId?: string) {
 export function useHuntTreeSearch(
 	hunt: PuzzlehuntView,
 	view: HuntTreeView,
-	initialPuzzleId?: string
+	initialNodeId?: string
 ) {
 	const [query, setQuery] = React.useState('');
 	const [expanded, setExpanded] = React.useState(() =>
-		ancestorIds(hunt, initialPuzzleId)
+		initiallyExpanded(hunt, initialNodeId)
 	);
 	const [collapsedMatches, setCollapsedMatches] = React.useState(
 		new Set<string>()
