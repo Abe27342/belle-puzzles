@@ -19,6 +19,11 @@ import {
 /** Schedule work on the originating guild's queue and resolve when it finishes. */
 type Enqueue = (run: () => Promise<void>) => Promise<void>;
 
+const controlFailureReply = {
+	content: "Belle couldn't complete that action. No changes were made.",
+	flags: MessageFlags.Ephemeral,
+} as const;
+
 export function indexControls(registrations: readonly Registration[]) {
 	function byName<I extends Control>(actions: Action<I>[]) {
 		const map = new Map<string, Action<I>>();
@@ -88,11 +93,7 @@ export async function dispatchInteraction(
 				expected,
 				received: args.length,
 			});
-			await control.reply({
-				content:
-					"Belle couldn't complete that action. No changes were made.",
-				flags: MessageFlags.Ephemeral,
-			});
+			await control.reply(controlFailureReply);
 			return;
 		}
 		if (action.run) return action.run(control, args);
@@ -104,11 +105,11 @@ export async function dispatchInteraction(
 				!control.isMessageComponent() ||
 				!control.message.flags.has(MessageFlags.Ephemeral)
 			) {
-				await control.reply({
-					content:
-						'This control can only be used in a private message.',
-					flags: MessageFlags.Ephemeral,
+				console.log('Discord control expected a private message', {
+					control: control.constructor.name,
+					action: name,
 				});
+				await control.reply(controlFailureReply);
 				return;
 			}
 			await control.deferUpdate();

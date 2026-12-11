@@ -108,7 +108,9 @@ describe('pin interaction dispatch', () => {
 		).toMatchObject({ answer: 'BINGO' });
 	});
 
-	it('lets the round button open a modal and only updates ephemeral picker messages', async () => {
+	it('lets the round button open a modal and only updates ephemeral picker messages', async ({
+		onTestFinished,
+	}) => {
 		const { client, discord } = await createHunt();
 		const open = vi
 			.spyOn(chooseChannels, 'run')
@@ -202,10 +204,23 @@ describe('pin interaction dispatch', () => {
 			client.puzzlehuntProvider,
 			'getActivePuzzlehunt'
 		);
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		onTestFinished(() => {
+			log.mockRestore();
+		});
 		const misplaced = await press('picker:123:next', 0);
 		expect(misplaced.deferUpdate).not.toHaveBeenCalled();
-		expect(misplaced.reply).toHaveBeenCalledWith(
-			expect.objectContaining({ flags: MessageFlags.Ephemeral })
+		expect(misplaced.reply).toHaveBeenCalledExactlyOnceWith({
+			content:
+				"Belle couldn't complete that action. No changes were made.",
+			flags: MessageFlags.Ephemeral,
+		});
+		expect(log).toHaveBeenCalledWith(
+			'Discord control expected a private message',
+			{
+				control: 'ButtonInteraction',
+				action: 'picker',
+			}
 		);
 		expect(lookup).not.toHaveBeenCalled();
 		expect(pageButton).toHaveBeenCalledOnce();
