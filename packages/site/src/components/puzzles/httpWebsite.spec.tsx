@@ -861,6 +861,20 @@ describe('Persistent hunt snapshots', () => {
 });
 
 describe('Backend loading and lifecycle', () => {
+	it('opens a linked round and its ancestors when the hunt finishes loading', async () => {
+		const service = backend();
+		const inner = id(4);
+		service.commit({
+			commandId: id(10),
+			command: { type: 'add', nodes: [{ id: inner, type: 'round', name: 'Inner', url: '', parentId: rootId }] },
+		});
+		openPage(store, `/hunt/${guildId}#round-obj-${inner}`);
+		await screen.findByText('Inner');
+		for (const round of [rootId, inner]) {
+			expect(document.getElementById(`round-obj-${round}`)).toHaveProperty('expanded', true);
+		}
+	});
+
 	it('replaces the loading skeleton with the hunt overview when the document is ready', async () => {
 		const service = backend();
 		const pending = deferred<Response>();

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useLocation } from 'react-router-dom';
 import type {
 	IPuzzlehunt,
 	PuzzlehuntView,
@@ -17,6 +18,10 @@ import './huntOverview.css';
 export function Puzzles() {
 	const { name, puzzlehunt, loadError, postgresModel, navigationBlocked } =
 		useHuntSession();
+	const { hash } = useLocation();
+	const roundId = hash.startsWith('#round-obj-')
+		? hash.slice('#round-obj-'.length)
+		: undefined;
 	useDocumentTitle(name);
 	return (
 		<main className="hunt-overview">
@@ -30,6 +35,8 @@ export function Puzzles() {
 			)}
 			{puzzlehunt && (
 				<HuntOverview
+					key={`${puzzlehunt.guildId}:${roundId ?? ''}`}
+					initialRoundId={roundId}
 					puzzlehunt={puzzlehunt}
 					snapshot={puzzlehunt.view}
 				/>
@@ -57,14 +64,20 @@ function HuntOverviewSkeleton() {
 function HuntOverview({
 	puzzlehunt,
 	snapshot,
+	initialRoundId,
 }: {
 	puzzlehunt: IPuzzlehunt;
 	snapshot: PuzzlehuntView;
+	initialRoundId?: string;
 }) {
 	const { guildId } = puzzlehunt;
 	const { name, googleFolderId, postgresModel } = useHuntSession();
 	const [view, setView] = React.useState<HuntTreeView>('tree');
-	const { filter, ...tree } = useHuntTreeSearch(snapshot, view);
+	const { filter, ...tree } = useHuntTreeSearch(
+		snapshot,
+		view,
+		initialRoundId
+	);
 	const { overlay, ...menus } = useHuntEditing(
 		puzzlehunt,
 		snapshot,
@@ -92,6 +105,12 @@ function HuntOverview({
 			overview.style.removeProperty('--hunt-controls-height');
 		};
 	}, []);
+	React.useEffect(() => {
+		if (initialRoundId)
+			document
+				.getElementById(`round-obj-${initialRoundId}`)
+				?.scrollIntoView?.({ block: 'start' });
+	}, [initialRoundId]);
 
 	return (
 		<>
