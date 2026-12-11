@@ -81,8 +81,15 @@ export async function dispatchInteraction(
 		const action = actions.get(name);
 		if (!action) return defer();
 		if (action.argCount !== undefined && action.argCount !== args.length) {
+			console.log('Discord control argument count mismatch', {
+				control: control.constructor.name,
+				action: name,
+				expected: action.argCount,
+				received: args.length,
+			});
 			await control.reply({
-				content: 'This control has invalid arguments.',
+				content:
+					"Belle couldn't complete that action. No changes were made.",
 				flags: MessageFlags.Ephemeral,
 			});
 			return;

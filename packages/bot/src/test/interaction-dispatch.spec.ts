@@ -165,7 +165,9 @@ describe('registered Discord controls', () => {
 		expect(() => indexControls([entry, entry])).toThrow(/duplicate.*pick/);
 	});
 
-	it('does not execute a legacy toggle with unexpected ID arguments', async () => {
+	it('logs an argument count mismatch and replies privately without executing the toggle', async ({
+		onTestFinished,
+	}) => {
 		const { client, discord } = await setup();
 		const malformed: ButtonInteraction = Reflect.construct(
 			ButtonInteraction,
@@ -189,10 +191,25 @@ describe('registered Discord controls', () => {
 			client.puzzlehuntProvider,
 			'getActivePuzzlehunt'
 		);
+		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		onTestFinished(() => {
+			log.mockRestore();
+		});
 		client.emit('interactionCreate', malformed);
 		await client.ensurePendingWorkProcessed();
-		expect(reply).toHaveBeenCalledExactlyOnceWith(
-			expect.objectContaining({ flags: MessageFlags.Ephemeral })
+		expect(reply).toHaveBeenCalledExactlyOnceWith({
+			content:
+				"Belle couldn't complete that action. No changes were made.",
+			flags: MessageFlags.Ephemeral,
+		});
+		expect(log).toHaveBeenCalledWith(
+			'Discord control argument count mismatch',
+			{
+				control: 'ButtonInteraction',
+				action: 'toggleAll',
+				expected: 0,
+				received: 1,
+			}
 		);
 		expect(lookup).not.toHaveBeenCalled();
 	});
