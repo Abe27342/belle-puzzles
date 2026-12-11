@@ -1,7 +1,13 @@
+import * as React from 'react';
+import type { IPuzzlehunt, Puzzle } from '@belle-puzzles/puzzlehunt-model';
 import { Link, useParams } from 'react-router-dom';
+import { useHuntEditing } from './huntEditing';
+import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
 import { httpsUrl } from './httpsUrl';
 import { PuzzleSwitcher } from './puzzleSwitcher';
+import { WorkspaceIcon } from './workspaceIcon';
+import { WorkspaceMore } from './workspaceMore';
 import './workspace.css';
 
 export function WorkspaceRoute() {
@@ -20,63 +26,163 @@ export function WorkspaceRoute() {
 				<Link to={huntPath}>Open hunt</Link>
 			</p>
 		);
+	return (
+		<Workspace
+			key={puzzle.id}
+			hunt={puzzlehunt}
+			puzzle={puzzle}
+			huntPath={huntPath}
+			guildId={guildId}
+		/>
+	);
+}
+
+function Workspace({
+	hunt,
+	puzzle,
+	huntPath,
+	guildId,
+}: {
+	hunt: IPuzzlehunt;
+	puzzle: Puzzle;
+	huntPath: string;
+	guildId: string;
+}) {
+	const { postgresModel, navigationBlocked } = useHuntSession();
+	const { openSolve, overlay, canEdit } = useHuntEditing(
+		hunt,
+		hunt.view,
+		postgresModel
+	);
+	const toolbar = React.useRef<HTMLDetailsElement>(null);
+	const handle = React.useRef<HTMLElement>(null);
+	const frame = React.useRef<HTMLIFrameElement>(null);
+	const reveal = React.useCallback(() => {
+		if (toolbar.current) toolbar.current.open = true;
+	}, []);
 	const url = httpsUrl(puzzle.url);
 	const sheet =
 		puzzle.sheetId &&
 		`https://docs.google.com/spreadsheets/d/${encodeURIComponent(
 			puzzle.sheetId
 		)}/edit`;
+	React.useEffect(() => {
+		if (!sheet) return;
+		// Clicks inside Sheets don't bubble out. Check where focus settled after
+		// the parent window blurs; never put a click-catching layer over the frame.
+		let timer: number;
+		const onBlur = () => {
+			if (!toolbar.current?.open) return;
+			timer = window.setTimeout(() => {
+				if (document.activeElement === frame.current && toolbar.current)
+					toolbar.current.open = false;
+			}, 0);
+		};
+		window.addEventListener('blur', onBlur);
+		return () => {
+			window.removeEventListener('blur', onBlur);
+			window.clearTimeout(timer);
+		};
+	}, [sheet]);
+	const identity = (
+		<>
+			<WorkspaceIcon name="puzzle" />
+			<span>{puzzle.name}</span>
+		</>
+	);
+	const controls = (
+		<div className="workspace-controls">
+			<Link
+				className="workspace-action"
+				to={huntPath}
+				aria-label="Back to hunt"
+			>
+				<WorkspaceIcon name="back" />
+			</Link>
+			<PuzzleSwitcher
+				hunt={hunt}
+				puzzleId={puzzle.id}
+				beforeOpen={reveal}
+				shortcutEnabled={!overlay}
+			/>
+			{url ? (
+				<a
+					className="workspace-action workspace-identity"
+					href={url}
+					target="_blank"
+					rel="noreferrer"
+					title="Open original puzzle"
+				>
+					{identity}
+				</a>
+			) : (
+				<span className="workspace-identity">{identity}</span>
+			)}
+			{puzzle.answer && (
+				<span role="status" className="workspace-answer">
+					Answer: {puzzle.answer}
+				</span>
+			)}
+			<WorkspaceMore
+				puzzle={puzzle}
+				guildId={guildId}
+				canEdit={canEdit}
+				onSolve={(trigger) => openSolve(puzzle, trigger)}
+			/>
+			{postgresModel && (
+				<HuntSaveStatus
+					model={postgresModel}
+					navigationBlocked={navigationBlocked}
+				/>
+			)}
+		</div>
+	);
 	return (
 		<main className="puzzle-workspace">
-			<header>
-				<Link
-					to={huntPath}
-					aria-label="Back to hunt"
-					title="Back to hunt"
-				>
-					<svg
-						aria-hidden="true"
-						width="24"
-						height="24"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2"
-					>
-						<path d="M20 12H4m7-7-7 7 7 7" />
-					</svg>
-				</Link>
-				<PuzzleSwitcher hunt={puzzlehunt} puzzleId={puzzle.id} />
-				{puzzle.answer && (
-					<span role="status">Solved: {puzzle.answer}</span>
-				)}
-				{url ? (
-					<a href={url} target="_blank" rel="noreferrer">
-						Open puzzle
-					</a>
-				) : (
-					<span>No HTTPS puzzle link</span>
-				)}
-				{sheet && (
-					<a href={sheet} target="_blank" rel="noreferrer">
-						Open sheet in tab
-					</a>
-				)}
-				{puzzle.discord && (
-					<a
-						href={`https://discord.com/channels/${guildId}/${puzzle.discord.channelId}`}
-						target="_blank"
-						rel="noreferrer"
-					>
-						Open chat
-					</a>
-				)}
-			</header>
 			{sheet ? (
-				<iframe title={`${puzzle.name} spreadsheet`} src={sheet} />
+				<>
+					<header className="workspace-overlay">
+						<details
+							ref={toolbar}
+							onKeyDown={(event) => {
+								if (
+									event.key !== 'Escape' ||
+									!event.currentTarget.open ||
+									event.currentTarget.querySelector(
+										'dialog[open]'
+									)
+								)
+									return;
+								event.preventDefault();
+								event.currentTarget.open = false;
+								handle.current.focus();
+							}}
+						>
+							<summary
+								ref={handle}
+								aria-label="Belle workspace controls"
+							>
+								Belle
+							</summary>
+							{controls}
+						</details>
+					</header>
+					<iframe
+						ref={frame}
+						title={`${puzzle.name} spreadsheet`}
+						src={sheet}
+						onFocus={() => {
+							if (toolbar.current) toolbar.current.open = false;
+						}}
+					/>
+				</>
 			) : (
-				<p>No spreadsheet associated with this puzzle yet.</p>
+				<>
+					<header>{controls}</header>
+					<p>No spreadsheet associated with this puzzle yet.</p>
+				</>
 			)}
+			{overlay}
 		</main>
 	);
 }

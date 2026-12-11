@@ -8,6 +8,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -1007,6 +1008,7 @@ describe('Live website and settlement', () => {
 			'src',
 			'https://docs.google.com/spreadsheets/d/team-sheet/edit'
 		);
+		fireEvent.click(screen.getByLabelText('Belle workspace controls'));
 		expect(
 			screen.getByRole('link', { name: 'Back to hunt' })
 		).toHaveAttribute('href', `/hunt/${guildId}`);
@@ -1024,7 +1026,7 @@ describe('Live website and settlement', () => {
 		);
 		const calls = service.fetch.mock.calls.length;
 		fireEvent.click(link);
-		expect(await screen.findByText('Open puzzle')).toHaveAttribute(
+		expect(await screen.findByRole('link', { name: 'Puzzle' })).toHaveAttribute(
 			'href',
 			'https://hunt.test/puzzle'
 		);
@@ -1042,7 +1044,7 @@ describe('Live website and settlement', () => {
 
 			service.notify();
 		});
-		await screen.findByText('Solved: BINGO');
+		await screen.findByText('Answer: BINGO');
 		fireEvent.click(screen.getByRole('link', { name: 'Back to hunt' }));
 		await screen.findByText('Answer: BINGO');
 		expect(
@@ -1075,7 +1077,7 @@ describe('Live website and settlement', () => {
 		fireEvent.click(trigger);
 		expect(screen.getByRole('dialog', { name: 'Switch puzzle' })).toBeVisible();
 		expect(screen.getByRole('searchbox')).toHaveFocus();
-		expect(screen.getByRole('link', { name: 'Puzzle' })).toHaveAttribute('aria-current', 'page');
+		expect(within(dialog).getByRole('link', { name: 'Puzzle' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.queryByRole('button', { name: 'Actions for Puzzle' })).toBeNull();
 		fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 		expect(trigger).toHaveFocus();
@@ -1094,6 +1096,15 @@ describe('Live website and settlement', () => {
 			'src', 'https://docs.google.com/spreadsheets/d/cipher-sheet/edit'
 		);
 		expect(screen.queryByRole('dialog')).toBeNull();
+		// The host shortcut must still work with the new sheet's toolbar collapsed.
+		const handle = screen.getByLabelText('Belle workspace controls');
+		expect(handle.closest('details').open).toBe(false);
+		const nextDialog = document.querySelector('dialog');
+		nextDialog.showModal = () => { nextDialog.open = true; };
+		fireEvent.keyDown(document, { key: 'k', metaKey: true });
+		expect(screen.getByRole('dialog', { name: 'Switch puzzle' })).toBeVisible();
+		expect(screen.getByRole('searchbox')).toHaveFocus();
+		expect(handle.closest('details').open).toBe(true);
 		expect(service.fetch).toHaveBeenCalledTimes(reads);
 		expect(service.streams()[0][1].signal.aborted).toBe(false);
 	});
@@ -1241,6 +1252,46 @@ describe('Live website and settlement', () => {
 		fireEvent.keyUp(document, { key: 'Escape' });
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(service.commands).toHaveLength(0);
+	});
+
+	it('solves from the workspace actions menu without leaving or replacing the sheet', async () => {
+		const service = backend();
+		service.commit({
+			commandId: id(10),
+			command: { type: 'set-property', nodeId: puzzleId, property: 'sheetId', value: 'team-sheet' },
+		});
+		const response = deferred<Response>();
+		service.onCommand(() => response.promise);
+		openPage(store, `/hunt/${guildId}/puzzle/${puzzleId}`);
+		const frame = await screen.findByTitle('Puzzle spreadsheet');
+		fireEvent.click(screen.getByLabelText('Belle workspace controls'));
+		const more = screen.getByRole('button', { name: 'Puzzle actions' });
+		const openSolve = () => {
+			fireEvent.click(more);
+			fireEvent.click(screen.getByRole('menuitem', { name: 'Solve' }));
+		};
+		openSolve();
+		expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
+		expect(fireEvent.keyDown(screen.getByPlaceholderText('Answer'), { key: 'k', ctrlKey: true })).toBe(true);
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(more).toHaveFocus();
+		expect(service.commands).toHaveLength(0);
+
+		openSolve();
+		fireEvent.change(screen.getByPlaceholderText('Answer'), { target: { value: 'BINGO' } });
+		fireEvent.click(screen.getByRole('button', { name: 'Solve puzzle' }));
+		expect(more).toHaveFocus();
+		expect(screen.getByText('Saving changes...')).toBeVisible();
+		fireEvent.click(more);
+		expect(screen.getByRole('menuitem', { name: 'Solve' })).toHaveAttribute('aria-disabled', 'true');
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		expect(service.commands[0].command).toEqual({
+			type: 'set-property', nodeId: puzzleId, property: 'answer', value: 'BINGO',
+		});
+		await act(async () => { response.resolve(service.commit(service.commands[0])); });
+		expect(screen.getByText('Answer: BINGO')).toBeVisible();
+		expect(screen.getByTitle('Puzzle spreadsheet')).toBe(frame);
+		expect(service.streams()).toHaveLength(1);
 	});
 
 	it('offers Solve below the puzzle destinations, and a separate management page with Back', async () => {

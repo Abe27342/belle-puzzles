@@ -229,7 +229,7 @@ a.hunt-tree-name {
 	outline-offset: -2px;
 }
 
-.hunt-overview .modal {
+:is(.hunt-overview, .puzzle-workspace) .modal {
 	--dialog-width: 80%;
 	--dialog-height: 80%;
 	position: fixed;
@@ -237,10 +237,10 @@ a.hunt-tree-name {
 	z-index: 6;
 }
 
-.hunt-overview .modal::part(overlay) {
+:is(.hunt-overview, .puzzle-workspace) .modal::part(overlay) {
 	background-color: rgba(0, 0, 0, 0.58);
 }
 
-.hunt-overview .modal fast-card {
+:is(.hunt-overview, .puzzle-workspace) .modal fast-card {
 	padding: var(--card-padding);
 }
