@@ -1,20 +1,210 @@
 .puzzle-workspace {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	height: 100dvh;
 }
-.puzzle-workspace header {
+.workspace-controls {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 0.4rem 1rem;
-	padding: 0.4rem 0.75rem;
+	gap: var(--space-1);
+	padding: var(--space-1) var(--space-2);
 	border-bottom: 1px solid var(--neutral-stroke-divider-rest);
 }
+
+.workspace-action,
+.workspace-identity {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+}
+
+.workspace-action {
+	position: relative;
+	box-sizing: border-box;
+	min-block-size: 2.25rem;
+	min-inline-size: 2.25rem;
+	padding: var(--space-1) var(--space-2);
+	border: 0;
+	border-radius: calc(var(--control-corner-radius) * 1px);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.workspace-action:is(:hover, [aria-expanded='true']),
+.workspace-overlay summary:hover {
+	background: var(--neutral-fill-hover);
+}
+
+.workspace-action:active {
+	background: var(--neutral-fill-active);
+}
+
+.workspace-action:focus-visible,
+.workspace-overlay summary:focus-visible {
+	outline: 2px solid var(--focus-stroke-outer);
+	outline-offset: -2px;
+}
+
+.workspace-action[aria-label]:not([aria-expanded='true']):is(
+		:hover,
+		:focus-visible
+	)::after {
+	content: attr(aria-label);
+	position: absolute;
+	inset-block-start: calc(100% + var(--space-1));
+	z-index: 2;
+	width: max-content;
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid var(--neutral-stroke-divider-rest);
+	border-radius: inherit;
+	background: var(--neutral-layer-floating, Canvas);
+	color: var(--neutral-foreground-rest, CanvasText);
+	font-size: var(--type-ramp-minus-1-font-size);
+	pointer-events: none;
+}
+
+.workspace-controls > .workspace-action::after {
+	inset-inline-start: 0;
+}
+
+.workspace-action[aria-haspopup='menu']::after {
+	inset-inline-end: 0;
+}
+
+.workspace-shortcut {
+	padding-inline: var(--space-1);
+	border: 1px solid var(--neutral-stroke-divider-rest);
+	border-radius: calc(var(--control-corner-radius) * 1px);
+	font-size: var(--type-ramp-minus-1-font-size);
+}
+
+.workspace-identity {
+	max-inline-size: 100%;
+	min-inline-size: 0;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.workspace-identity svg {
+	flex: none;
+}
+
+a.workspace-identity {
+	color: var(--accent-foreground-rest);
+	text-underline-offset: 0.15em;
+}
+
+.workspace-answer {
+	padding-inline: var(--space-2);
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 32rem) {
+	.workspace-shortcut {
+		display: none;
+	}
+}
+
 .puzzle-workspace iframe {
 	border: 0;
 	flex: 1;
 	width: 100%;
+	min-height: 0;
+}
+
+.workspace-overlay {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: var(--space-2);
+	z-index: 1;
+	pointer-events: none;
+}
+
+.workspace-overlay summary,
+.workspace-overlay .workspace-controls {
+	pointer-events: auto;
+	background: var(--fill-color, Canvas);
+	border: 1px solid var(--neutral-stroke-rest);
+	border-radius: 0 0 calc(var(--control-corner-radius) * 1px)
+		calc(var(--control-corner-radius) * 1px);
+}
+
+.workspace-overlay summary {
+	position: relative;
+	left: calc(100% * var(--tab-position));
+	transform: translateX(calc(-100% * var(--tab-position)));
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	width: fit-content;
+	min-height: var(--space-6);
+	padding-inline: var(--space-3);
+	border-block-start: 0;
+	font-weight: 600;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	list-style: none;
+}
+
+.workspace-overlay summary:active {
+	cursor: grabbing;
+}
+
+.workspace-tray {
+	display: flex;
+}
+
+/* Divide free space on either side without transforming the fixed-position menu. */
+.workspace-tray::before,
+.workspace-tray::after {
+	content: '';
+}
+
+.workspace-tray::before {
+	flex: var(--tab-position) 0 0;
+}
+
+.workspace-tray::after {
+	flex: calc(1 - var(--tab-position)) 0 0;
+}
+
+.workspace-overlay summary::-webkit-details-marker {
+	display: none;
+}
+
+.workspace-overlay summary::after {
+	content: '';
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	inline-size: var(--space-1);
+	block-size: var(--space-1);
+	transform: rotate(45deg);
+}
+
+.workspace-overlay details[open] > summary::after {
+	transform: rotate(225deg);
+}
+
+.workspace-overlay .workspace-controls {
+	min-width: 0;
+	justify-content: center;
+}
+
+@media (pointer: coarse) {
+	.workspace-overlay summary {
+		min-height: 2.75rem;
+	}
+	.workspace-action {
+		min-block-size: 2.75rem;
+		min-inline-size: 2.75rem;
+	}
 }
 
 .puzzle-switcher {

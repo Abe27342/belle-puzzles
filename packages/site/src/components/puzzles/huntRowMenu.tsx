@@ -116,19 +116,13 @@ function Destination({
 	);
 }
 
-export function RowActions({
+function RowDestinations({
 	node,
 	guildId,
-	canEdit,
-	solve,
-	manage,
 	close,
 }: {
 	node: Round | Puzzle;
 	guildId: string;
-	canEdit: boolean;
-	solve(): void;
-	manage(): void;
 	close(): void;
 }) {
 	const url = httpsUrl(node.url);
@@ -169,18 +163,44 @@ export function RowActions({
 			) : (
 				<MenuButton disabled>Discord pending</MenuButton>
 			)}
-			<hr />
+		</>
+	);
+}
+
+export function RowActions({
+	node,
+	guildId,
+	canEdit,
+	solve,
+	manage,
+	close,
+}: {
+	node: Round | Puzzle;
+	guildId: string;
+	canEdit: boolean;
+	solve(): void;
+	manage?(): void;
+	close(): void;
+}) {
+	return (
+		<>
+			<RowDestinations node={node} guildId={guildId} close={close} />
 			{node.type === 'puzzle' && (
 				<>
+					<hr />
 					<MenuButton disabled={!canEdit} onClick={solve}>
 						Solve
 					</MenuButton>
-					<hr />
 				</>
 			)}
-			<MenuButton disabled={!canEdit} onClick={manage}>
-				Manage {node.type}&hellip;
-			</MenuButton>
+			{manage && (
+				<>
+					<hr />
+					<MenuButton disabled={!canEdit} onClick={manage}>
+						Manage {node.type}&hellip;
+					</MenuButton>
+				</>
+			)}
 		</>
 	);
 }

@@ -7,13 +7,18 @@ import { PuzzleFilter } from '../puzzleFilter';
 import { usePuzzleSearchShortcut } from '../usePuzzleSearchShortcut';
 import { HuntTree } from './huntTree';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
+import { WorkspaceIcon } from './workspaceIcon';
 
 export function PuzzleSwitcher({
 	hunt,
 	puzzleId,
+	beforeOpen,
+	shortcutEnabled,
 }: {
 	hunt: IPuzzlehunt;
 	puzzleId: string;
+	beforeOpen(): void;
+	shortcutEnabled: boolean;
 }) {
 	const dialog = React.useRef<HTMLDialogElement>(null);
 	const trigger = React.useRef<HTMLButtonElement>(null);
@@ -22,15 +27,19 @@ export function PuzzleSwitcher({
 	React.useEffect(() => {
 		if (dialog.current.open) dialog.current.close();
 	}, [puzzleId]);
-	function show() {
+	const show = React.useCallback(() => {
+		beforeOpen();
 		dialog.current.showModal();
 		setOpen(true);
-	}
-	const onShortcut = React.useCallback((event: KeyboardEvent) => {
-		event.preventDefault();
-		show();
-	}, []);
-	usePuzzleSearchShortcut(!open, onShortcut);
+	}, [beforeOpen]);
+	const onShortcut = React.useCallback(
+		(event: KeyboardEvent) => {
+			event.preventDefault();
+			show();
+		},
+		[show]
+	);
+	usePuzzleSearchShortcut(shortcutEnabled && !open, onShortcut);
 	return (
 		<>
 			<button
@@ -39,9 +48,15 @@ export function PuzzleSwitcher({
 				onClick={show}
 				aria-haspopup="dialog"
 				aria-keyshortcuts="Control+K Meta+K"
-				title="Switch puzzle (Ctrl+K / Cmd+K)"
+				aria-label="Switch puzzle"
+				className="workspace-action"
 			>
-				Switch puzzle
+				<WorkspaceIcon name="switch" />
+				<kbd aria-hidden="true" className="workspace-shortcut">
+					{/Mac|iPhone|iPad|iPod/i.test(navigator.platform)
+						? '\u2318K'
+						: 'Ctrl+K'}
+				</kbd>
 			</button>
 			<dialog
 				ref={dialog}
@@ -62,6 +77,7 @@ export function PuzzleSwitcher({
 							<h2 id={titleId}>Switch puzzle</h2>
 							<button
 								type="button"
+								className="workspace-action"
 								onClick={() => dialog.current.close()}
 							>
 								Close

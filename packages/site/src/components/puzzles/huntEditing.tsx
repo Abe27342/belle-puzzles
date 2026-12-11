@@ -55,6 +55,18 @@ export function useHuntEditing(
 			: snapshot.puzzles
 		).find((candidate) => candidate.id === editor.node.id);
 	const trigger = editor?.anchor.trigger;
+	const focusAfterClose = React.useRef<HTMLElement>();
+	const close = React.useCallback(() => {
+		focusAfterClose.current = trigger;
+		setEditor(undefined);
+	}, [trigger]);
+	React.useLayoutEffect(() => {
+		// The FAST dialog traps focus until React removes it.
+		if (!editor && focusAfterClose.current) {
+			focusAfterClose.current.focus();
+			focusAfterClose.current = undefined;
+		}
+	}, [editor]);
 	React.useEffect(() => {
 		if (!trigger) return;
 		if (!node || !trigger.isConnected) {
@@ -63,10 +75,7 @@ export function useHuntEditing(
 		}
 		const dismiss = () => setEditor(undefined);
 		const onKeyUp = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				dismiss();
-				trigger.focus();
-			}
+			if (event.key === 'Escape') close();
 		};
 		document.addEventListener('click', dismiss);
 		document.addEventListener('keyup', onKeyUp);
@@ -74,7 +83,7 @@ export function useHuntEditing(
 			document.removeEventListener('click', dismiss);
 			document.removeEventListener('keyup', onKeyUp);
 		};
-	}, [trigger, node]);
+	}, [trigger, node, close]);
 
 	function openMenu(node: HuntNode, anchor: RowMenuAnchor) {
 		setEditor((current) =>
@@ -82,10 +91,6 @@ export function useHuntEditing(
 				? undefined
 				: { kind: anchor.point ? 'manage' : 'actions', node, anchor }
 		);
-	}
-	function close() {
-		setEditor(undefined);
-		trigger?.focus();
 	}
 	const dialog: EditDialogActions = {
 		canSubmit: !model?.isPending,
@@ -154,6 +159,15 @@ export function useHuntEditing(
 		);
 	return {
 		openMenu,
+		openSolve(node: Puzzle, trigger: HTMLElement) {
+			if (dialog.canSubmit)
+				setEditor({
+					kind: 'dialog',
+					action: 'solve',
+					node,
+					anchor: { trigger },
+				});
+		},
 		menuNodeId: editor && editor.kind !== 'dialog' ? node?.id : undefined,
 		canEdit: dialog.canSubmit,
 		overlay,
