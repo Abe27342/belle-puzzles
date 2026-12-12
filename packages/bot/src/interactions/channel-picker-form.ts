@@ -78,7 +78,7 @@ function fields(state: ChannelChoices) {
 function buildForm(token: string, state: ChannelChoices) {
 	const title = `Choose channels: ${state.name}`;
 	return new ModalBuilder()
-		.setCustomId(`channelFormSubmit:${token}`)
+		.setCustomId(`${channelFormSubmit.name}:${token}`)
 		.setTitle(
 			title.length <= 45
 				? title
@@ -125,7 +125,7 @@ export async function offerChannelForm(
 					new ButtonBuilder()
 						.setStyle(ButtonStyle.Primary)
 						.setLabel('Open channel form')
-						.setCustomId(`openChannelForm:${token}`)
+						.setCustomId(`${openPreparedChannelForm.name}:${token}`)
 				),
 			],
 		});

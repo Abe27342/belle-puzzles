@@ -16,6 +16,7 @@ import {
 	puzzleSolveAction,
 	puzzleStatusAction,
 } from './puzzle-form-actions.js';
+import { chooseChannelsAction } from './round-pin-actions.js';
 
 /** Wire components, usable as both a Discord message create and edit payload. */
 export interface PinContent {
@@ -283,7 +284,7 @@ export function generateRoundCard(
 			components: [
 				button(
 					'Choose channels…',
-					'chooseChannels',
+					chooseChannelsAction,
 					ButtonStyle.Primary
 				),
 			],

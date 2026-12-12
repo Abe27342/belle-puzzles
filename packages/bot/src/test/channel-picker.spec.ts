@@ -616,6 +616,28 @@ it('rejects previous renders, disabled navigation and incorrect component types 
 	expect(f.add.mock.calls).toEqual([[f.direct[25].discord.roleId]]);
 });
 
+it('rejects disabled buttons on the current page without consuming its controls', async () => {
+	const f = fixture(51);
+	f.roles.delete(f.huntRole);
+	await f.open();
+	await f.use('next');
+	await f.use('next');
+	for (const action of ['next', 'hunt']) {
+		const id = f.control(action);
+		expect(f.controls()).toContainEqual(
+			expect.objectContaining({ custom_id: id, disabled: true })
+		);
+		const e = f.event(id);
+		await f.press(e);
+		expect(e.followUp).toHaveBeenCalledOnce();
+		expect(f.content).toContain('Page 3 of 3');
+	}
+	expect(f.add).not.toHaveBeenCalled();
+	expect(f.remove).not.toHaveBeenCalled();
+	await f.use('previous');
+	expect(f.content).toContain('Page 2 of 3');
+});
+
 it('consumes a render before applying writes, including when a role update fails', async () => {
 	const f = fixture();
 	await f.open();

@@ -17,6 +17,7 @@ import {
 	getHuntContext,
 	type PuzzlehuntContext,
 } from '../puzzlehunt-context.js';
+import { chooseChannelsAction } from '../utils/round-pin-actions.js';
 import {
 	applyRoles,
 	channelChoices,
@@ -49,25 +50,75 @@ type Page = NonNullable<ReturnType<typeof pageOf>>;
 // Keep only the displayed page. Expiry, eviction, and bot restarts all fail closed.
 const sessions = new LruCache<string, { generation: string; page: Page }>(1000);
 
+type PageUpdate = { index: number; changes: RoleChange[] };
+type PageButton = { id: string; label: string; update?: PageUpdate };
+
+/** Rebuild the same controls for display and for submission against the current page. */
+function controlsForPage(page: Page) {
+	function navigation(id: string, label: string, index: number): PageButton {
+		return {
+			id,
+			label,
+			update:
+				index >= 0 && index < page.count
+					? { index, changes: [] }
+					: undefined,
+		};
+	}
+	function toggle(
+		id: string,
+		label: string,
+		role: Page['huntRole']
+	): PageButton {
+		const state = role ? (role.selected ? 'On' : 'Off') : 'Unavailable';
+		return {
+			id,
+			label: `${label}: ${state}`,
+			update: role
+				? {
+						index: page.index,
+						changes: [{ id: role.id, add: !role.selected }],
+				  }
+				: undefined,
+		};
+	}
+
+	const buttonRows: PageButton[][] = [];
+	if (page.count > 1)
+		buttonRows.push([
+			navigation('previous', 'Previous page', page.index - 1),
+			navigation('next', 'Next page', page.index + 1),
+		]);
+	buttonRows.push([
+		toggle('round', 'View all puzzles in this round', page.roundRole),
+		toggle('hunt', 'View all puzzles in this hunt', page.huntRole),
+	]);
+	const select = page.choices.length
+		? {
+				id: 'select',
+				choices: page.choices,
+				update(values: readonly string[]): PageUpdate | undefined {
+					const changes = selectionChanges(page.choices, values);
+					return changes && { index: page.index, changes };
+				},
+		  }
+		: undefined;
+	return { buttonRows, select };
+}
+
 async function show(interaction: Control, page: Page) {
-	const customId = (action: string) => `picker:${interaction.id}:${action}`;
-	const button = (action: string, name: string, disabled: boolean) =>
-		new ButtonBuilder()
-			.setCustomId(customId(action))
-			.setLabel(name)
-			.setStyle(ButtonStyle.Secondary)
-			.setDisabled(disabled);
+	const { buttonRows, select } = controlsForPage(page);
 	const components: ActionRowBuilder<
 		ButtonBuilder | StringSelectMenuBuilder
 	>[] = [];
-	if (page.choices.length) {
+	if (select) {
 		const menu = new StringSelectMenuBuilder()
-			.setCustomId(customId('select'))
+			.setCustomId(`${pickerSelect.name}:${interaction.id}:${select.id}`)
 			.setPlaceholder('Choose individual puzzle channels on this page')
 			.setMinValues(0)
-			.setMaxValues(page.choices.length)
+			.setMaxValues(select.choices.length)
 			.setOptions(
-				page.choices.map(({ id, name, role }) => ({
+				select.choices.map(({ id, name, role }) => ({
 					label: name,
 					value: id,
 					default: role.selected,
@@ -77,29 +128,21 @@ async function show(interaction: Control, page: Page) {
 			new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)
 		);
 	}
-	if (page.count > 1)
+	for (const row of buttonRows) {
 		components.push(
 			new ActionRowBuilder<ButtonBuilder>().addComponents(
-				button('previous', 'Previous page', page.index === 0),
-				button('next', 'Next page', page.index + 1 === page.count)
+				row.map(({ id, label, update }) =>
+					new ButtonBuilder()
+						.setCustomId(
+							`${pickerButton.name}:${interaction.id}:${id}`
+						)
+						.setLabel(label)
+						.setStyle(ButtonStyle.Secondary)
+						.setDisabled(!update)
+				)
 			)
 		);
-	const state = (role: Page['huntRole']) =>
-		role ? (role.selected ? 'On' : 'Off') : 'Unavailable';
-	components.push(
-		new ActionRowBuilder<ButtonBuilder>().addComponents(
-			button(
-				'round',
-				`View all puzzles in this round: ${state(page.roundRole)}`,
-				!page.roundRole
-			),
-			button(
-				'hunt',
-				`View all puzzles in this hunt: ${state(page.huntRole)}`,
-				!page.huntRole
-			)
-		)
-	);
+	}
 	const message = await interaction.editReply({
 		content: [
 			`**${escapeMarkdown(page.name)}** · Page ${page.index + 1} of ${
@@ -124,7 +167,7 @@ async function show(interaction: Control, page: Page) {
  * acknowledge privately first, then offer a button to open the prepared form. */
 export const chooseChannels = {
 	kind: 'button',
-	name: 'chooseChannels',
+	name: chooseChannelsAction,
 	async run(interaction) {
 		if (interaction.deferred || interaction.replied) return;
 		const prepare = async () => {
@@ -230,44 +273,20 @@ async function updatePicker(
 		return;
 	}
 
-	let index = page.index;
-	const changes: RoleChange[] = [];
-	if (
-		interaction.isStringSelectMenu() &&
-		action === 'select' &&
-		page.choices.length
-	) {
-		const diff = selectionChanges(page.choices, interaction.values);
-		if (!diff) {
-			await privateNotice(interaction, stale);
-			return;
-		}
-		changes.push(...diff);
-	} else if (interaction.isButton() && action === 'previous' && index > 0) {
-		index--;
-	} else if (
-		interaction.isButton() &&
-		action === 'next' &&
-		index + 1 < page.count
-	) {
-		index++;
-	} else if (
-		interaction.isButton() &&
-		(action === 'round' || action === 'hunt')
-	) {
-		const target = action === 'round' ? page.roundRole : page.huntRole;
-		if (!target) {
-			await privateNotice(interaction, stale);
-			return;
-		}
-		changes.push({ id: target.id, add: !target.selected });
-	} else {
+	const { buttonRows, select } = controlsForPage(page);
+	const update = interaction.isButton()
+		? buttonRows.flat().find(({ id }) => id === action)?.update
+		: select && action === select.id
+		? select.update(interaction.values)
+		: undefined;
+	if (!update) {
 		await privateNotice(interaction, stale);
 		return;
 	}
 
 	// Consume this render before any writes. Partial failures must be reopened, not replayed.
 	sessions.delete(key);
+	const { index, changes } = update;
 	await applyRoles(member, changes);
 	const updated = pageOf(
 		channelChoices(
