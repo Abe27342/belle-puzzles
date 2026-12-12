@@ -13,10 +13,14 @@ export {
 export type { HuntChangeFeed, HuntListenerConnection } from './changes.js';
 export { createDiscordHuntAuthorizer } from './auth.js';
 
+export type HuntPrincipal =
+	| { readonly kind: 'service' }
+	| { readonly kind: 'user'; readonly userId: string };
+
 export type HuntAuthorizer = (
 	authorization: string | undefined,
 	guildId: string
-) => Promise<void>;
+) => Promise<HuntPrincipal>;
 
 export interface PuzzlehuntAppOptions {
 	readonly store: Pick<
@@ -32,6 +36,7 @@ export interface PuzzlehuntAppOptions {
 	>;
 	readonly changes: HuntChangeFeed;
 	readonly authorize: HuntAuthorizer;
+	readonly userRequestsPerMinute?: number;
 	readonly allowedOrigins?: readonly string[];
 	readonly onError?: (error: unknown) => void;
 	readonly telemetry?: HuntTelemetry;

@@ -11,6 +11,7 @@ describe('Puzzlehunt service configuration', () => {
 		expect(readServiceConfiguration(database)).toMatchObject({
 			host: '0.0.0.0',
 			port: 3001,
+			userRequestsPerMinute: 120,
 			discordClientId: database.VITE_BELLE_BOT_CLIENT_ID,
 			allowedOrigins: [],
 			serviceToken: undefined,
@@ -41,6 +42,38 @@ describe('Puzzlehunt service configuration', () => {
 			).toThrow('PORT');
 		}
 	);
+
+	it.each([1, 37, Number.MAX_SAFE_INTEGER])(
+		'accepts a user request limit of %s per minute',
+		(limit) => {
+			expect(
+				readServiceConfiguration({
+					...database,
+					PUZZLEHUNT_USER_REQUESTS_PER_MINUTE: String(limit),
+				}).userRequestsPerMinute
+			).toBe(limit);
+		}
+	);
+
+	it.each([
+		'',
+		' 1',
+		'0',
+		'-1',
+		'1.5',
+		'1e3',
+		'0x10',
+		'NaN',
+		'Infinity',
+		String(Number.MAX_SAFE_INTEGER + 1),
+	])('rejects invalid user request limits (%s)', (limit) => {
+		expect(() =>
+			readServiceConfiguration({
+				...database,
+				PUZZLEHUNT_USER_REQUESTS_PER_MINUTE: limit,
+			})
+		).toThrow('PUZZLEHUNT_USER_REQUESTS_PER_MINUTE');
+	});
 
 	it.each([
 		'*',

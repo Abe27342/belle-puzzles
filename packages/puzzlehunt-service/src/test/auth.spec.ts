@@ -9,7 +9,13 @@ const json = (value: unknown, status = 200) =>
 	});
 const serviceToken = 'test-only-trusted-service-credential';
 const discordClientId = '456';
-const authorizationInfo = () => json({ application: { id: discordClientId } });
+const userId = '987654321098765432';
+const authorizationInfo = (expires?: string) =>
+	json({
+		application: { id: discordClientId },
+		user: { id: userId },
+		expires,
+	});
 
 describe('Discord hunt authorization', () => {
 	it.each([900000, 86400000])(
@@ -21,10 +27,7 @@ describe('Discord hunt authorization', () => {
 				const expires = new Date(start + lifetime).toISOString();
 				const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
 					String(url).endsWith('/oauth2/@me')
-						? json({
-								application: { id: discordClientId },
-								expires,
-							})
+						? authorizationInfo(expires)
 						: json([{ id: '123' }])
 				);
 				const authorize = createDiscordHuntAuthorizer({
@@ -32,9 +35,11 @@ describe('Discord hunt authorization', () => {
 					fetch,
 				});
 				const check = () => authorize('Bearer example', '123');
-				await Promise.all([check(), check(), check()]);
+				const principal = { kind: 'user', userId };
+				const results = await Promise.all([check(), check(), check()]);
+				expect(results).toEqual([principal, principal, principal]);
 				now.mockReturnValue(start + lifetime - 1);
-				await check();
+				await expect(check()).resolves.toEqual(principal);
 				expect(fetch).toHaveBeenCalledTimes(2);
 				await expect(
 					authorize('Bearer example', '789')
@@ -57,7 +62,7 @@ describe('Discord hunt authorization', () => {
 		async (expires) => {
 			const fetch = vi.fn<typeof globalThis.fetch>(async (url) =>
 				String(url).endsWith('/oauth2/@me')
-					? json({ application: { id: discordClientId }, expires })
+					? authorizationInfo(expires)
 					: json([{ id: '123' }])
 			);
 			const authorize = createDiscordHuntAuthorizer({
@@ -200,8 +205,10 @@ describe('Discord hunt authorization', () => {
 			serviceToken,
 			fetch,
 		});
-		await authorize(`Service ${serviceToken}`, '123');
-		await authorize(`Service ${serviceToken}`, '789');
+		for (const guildId of ['123', '789']) {
+			const principal = await authorize(`Service ${serviceToken}`, guildId);
+			expect(principal).toEqual({ kind: 'service' });
+		}
 		await expect(
 			authorize(`Service ${serviceToken}`, 'invalid')
 		).rejects.toMatchObject({
@@ -256,7 +263,26 @@ describe('Discord hunt authorization', () => {
 		);
 	});
 
-	it.each([{}, { application: null }, { application: { id: 456 } }])(
+	it('requires the OAuth user identity before reading memberships', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+			json({ application: { id: discordClientId }, scopes: ['guilds'] })
+		);
+		const authorize = createDiscordHuntAuthorizer({ discordClientId, fetch });
+		await expect(authorize('Bearer person', '123')).rejects.toMatchObject({
+			code: 'forbidden',
+		});
+		expect(fetch).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		{},
+		{ application: null },
+		{ application: { id: 456 }, user: { id: userId } },
+		{ application: { id: discordClientId }, user: null },
+		{ application: { id: discordClientId }, user: {} },
+		{ application: { id: discordClientId }, user: { id: 123 } },
+		{ application: { id: discordClientId }, user: { id: 'not-an-id' } },
+	])(
 		'surfaces malformed authorization information rather than accepting it (%j)',
 		async (information) => {
 			const fetch = vi.fn<typeof globalThis.fetch>(async () =>

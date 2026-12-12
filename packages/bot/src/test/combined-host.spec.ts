@@ -155,6 +155,37 @@ it('serves metadata and authenticated SSE on one port, and keeps the service ava
 	}
 });
 
+it('applies the environment request limit to the mounted puzzlehunt API', async () => {
+	const { origin, bot, ready } = await fixture();
+	vi.stubEnv('PUZZLEHUNT_USER_REQUESTS_PER_MINUTE', '1');
+	const request = globalThis.fetch;
+	vi.stubGlobal('fetch', async (url: string) => {
+		if (url === 'https://discord.com/api/v10/oauth2/@me')
+			return Response.json({
+				application: { id: '123' },
+				user: { id: '456' },
+			});
+		if (url.startsWith('https://discord.com/api/v10/users/@me/guilds?'))
+			return Response.json([{ id: '42' }]);
+		throw new Error('Unexpected network call');
+	});
+	vi.mocked(createConfiguredBot).mockImplementationOnce(() => {
+		queueMicrotask(ready);
+		return bot;
+	});
+	const service = await startCombinedHost();
+	try {
+		const listHunts = () =>
+			request(`${origin}/puzzlehunt/guilds/42/hunts`, {
+				headers: { Authorization: 'Bearer test-user-token' },
+			});
+		expect((await listHunts()).status).toBe(200);
+		expect((await listHunts()).status).toBe(429);
+	} finally {
+		await service.close();
+	}
+});
+
 it('closes the shared listener and database if Discord startup fails', async () => {
 	const { origin, bot, failLogin } = await fixture();
 	vi.mocked(createConfiguredBot).mockImplementationOnce(() => {

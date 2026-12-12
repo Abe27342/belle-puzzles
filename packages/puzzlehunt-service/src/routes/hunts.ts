@@ -12,7 +12,11 @@ import {
 	decodeHuntSelectionRequest,
 } from '@belle-puzzles/puzzlehunt-model/http';
 import type { PuzzlehuntAppOptions } from '../app.js';
-import { asyncHandler, methodNotAllowed } from '../middleware.js';
+import {
+	asyncHandler,
+	createUserRequestLimiter,
+	methodNotAllowed,
+} from '../middleware.js';
 import { noopHuntTelemetry } from '../telemetry.js';
 import { createObserveChangesHandler } from './changes.js';
 import {
@@ -26,6 +30,7 @@ const commandPath = `${huntPath}/commands`;
 export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 	const router = Router();
 	const telemetry = options.telemetry ?? noopHuntTelemetry;
+	const limitUser = createUserRequestLimiter(options.userRequestsPerMinute);
 	router.param(
 		'guildId',
 		function authorizeGuild(req, res, next, guildId: string) {
@@ -34,7 +39,8 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 			const proceed = () =>
 				telemetry
 					.phase('guild.authorize', authorize)
-					.then(() => next(), next);
+					.then((principal) => limitUser(principal, res, next))
+					.catch(next);
 			// Start the request span before the guild check so it includes authorization.
 			// Use the Express route template to keep user input out of operation labels.
 			if (req.method === 'POST' && req.route?.path === commandPath)

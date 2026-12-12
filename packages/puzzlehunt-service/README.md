@@ -75,6 +75,7 @@ The example configuration listens on `http://127.0.0.1:3001`. An authenticated
 | `HOST`                       | Listen address; defaults to `0.0.0.0` for container hosting. Use `127.0.0.1` for local-only access.                                                |
 | `PORT`                       | Listen port; defaults to `3001`. `0` allows a host-assigned local port.                                                                            |
 | `PUZZLEHUNT_ALLOWED_ORIGINS` | Comma-separated browser origins. Browser requests must match an allowed origin; authentication uses explicit headers.                              |
+| `PUZZLEHUNT_USER_REQUESTS_PER_MINUTE` | Requests per verified Discord user per host; defaults to `120`. Override with a positive decimal safe integer. |
 | `PUZZLEHUNT_SERVICE_TOKEN`   | Optional separate trusted-bot credential, at least 32 non-whitespace characters. Keep this server-side; never include it in website configuration. |
 | `DISCORD_TOKEN`              | Discord bot token, required only when trusted-service access is enabled. Used to verify the bot belongs to the requested guild.                    |
 
@@ -86,6 +87,13 @@ connection URL. It checks database/schema availability before listening, and
 closes change streams before draining HTTP requests and closing the database
 connections on shutdown.
 `GET /liveness` checks that the HTTP process is responding.
+
+On standalone and combined hosts, the first user request starts a fixed 60-second
+window. All authenticated puzzlehunt routes share each user's quota across guilds
+and tokens. Opening an SSE stream counts once; heartbeats, trusted-service calls,
+and liveness do not count. Requests over quota receive HTTP 429 with `Retry-After`
+in seconds. Each host tracks up to 4,096 users per window; once full, it returns
+429 to untracked users until reset rather than evicting live quotas.
 
 Service telemetry is documented in [src/telemetry.ts](./src/telemetry.ts).
 
@@ -109,24 +117,19 @@ Run one bot instance per guild. New hunts created with `/create` use PostgreSQL.
 Document requests use one of two explicit authorization schemes:
 
 -   `Authorization: Bearer <token>` carries a person's Discord OAuth access token,
-    which must be issued for Belle's configured application and have the existing `guilds` scope.
-    Any current guild member may read, create, select, and edit that guild's hunts. Guild membership
-    is checked with Discord on each request, including pagination where necessary.
+    which must be issued for Belle's configured application with the `identify` and `guilds` scopes.
+    Guild members may read, create, select, and edit that guild's hunts.
 -   `Authorization: Service <token>` carries the optional trusted-bot credential,
     separate from the Discord bot token.
     It grants read/write access only to guilds the configured bot can access.
     Keep this credential exclusively in trusted server-side callers.
 
-The service first calls Discord's `GET /api/v10/oauth2/@me` with the OAuth bearer
-token and requires its `application.id` to match `VITE_BELLE_BOT_CLIENT_ID`.
-Tokens issued for other applications are rejected before guild or hunt access.
-It then calls `GET /api/v10/users/@me/guilds`, following pagination as needed.
-Both checks run on each bearer-authenticated request. Discord identifies the
-user from that credential and returns their guild memberships. Authorization
-relies on Discord's membership records, rather than trusting a guild ID supplied
-by the caller. The policy grants every current guild member read/write access;
-individual Discord channel permissions and roles are not used to narrow that
-access.
+On a bearer grant cache miss, the service calls Discord's `GET /api/v10/oauth2/@me`
+to verify `application.id` against `VITE_BELLE_BOT_CLIENT_ID` and obtain `user.id`.
+It then checks membership via `GET /api/v10/users/@me/guilds`, following pagination
+as needed. The grant caches that user ID for this token and guild no later than
+the token's expiry. Cache hits need no Discord call for authorization or quota.
+Individual Discord channel permissions and roles do not narrow hunt access.
 
 Authentication precedes document reads, JSON parsing, and commands. The store
 independently requires the requested hunt to belong to the authorized guild.

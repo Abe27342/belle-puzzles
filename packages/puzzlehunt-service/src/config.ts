@@ -1,8 +1,11 @@
+export const defaultUserRequestsPerMinute = 120;
+
 export interface PuzzlehuntServiceConfiguration {
 	readonly databaseUrl: string;
 	readonly discordClientId: string;
 	readonly host: string;
 	readonly port: number;
+	readonly userRequestsPerMinute: number;
 	readonly allowedOrigins: readonly string[];
 	readonly serviceToken?: string;
 }
@@ -38,6 +41,19 @@ export function readServiceConfiguration(
 	const port = Number(portText);
 	if (!/^\d+$/.test(portText) || port > 65535) {
 		throw new Error('PORT must be an integer from 0 to 65535.');
+	}
+	const limitText =
+		environment.PUZZLEHUNT_USER_REQUESTS_PER_MINUTE ??
+		String(defaultUserRequestsPerMinute);
+	const userRequestsPerMinute = Number(limitText);
+	if (
+		!/^\d+$/.test(limitText) ||
+		!Number.isSafeInteger(userRequestsPerMinute) ||
+		userRequestsPerMinute < 1
+	) {
+		throw new Error(
+			'PUZZLEHUNT_USER_REQUESTS_PER_MINUTE must be a positive safe integer.'
+		);
 	}
 	const host = environment.HOST ?? '0.0.0.0';
 	if (host.length === 0) {
@@ -79,6 +95,7 @@ export function readServiceConfiguration(
 		discordClientId,
 		host,
 		port,
+		userRequestsPerMinute,
 		allowedOrigins,
 		serviceToken,
 	};

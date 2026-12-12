@@ -39,6 +39,7 @@ export async function startPuzzlehuntService(
 		changes,
 		authorize: createDiscordHuntAuthorizer(config),
 		allowedOrigins: config.allowedOrigins,
+		userRequestsPerMinute: config.userRequestsPerMinute,
 	});
 	const server = createServer(mount ? mount.app.use(mount.path, app) : app);
 	server.headersTimeout = 10000;

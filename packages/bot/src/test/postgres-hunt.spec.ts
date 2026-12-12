@@ -106,6 +106,9 @@ beforeEach(async () => {
 					authorization
 				);
 				expect(guildId).toBe(discord.getGuild().id);
+				return authorization === `Service ${token}`
+					? { kind: 'service' }
+					: { kind: 'user', userId: '1' };
 			},
 		})
 	);

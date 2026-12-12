@@ -1,8 +1,53 @@
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type {
+	ErrorRequestHandler,
+	NextFunction,
+	RequestHandler,
+	Response,
+} from 'express';
 import { HuntCommandError } from '@belle-puzzles/puzzlehunt-model/document';
 import { huntRejectionStatuses } from '@belle-puzzles/puzzlehunt-model/http';
 import { HuntChangesUnavailableError } from './changes.js';
 import { DiscordRateLimitError } from './auth.js';
+import type { HuntPrincipal } from './app.js';
+import { defaultUserRequestsPerMinute } from './config.js';
+
+function rateLimited(res: Response, retryAfter: string, message: string): void {
+	res.set('Retry-After', retryAfter)
+		.status(429)
+		.json({ error: { code: 'rate-limited', message } });
+}
+
+const maxUsersPerWindow = 4096;
+
+export function createUserRequestLimiter(limit = defaultUserRequestsPerMinute) {
+	if (!Number.isSafeInteger(limit) || limit < 1)
+		throw new RangeError('User request limit must be a positive integer.');
+	const counts = new Map<string, number>();
+	let resetAt = 0;
+	return (principal: HuntPrincipal, res: Response, next: NextFunction) => {
+		if (principal.kind === 'service') return next();
+		const now = Date.now();
+		if (now >= resetAt) {
+			counts.clear();
+			resetAt = now + 60_000;
+		}
+		const count = counts.get(principal.userId) ?? 0;
+		// At capacity, don't let new users evict and reset live quotas.
+		if (
+			count >= limit ||
+			(count === 0 && counts.size >= maxUsersPerWindow)
+		) {
+			rateLimited(
+				res,
+				String(Math.ceil((resetAt - now) / 1000)),
+				'Too many puzzlehunt requests. Try again later.'
+			);
+			return;
+		}
+		counts.set(principal.userId, count + 1);
+		next();
+	};
+}
 
 export function asyncHandler(handler: RequestHandler): RequestHandler {
 	return function handleAsync(req, res, next) {
@@ -33,11 +78,7 @@ export function createErrorHandler(
 			return;
 		}
 		if (error instanceof DiscordRateLimitError) {
-			res.set('Retry-After', error.retryAfter)
-				.status(429)
-				.json({
-					error: { code: 'rate-limited', message: error.message },
-				});
+			rateLimited(res, error.retryAfter, error.message);
 			return;
 		}
 		if (error instanceof HuntChangesUnavailableError) {

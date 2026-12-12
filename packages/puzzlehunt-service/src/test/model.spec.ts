@@ -32,6 +32,8 @@ beforeAll(async () => {
 	const app = createPuzzlehuntApp({
 		store: database.store,
 		changes,
+		// All contract cases use the same test user and loopback service.
+		userRequestsPerMinute: 10_000,
 		async authorize(authorization, requestedGuildId) {
 			if (authorization !== `Bearer ${token}`) {
 				throw new HuntCommandError(
@@ -45,6 +47,7 @@ beforeAll(async () => {
 					'The contract credential cannot access this guild.'
 				);
 			}
+			return { kind: 'user', userId: '1' };
 		},
 	});
 	const httpServer = createServer(app);
