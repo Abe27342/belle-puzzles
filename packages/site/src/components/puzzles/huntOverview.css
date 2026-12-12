@@ -253,3 +253,14 @@ a.hunt-tree-name {
 :is(.hunt-overview, .puzzle-workspace) .modal fast-card {
 	padding: var(--card-padding);
 }
+
+:is(.hunt-overview, .puzzle-workspace) .change-parent-modal {
+	--dialog-width: min(32rem, 95vw);
+	--dialog-height: auto;
+}
+
+.change-parent-modal select {
+	display: block;
+	max-width: 100%;
+	font: inherit;
+}

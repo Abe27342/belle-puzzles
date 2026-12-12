@@ -27,20 +27,26 @@ export function* descendantPuzzles(round: Round): Iterable<Puzzle> {
 	}
 }
 
-export function computeAssociatedRoundOrPuzzle(
-	channel: TextBasedChannel | CategoryChannel,
+export function findRoundByChannelId(
+	channelId: string,
 	puzzlehunt: IPuzzlehunt
-): Round | Puzzle | undefined {
+): Round | undefined {
 	for (const round of puzzlehunt.rounds) {
-		const { discord: discordInfo } = round;
 		if (
-			discordInfo?.channelId === channel.id ||
-			discordInfo?.indexChannelId === channel.id
+			round.discord?.channelId === channelId ||
+			round.discord?.indexChannelId === channelId
 		) {
 			return round;
 		}
 	}
+}
 
+export function computeAssociatedRoundOrPuzzle(
+	channel: TextBasedChannel | CategoryChannel,
+	puzzlehunt: IPuzzlehunt
+): Round | Puzzle | undefined {
+	const round = findRoundByChannelId(channel.id, puzzlehunt);
+	if (round) return round;
 	for (const puzzle of puzzlehunt.puzzles) {
 		const { discord: discordInfo } = puzzle;
 		if (discordInfo?.channelId === channel.id) {
@@ -64,12 +70,7 @@ export async function computeParentRound(
 	let parentRound: Round;
 	const parentRoundArg = interaction.options.getChannel(ROUND_ARG);
 	if (parentRoundArg) {
-		const indexChannelId = parentRoundArg.id;
-		parentRound = Array.from(puzzlehunt.rounds).find(
-			(round) =>
-				round.discord?.indexChannelId === indexChannelId ||
-				round.discord?.channelId === indexChannelId
-		);
+		parentRound = findRoundByChannelId(parentRoundArg.id, puzzlehunt);
 		if (!parentRound) {
 			await interaction.editReply(
 				'parent_round should be one of the round channels.'

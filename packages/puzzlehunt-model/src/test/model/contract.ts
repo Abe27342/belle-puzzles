@@ -375,6 +375,20 @@ export function puzzlehuntModelContract(
 				expect(other.getPuzzle(puzzle.id).parentId).toBe(nested.id);
 			});
 
+			it('promotes a round to the top level without detaching its puzzles', async () => {
+				const root = model.addRound('Root', '');
+				const nested = model.addRound('Nested', '', root);
+				const puzzle = model.addPuzzle('Puzzle', '', nested);
+				model.move(nested, undefined);
+				expect(() => model.move(puzzle, undefined)).toThrow(
+					/parent round/
+				);
+				const other = await reload();
+				expect(other.getRound(nested.id).parentId).toBeUndefined();
+				expect(other.getRound(root.id).children).toHaveLength(0);
+				expect(other.getPuzzle(puzzle.id).parentId).toBe(nested.id);
+			});
+
 			it('preserves membership when moving to the current parent', async () => {
 				const { round, puzzle } = seed();
 				model.addPuzzle('Sibling', '', round);

@@ -14,6 +14,7 @@ import {
 } from './huntRowMenu';
 import {
 	AddModal,
+	ChangeParentModal,
 	DeleteModal,
 	EditNameModal,
 	EditSheetIdModal,
@@ -26,6 +27,7 @@ type HuntNode = Round | Puzzle;
 type EditAction =
 	| 'addPuzzle'
 	| 'addRound'
+	| 'changeParent'
 	| 'editName'
 	| 'editUrl'
 	| 'editSheetId'
@@ -118,6 +120,7 @@ export function useHuntEditing(
 				action={editor.action}
 				puzzleObj={node}
 				puzzlehunt={puzzlehunt}
+				rounds={snapshot.rounds}
 				{...dialog}
 			/>
 		) : (
@@ -193,6 +196,9 @@ function EditMenuItems({
 				<MenuButton onClick={open('addRound')}>Add a round</MenuButton>
 			)}
 			<MenuButton onClick={open('editName')}>Change name</MenuButton>
+			<MenuButton onClick={open('changeParent')}>
+				Change parent
+			</MenuButton>
 			<MenuButton onClick={open('editUrl')}>Change URL</MenuButton>
 			{node.type === 'puzzle' && (
 				<MenuButton onClick={open('editSheetId')}>
@@ -213,9 +219,11 @@ function EditMenuItems({
 
 function EditDialog({
 	action,
+	rounds,
 	...props
 }: EditDialogActions & {
 	action: EditAction;
+	rounds: readonly Round[];
 	puzzleObj: HuntNode;
 	puzzlehunt: IPuzzlehunt;
 }) {
@@ -225,9 +233,12 @@ function EditDialog({
 			return (
 				<AddModal
 					{...props}
+					rounds={rounds}
 					createType={action === 'addRound' ? 'round' : 'puzzle'}
 				/>
 			);
+		case 'changeParent':
+			return <ChangeParentModal {...props} rounds={rounds} />;
 		case 'delete':
 			return <DeleteModal {...props} />;
 		case 'editName':

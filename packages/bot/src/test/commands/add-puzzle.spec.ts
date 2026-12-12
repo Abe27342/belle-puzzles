@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MessageFlags } from 'discord.js';
 import type { ChannelData } from '../mockDiscord.js';
 import { usePostgresBotHunts } from '../postgresBotHunt.js';
+import { puzzleInputs, runCommand } from '../testUtils.js';
 
 describe('add_puzzle', () => {
 	const createHunt = usePostgresBotHunts();
@@ -77,5 +79,34 @@ describe('add_puzzle', () => {
 		expect(interaction.editReply).toHaveBeenCalledWith(
 			'Either run this command from a puzzle channel (to create a sibling puzzle) or specify the parent_round argument.'
 		);
+	});
+
+	it('allows the 45th direct puzzle but rejects the 46th before adding it', async () => {
+		const { puzzlehunt } = await hunt.getContext();
+		const [round] = puzzlehunt.rounds;
+		const child = puzzlehunt.addRound('Nested', '', round);
+		puzzlehunt.addPuzzle('Not a direct puzzle', '', child);
+		puzzlehunt.addPuzzles(puzzleInputs(44), round);
+		await puzzlehunt.flush();
+
+		const addPuzzle = vi.spyOn(puzzlehunt, 'addPuzzle');
+		const add = (name: string) =>
+			runCommand(
+				`/add_puzzle name: ${name} url: mock-url`,
+				hunt.client,
+				hunt.discord,
+				roundIndex
+			);
+		expect((await add('Last slot')).editReply).toHaveBeenCalledWith(
+			'Puzzle "Last slot" added.'
+		);
+		const rejected = await add('Too many');
+		expect(rejected.deferReply).toHaveBeenCalledWith({
+			flags: MessageFlags.Ephemeral,
+		});
+		expect(rejected.editReply).toHaveBeenCalledWith(
+			expect.stringMatching(/46.*round 1.*45/)
+		);
+		expect(addPuzzle).toHaveBeenCalledTimes(1);
 	});
 });
