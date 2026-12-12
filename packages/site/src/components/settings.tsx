@@ -12,9 +12,9 @@ export function Settings() {
 	const theme = useAppSelector((state) => state.theme);
 	const dispatch = useAppDispatch();
 	return (
-		<main className="site-settings">
+		<main className="site-page site-settings">
 			<h1>Settings</h1>
-			<fieldset>
+			<fieldset className="site-panel">
 				<legend>Theme</legend>
 				{themes.map(([value, label]) => (
 					<label key={value}>

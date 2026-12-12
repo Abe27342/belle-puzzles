@@ -2,10 +2,12 @@ import * as React from 'react';
 import type { PuzzleScene } from '@belle-puzzles/solver';
 import type { SolverSolution } from './protocol';
 import type { SolutionFormat } from '../store/solutionFormat';
+import { ErrorMessage } from '../components/errorMessage';
 import { renderPenpaScene } from './penpaRenderer';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 
 function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
+	const errorId = React.useId();
 	const [image, setImage] = React.useState<{
 		src: string;
 		width: number;
@@ -36,12 +38,19 @@ function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
 	}, [scene, attempt]);
 	if (failed) {
 		return (
-			<p role="alert">
-				Diagram unavailable. The text solution is still available.{' '}
-				<button type="button" onClick={() => setAttempt(attempt + 1)}>
+			<>
+				<ErrorMessage id={errorId}>
+					Diagram unavailable for {label}. Choose Text to read the
+					solution, or retry the diagram.
+				</ErrorMessage>
+				<button
+					type="button"
+					aria-describedby={errorId}
+					onClick={() => setAttempt(attempt + 1)}
+				>
 					Retry diagram
 				</button>
-			</p>
+			</>
 		);
 	}
 	return image ? (
@@ -87,6 +96,7 @@ export function SolutionView({
 					type="button"
 					className="solver-copy-icon"
 					aria-label="Copy text"
+					aria-describedby={copyNotice === 'failed' ? `${id}-copy` : undefined}
 					title={`Copy ${label.toLowerCase()} as text`}
 					onClick={async () => {
 						try {
@@ -115,18 +125,23 @@ export function SolutionView({
 						<path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" />
 					</svg>
 				</button>
-				<span aria-live="polite">
-					{copyNotice === 'failed'
-						? 'Unable to copy. Select the solution text and copy it manually.'
-						: copyNotice && (
-								<span
-									className="solver-copy-confirmation"
-									style={copyConfirmationStyle}
-									key={copyNotice.sequence}
-								>
-									Solution text copied.
-								</span>
-						  )}
+				<span aria-live="polite" id={`${id}-copy`}>
+					{copyNotice === 'failed' ? (
+						<span className="site-feedback-error">
+							Unable to copy. {diagram && 'Choose Text first. '}
+							Select the solution text and copy it manually.
+						</span>
+					) : (
+						copyNotice && (
+							<span
+								className="solver-copy-confirmation"
+								style={copyConfirmationStyle}
+								key={copyNotice.sequence}
+							>
+								Solution text copied.
+							</span>
+						)
+					)}
 				</span>
 			</div>
 			{!diagram && <pre aria-label={`${label} grid`}>{output}</pre>}

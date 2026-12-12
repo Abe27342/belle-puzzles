@@ -16,6 +16,7 @@ it('copies an empty doubled-resolution grid', async () => {
 		configurable: true,
 		value: { writeText },
 	});
+
 	render(<EmptyGridGenerator />);
 
 	fireEvent.change(screen.getByLabelText('Width'), {
@@ -28,4 +29,26 @@ it('copies an empty doubled-resolution grid', async () => {
 
 	expect(await screen.findByText('Empty grid copied')).toBeInTheDocument();
 	expect(writeText).toHaveBeenCalledWith('·-·-·\n|#|#|\n·-·-·');
+});
+
+it('explains a clipboard failure without marking the next confirmation as an error', async () => {
+	const writeText = vi
+		.fn()
+		.mockRejectedValueOnce(new Error('Denied'))
+		.mockResolvedValue(undefined);
+	Object.defineProperty(navigator, 'clipboard', {
+		configurable: true,
+		value: { writeText },
+	});
+	render(<EmptyGridGenerator />);
+	const copy = screen.getByRole('button', { name: 'Copy' });
+	fireEvent.click(copy);
+	expect(await screen.findByText(/Allow clipboard access/)).toBe(
+		screen.getByRole('status')
+	);
+	expect(screen.getByRole('status')).toHaveClass('site-feedback-error');
+	fireEvent.click(copy);
+	expect(await screen.findByText('Empty grid copied')).not.toHaveClass(
+		'site-feedback-error'
+	);
 });

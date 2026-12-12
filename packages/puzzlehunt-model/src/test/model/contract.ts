@@ -224,6 +224,22 @@ export function puzzlehuntModelContract(
 		});
 
 		describe('addRounds', () => {
+			it('adds top-level rounds in input order without a parent', async () => {
+				model.addRounds([
+					{ name: 'A', url: 'a' },
+					{ name: 'B', url: 'b' },
+				]);
+				expect(
+					(await reload()).rounds.map(({ name, parentId }) => ({
+						name,
+						parentId,
+					}))
+				).toEqual([
+					{ name: 'A', parentId: undefined },
+					{ name: 'B', parentId: undefined },
+				]);
+			});
+
 			it('appends a bulk addition in input order', async () => {
 				const root = model.addRound('Root', '');
 				model.addRound('Existing', '', root);

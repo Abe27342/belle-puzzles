@@ -2,6 +2,7 @@ import * as React from 'react';
 import { puzzleRouteName } from './routes';
 import { solverHomePath } from './solverPaths';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
+import '../components/feedback.css';
 
 export const gridPrefix = '#grid=v1.text.';
 
@@ -12,6 +13,7 @@ export function SharePuzzle({
 	puzzleType: string;
 	text: string;
 }) {
+	const messageId = React.useId();
 	const [notice, setNotice] = React.useState<{
 		message: string;
 		manualUrl?: string;
@@ -26,7 +28,9 @@ export function SharePuzzle({
 			url.hash = gridPrefix + encodeURIComponent(text);
 		} catch (error) {
 			if (!(error instanceof URIError)) throw error;
-			setNotice({ message: 'Cannot encode this puzzle text as a URL.' });
+			setNotice({
+				message: 'Cannot encode this puzzle text as a URL. Copy and share the puzzle text instead.',
+			});
 			return;
 		}
 		// Record the draft without navigating or restarting an active solver.
@@ -70,9 +74,9 @@ export function SharePuzzle({
 			if (event.key === 'Escape') setNotice(undefined);
 		};
 		window.addEventListener('keydown', dismissOnEscape);
-		const timer = notice.manualUrl
-			? undefined
-			: window.setTimeout(() => setNotice(undefined), copyConfirmationMs);
+		const timer = notice.sequence
+			? window.setTimeout(() => setNotice(undefined), copyConfirmationMs)
+			: undefined;
 		return () => {
 			window.removeEventListener('keydown', dismissOnEscape);
 			window.clearTimeout(timer);
@@ -119,24 +123,25 @@ export function SharePuzzle({
 						}}
 					>
 						<span className="solver-share-notice">
-							{notice.message}
+							<span
+								id={messageId}
+								className={notice.sequence ? undefined : 'site-feedback-error'}
+							>
+								{notice.message}
+							</span>
 							{notice.manualUrl && (
-								<>
-									<input
-										aria-label="Puzzle URL"
-										readOnly
-										value={notice.manualUrl}
-										onFocus={(event) =>
-											event.target.select()
-										}
-									/>
-									<button
-										type="button"
-										onClick={() => setNotice(undefined)}
-									>
-										Dismiss
-									</button>
-								</>
+								<input
+									aria-label="Puzzle URL"
+									aria-describedby={messageId}
+									readOnly
+									value={notice.manualUrl}
+									onFocus={(event) => event.target.select()}
+								/>
+							)}
+							{!notice.sequence && (
+								<button type="button" onClick={() => setNotice(undefined)}>
+									Dismiss
+								</button>
 							)}
 						</span>
 					</span>

@@ -1,45 +1,33 @@
-#servers h1 {
-	margin: 0px;
-}
-
-#servers > fast-card {
-	padding-left: var(--card-padding);
-	grid-column: 2 / 3;
-	padding: var(--card-padding);
-	height: 50vh;
-}
-
-#servers > fast-card > *:not(:last-child) {
-	padding-bottom: var(--card-padding);
-}
-
-#servers fast-combobox .listbox {
-	overflow-y: scroll;
-	height: 600%;
-}
-
-#servers {
+.server-picker label {
 	display: grid;
-	grid-template-columns: 1fr 2fr 1fr;
-	grid-template-rows: 1fr;
+	gap: var(--space-1);
+	font-weight: 600;
 }
 
-@media screen and (max-width: 1200px) {
-	#servers {
-		display: inline-block;
-		width: 100%;
-		height: 100%;
-	}
-
-	#servers > fast-card {
-		height: 100vh;
-	}
+.server-picker input {
+	background: var(--fill-color);
+	font-weight: normal;
 }
 
-fast-toolbar {
+.server-picker ul {
+	list-style: none;
 	padding: 0;
+	margin: var(--space-3) 0 0;
 }
 
-fast-button:first-child {
-	margin-left: 0;
+.server-picker a {
+	display: block;
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--site-control-radius);
+}
+
+.server-picker a:hover {
+	background: var(--site-row-hover);
+}
+
+.server-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-block-start: var(--space-4);
 }

@@ -3,16 +3,14 @@
 	padding-inline: clamp(var(--page-margin), 3vw, calc(3 * var(--page-margin)));
 }
 
-:root[data-theme='light']:has(.hunt-overview),
-[data-theme='light'] .hunt-overview-controls {
-	background-color: var(--subtle-page-surface);
-}
-
-[data-theme='light'] .hunt-overview .hunt-tree {
-	--neutral-fill-stealth-rest: transparent;
+.hunt-overview > .hunt-tree {
+	background: var(--site-panel);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
 }
 
 .hunt-overview-heading,
+.hunt-overview-actions,
 .hunt-overview-heading nav,
 .hunt-overview-controls {
 	display: flex;
@@ -24,7 +22,7 @@
 .hunt-overview-heading {
 	justify-content: space-between;
 	padding-block-end: var(--space-4);
-	border-bottom: 1px solid var(--neutral-stroke-divider-rest);
+	border-bottom: 1px solid var(--site-divider);
 }
 
 .hunt-overview-heading h1 {
@@ -37,8 +35,49 @@
 	text-underline-offset: 0.15em;
 }
 
+.hunt-overview-actions[hidden] {
+	display: none;
+}
+
+.hunt-options-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 2.75rem;
+	padding-inline: var(--space-3);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	background: var(--site-panel);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.hunt-options-toggle:hover,
+.hunt-options-toggle[aria-expanded='true'] {
+	background: var(--site-row-hover);
+}
+
+.hunt-options-toggle:focus-visible {
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline-offset: -2px;
+}
+
+.hunt-options-toggle::after {
+	content: '';
+	width: 0.4em;
+	height: 0.4em;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	transform: translateY(-0.1em) rotate(45deg);
+}
+
+.hunt-options-toggle[aria-expanded='true']::after {
+	transform: translateY(0.1em) rotate(225deg);
+}
+
 .hunt-overview-skeleton {
-	--skeleton-fill: var(--neutral-fill-rest);
+	--skeleton-fill: var(--site-placeholder);
 	display: grid;
 	gap: var(--space-4);
 }
@@ -68,14 +107,16 @@
 	position: sticky;
 	inset-block-start: 0;
 	z-index: 1;
-	background: var(--fill-color, Canvas);
+	background: var(--site-canvas);
 	align-items: end;
 	justify-content: space-between;
 	padding-block: var(--space-4) var(--space-3);
 }
 
 .hunt-overview > .hunt-tree {
+	box-sizing: border-box;
 	margin-block-start: 0;
+	padding: var(--space-1);
 }
 
 .hunt-overview .hunt-tree :is(fast-tree-item, a, button) {
@@ -93,10 +134,54 @@
 	max-width: 32rem;
 }
 
+@media (max-width: 48rem) {
+	.hunt-overview-heading {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: var(--space-2);
+		padding-block-end: var(--space-2);
+	}
+
+	.hunt-overview-heading h1 {
+		font-size: 1.375rem;
+	}
+
+	.hunt-overview-actions {
+		grid-column: 1 / -1;
+		display: grid;
+		justify-items: start;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		border: 1px solid var(--site-divider);
+		border-radius: var(--site-control-radius);
+		background: var(--site-panel);
+	}
+
+	.hunt-overview-controls {
+		padding-block: var(--space-2);
+	}
+
+	.hunt-overview-controls .puzzle-filter {
+		max-width: none;
+	}
+
+	.hunt-view-heading {
+		margin-block: var(--space-1) var(--space-2);
+		font-size: 1rem;
+	}
+}
+
+@media (pointer: coarse) {
+	.hunt-overview .puzzle-filter-heading small {
+		display: none;
+	}
+}
+
 .hunt-view-switch {
 	display: inline-flex;
-	border: 1px solid var(--neutral-stroke-rest);
-	border-radius: calc(var(--control-corner-radius) * 1px);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	overflow: hidden;
 }
 
 .hunt-view-switch button {
@@ -108,39 +193,25 @@
 	cursor: pointer;
 }
 
+.hunt-view-switch button:hover {
+	background: var(--site-row-hover);
+}
+
 .hunt-view-switch button[aria-pressed='true'] {
-	background: var(--neutral-fill-rest);
+	background: var(--site-selection);
 	box-shadow: inset 0 -3px var(--accent-foreground-rest);
 }
 
-.hunt-view-switch button:hover {
-	background: var(--neutral-fill-hover);
+.hunt-view-switch button:focus-visible,
+.hunt-tree :is(a, button):focus-visible,
+.hunt-row-menu [role='menuitem']:focus-visible {
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline-offset: -3px;
 }
 
-.hunt-view-switch button:focus-visible {
-	outline: 2px solid var(--focus-stroke-outer);
-	outline-offset: 2px;
-}
-
-/* FAST tree items are normally a single fixed-height line. */
 .hunt-tree {
 	margin-block-start: var(--space-3);
 	min-width: 0;
-}
-
-.hunt-tree fast-tree-item::part(positioning-region),
-.hunt-tree fast-tree-item::part(content-region) {
-	height: auto;
-	min-height: 2.5rem;
-}
-
-.hunt-tree fast-tree-item::part(positioning-region) {
-	padding: 0;
-}
-
-.hunt-tree fast-tree-item::part(content-region) {
-	min-width: 0;
-	white-space: normal;
 }
 
 .hunt-tree-row {
@@ -148,28 +219,35 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	align-self: stretch;
 	gap: var(--space-1) var(--space-3);
 	min-width: 0;
 	flex: 1;
-	padding: var(--space-1);
-	border-inline-start: var(--space-1) solid transparent;
+	padding-inline: var(--space-2) var(--space-1);
+	border-radius: var(--site-control-radius);
 }
 
 .hunt-tree-name {
 	flex: 0 1 18rem;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	min-width: 0;
 	font-weight: 600;
 	overflow-wrap: anywhere;
+	border-radius: var(--site-control-radius);
 }
 
-.hunt-tree-row[data-search-active] {
-	background: var(--neutral-fill-hover, Highlight);
-	border-inline-start-color: var(--accent-foreground-rest, currentColor);
+/* Virtual focus while typing in Search, not a second selection marker. */
+fast-tree-item:not([selected]) > .hunt-tree-row[data-search-active] {
+	outline: 1px dashed currentColor;
+	outline-offset: -2px;
 }
 
 @media (forced-colors: active) {
-	.hunt-tree-row[data-search-active] {
-		outline: 2px solid Highlight;
-		outline-offset: -2px;
+	.hunt-view-switch button[aria-pressed='true'] {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 }
 
@@ -195,23 +273,33 @@ a.hunt-tree-name {
 .hunt-row-more {
 	margin-inline-start: auto;
 	padding: var(--space-2) var(--space-3);
-	border-radius: calc(var(--control-corner-radius) * 1px);
+	border-radius: var(--site-control-radius);
 }
 
-.hunt-row-more:is(:hover, [aria-expanded='true']) {
-	background: var(--neutral-fill-hover);
+@media (forced-colors: none) {
+	.hunt-row-more:is(:hover, [aria-expanded='true']) {
+		background: var(--site-action-hover);
+	}
 }
 
 .hunt-row-menu {
+	background: var(--site-popup);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	box-shadow: var(--site-popup-shadow);
 	position: fixed;
 	width: max-content;
 	max-height: 100dvh;
 	max-width: 100vw;
 	overflow: auto;
 	z-index: 6;
-	background: var(--fill-color, Canvas);
-	border: 1px solid var(--neutral-stroke-divider-rest, GrayText);
-	border-radius: calc(var(--control-corner-radius, 4) * 1px);
+}
+
+.hunt-row-menu fast-menu {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	padding: var(--space-1);
 }
 
 .hunt-row-menu [role='menuitem'] {
@@ -219,6 +307,7 @@ a.hunt-tree-name {
 	box-sizing: border-box;
 	width: 100%;
 	border: none;
+	border-radius: var(--site-control-radius);
 	background: transparent;
 	font: inherit;
 	text-align: start;
@@ -233,9 +322,12 @@ a.hunt-tree-name {
 	cursor: default;
 }
 
-.hunt-row-menu [role='menuitem']:is(:hover, :focus-visible) {
-	background: var(--neutral-fill-hover);
-	outline-offset: -2px;
+.hunt-row-menu [role='menuitem']:not([aria-disabled='true']):hover {
+	background: var(--site-popup-hover);
+}
+
+.hunt-row-menu hr {
+	border-color: var(--site-divider);
 }
 
 :is(.hunt-overview, .puzzle-workspace) .modal {
@@ -247,11 +339,32 @@ a.hunt-tree-name {
 }
 
 :is(.hunt-overview, .puzzle-workspace) .modal::part(overlay) {
-	background-color: rgba(0, 0, 0, 0.58);
+	background-color: var(--site-scrim);
 }
 
 :is(.hunt-overview, .puzzle-workspace) .modal fast-card {
 	padding: var(--card-padding);
+}
+
+@media (forced-colors: none) {
+	.modal::part(control) {
+		background: var(--site-popup);
+		border-color: var(--site-divider);
+		box-shadow: var(--site-popup-shadow);
+	}
+
+	/* Let the dialog paint the surface once; the inner card owns scrolling. */
+	.modal > fast-card {
+		background: transparent;
+		box-shadow: none;
+	}
+
+	.modal fast-button {
+		--neutral-fill-rest: var(--site-panel);
+		--neutral-fill-hover: var(--site-row-hover);
+		--neutral-fill-active: var(--site-action-hover);
+		--focus-stroke-outer: var(--site-focus-stroke);
+	}
 }
 
 :is(.hunt-overview, .puzzle-workspace) .change-parent-modal {

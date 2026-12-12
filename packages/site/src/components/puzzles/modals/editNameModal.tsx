@@ -19,17 +19,8 @@ export const EditNameModal: React.FC<EditNameModalProps> = ({
 			placeholderText={`new ${puzzleObj.type} name`}
 			confirmText={'Change Name'}
 			{...dialog}
-			processInput={(input) => {
-				if (!input) {
-					return {
-						type: 'error',
-						displayMessage: 'Name must be filled.',
-					};
-				}
-
-				puzzlehunt.changeName(puzzleObj, input);
-				return { type: 'success' };
-			}}
+			validateInput={(input) => (input ? undefined : 'Enter a new name.')}
+			processInput={(input) => puzzlehunt.changeName(puzzleObj, input)}
 		/>
 	);
 };

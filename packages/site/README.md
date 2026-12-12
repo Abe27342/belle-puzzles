@@ -43,6 +43,19 @@ when developing locally) as a Discord OAuth redirect and add it to the host's
 
 ## Local development
 
+### Styling pages
+
+All pages share the FAST [surface tokens](./src/fast/surfaceTokens.ts).
+Use `--site-canvas` for the page, `--site-panel` for embedded lists, and
+`--site-popup` for floating menus. A hovered row changes fill; a selected row
+keeps its accent marker even on hover. Use `--site-action-hover` for a button
+inside a row and `--site-focus-stroke` for the keyboard outline. Apply tokens
+where the component paints: for example, the tree item owns its shadow row,
+not the page containing the tree. Use `--site-placeholder` for loading skeletons.
+Check nested states in both themes.
+
+### Running against local services
+
 For a local bot and document service, use `local-postgres` development mode on a loopback HTTP page.
 
 `packages/site/.env.local-postgres` supplies
@@ -70,8 +83,10 @@ Use that same application's ID for the site, bot `CLIENT_ID`, and service
 
 See [the bot's PostgreSQL settings](../bot/README.md#postgresql-hunts) for
 guild routing, the loopback database/service, and server-only credentials.
-Create the hunt through Discord `/create` and its
-first root round with `/add_round`; there is no browser creation/root-round flow.
+Create the hunt through Discord `/create`. Use **Add top-level round** on the
+hunt overview (even when it is empty), or use `/add_round` in Discord. On
+narrow screens, **Hunt options** contains this action, the Drive and Discord
+links, and the switch between the round tree and recent status changes.
 
 ### Refreshing and saving
 
@@ -85,6 +100,9 @@ to retry the original command rather than submitting the edit again.
 
 Use **Manage round** or **Manage puzzle** → **Change parent** to move an item.
 Choose a destination by its round path, or **Top level** for a nested round.
+To add several puzzles or rounds, use **Add another row** or paste two spreadsheet
+columns (name, URL) into an empty name field. Review the rows and submit the
+batch once; pasting by itself does not change the hunt.
 The website rejects puzzle adds (including batches) and moves that would leave
 more than 45 puzzles directly in the destination round. Nested puzzles do not
 count toward that limit, and it does not restrict adding or moving rounds.

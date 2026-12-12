@@ -1,16 +1,28 @@
-#about > fast-card {
-	width: 80vw;
-	height: auto;
-	min-height: 80vh;
-	padding: var(--card-padding);
+.about h2 {
+	margin-block: 2em var(--space-3);
+	padding-block-end: var(--space-2);
+	border-block-end: 1px solid var(--site-divider);
 }
 
-#about img {
-	max-width: 100%;
+.about img {
+	display: block;
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	block-size: auto;
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
 }
 
-@media screen and (max-width: 1200px) {
-	#about > fast-card {
-		width: 100%;
-	}
+.about code,
+.about .remark {
+	background: var(--site-panel);
+	border-radius: var(--site-control-radius);
+}
+
+.about code {
+	padding: 0.08em 0.3em;
+}
+
+.about .remark {
+	padding: var(--space-3) var(--space-4);
 }

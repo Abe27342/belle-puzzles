@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Card, Button, Dialog } from '../../../fast';
+import { ErrorMessage } from '../../errorMessage';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
 import type { EditDialogActions } from './singleInputModal';
 
@@ -34,7 +35,7 @@ export const DeleteModal: React.FC<DeleteModalProps> = ({
 			>
 				<h1>Delete "{puzzleObj.name}"</h1>
 				<p>Are you sure you want to delete this {puzzleObj.type}?</p>
-				{error && <p role="alert">{error}</p>}
+				{error && <ErrorMessage>{error}</ErrorMessage>}
 				<Button
 					appearance={'neutral'}
 					style={{

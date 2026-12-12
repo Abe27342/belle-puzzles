@@ -1,4 +1,5 @@
 import * as React from 'react';
+import '../components/feedback.css';
 
 export function createEmptyDoubledResolutionGrid(
 	width: number,
@@ -23,7 +24,8 @@ export function createEmptyDoubledResolutionGrid(
 export function EmptyGridGenerator() {
 	const [width, setWidth] = React.useState(8);
 	const [height, setHeight] = React.useState(8);
-	const [copyStatus, setCopyStatus] = React.useState('');
+	const [copyStatus, setCopyStatus] = React.useState<'copied' | 'failed'>();
+	const statusId = React.useId();
 
 	return (
 		<section
@@ -62,21 +64,30 @@ export function EmptyGridGenerator() {
 				</label>
 				<button
 					type="button"
+					aria-describedby={copyStatus === 'failed' ? statusId : undefined}
 					onClick={async () => {
 						try {
 							await navigator.clipboard.writeText(
 								createEmptyDoubledResolutionGrid(width, height)
 							);
-							setCopyStatus('Empty grid copied');
+							setCopyStatus('copied');
 						} catch {
-							setCopyStatus('Unable to copy empty grid');
+							setCopyStatus('failed');
 						}
 					}}
 				>
 					Copy
 				</button>
 			</div>
-			<p role="status">{copyStatus}</p>
+			<p
+				id={statusId}
+				role="status"
+				className={copyStatus === 'failed' ? 'site-feedback-error' : undefined}
+			>
+				{copyStatus === 'failed'
+					? 'Unable to copy empty grid. Allow clipboard access in your browser and choose Copy again.'
+					: copyStatus === 'copied' && 'Empty grid copied'}
+			</p>
 		</section>
 	);
 }

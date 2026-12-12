@@ -1,0 +1,113 @@
+.batch-add-modal::part(control) {
+	width: min(44rem, calc(100% - 2 * var(--page-margin)));
+	height: auto;
+}
+
+.batch-add {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	max-block-size: calc(100dvh - 2 * var(--page-margin));
+	overflow: auto;
+	overflow-wrap: anywhere;
+}
+
+.batch-add header,
+.batch-add footer,
+.batch-add-list {
+	padding: var(--space-4);
+}
+
+.batch-add header,
+.batch-add footer {
+	flex: none;
+}
+
+.batch-add h1 {
+	margin: 0 0 var(--space-1);
+	font-size: 1.4rem;
+}
+
+.batch-add p {
+	margin: 0;
+}
+
+.batch-add-list {
+	overflow-y: auto;
+	border-block: 1px solid var(--site-divider);
+}
+
+.batch-add-row {
+	margin-block-end: var(--space-3);
+}
+
+.batch-add .batch-add-hint {
+	margin-block-end: var(--space-4);
+}
+
+.batch-add-row {
+	display: grid;
+	align-items: end;
+	grid-template-areas: 'number name url remove';
+	grid-template-columns: 2.5ch minmax(0, 1fr) minmax(0, 1.4fr) auto;
+	gap: var(--space-2);
+}
+
+.batch-add-number {
+	grid-area: number;
+	text-align: end;
+	padding-block: var(--space-1);
+	font-variant-numeric: tabular-nums;
+}
+
+.batch-add-name {
+	grid-area: name;
+}
+.batch-add-url {
+	grid-area: url;
+}
+.batch-add-remove {
+	grid-area: remove;
+}
+
+.batch-add-row label {
+	display: grid;
+	gap: var(--space-1);
+	font-weight: 600;
+}
+
+.batch-add-row input {
+	width: 100%;
+	font-weight: normal;
+}
+
+.batch-add-actions {
+	display: flex;
+	justify-content: end;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.batch-add footer .site-feedback-error {
+	margin-block-end: var(--space-3);
+}
+
+@media (width > 36rem) {
+	.batch-add-row + .batch-add-row label span {
+		display: none;
+	}
+}
+
+@media (max-width: 36rem) {
+	.batch-add-row {
+		grid-template-areas: 'number name remove' '. url url';
+		grid-template-columns: 2.5ch minmax(0, 1fr) auto;
+	}
+}
+
+@media (max-height: 24rem) {
+	.batch-add-list {
+		flex: none;
+		overflow: visible;
+	}
+}

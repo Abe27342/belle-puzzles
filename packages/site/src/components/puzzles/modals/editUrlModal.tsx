@@ -19,24 +19,14 @@ export const EditUrlModal: React.FC<EditUrlModalProps> = ({
 			placeholderText={`new ${puzzleObj.type} URL`}
 			confirmText={'Change URL'}
 			{...dialog}
-			processInput={(input) => {
-				if (!input) {
-					return {
-						type: 'error',
-						displayMessage: 'URL must be non-empty.',
-					};
-				}
+			validateInput={(input) => {
 				try {
 					new URL(input);
-				} catch (e) {
-					return {
-						type: 'error',
-						displayMessage: 'URL must be valid.',
-					};
+				} catch {
+					return 'Enter a full URL, for example https://example.com/puzzle.';
 				}
-				puzzlehunt.changeUrl(puzzleObj, input);
-				return { type: 'success' };
 			}}
+			processInput={(input) => puzzlehunt.changeUrl(puzzleObj, input)}
 		/>
 	);
 };

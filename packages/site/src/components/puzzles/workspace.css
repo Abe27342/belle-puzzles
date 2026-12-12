@@ -10,7 +10,8 @@
 	flex-wrap: wrap;
 	gap: var(--space-1);
 	padding: var(--space-1) var(--space-2);
-	border-bottom: 1px solid var(--neutral-stroke-divider-rest);
+	background: var(--site-panel);
+	border-bottom: 1px solid var(--site-divider);
 }
 
 .workspace-action,
@@ -28,25 +29,29 @@
 	min-inline-size: 2.25rem;
 	padding: var(--space-1) var(--space-2);
 	border: 0;
-	border-radius: calc(var(--control-corner-radius) * 1px);
+	border-radius: var(--site-control-radius);
 	background: transparent;
 	color: inherit;
 	font: inherit;
 	cursor: pointer;
 }
 
-.workspace-action:is(:hover, [aria-expanded='true']),
-.workspace-overlay summary:hover {
-	background: var(--neutral-fill-hover);
+.workspace-action:is(:hover, [aria-expanded='true']) {
+	background: var(--site-row-hover);
+}
+
+.workspace-overlay summary:hover,
+.workspace-overlay .workspace-action:is(:hover, [aria-expanded='true']) {
+	background: var(--site-popup-hover);
 }
 
 .workspace-action:active {
-	background: var(--neutral-fill-active);
+	background: var(--site-action-hover);
 }
 
 .workspace-action:focus-visible,
 .workspace-overlay summary:focus-visible {
-	outline: 2px solid var(--focus-stroke-outer);
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
 	outline-offset: -2px;
 }
 
@@ -60,9 +65,9 @@
 	z-index: 2;
 	width: max-content;
 	padding: var(--space-1) var(--space-2);
-	border: 1px solid var(--neutral-stroke-divider-rest);
+	border: 1px solid var(--site-divider);
 	border-radius: inherit;
-	background: var(--neutral-layer-floating, Canvas);
+	background: var(--site-popup);
 	color: var(--neutral-foreground-rest, CanvasText);
 	font-size: var(--type-ramp-minus-1-font-size);
 	pointer-events: none;
@@ -78,8 +83,8 @@
 
 .workspace-shortcut {
 	padding-inline: var(--space-1);
-	border: 1px solid var(--neutral-stroke-divider-rest);
-	border-radius: calc(var(--control-corner-radius) * 1px);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
 	font-size: var(--type-ramp-minus-1-font-size);
 }
 
@@ -128,10 +133,9 @@ a.workspace-identity {
 .workspace-overlay summary,
 .workspace-overlay .workspace-controls {
 	pointer-events: auto;
-	background: var(--fill-color, Canvas);
-	border: 1px solid var(--neutral-stroke-rest);
-	border-radius: 0 0 calc(var(--control-corner-radius) * 1px)
-		calc(var(--control-corner-radius) * 1px);
+	background: var(--site-popup);
+	border: 1px solid var(--site-divider);
+	border-radius: 0 0 var(--site-control-radius) var(--site-control-radius);
 }
 
 .workspace-overlay summary {
@@ -212,9 +216,10 @@ a.workspace-identity {
 	width: min(42rem, calc(100% - 2 * var(--page-margin)));
 	max-height: 80dvh;
 	padding: 0;
-	border: 1px solid var(--neutral-stroke-divider-rest, GrayText);
-	border-radius: calc(var(--control-corner-radius, 4) * 1px);
-	background: var(--fill-color, Canvas);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	background: var(--site-popup);
+	box-shadow: var(--site-popup-shadow);
 	color: var(--neutral-foreground-rest, CanvasText);
 }
 
@@ -224,7 +229,7 @@ a.workspace-identity {
 }
 
 .puzzle-switcher::backdrop {
-	background: rgb(0 0 0 / 55%);
+	background: var(--site-scrim);
 }
 
 .puzzle-switcher-body {
@@ -236,6 +241,10 @@ a.workspace-identity {
 
 .puzzle-switcher .hunt-tree {
 	overflow-y: auto;
+	padding: var(--space-1);
+	background: var(--site-panel);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
 }
 
 .puzzle-switcher-heading {

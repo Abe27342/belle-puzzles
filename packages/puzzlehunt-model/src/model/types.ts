@@ -82,7 +82,7 @@ export interface IPuzzlehunt {
 	): PuzzlehuntRound;
 	addRounds(
 		rounds: { name: string; url: string }[],
-		parent: PuzzlehuntRound
+		parent?: PuzzlehuntRound
 	): void;
 	addPuzzle(
 		name: string,

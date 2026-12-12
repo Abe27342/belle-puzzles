@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import './css/servers.css';
 import { createAddBotToServerUrl, getDiscordUserId } from '../store/auth';
-import { Button, Card, Combobox, Option, Toolbar } from '../fast';
+import { Button } from '../fast';
+import { ErrorMessage } from './errorMessage';
 import { skipToken } from '@reduxjs/toolkit/dist/query';
 import { useGetMutualGuildsQuery } from '../services/belleBotApi';
 import { useAppSelector } from '../store/hooks';
@@ -24,7 +25,6 @@ export const Servers: React.FC = () => {
 	const userId = useAppSelector(getDiscordUserId);
 	const {
 		currentData: mutualGuildData,
-		isLoading,
 		error,
 		isUninitialized,
 		refetch,
@@ -32,63 +32,70 @@ export const Servers: React.FC = () => {
 		isLoggedIn && userId ? userId : skipToken,
 		queryOptions
 	);
-	const { mutualGuilds: guilds } = mutualGuildData ?? { mutualGuilds: [] };
-
-	const navigate = useNavigate();
-	const onClick = React.useCallback(
-		(event: React.MouseEvent) => {
-			navigate(`/hunt/${(event.target as any).value}`);
-		},
-		[navigate]
-	);
-
-	const errorMessage =
-		error && !isLoading ? getMessageFromError(error) : undefined;
-	const content = (
-		<Combobox>
-			{errorMessage}
-			{isLoading || isUninitialized ? (
-				<div>Loading...</div>
-			) : (
-				guilds.map(({ id, name }) => (
-					<Option key={id} value={id} onClick={onClick}>
-						{name}
-					</Option>
-				))
-			)}
-		</Combobox>
-	);
-
 	return (
-		<div id="servers" className="page-body">
-			<Card style={{ contain: 'none' }}>
-				<h1>Select hunt</h1>
-				<div>{content}</div>
-				<div>
-					...or add Belle to a new server to get started on a new
-					puzzle hunt.
-				</div>
-
-				<div>
-					<Toolbar>
-						<Button onClick={onAddToNew}>Create new hunt</Button>
-						<Button
-							disabled={isUninitialized}
-							onClick={() => refetch()}
-						>
-							Refresh server list
-						</Button>
-					</Toolbar>
-				</div>
-			</Card>
-		</div>
+		<main className="site-page">
+			<h1>Select hunt</h1>
+			<p>Choose a Discord server to open its hunt.</p>
+			{error && (
+				<ErrorMessage>
+					Couldn't load the server list. Use Refresh server list to
+					try again.
+				</ErrorMessage>
+			)}
+			{mutualGuildData ? (
+				<ServerList
+					key={userId}
+					guilds={mutualGuildData.mutualGuilds}
+				/>
+			) : !error ? (
+				<p role="status">Loading servers...</p>
+			) : null}
+			<div className="server-actions">
+				<Button disabled={isUninitialized} onClick={() => refetch()}>
+					Refresh server list
+				</Button>
+				<Button appearance="accent" onClick={onAddToNew}>
+					Create new hunt
+				</Button>
+			</div>
+		</main>
 	);
 };
 
-function getMessageFromError(error: any): string {
-	const extractedMessage = error?.message ?? error?.toString();
-	const objToString = `${{}}`;
-	return extractedMessage !== objToString
-		? extractedMessage
-		: 'Something went wrong. Please try again.';
+function ServerList({ guilds }: { guilds: { id: string; name: string }[] }) {
+	const [query, setQuery] = React.useState('');
+	const needle = query.trim().toLowerCase();
+	const matches = guilds.filter(({ name }) =>
+		name.toLowerCase().includes(needle)
+	);
+	if (!guilds.length)
+		return (
+			<p>No shared servers yet. Add Belle to a server to start a hunt.</p>
+		);
+	return (
+		<div className="site-panel server-picker">
+			<label>
+				Search servers
+				<input
+					className="site-edit-field"
+					type="search"
+					value={query}
+					onChange={(e) => setQuery(e.target.value)}
+				/>
+			</label>
+			{matches.length ? (
+				<ul>
+					{matches.map(({ id, name }) => (
+						<li key={id}>
+							<Link to={`/hunt/${encodeURIComponent(id)}`}>
+								{name}
+							</Link>
+						</li>
+					))}
+				</ul>
+			) : (
+				<p role="status">No servers match your search.</p>
+			)}
+		</div>
+	);
 }

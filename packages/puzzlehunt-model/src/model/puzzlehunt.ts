@@ -197,7 +197,7 @@ export class PuzzlehuntModel implements IPuzzlehuntModel {
 
 	addRounds(
 		rounds: { name: string; url: string }[],
-		parent: PuzzlehuntRound
+		parent?: PuzzlehuntRound
 	): void {
 		this.dispatch({
 			type: 'add',
@@ -206,7 +206,7 @@ export class PuzzlehuntModel implements IPuzzlehuntModel {
 				type: 'round',
 				name,
 				url,
-				parentId: parent.id,
+				parentId: parent?.id,
 			})),
 		});
 	}
