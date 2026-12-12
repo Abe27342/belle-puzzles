@@ -10,6 +10,7 @@
 }
 
 .hunt-overview-heading,
+.hunt-overview-actions,
 .hunt-overview-heading nav,
 .hunt-overview-controls {
 	display: flex;
@@ -32,6 +33,47 @@
 .hunt-overview-heading a {
 	color: var(--accent-foreground-rest);
 	text-underline-offset: 0.15em;
+}
+
+.hunt-overview-actions[hidden] {
+	display: none;
+}
+
+.hunt-options-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 2.75rem;
+	padding-inline: var(--space-3);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	background: var(--site-panel);
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.hunt-options-toggle:hover,
+.hunt-options-toggle[aria-expanded='true'] {
+	background: var(--site-row-hover);
+}
+
+.hunt-options-toggle:focus-visible {
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline-offset: -2px;
+}
+
+.hunt-options-toggle::after {
+	content: '';
+	width: 0.4em;
+	height: 0.4em;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	transform: translateY(-0.1em) rotate(45deg);
+}
+
+.hunt-options-toggle[aria-expanded='true']::after {
+	transform: translateY(0.1em) rotate(225deg);
 }
 
 .hunt-overview-skeleton {
@@ -90,6 +132,49 @@
 	flex: 1 1 16rem;
 	min-width: 0;
 	max-width: 32rem;
+}
+
+@media (max-width: 48rem) {
+	.hunt-overview-heading {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: var(--space-2);
+		padding-block-end: var(--space-2);
+	}
+
+	.hunt-overview-heading h1 {
+		font-size: 1.375rem;
+	}
+
+	.hunt-overview-actions {
+		grid-column: 1 / -1;
+		display: grid;
+		justify-items: start;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		border: 1px solid var(--site-divider);
+		border-radius: var(--site-control-radius);
+		background: var(--site-panel);
+	}
+
+	.hunt-overview-controls {
+		padding-block: var(--space-2);
+	}
+
+	.hunt-overview-controls .puzzle-filter {
+		max-width: none;
+	}
+
+	.hunt-view-heading {
+		margin-block: var(--space-1) var(--space-2);
+		font-size: 1rem;
+	}
+}
+
+@media (pointer: coarse) {
+	.hunt-overview .puzzle-filter-heading small {
+		display: none;
+	}
 }
 
 .hunt-view-switch {

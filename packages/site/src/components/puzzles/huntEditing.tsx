@@ -34,6 +34,7 @@ type EditAction =
 	| 'delete'
 	| 'solve';
 type Editor =
+	| { kind: 'rootRound'; anchor: RowMenuAnchor; node?: never }
 	| { kind: 'actions' | 'manage'; node: HuntNode; anchor: RowMenuAnchor }
 	| {
 			kind: 'dialog';
@@ -50,12 +51,13 @@ export function useHuntEditing(
 ) {
 	const [editor, setEditor] = React.useState<Editor>();
 	React.useEffect(() => setEditor(undefined), [puzzlehunt]);
+	const target = editor?.node;
 	const node =
-		editor &&
-		(editor.node.type === 'round'
-			? snapshot.rounds
-			: snapshot.puzzles
-		).find((candidate) => candidate.id === editor.node.id);
+		target &&
+		(target.type === 'round' ? snapshot.rounds : snapshot.puzzles).find(
+			(candidate) => candidate.id === target.id
+		);
+	const isRootRound = editor?.kind === 'rootRound';
 	const trigger = editor?.anchor.trigger;
 	const focusAfterClose = React.useRef<HTMLElement>();
 	const close = React.useCallback(() => {
@@ -71,7 +73,7 @@ export function useHuntEditing(
 	}, [editor]);
 	React.useEffect(() => {
 		if (!trigger) return;
-		if (!node || !trigger.isConnected) {
+		if ((!isRootRound && !node) || !trigger.isConnected) {
 			setEditor(undefined);
 			return;
 		}
@@ -85,7 +87,7 @@ export function useHuntEditing(
 			document.removeEventListener('click', dismiss);
 			document.removeEventListener('keyup', onKeyUp);
 		};
-	}, [trigger, node, close]);
+	}, [trigger, node, isRootRound, close]);
 
 	function openMenu(node: HuntNode, anchor: RowMenuAnchor) {
 		setEditor((current) =>
@@ -114,54 +116,64 @@ export function useHuntEditing(
 		if (editor && node && dialog.canSubmit)
 			setEditor({ ...editor, kind: 'dialog', node, action });
 	}
-	const overlay =
-		!node || !editor ? null : editor.kind === 'dialog' ? (
-			<EditDialog
-				action={editor.action}
-				puzzleObj={node}
-				puzzlehunt={puzzlehunt}
-				rounds={snapshot.rounds}
-				{...dialog}
-			/>
-		) : (
-			<HuntRowMenu
-				key={editor.kind}
-				anchor={editor.anchor}
-				label={`${
-					editor.kind === 'manage' ? 'Manage' : 'Actions for'
-				} ${node.name}`}
-				onLeave={() => setEditor(undefined)}
-			>
-				{editor.kind === 'actions' ? (
-					<RowActions
-						node={node}
-						guildId={puzzlehunt.guildId}
-						canEdit={dialog.canSubmit}
-						close={close}
-						solve={() => choose('solve')}
-						manage={() =>
-							dialog.canSubmit &&
-							setEditor({ ...editor, kind: 'manage' })
-						}
-					/>
-				) : (
-					<>
-						{!editor.anchor.point && (
-							<MenuButton
-								onClick={() =>
-									setEditor({ ...editor, kind: 'actions' })
-								}
-							>
-								Back
-							</MenuButton>
-						)}
-						<EditMenuItems node={node} choose={choose} />
-					</>
-				)}
-			</HuntRowMenu>
-		);
+	const overlay = isRootRound ? (
+		<AddModal
+			puzzlehunt={puzzlehunt}
+			rounds={snapshot.rounds}
+			destination={{ createType: 'round' }}
+			{...dialog}
+		/>
+	) : !node || !editor ? null : editor.kind === 'dialog' ? (
+		<EditDialog
+			action={editor.action}
+			puzzleObj={node}
+			puzzlehunt={puzzlehunt}
+			rounds={snapshot.rounds}
+			{...dialog}
+		/>
+	) : (
+		<HuntRowMenu
+			key={editor.kind}
+			anchor={editor.anchor}
+			label={`${editor.kind === 'manage' ? 'Manage' : 'Actions for'} ${
+				node.name
+			}`}
+			onLeave={() => setEditor(undefined)}
+		>
+			{editor.kind === 'actions' ? (
+				<RowActions
+					node={node}
+					guildId={puzzlehunt.guildId}
+					canEdit={dialog.canSubmit}
+					close={close}
+					solve={() => choose('solve')}
+					manage={() =>
+						dialog.canSubmit &&
+						setEditor({ ...editor, kind: 'manage' })
+					}
+				/>
+			) : (
+				<>
+					{!editor.anchor.point && (
+						<MenuButton
+							onClick={() =>
+								setEditor({ ...editor, kind: 'actions' })
+							}
+						>
+							Back
+						</MenuButton>
+					)}
+					<EditMenuItems node={node} choose={choose} />
+				</>
+			)}
+		</HuntRowMenu>
+	);
 	return {
 		openMenu,
+		openRootRound(trigger: HTMLElement) {
+			if (dialog.canSubmit)
+				setEditor({ kind: 'rootRound', anchor: { trigger } });
+		},
 		openSolve(node: Puzzle, trigger: HTMLElement) {
 			if (dialog.canSubmit)
 				setEditor({
@@ -171,7 +183,10 @@ export function useHuntEditing(
 					anchor: { trigger },
 				});
 		},
-		menuNodeId: editor && editor.kind !== 'dialog' ? node?.id : undefined,
+		menuNodeId:
+			editor?.kind === 'actions' || editor?.kind === 'manage'
+				? node?.id
+				: undefined,
 		canEdit: dialog.canSubmit,
 		overlay,
 	};
@@ -232,9 +247,18 @@ function EditDialog({
 		case 'addRound':
 			return (
 				<AddModal
-					{...props}
+					puzzlehunt={props.puzzlehunt}
+					canSubmit={props.canSubmit}
+					close={props.close}
+					submitEdit={props.submitEdit}
 					rounds={rounds}
-					createType={action === 'addRound' ? 'round' : 'puzzle'}
+					destination={{
+						createType: action === 'addRound' ? 'round' : 'puzzle',
+						parentId:
+							props.puzzleObj.type === 'round'
+								? props.puzzleObj.id
+								: props.puzzleObj.parentId,
+					}}
 				/>
 			);
 		case 'changeParent':

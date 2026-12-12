@@ -1006,7 +1006,8 @@ describe('Changing parents and checking round capacity', () => {
 
 	async function start(...nodes: ReturnType<typeof node>[]) {
 		const service = backend();
-		service.commit({ commandId: id(90), command: { type: 'add', nodes } });
+		if (nodes.length)
+			service.commit({ commandId: id(90), command: { type: 'add', nodes } });
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		await waitFor(() => expect(service.streams()).toHaveLength(1));
@@ -1030,18 +1031,166 @@ describe('Changing parents and checking round capacity', () => {
 		fireEvent.change(screen.getAllByPlaceholderText('url')[index], { target: { value: 'https://hunt.test/new' } });
 	}
 
+	it('keeps search visible and puts secondary controls in Hunt options on narrow screens', async () => {
+		const media = window.matchMedia('(max-width: 48rem)');
+		vi.spyOn(window, 'matchMedia').mockReturnValue({
+			...media,
+			matches: true,
+		});
+		const service = await start();
+		const options = screen.getByRole('button', { name: 'Hunt options' });
+		const search = screen.getByRole('searchbox', {
+			name: 'Search puzzles',
+		});
+		const add = () =>
+			screen.queryByRole('button', { name: 'Add top-level round' });
+		expect(search).toBeVisible();
+		expect(screen.getByText('Root')).toBeVisible();
+		expect(options).toHaveAttribute('aria-expanded', 'false');
+		expect(
+			screen.queryByRole('navigation', { name: 'Hunt resources' })
+		).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Puzzle view' })).toBeNull();
+		expect(add()).toBeNull();
+
+		fireEvent.change(search, { target: { value: 'Puzzle' } });
+		fireEvent.click(options);
+		expect(
+			screen.getByRole('link', { name: 'Discord Server' })
+		).toBeVisible();
+		expect(
+			screen.getByRole('link', { name: 'Google Drive Puzzle Folder' })
+		).toBeVisible();
+		fireEvent.click(add());
+		expect(screen.getByRole('dialog')).toHaveTextContent('Top level');
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(add()).toHaveFocus();
+		fireEvent.keyDown(add(), { key: 'Escape' });
+		expect(options).toHaveFocus();
+		expect(add()).toBeNull();
+
+		fireEvent.click(options);
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Recent status changes' })
+		);
+		expect(options).toHaveAttribute('aria-expanded', 'false');
+		expect(options).toHaveFocus();
+		expect(
+			screen.getByRole('heading', { name: 'Recent status changes' })
+		).toBeVisible();
+		expect(search).toHaveValue('Puzzle');
+		fireEvent.click(options);
+		expect(
+			screen.getByRole('button', { name: 'Recent status changes' })
+		).toHaveAttribute('aria-pressed', 'true');
+		fireEvent.click(screen.getByRole('button', { name: 'Round tree' }));
+		expect(screen.getByRole('link', { name: 'Puzzle' })).toBeVisible();
+		expect(service.commands).toHaveLength(0);
+	});
+
+	it.each(['empty', 'populated'] as const)(
+		'adds top-level rounds in one batch (initial hunt: %s)',
+		async (initial) => {
+			const service = backend();
+			if (initial === 'empty') {
+				service.state = {
+					...service.state,
+					document: { ...service.state.document, nodes: {} },
+				};
+			}
+			const response = deferred<Response>();
+			service.onCommand(() => response.promise);
+			showSite(store);
+			const open = await screen.findByRole('button', {
+				name: 'Add top-level round',
+			});
+			fireEvent.click(open);
+			expect(
+				within(screen.getByRole('dialog')).getByText('Top level')
+			).toBeVisible();
+			fireEvent.keyUp(document, { key: 'Escape' });
+			expect(open).toHaveFocus();
+			expect(service.commands).toHaveLength(0);
+
+			fireEvent.click(open);
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Add another row' })
+			);
+			fillRow(0, 'First new round');
+			fillRow(1, 'Second new round');
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Add 2 rounds' })
+			);
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+			expect(open).toBeDisabled();
+			await waitFor(() => expect(service.commands).toHaveLength(1));
+			const [request] = service.commands;
+			expect(request.command).toMatchObject({
+				type: 'add',
+				nodes: [
+					{ type: 'round', name: 'First new round' },
+					{ type: 'round', name: 'Second new round' },
+				],
+			});
+			if (request.command.type !== 'add')
+				throw new Error('Expected an add command');
+			for (const node of request.command.nodes)
+				expect(node.parentId).toBeUndefined();
+			await act(async () => response.resolve(service.commit(request)));
+			expect(open).toBeEnabled();
+			expect(screen.getByText('Second new round')).toBeVisible();
+		}
+	);
+
+	it('reviews pasted rows in order and submits them as one batch', async () => {
+		const service = await start();
+		manage('Root', 'round', 'Add a puzzle');
+		fillRow(0, 'Manual');
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Add another row' })
+		);
+		const name = screen.getByRole('textbox', { name: 'puzzle 2 name' });
+		expect(name).toHaveFocus();
+		const paste = (target: HTMLElement, text: string) =>
+			fireEvent.paste(target, { clipboardData: { getData: () => text } });
+		paste(
+			name,
+			'Alpha\thttps://hunt.test/a\r\nBeta\thttps://hunt.test/b\r\n'
+		);
+		expect(name).toHaveValue('Alpha');
+		expect(
+			screen.getByRole('textbox', { name: 'puzzle 3 URL' })
+		).toHaveValue('https://hunt.test/b');
+		expect(service.commands).toHaveLength(0);
+		paste(name, 'Overwrite\thttps://hunt.test/c');
+		expect(
+			within(screen.getByRole('dialog')).getByRole('alert')
+		).toHaveTextContent('empty row');
+		expect(name).toHaveValue('Alpha');
+		fireEvent.click(screen.getByRole('button', { name: 'Add 3 puzzles' }));
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		expect(service.commands[0].command).toMatchObject({
+			type: 'add',
+			nodes: [
+				{ name: 'Manual', parentId: rootId },
+				{ name: 'Alpha', url: 'https://hunt.test/a', parentId: rootId },
+				{ name: 'Beta', url: 'https://hunt.test/b', parentId: rootId },
+			],
+		});
+	});
+
 	it('checks the whole add batch against the live parent and allows exactly 45 direct puzzles', async () => {
 		const service = await start(...fillers(42, rootId), node(4, 'round', 'Nested', rootId),
 			node(5, 'puzzle', 'Nested puzzle', id(4)));
 		manage('Puzzle', 'puzzle', 'Add a sibling puzzle');
-		fireEvent.click(screen.getByRole('button', { name: '+' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Add another row' }));
 		fillRow(0, 'First');
 		fillRow(1, 'Second');
 		// 43 direct puzzles at open, 44 at submit.
 		service.commit({ commandId: id(91), command: { type: 'add', nodes: [node(6, 'puzzle', 'Remote', rootId)] } });
 		await act(async () => service.notify());
 		await screen.findByText('Remote');
-		fireEvent.click(screen.getByRole('button', { name: 'Add puzzles' }));
+		fireEvent.click(screen.getByRole('button', { name: 'Add 2 puzzles' }));
 		const alert = within(screen.getByRole('dialog')).getByRole('alert');
 		expect(alert.tagName).toBe('P');
 		expect(alert).toHaveTextContent('45');
@@ -1049,7 +1198,8 @@ describe('Changing parents and checking round capacity', () => {
 		for (const field of screen.getAllByRole('textbox'))
 			expect(field).not.toHaveAttribute('aria-invalid', 'true');
 		expect(service.commands).toHaveLength(0);
-		fireEvent.click(screen.getAllByRole('button', { name: '-' })[1]);
+		fireEvent.click(screen.getByRole('button', { name: 'Remove puzzle 2' }));
+		expect(screen.getByRole('textbox', { name: 'puzzle 1 name' })).toHaveFocus();
 		fireEvent.click(screen.getByRole('button', { name: 'Add puzzle' }));
 		await waitFor(() => expect(service.commands).toHaveLength(1));
 		expect(service.commands[0].command).toMatchObject({

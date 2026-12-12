@@ -1,20 +1,21 @@
 import * as React from 'react';
 import { v4 as uuid } from 'uuid';
-import { Card, Button, Dialog } from '../../../fast';
+import { Button, Dialog } from '../../../fast';
+import './addModal.css';
 import { ErrorMessage } from '../../feedback';
 import {
 	getPuzzleCapacityError,
 	type IPuzzlehunt,
-	type Puzzle,
 	type Round,
 } from '@belle-puzzles/puzzlehunt-model';
 import type { EditDialogActions, InputResult } from './singleInputModal';
 
 export interface AddModalProps extends EditDialogActions {
-	puzzleObj: Round | Puzzle;
 	puzzlehunt: IPuzzlehunt;
 	rounds: readonly Round[];
-	createType: 'puzzle' | 'round';
+	destination:
+		| { createType: 'puzzle'; parentId: string }
+		| { createType: 'round'; parentId?: string };
 }
 
 type PuzzleFormData = {
@@ -24,35 +25,90 @@ type PuzzleFormData = {
 };
 
 export const AddModal: React.FC<AddModalProps> = ({
-	puzzleObj,
 	puzzlehunt,
 	rounds,
-	createType,
+	destination,
 	close,
 	canSubmit,
 	submitEdit,
 }) => {
 	// A sibling moving elsewhere must not silently retarget an open add form.
-	const [parentId] = React.useState(
-		puzzleObj.type === 'round' ? puzzleObj.id : puzzleObj.parentId
-	);
-	const parent = rounds.find((round) => round.id === parentId);
+	const [{ createType, parentId }] = React.useState(destination);
+	const destinationName =
+		parentId === undefined
+			? 'Top level'
+			: rounds.find((round) => round.id === parentId)?.name;
 
-	const [puzzleData, setPuzzleData] = React.useState<PuzzleFormData[]>([
+	const [puzzleData, setPuzzleData] = React.useState<PuzzleFormData[]>(() => [
 		{ key: uuid(), name: '', url: '' },
 	]);
+	const list = React.useRef<HTMLDivElement>(null);
+	const nextFocus = React.useRef<string>();
+	React.useLayoutEffect(() => {
+		if (!nextFocus.current) return;
+		list.current
+			?.querySelector<HTMLInputElement>(
+				`[data-row="${nextFocus.current}"] input`
+			)
+			?.focus();
+		nextFocus.current = undefined;
+	}, [puzzleData]);
 
 	const errorId = React.useId();
 	const [submitted, setSubmitted] = React.useState(false);
 	const [submitError, setSubmitError] = React.useState<string>();
 	const missing = puzzleData.some(({ name, url }) => !name || !url);
 	const message =
-		submitted && missing ? 'Enter a name and a URL for every row.' : submitError;
+		submitError ??
+		(submitted && missing
+			? 'Enter a name and a URL for every row.'
+			: undefined);
+
+	function appendRow() {
+		const key = uuid();
+		nextFocus.current = key;
+		setSubmitError(undefined);
+		setPuzzleData((data) => [...data, { key, name: '', url: '' }]);
+	}
+
+	function pasteRows(
+		event: React.ClipboardEvent<HTMLInputElement>,
+		index: number
+	) {
+		const text = event.clipboardData.getData('text/plain');
+		if (!text.includes('\t')) return; // Ordinary text uses the native paste behavior.
+		event.preventDefault();
+		if (puzzleData[index].name || puzzleData[index].url) {
+			setSubmitError(
+				'Paste into an empty row so existing entries are kept.'
+			);
+			return;
+		}
+		const lines = text.split(/\r\n?|\n/).filter((line) => line.trim());
+		const cells = lines.map((line) => line.split('\t'));
+		if (!cells.length || cells.some((row) => row.length !== 2)) {
+			setSubmitError(
+				'Copy two columns, name and URL, then paste into an empty name field.'
+			);
+			return;
+		}
+		const rows = cells.map(([name, url], i) => ({
+			key: i === 0 ? puzzleData[index].key : uuid(),
+			name: name.trim(),
+			url: url.trim(),
+		}));
+		setSubmitError(undefined);
+		setPuzzleData((data) => [
+			...data.slice(0, index),
+			...rows,
+			...data.slice(index + 1),
+		]);
+	}
 
 	function add(): InputResult | void {
 		const rows = puzzleData.map(({ name, url }) => ({ name, url }));
-		const currentParent = puzzlehunt.getRound(parentId);
 		if (createType === 'puzzle') {
+			const currentParent = puzzlehunt.getRound(parentId);
 			const displayMessage = getPuzzleCapacityError(
 				currentParent,
 				rows.length
@@ -60,131 +116,168 @@ export const AddModal: React.FC<AddModalProps> = ({
 			if (displayMessage) return { type: 'error', displayMessage };
 			puzzlehunt.addPuzzles(rows, currentParent);
 		} else {
-			puzzlehunt.addRounds(rows, currentParent);
+			puzzlehunt.addRounds(
+				rows,
+				parentId === undefined
+					? undefined
+					: puzzlehunt.getRound(parentId)
+			);
 		}
 	}
 
 	return (
-		<Dialog modal className="modal" aria-label={`Add a ${createType}`}>
-			<Card
-				style={{ overflow: 'auto' }}
-				/* prevent light-dismiss */
+		<Dialog
+			modal
+			className="modal batch-add-modal"
+			aria-label={`Add ${createType}s`}
+		>
+			<div
+				className="batch-add"
 				onClick={(event) => event.stopPropagation()}
 			>
-				<h1>Add a {createType === 'puzzle' ? 'Puzzle' : 'Round'}</h1>
-				{parent ? (
-					<p>
-						Add one or more {createType}s to "{parent.name}".
+				<header>
+					<h1>Add {createType}s</h1>
+					{destinationName !== undefined ? (
+						<p>
+							Destination: <strong>{destinationName}</strong>
+						</p>
+					) : (
+						<ErrorMessage>
+							This destination round no longer exists. Cancel and
+							choose another round.
+						</ErrorMessage>
+					)}
+				</header>
+				<div className="batch-add-list" ref={list}>
+					<p className="batch-add-hint">
+						Enter one {createType} per row, or paste two spreadsheet
+						columns (name and URL) into an empty name field.
 					</p>
-				) : (
-					<ErrorMessage>
-						This destination round no longer exists. Cancel and
-						choose another round.
-					</ErrorMessage>
-				)}
-				<div
-					style={{
-						display: 'grid',
-						columnGap: '10px',
-						rowGap: '10px',
-						gridTemplateColumns:
-							'minmax(0, 200px) minmax(0, 200px) auto',
-					}}
-				>
-					<b style={{ gridColumn: 1 }}>
-						{createType === 'puzzle' ? 'Puzzle' : 'Round'} Name
-					</b>
-					<b style={{ gridColumn: 2 }}>URL</b>
 					{puzzleData.map((row, index) => (
-						<React.Fragment key={row.key}>
+						<div
+							className="batch-add-row"
+							key={row.key}
+							data-row={row.key}
+						>
+							<span
+								className="batch-add-number"
+								aria-hidden="true"
+							>
+								{index + 1}.
+							</span>
 							{(['name', 'url'] as const).map((field) => {
 								const invalid = submitted && !row[field];
 								const label = field === 'url' ? 'URL' : 'name';
 								return (
-									<input
+									<label
 										key={field}
-										className="site-edit-field"
-										type={field === 'url' ? 'url' : 'text'}
-										required
-										aria-label={`${createType} ${index + 1} ${label}`}
-										aria-invalid={invalid || undefined}
-										aria-describedby={
-											invalid ? errorId : undefined
-										}
-										style={{
-											gridColumn: field === 'name' ? 1 : 2,
-										}}
-										placeholder={field}
-										value={row[field]}
-										onChange={(event) => {
-											const value = event.target.value;
-											setSubmitError(undefined);
-											setPuzzleData((data) =>
-												data.map((item) =>
-													item.key === row.key
-														? { ...item, [field]: value }
-														: item
-												)
-											);
-										}}
-									/>
+										className={`batch-add-${field}`}
+									>
+										<span>
+											{field === 'url' ? 'URL' : 'Name'}
+										</span>
+										<input
+											className="site-edit-field"
+											type={
+												field === 'url' ? 'url' : 'text'
+											}
+											required
+											aria-label={`${createType} ${
+												index + 1
+											} ${label}`}
+											aria-invalid={invalid || undefined}
+											aria-describedby={
+												invalid ? errorId : undefined
+											}
+											onPaste={
+												field === 'name'
+													? (event) =>
+															pasteRows(
+																event,
+																index
+															)
+													: undefined
+											}
+											placeholder={field}
+											value={row[field]}
+											onChange={(event) => {
+												const value =
+													event.target.value;
+												setSubmitError(undefined);
+												setPuzzleData((data) =>
+													data.map((item) =>
+														item.key === row.key
+															? {
+																	...item,
+																	[field]:
+																		value,
+															  }
+															: item
+													)
+												);
+											}}
+										/>
+									</label>
 								);
 							})}
 							{puzzleData.length > 1 && (
 								<Button
-									style={{ gridColumn: 3, width: '30px' }}
+									className="batch-add-remove"
+									aria-label={`Remove ${createType} ${
+										index + 1
+									}`}
 									onClick={() => {
+										nextFocus.current = (
+											puzzleData[index + 1] ??
+											puzzleData[index - 1]
+										).key;
 										setSubmitError(undefined);
 										setPuzzleData((data) =>
-											data.filter((item) => item.key !== row.key)
+											data.filter(
+												(item) => item.key !== row.key
+											)
 										);
 									}}
 								>
-									-
+									Remove
 								</Button>
 							)}
-						</React.Fragment>
+						</div>
 					))}
-					<Button
-						key={'add-more-puzzles'}
-						style={{ gridColumn: 3, width: '30px' }}
-						onClick={() => {
-							setSubmitError(undefined);
-							setPuzzleData((data) => [
-								...data,
-								{ key: uuid(), name: '', url: '' },
-							]);
-						}}
-					>
-						+
-					</Button>
-					<Button
-						appearance={'neutral'}
-						style={{
-							gridColumn: 1,
-							gridRow: Math.max(5, puzzleData.length + 3),
-						}}
-						onClick={close}
-					>
-						Cancel
-					</Button>
-					<Button
-						appearance={'accent'}
-						style={{
-							gridColumn: 3,
-							gridRow: Math.max(5, puzzleData.length + 3),
-						}}
-						onClick={() => {
-							setSubmitted(true);
-							if (!missing) setSubmitError(submitEdit(add));
-						}}
-						disabled={!canSubmit || !parent}
-					>
-						Add {`${createType}${puzzleData.length > 1 ? 's' : ''}`}
-					</Button>
+					<Button onClick={appendRow}>Add another row</Button>
 				</div>
-				{message && <ErrorMessage id={errorId}>{message}</ErrorMessage>}
-			</Card>
+				<footer>
+					{message && (
+						<ErrorMessage id={errorId}>{message}</ErrorMessage>
+					)}
+					<div className="batch-add-actions">
+						<Button appearance="neutral" onClick={close}>
+							Cancel
+						</Button>
+						<Button
+							appearance="accent"
+							onClick={() => {
+								setSubmitted(true);
+								if (missing) {
+									setSubmitError(undefined);
+									Array.from(
+										list.current.querySelectorAll('input')
+									)
+										.find((input) => !input.value)
+										?.focus();
+								} else setSubmitError(submitEdit(add));
+							}}
+							disabled={
+								!canSubmit || destinationName === undefined
+							}
+						>
+							{puzzleData.length === 1
+								? `Add ${createType}`
+								: `Add ${puzzleData.length} ${createType}s`}
+						</Button>
+					</div>
+				</footer>
+			</div>
 		</Dialog>
 	);
 };
