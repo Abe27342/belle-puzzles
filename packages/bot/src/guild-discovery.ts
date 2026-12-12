@@ -9,6 +9,11 @@ interface GuildDiscoveryOptions {
 	lifetimeMs?: number;
 }
 
+interface DiscoveryIdentity {
+	readonly discordUserId: string;
+	readonly token: string;
+}
+
 const discoveryErrorMessages = {
 	401: 'User is unauthenticated.',
 	403: 'User is not authorized to list mutual servers.',
@@ -80,32 +85,22 @@ export class GuildDiscovery {
 		this.lifetimeMs = lifetimeMs;
 	}
 
-	/**
-	 * Identifies the caller without listing guilds. The returned lookup is bound
-	 * to that identity and token so callers can check quota before listing guilds.
-	 * @param userToken - The user's Discord OAuth bearer token, so Belle can
-	 * identify the caller (`identify` scope) and read their memberships
-	 * (`guilds` scope) without trusting a client-supplied user ID or guild list.
-	 */
-	async identify(userToken: string) {
-		const digest = createHash('sha256').update(userToken).digest('hex');
+	async identify(token: string): Promise<DiscoveryIdentity> {
+		const digest = createHash('sha256').update(token).digest('hex');
 		let discordUserId = this.userByTokenDigest.get(digest);
 		if (!discordUserId) {
-			discordUserId = discordId(await discordGet('/users/@me', userToken));
+			discordUserId = discordId(await discordGet('/users/@me', token));
 			this.userByTokenDigest.set(
 				digest,
 				discordUserId,
 				Date.now() + this.lifetimeMs
 			);
 		}
-		return {
-			discordUserId,
-			getMutualGuilds: () => this.getMutualGuilds(userToken, discordUserId),
-		};
+		return { token, discordUserId };
 	}
 
-	private async getMutualGuilds(token: string, userId: string) {
-		const ids = await this.getUserGuildIds(token, userId);
+	async getMutualGuilds({ token, discordUserId }: DiscoveryIdentity) {
+		const ids = await this.getUserGuildIds(token, discordUserId);
 		return ids.flatMap((id) => {
 			const guild = this.getServedGuild(id);
 			return guild?.name

@@ -127,7 +127,7 @@ export function createBelleBotApi(
 			try {
 				const identity = await discovery.identify(token);
 				res.locals.discordUserId = identity.discordUserId;
-				res.locals.getMutualGuilds = identity.getMutualGuilds;
+				res.locals.discoveryIdentity = identity;
 				next();
 			} catch (error) {
 				sendDiscoveryError(res, error);
@@ -136,7 +136,10 @@ export function createBelleBotApi(
 		limits.user,
 		async (_req, res) => {
 			try {
-				res.json({ mutualGuilds: await res.locals.getMutualGuilds() });
+				const mutualGuilds = await discovery.getMutualGuilds(
+					res.locals.discoveryIdentity
+				);
+				res.json({ mutualGuilds });
 			} catch (error) {
 				sendDiscoveryError(res, error);
 			}
