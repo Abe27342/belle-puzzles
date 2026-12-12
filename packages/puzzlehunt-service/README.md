@@ -76,6 +76,7 @@ The example configuration listens on `http://127.0.0.1:3001`. An authenticated
 | `PORT`                       | Listen port; defaults to `3001`. `0` allows a host-assigned local port.                                                                            |
 | `PUZZLEHUNT_ALLOWED_ORIGINS` | Comma-separated browser origins. Browser requests must match an allowed origin; authentication uses explicit headers.                              |
 | `PUZZLEHUNT_SERVICE_TOKEN`   | Optional separate trusted-bot credential, at least 32 non-whitespace characters. Keep this server-side; never include it in website configuration. |
+| `DISCORD_TOKEN`              | Discord bot token, required only when trusted-service access is enabled. Used to verify the bot belongs to the requested guild.                    |
 
 Keep local secrets in the root `.env` (ignored by Git); use the hosting environment
 for deployed secrets. Terminate public HTTPS at the container ingress/reverse
@@ -111,10 +112,8 @@ Document requests use one of two explicit authorization schemes:
     is checked with Discord on each request, including pagination where necessary.
 -   `Authorization: Service <token>` carries the optional trusted-bot credential,
     separate from the Discord bot token.
-    The service verifies this credential locally; it does not ask Discord which guilds
-    the bot belongs to. Possession grants read/write access across guilds. Keep it
-    exclusively on the trusted server and derive the guild from trusted bot context.
-    The standalone document service does not need `DISCORD_TOKEN`; the bot still does.
+    It grants read/write access only to guilds the configured bot can access.
+    Keep this credential exclusively in trusted server-side callers.
 
 The service first calls Discord's `GET /api/v10/oauth2/@me` with the OAuth bearer
 token and requires its `application.id` to match `VITE_BELLE_BOT_CLIENT_ID`.

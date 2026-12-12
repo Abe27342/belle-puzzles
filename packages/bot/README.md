@@ -28,15 +28,9 @@ and subscribes to the service's SSE revision stream; a warm command does not che
 the revision or reread the document before submitting. The hunt page's five-minute
 polls renew the model's 15-minute idle expiry. Idle expiry, LRU eviction (16 hunts),
 and shutdown close the subscription. The limit applies to cached models, not reads
-in progress. If all 16 models have writes in flight, a new hunt cannot enter
+in progress. If all 16 models have unacknowledged writes, a new hunt cannot enter
 the cache until a write settles. Active-hunt switches invalidate the guild's
 selection without redirecting outstanding work for the previous hunt.
-
-If a bot write has an uncertain outcome, the command fails and the provider
-discards that hunt's cached model. The error identifies the submitted command
-and lists any later queued commands that were never sent. The next access reads
-committed state; it does not replay the edit. Check the hunt before repeating
-the original command: a lost response can mean the edit was already saved.
 
 The durable worker opens the same model by guild and hunt ID when a provisioning
 job needs it, even for an inactive hunt. PostgreSQL still tracks retries and
