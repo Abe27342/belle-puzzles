@@ -18,10 +18,17 @@ export type HuntPrincipal =
 	| { readonly kind: 'service' }
 	| { readonly kind: 'user'; readonly userId: string };
 
-export type HuntAuthorizer = (
-	authorization: string | undefined,
-	guildId: string
-) => Promise<HuntPrincipal>;
+export interface HuntAuthorizer {
+	(
+		authorization: string | undefined,
+		guildId: string
+	): Promise<HuntPrincipal>;
+	/** Optional local grant for this guild. A miss continues through IP quota and normal authorization. */
+	authorizeService?(
+		authorization: string | undefined,
+		guildId: string
+	): Extract<HuntPrincipal, { kind: 'service' }> | undefined;
+}
 
 export interface PuzzlehuntAppOptions {
 	readonly store: Pick<

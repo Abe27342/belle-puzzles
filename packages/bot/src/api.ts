@@ -74,7 +74,7 @@ function authorizeAndIdentify(
 				});
 				return;
 			}
-			res.locals.discordUserId = userId;
+			res.locals.huntPrincipal = { kind: 'user', userId };
 		} catch (error) {
 			sendError(res, error);
 			return;
@@ -162,7 +162,7 @@ export function createBelleBotApi(
 		try {
 			const mutualGuilds = await discovery.getMutualGuilds(
 				res.locals.bearerToken,
-				res.locals.discordUserId
+				res.locals.huntPrincipal.userId
 			);
 			res.json({ mutualGuilds });
 		} catch (error) {

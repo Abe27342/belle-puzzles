@@ -20,6 +20,7 @@ export class DiscordRateLimitError extends Error {
 }
 
 const maxCachedGrants = 4096;
+const guildIdPattern = /^[0-9]{1,20}$/;
 
 /** People prove guild membership through this application's OAuth; the single trusted bot authenticates locally. */
 export function createDiscordHuntAuthorizer(
@@ -48,13 +49,27 @@ export function createDiscordHuntAuthorizer(
 				header && /^\d+(\.\d+)?$/.test(header)
 					? String(Math.ceil(Number(header)))
 					: header && Number.isFinite(Date.parse(header))
-						? header
-						: '30';
+							? header
+							: '30';
 			throw new DiscordRateLimitError(delay);
 		}
 		return response;
 	}
-	return async (authorization, guildId) => {
+	function authorizeService(
+		authorization: string | undefined,
+		guildId: string
+	) {
+		const token = authorization?.match(/^Service (\S+)$/i)?.[1];
+		if (
+			token &&
+			serviceDigest &&
+			guildIdPattern.test(guildId) &&
+			timingSafeEqual(digest(token), serviceDigest)
+		)
+			return { kind: 'service' } as const;
+	}
+
+	const authorize: HuntAuthorizer = async (authorization, guildId) => {
 		const credential = authorization?.match(/^(Bearer|Service) ([^\s]+)$/i);
 		if (!credential) {
 			throw new HuntCommandError(
@@ -63,25 +78,22 @@ export function createDiscordHuntAuthorizer(
 			);
 		}
 		const [, scheme, token] = credential;
-		if (!/^[0-9]{1,20}$/.test(guildId)) {
+		if (!guildIdPattern.test(guildId)) {
 			throw new HuntCommandError(
 				'invalid-command',
 				'Expected a Discord guild ID.'
 			);
 		}
-		const tokenDigest = digest(token);
-		const matchesService =
-			serviceDigest && timingSafeEqual(tokenDigest, serviceDigest);
 		if (scheme.toLowerCase() === 'service') {
-			if (!matchesService) {
-				throw new HuntCommandError(
-					'unauthorized',
-					'Invalid service credential.'
-				);
-			}
-			return { kind: 'service' };
+			const principal = authorizeService(authorization, guildId);
+			if (principal) return principal;
+			throw new HuntCommandError(
+				'unauthorized',
+				'Invalid service credential.'
+			);
 		}
-		if (matchesService) {
+		const tokenDigest = digest(token);
+		if (serviceDigest && timingSafeEqual(tokenDigest, serviceDigest)) {
 			throw new HuntCommandError(
 				'unauthorized',
 				'Trusted-bot credentials require Service authorization.'
@@ -102,6 +114,7 @@ export function createDiscordHuntAuthorizer(
 		pending.set(key, check);
 		return check;
 	};
+	return Object.assign(authorize, { authorizeService });
 
 	async function verifyBearer(
 		token: string,

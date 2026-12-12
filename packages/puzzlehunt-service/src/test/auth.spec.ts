@@ -206,9 +206,13 @@ describe('Discord hunt authorization', () => {
 			fetch,
 		});
 		for (const guildId of ['123', '789']) {
+			expect(authorize.authorizeService?.(`Service ${serviceToken}`, guildId))
+				.toEqual({ kind: 'service' });
 			const principal = await authorize(`Service ${serviceToken}`, guildId);
 			expect(principal).toEqual({ kind: 'service' });
 		}
+		expect(authorize.authorizeService?.(`Bearer ${serviceToken}`, '123')).toBeUndefined();
+		expect(authorize.authorizeService?.(`Service ${serviceToken}`, 'invalid')).toBeUndefined();
 		await expect(
 			authorize(`Service ${serviceToken}`, 'invalid')
 		).rejects.toMatchObject({

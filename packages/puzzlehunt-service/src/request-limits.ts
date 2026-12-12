@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, type Options } from 'express-rate-limit';
+import type { HuntPrincipal } from './app.js';
 
 const defaultLimits = { ipRequestsPerMinute: 6000, userRequestsPerMinute: 120 };
 type LimitConfiguration = typeof defaultLimits;
@@ -29,7 +30,7 @@ export function readRequestLimitConfiguration(
 
 export interface RequestLimits {
 	readonly ip: RequestHandler;
-	/** Run only after authentication has set res.locals.discordUserId. */
+	/** Run only after authentication has set res.locals.huntPrincipal. */
 	readonly user: RequestHandler;
 }
 
@@ -45,11 +46,11 @@ export function createRequestLimits({
 }: Partial<LimitConfiguration> = {}): RequestLimits {
 	const options = {
 		windowMs: 60_000,
-		standardHeaders: 'draft-8' as const,
+		skip: (_req, res) => res.locals.huntPrincipal?.kind === 'service',
+		standardHeaders: 'draft-8',
 		legacyHeaders: false,
-		handler: ((_req, _res, next) =>
-			next(new RequestQuotaError())) satisfies RequestHandler,
-	};
+		handler: (_req, _res, next) => next(new RequestQuotaError()),
+	} satisfies Partial<Options>;
 	return {
 		ip: rateLimit({
 			...options,
@@ -61,10 +62,15 @@ export function createRequestLimits({
 			limit: userRequestsPerMinute,
 			identifier: 'user',
 			keyGenerator: (_req, res) => {
-				const id: unknown = res.locals.discordUserId;
-				if (typeof id !== 'string' || !id)
+				const principal: HuntPrincipal | undefined =
+					res.locals.huntPrincipal;
+				if (
+					principal?.kind !== 'user' ||
+					typeof principal.userId !== 'string' ||
+					!principal.userId
+				)
 					throw new Error('Expected an authenticated Discord user.');
-				return id;
+				return principal.userId;
 			},
 		}),
 	};

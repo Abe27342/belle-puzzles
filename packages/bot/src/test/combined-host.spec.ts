@@ -158,7 +158,7 @@ it('serves metadata and authenticated SSE on one port, and keeps the service ava
 it('shares the configured IP and user quotas across bot metadata and document routes', async () => {
 	const { origin, token, bot, ready } = await fixture();
 	vi.stubEnv('PUZZLEHUNT_USER_REQUESTS_PER_MINUTE', '1');
-	vi.stubEnv('PUZZLEHUNT_IP_REQUESTS_PER_MINUTE', '3');
+	vi.stubEnv('PUZZLEHUNT_IP_REQUESTS_PER_MINUTE', '4');
 	const request = globalThis.fetch;
 	const discord = vi.fn(async (url: string, init?: RequestInit) => {
 		if (url === 'https://discord.com/api/v10/oauth2/@me')
@@ -187,11 +187,15 @@ it('shares the configured IP and user quotas across bot metadata and document ro
 			request(`${origin}/puzzlehunt/guilds/42/hunts`, {
 				headers: { Authorization: 'Bearer test-user-token' },
 			});
-		expect((await listHunts()).status).toBe(200);
 		const hunts = `${origin}/puzzlehunt/guilds/42/hunts`;
 		const mutual = `${origin}/api/discord/userId/mutualGuilds`;
 		const get = (url: string, authorization: string) =>
 			request(url, { headers: { Authorization: authorization } });
+		const trusted = await get(hunts, `Service ${token}`);
+		expect(trusted.status).toBe(200);
+		expect(trusted.headers.has('RateLimit')).toBe(false);
+		expect((await get(hunts, 'Service invalid')).status).toBe(401);
+		expect((await listHunts()).status).toBe(200);
 		expect((await get(mutual, 'Bearer rotated')).status).toBe(429);
 		expect((await get(mutual, 'Bearer bob')).status).toBe(200);
 		discord.mockClear();
