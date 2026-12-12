@@ -24,7 +24,7 @@ describe('Discord hunt authorization', () => {
 						? json({
 								application: { id: discordClientId },
 								expires,
-							})
+						  })
 						: json([{ id: '123' }])
 				);
 				const authorize = createDiscordHuntAuthorizer({
@@ -134,6 +134,72 @@ describe('Discord hunt authorization', () => {
 		expect(fetch.mock.calls[2][0]).toContain('after=200');
 	});
 
+	it.each([
+		['OAuth', 'fetch'],
+		['OAuth', 'body'],
+		['guilds', 'fetch'],
+		['guilds', 'body'],
+	])(
+		'rejects a %s %s deadline without caching the result',
+		async (lookup, phase) => {
+			const fetch = vi.fn<typeof globalThis.fetch>();
+			if (lookup === 'guilds')
+				fetch.mockResolvedValueOnce(authorizationInfo());
+			const timeout = new DOMException('Timed out', 'TimeoutError');
+			const controller = new AbortController();
+			const deadline = vi
+				.spyOn(AbortSignal, 'timeout')
+				.mockReturnValue(controller.signal);
+			fetch.mockImplementationOnce(async () => {
+				if (phase === 'fetch') throw timeout;
+				const response = json({});
+				vi.spyOn(response, 'json').mockImplementation(async () => {
+					controller.abort(timeout);
+					throw new DOMException('Body aborted', 'AbortError');
+				});
+				return response;
+			});
+			const authorize = createDiscordHuntAuthorizer({
+				discordClientId,
+				fetch,
+			});
+			try {
+				await expect(
+					authorize('Bearer user', '123')
+				).rejects.toMatchObject({
+					code: 'authorization-timeout',
+				});
+			} finally {
+				deadline.mockRestore();
+			}
+			fetch
+				.mockResolvedValueOnce(authorizationInfo())
+				.mockResolvedValueOnce(json([{ id: '123' }]));
+			await authorize('Bearer user', '123');
+			expect(fetch).toHaveBeenCalledTimes(lookup === 'guilds' ? 4 : 3);
+		}
+	);
+
+	it.each([
+		['UND_ERR_CONNECT_TIMEOUT', true],
+		['ECONNRESET', false],
+	] as const)(
+		'distinguishes a Node fetch deadline from other failures (%s)',
+		async (code, isTimeout) => {
+			const failure = new TypeError('fetch failed', {
+				cause: Object.assign(new Error(), { code }),
+			});
+			const authorize = createDiscordHuntAuthorizer({
+				discordClientId,
+				fetch: vi.fn().mockRejectedValue(failure),
+			});
+			const check = expect(authorize('Bearer user', '123')).rejects;
+			if (isTimeout)
+				await check.toMatchObject({ code: 'authorization-timeout' });
+			else await check.toBe(failure);
+		}
+	);
+
 	it.each([undefined, '', 'Basic token', 'Bearer two tokens'])(
 		'rejects missing or malformed credentials %#',
 		async (header) => {
@@ -193,61 +259,32 @@ describe('Discord hunt authorization', () => {
 		}
 	);
 
-	it('checks the configured bot membership for a separate service credential', async () => {
-		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-			json({ id: '123' })
-		);
+	it('accepts the trusted service locally without looking up guild membership', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
 		const authorize = createDiscordHuntAuthorizer({
 			discordClientId,
 			serviceToken,
-			discordBotToken: 'bot-token',
 			fetch,
 		});
 		await authorize(`Service ${serviceToken}`, '123');
-		expect(fetch).toHaveBeenCalledOnce();
-		expect(fetch.mock.calls[0][0]).toBe(
-			'https://discord.com/api/v10/guilds/123'
-		);
-		expect(fetch.mock.calls[0][1]?.headers).toEqual({
-			Authorization: 'Bot bot-token',
-		});
-	});
-
-	it.each([403, 404])(
-		'limits trusted-bot requests to accessible guilds (%i)',
-		async (status) => {
-			const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-				json({}, status)
-			);
-			const authorize = createDiscordHuntAuthorizer({
-				discordClientId,
-				serviceToken,
-				discordBotToken: 'bot-token',
-				fetch,
-			});
-			await expect(
-				authorize(`Service ${serviceToken}`, '123')
-			).rejects.toMatchObject({ code: 'forbidden' });
-		}
-	);
-
-	it('does not downgrade invalid server bot configuration to a client rejection', async () => {
-		const fetch = vi.fn<typeof globalThis.fetch>(async () => json({}, 401));
-		const authorize = createDiscordHuntAuthorizer({
-			discordClientId,
-			serviceToken,
-			discordBotToken: 'bot-token',
-			fetch,
-		});
+		await authorize(`Service ${serviceToken}`, '789');
 		await expect(
-			authorize(`Service ${serviceToken}`, '123')
-		).rejects.not.toBeInstanceOf(HuntCommandError);
+			authorize(`Service ${serviceToken}`, 'invalid')
+		).rejects.toMatchObject({
+			code: 'invalid-command',
+		});
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
-	it('requires the bot credential before enabling trusted-service access', () => {
-		expect(() =>
-			createDiscordHuntAuthorizer({ discordClientId, serviceToken })
-		).toThrow('requires the Discord bot credential');
+	it('rejects Service when no credential is configured', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		await expect(
+			createDiscordHuntAuthorizer({ discordClientId, fetch })(
+				`Service ${serviceToken}`,
+				'123'
+			)
+		).rejects.toMatchObject({ code: 'unauthorized' });
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
 	it.each(['Service invalid-service-token', `Bearer ${serviceToken}`])(
@@ -257,7 +294,6 @@ describe('Discord hunt authorization', () => {
 			const authorize = createDiscordHuntAuthorizer({
 				discordClientId,
 				serviceToken,
-				discordBotToken: 'bot-token',
 				fetch,
 			});
 			await expect(authorize(header, '123')).rejects.toMatchObject({

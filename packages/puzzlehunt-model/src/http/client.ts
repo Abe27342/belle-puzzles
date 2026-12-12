@@ -364,24 +364,27 @@ export class HttpHuntDocumentClient
 			redirect: 'error',
 			signal: AbortSignal.timeout(this.timeoutMs),
 		});
-		if (response.status >= 500) {
+		const isJson =
+			response.headers
+				.get('content-type')
+				?.split(';')[0]
+				.trim()
+				.toLowerCase() === 'application/json';
+		// Only a matching API rejection (not a gateway's 503) proves non-execution.
+		if (response.status >= 500 && !(response.status === 503 && isJson)) {
 			await response.body?.cancel();
 			throw new HuntHttpError(response.status);
 		}
 		let value: unknown;
 		try {
-			if (
-				response.headers
-					.get('content-type')
-					?.split(';')[0]
-					.trim()
-					.toLowerCase() !== 'application/json'
-			) {
+			if (!isJson) {
 				await response.body?.cancel();
 				throw new HuntProtocolError('Expected a JSON API response.');
 			}
 			value = await response.json();
 		} catch (error) {
+			if (response.status === 503)
+				throw new HuntHttpError(response.status);
 			throw new HuntProtocolError(
 				'Could not decode the puzzlehunt API response.',
 				{ cause: error }

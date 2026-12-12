@@ -46,6 +46,7 @@ type CommandOperation = {
 	optimisticTime: number;
 	status: 'pending' | 'uncertain';
 	error?: Error;
+	retryingUncertain?: true;
 } & (
 	| { type: 'command'; request: HuntCommandRequest }
 	| {
@@ -470,6 +471,7 @@ export class PuzzlehuntModel implements IPuzzlehuntModel {
 		const front = this.operations[0];
 		if (front && front.type !== 'refresh' && front.status === 'uncertain') {
 			front.status = 'pending';
+			front.retryingUncertain = true;
 			delete front.error;
 		}
 		this.start();
@@ -569,6 +571,17 @@ export class PuzzlehuntModel implements IPuzzlehuntModel {
 					this.accept(result.snapshot);
 					this.operations.shift();
 				} catch (error) {
+					// A pre-command timeout on a retry says nothing about the previous attempt.
+					if (
+						operation.retryingUncertain &&
+						error instanceof HuntCommandError &&
+						error.code === 'authorization-timeout'
+					) {
+						error = new Error(
+							'Discord authorization timed out on retry. The earlier write is still unconfirmed.',
+							{ cause: error }
+						);
+					}
 					if (!(error instanceof HuntCommandError)) {
 						operation.status = 'uncertain';
 						const failure = asError(error);

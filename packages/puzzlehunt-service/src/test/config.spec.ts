@@ -65,24 +65,17 @@ describe('Puzzlehunt service configuration', () => {
 		).toThrow('must be a PostgreSQL connection URL');
 	});
 
-	it('requires separate, nonempty trusted-service and Discord bot credentials', () => {
+	it('validates the trusted-service credential without requiring a Discord bot credential', () => {
 		expect(() =>
 			readServiceConfiguration({
 				...database,
 				PUZZLEHUNT_SERVICE_TOKEN: 'short',
 			})
 		).toThrow('at least 32');
-		expect(() =>
-			readServiceConfiguration({
-				...database,
-				PUZZLEHUNT_SERVICE_TOKEN: 'x'.repeat(32),
-			})
-		).toThrow('DISCORD_TOKEN');
 		expect(
 			readServiceConfiguration({
 				...database,
 				PUZZLEHUNT_SERVICE_TOKEN: 'x'.repeat(32),
-				DISCORD_TOKEN: 'bot-token',
 			}).serviceToken
 		).toBe('x'.repeat(32));
 	});
