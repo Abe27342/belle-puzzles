@@ -12,6 +12,7 @@ import { ErrorMessage } from '../errorMessage';
 import { useHuntEditing } from './huntEditing';
 import { useHuntSession } from './huntSession';
 import { HuntTree } from './huntTree';
+import { HuntIcon } from './huntIcon';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
 import type { HuntTreeView } from './huntTreeProjection';
 import { HuntSaveStatus } from './huntSaveStatus';
@@ -175,14 +176,14 @@ function HuntOverview({
 							target="_blank"
 							rel="noreferrer"
 						>
-							Google Drive Puzzle Folder
+							<HuntIcon name="drive" /> Google Drive Puzzle Folder
 						</a>
 						<a
 							href={`discord://discord.com/channels/${guildId}`}
 							target="_blank"
 							rel="noreferrer"
 						>
-							Discord Server
+							<HuntIcon name="discord" /> Discord Server
 						</a>
 					</nav>
 					<Button
@@ -201,7 +202,7 @@ function HuntOverview({
 				</div>
 			</header>
 			<div ref={controls} className="hunt-overview-controls">
-				<PuzzleFilter {...filter} shortcutEnabled={!overlay} />
+				<PuzzleFilter {...filter} showShortcutHint shortcutEnabled={!overlay} />
 				{!compact && viewSwitch}
 			</div>
 			{compact && view === 'recent' && (

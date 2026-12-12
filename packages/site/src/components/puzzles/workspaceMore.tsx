@@ -1,7 +1,7 @@
 import * as React from 'react';
 import type { Puzzle } from '@belle-puzzles/puzzlehunt-model';
 import { HuntRowMenu, RowActions, type RowMenuAnchor } from './huntRowMenu';
-import { WorkspaceIcon } from './workspaceIcon';
+import { HuntIcon } from './huntIcon';
 
 export function WorkspaceMore({
 	puzzle,
@@ -64,12 +64,13 @@ export function WorkspaceMore({
 					)
 				}
 			>
-				<WorkspaceIcon name="more" />
+				<HuntIcon name="more" />
 			</button>
 			{anchor && (
 				<HuntRowMenu
 					anchor={anchor}
 					label="Puzzle actions"
+					firstSection="Open..."
 					onLeave={() => setAnchor(undefined)}
 				>
 					<RowActions

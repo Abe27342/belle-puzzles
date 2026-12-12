@@ -9,7 +9,7 @@ import { useHuntSession } from './huntSession';
 import { httpsUrl } from './httpsUrl';
 import { useWorkspaceFavicon } from './useWorkspaceFavicon';
 import { PuzzleSwitcher } from './puzzleSwitcher';
-import { WorkspaceIcon } from './workspaceIcon';
+import { HuntIcon } from './huntIcon';
 import { WorkspaceMore } from './workspaceMore';
 import { WorkspacePullDown } from './workspacePullDown';
 import './workspace.css';
@@ -101,7 +101,7 @@ function Workspace({
 	}, [sheet]);
 	const identity = (
 		<>
-			<WorkspaceIcon name="puzzle" />
+			<HuntIcon name="puzzle" />
 			<span>{puzzle.name}</span>
 		</>
 	);
@@ -112,7 +112,7 @@ function Workspace({
 				to={huntPath}
 				aria-label="Back to hunt"
 			>
-				<WorkspaceIcon name="back" />
+				<HuntIcon name="back" />
 			</Link>
 			<PuzzleSwitcher
 				hunt={hunt}
@@ -126,7 +126,7 @@ function Workspace({
 					href={url}
 					target="_blank"
 					rel="noreferrer"
-					title="Open original puzzle"
+					title="Open puzzle page"
 				>
 					{identity}
 				</a>

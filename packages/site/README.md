@@ -33,7 +33,9 @@ VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
 The public Discord client ID comes from the checked-in [`.env`](./.env).
 Use a bare HTTPS origin without credentials, path, query, or fragment. The site
 lists shared servers with `GET /api/discord/userId/mutualGuilds` at the configured
-bot origin, using the signed-in user's Discord OAuth bearer. It requests guild
+bot origin, using the signed-in user's Discord OAuth bearer. Each entry contains
+the guild ID, name, and nullable icon hash. The picker loads icons directly from
+Discord's public CDN without the bearer token. Opening a hunt requests guild
 metadata from the bot and opens the document service under `/puzzlehunt` on the
 same host. Register the website's origin (`http://localhost:9000`
 when developing locally) as a Discord OAuth redirect and add it to the host's
@@ -98,7 +100,7 @@ status. If the service rejects an edit, the change is undone and the reason is
 shown. If the save can't be confirmed, the change stays visible: use **Retry save**
 to retry the original command rather than submitting the edit again.
 
-Use **Manage round** or **Manage puzzle** → **Change parent** to move an item.
+To move an item, open **Manage round** or **Manage puzzle** and choose **Parent** under **Change...**.
 Choose a destination by its round path, or **Top level** for a nested round.
 To add several puzzles or rounds, use **Add another row** or paste two spreadsheet
 columns (name, URL) into an empty name field. Review the rows and submit the

@@ -5,7 +5,10 @@ import { createAddBotToServerUrl, getDiscordUserId } from '../store/auth';
 import { Button } from '../fast';
 import { ErrorMessage } from './errorMessage';
 import { skipToken } from '@reduxjs/toolkit/dist/query';
-import { useGetMutualGuildsQuery } from '../services/belleBotApi';
+import {
+	useGetMutualGuildsQuery,
+	type MutualGuild,
+} from '../services/belleBotApi';
 import { useAppSelector } from '../store/hooks';
 import { useIsLoggedIn } from './login';
 import { setPostRedirectPath } from '../redirect';
@@ -62,7 +65,7 @@ export const Servers: React.FC = () => {
 	);
 };
 
-function ServerList({ guilds }: { guilds: { id: string; name: string }[] }) {
+function ServerList({ guilds }: { guilds: MutualGuild[] }) {
 	const [query, setQuery] = React.useState('');
 	const needle = query.trim().toLowerCase();
 	const matches = guilds.filter(({ name }) =>
@@ -85,10 +88,11 @@ function ServerList({ guilds }: { guilds: { id: string; name: string }[] }) {
 			</label>
 			{matches.length ? (
 				<ul>
-					{matches.map(({ id, name }) => (
-						<li key={id}>
-							<Link to={`/hunt/${encodeURIComponent(id)}`}>
-								{name}
+					{matches.map((guild) => (
+						<li key={guild.id}>
+							<Link to={`/hunt/${encodeURIComponent(guild.id)}`}>
+								<GuildIcon {...guild} />
+								{guild.name}
 							</Link>
 						</li>
 					))}
@@ -97,5 +101,27 @@ function ServerList({ guilds }: { guilds: { id: string; name: string }[] }) {
 				<p role="status">No servers match your search.</p>
 			)}
 		</div>
+	);
+}
+
+function GuildIcon({ id, name, icon }: MutualGuild) {
+	const [failedSrc, setFailedSrc] = React.useState<string>();
+	const src = icon
+		? `https://cdn.discordapp.com/icons/${encodeURIComponent(id)}/${encodeURIComponent(icon)}.png?size=64`
+		: undefined;
+	return (
+		<span className="server-picker-icon" aria-hidden="true">
+			{src && src !== failedSrc ? (
+				<img
+					alt=""
+					crossOrigin="anonymous"
+					loading="lazy"
+					src={src}
+					onError={() => setFailedSrc(src)}
+				/>
+			) : (
+				name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? '#'
+			)}
+		</span>
 	);
 }

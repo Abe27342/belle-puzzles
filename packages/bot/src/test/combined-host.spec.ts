@@ -204,7 +204,7 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 		expect(result.headers.get('Access-Control-Allow-Origin')).toBe(browser);
 		expect(result.headers.get('Cache-Control')).toBe('no-store');
 		expect(await result.json()).toEqual({
-			mutualGuilds: [{ id: guild.id, name: guild.name }],
+			mutualGuilds: [{ id: guild.id, name: guild.name, icon: guild.icon }],
 		});
 		expect(discord).toHaveBeenCalledWith(
 			'https://discord.com/api/v10/users/@me/guilds?limit=200',
@@ -221,7 +221,7 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 		expect(await (await get()).json()).toEqual({ mutualGuilds: [] });
 		bot.guilds.cache.set(guild.id, guild);
 		expect(await (await get()).json()).toEqual({
-			mutualGuilds: [{ id: guild.id, name: guild.name }],
+			mutualGuilds: [{ id: guild.id, name: guild.name, icon: guild.icon }],
 		});
 		expect(discord).toHaveBeenCalledTimes(2);
 		discord

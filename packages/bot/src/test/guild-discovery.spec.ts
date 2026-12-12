@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { GuildDiscovery } from '../guild-discovery.js';
 
-const guildName = (id: string) => `Guild ${id}`;
-const guild = (id: string) => ({ id, name: guildName(id) });
+const guild = (id: string, icon: string | null = null) => ({
+	id,
+	name: `Guild ${id}`,
+	icon,
+});
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -13,7 +16,7 @@ it('expires identity and membership independently after lifetimeMs, not last acc
 	const now = vi.spyOn(Date, 'now').mockReturnValue(0);
 	const discord = vi.fn<typeof fetch>();
 	vi.stubGlobal('fetch', discord);
-	const discovery = new GuildDiscovery(guildName, { lifetimeMs: 100 });
+	const discovery = new GuildDiscovery(guild, { lifetimeMs: 100 });
 	const calls = () =>
 		discord.mock.calls.map(([url]) => String(url).split('/@me')[1]);
 
@@ -46,7 +49,7 @@ it('evicts the least recently used token and user at the configured capacity', a
 		return Response.json(String(url).endsWith('/@me') ? { id } : [{ id }]);
 	});
 	vi.stubGlobal('fetch', discord);
-	const discovery = new GuildDiscovery(guildName, { capacity: 2 });
+	const discovery = new GuildDiscovery(guild, { capacity: 2 });
 	await discovery.getMutualGuilds('1');
 	await discovery.getMutualGuilds('2');
 	await discovery.getMutualGuilds('1');
@@ -68,7 +71,7 @@ it('retries a failed guild lookup instead of caching an empty or partial result'
 		.mockResolvedValueOnce(Response.json([{ id: '2' }, {}]))
 		.mockResolvedValueOnce(Response.json([{ id: '3' }]));
 	vi.stubGlobal('fetch', discord);
-	const discovery = new GuildDiscovery(guildName);
+	const discovery = new GuildDiscovery(guild);
 	await expect(discovery.getMutualGuilds('token')).rejects.toMatchObject({
 		status: 429,
 		retryAfter: '5',

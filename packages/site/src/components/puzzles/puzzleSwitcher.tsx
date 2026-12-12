@@ -7,7 +7,7 @@ import { PuzzleFilter } from '../puzzleFilter';
 import { usePuzzleSearchShortcut } from '../usePuzzleSearchShortcut';
 import { HuntTree } from './huntTree';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
-import { WorkspaceIcon } from './workspaceIcon';
+import { HuntIcon } from './huntIcon';
 
 export function PuzzleSwitcher({
 	hunt,
@@ -51,7 +51,7 @@ export function PuzzleSwitcher({
 				aria-label="Switch puzzle"
 				className="workspace-action"
 			>
-				<WorkspaceIcon name="switch" />
+				<HuntIcon name="switch" />
 				<kbd aria-hidden="true" className="workspace-shortcut">
 					{/Mac|iPhone|iPad|iPod/i.test(navigator.platform)
 						? '\u2318K'

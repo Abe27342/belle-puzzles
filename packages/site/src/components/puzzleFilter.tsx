@@ -6,6 +6,7 @@ interface PuzzleFilterProps {
 	value: string;
 	onChange: (value: string) => void;
 	shortcutEnabled?: boolean;
+	showShortcutHint?: boolean;
 	inputRef?: React.RefObject<HTMLInputElement>;
 	inputProps?: Pick<
 		React.InputHTMLAttributes<HTMLInputElement>,
@@ -21,6 +22,7 @@ export function PuzzleFilter({
 	value,
 	onChange,
 	shortcutEnabled = false,
+	showShortcutHint = shortcutEnabled,
 	inputRef,
 	inputProps,
 }: PuzzleFilterProps) {
@@ -53,7 +55,7 @@ export function PuzzleFilter({
 		<div className="puzzle-filter">
 			<div className="puzzle-filter-heading">
 				<label htmlFor={id}>Search puzzles</label>
-				{shortcutEnabled && <small>Ctrl+K / Cmd+K</small>}
+				{showShortcutHint && <small>Ctrl+K / Cmd+K</small>}
 			</div>
 			<input
 				{...inputProps}
