@@ -7,12 +7,18 @@ import { createDiscordHuntAuthorizer } from './auth.js';
 import type { PuzzlehuntServiceConfiguration } from './config.js';
 import { PostgresHuntChangeFeed } from './changes.js';
 import { startConsoleTelemetry } from './consoleTelemetry.js';
+import { createRequestLimits, type RequestLimits } from './request-limits.js';
 
 export { readServiceConfiguration } from './config.js';
 
 export async function startPuzzlehuntService(
 	config: PuzzlehuntServiceConfiguration,
-	mount?: { app: Express; path: string; beforeClose: () => Promise<void> }
+	mount?: {
+		app: Express;
+		path: string;
+		beforeClose: () => Promise<void>;
+		requestLimits?: RequestLimits;
+	}
 ) {
 	const pool = new Pool({
 		connectionString: config.databaseUrl,
@@ -39,6 +45,7 @@ export async function startPuzzlehuntService(
 		changes,
 		authorize: createDiscordHuntAuthorizer(config),
 		allowedOrigins: config.allowedOrigins,
+		requestLimits: mount?.requestLimits ?? createRequestLimits(config),
 	});
 	const server = createServer(mount ? mount.app.use(mount.path, app) : app);
 	server.headersTimeout = 10000;

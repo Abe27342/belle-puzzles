@@ -5,6 +5,7 @@ import type { PostgresPuzzlehuntStore } from '@belle-puzzles/puzzlehunt-model/po
 import type { HuntChangeFeed } from './changes.js';
 import { createErrorHandler } from './middleware.js';
 import { createHuntRouter } from './routes/hunts.js';
+import type { RequestLimits } from './request-limits.js';
 import type { HuntTelemetry } from './telemetry.js';
 export {
 	HuntChangesUnavailableError,
@@ -13,10 +14,21 @@ export {
 export type { HuntChangeFeed, HuntListenerConnection } from './changes.js';
 export { createDiscordHuntAuthorizer } from './auth.js';
 
-export type HuntAuthorizer = (
-	authorization: string | undefined,
-	guildId: string
-) => Promise<void>;
+export type HuntPrincipal =
+	| { readonly kind: 'service' }
+	| { readonly kind: 'user'; readonly userId: string };
+
+export interface HuntAuthorizer {
+	(
+		authorization: string | undefined,
+		guildId: string
+	): Promise<HuntPrincipal>;
+	/** Optional local grant for this guild. A miss continues through IP quota and normal authorization. */
+	authorizeService?(
+		authorization: string | undefined,
+		guildId: string
+	): Extract<HuntPrincipal, { kind: 'service' }> | undefined;
+}
 
 export interface PuzzlehuntAppOptions {
 	readonly store: Pick<
@@ -32,6 +44,7 @@ export interface PuzzlehuntAppOptions {
 	>;
 	readonly changes: HuntChangeFeed;
 	readonly authorize: HuntAuthorizer;
+	readonly requestLimits?: RequestLimits;
 	readonly allowedOrigins?: readonly string[];
 	readonly onError?: (error: unknown) => void;
 	readonly telemetry?: HuntTelemetry;

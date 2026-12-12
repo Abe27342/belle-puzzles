@@ -1,8 +1,12 @@
+import { readRequestLimitConfiguration } from './request-limits.js';
+
 export interface PuzzlehuntServiceConfiguration {
 	readonly databaseUrl: string;
 	readonly discordClientId: string;
 	readonly host: string;
 	readonly port: number;
+	readonly ipRequestsPerMinute: number;
+	readonly userRequestsPerMinute: number;
 	readonly allowedOrigins: readonly string[];
 	readonly serviceToken?: string;
 }
@@ -79,6 +83,7 @@ export function readServiceConfiguration(
 		discordClientId,
 		host,
 		port,
+		...readRequestLimitConfiguration(environment),
 		allowedOrigins,
 		serviceToken,
 	};

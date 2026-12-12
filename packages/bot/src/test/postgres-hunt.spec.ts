@@ -13,6 +13,10 @@ import {
 import { type Client, type TextChannel } from 'discord.js';
 import { Client as PgClient } from 'pg';
 import { createPuzzlehuntApp } from '@belle-puzzles/puzzlehunt-service/app';
+import {
+	createRequestLimits,
+	type RequestLimits,
+} from '@belle-puzzles/puzzlehunt-service/request-limits';
 import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
@@ -106,6 +110,9 @@ beforeEach(async () => {
 					authorization
 				);
 				expect(guildId).toBe(discord.getGuild().id);
+				return authorization === `Service ${token}`
+					? { kind: 'service' }
+					: { kind: 'user', userId: '1' };
 			},
 		})
 	);
@@ -225,11 +232,25 @@ async function createPuzzle() {
 		puzzle: Array.from(hunt.puzzles)[0],
 	};
 }
-async function metadataUrl(authorize = vi.fn(async () => true)) {
-	metadata = createServer(createBelleBotApi(client, authorize));
+async function metadataUrl(
+	authorize: NonNullable<Parameters<typeof createBelleBotApi>[1]> = async () =>
+		'1',
+	limits?: RequestLimits
+) {
+	metadata = createServer(
+		createBelleBotApi(client, authorize, undefined, limits)
+	);
 	return `${await listen(metadata)}/guilds/${
 		discord.getGuild().id
 	}/puzzlehunt`;
+}
+
+async function expectQuota(response: Response) {
+	expect(response.status).toBe(429);
+	expect(await response.json()).toEqual({
+		body: 'Too many requests. Try again later.',
+	});
+	expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
 }
 
 describe('HTTP-backed PostgreSQL bot', () => {
@@ -1024,21 +1045,69 @@ describe('Authorized public bot metadata', () => {
 	});
 
 	it('throttles metadata before Discord authorization without throttling liveness', async () => {
-		const authorize = vi.fn(async () => false);
-		const url = await metadataUrl(authorize);
+		const authorize = vi.fn(async () => undefined);
+		const url = await metadataUrl(
+			authorize,
+			createRequestLimits({ ipRequestsPerMinute: 2 })
+		);
 		const headers = { Authorization: 'Bearer test' };
-		for (let i = 0; i < 120; i++) {
+		for (let i = 0; i < 2; i++) {
 			expect((await fetch(url, { headers })).status).toBe(401);
 		}
-		const response = await fetch(url, { headers });
-		expect(response.status).toBe(429);
-		expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
-		expect(authorize).toHaveBeenCalledTimes(120);
-		expect((await fetch(new URL('/liveness', url))).status).toBe(200);
+		await expectQuota(await fetch(url, { headers }));
+		expect(authorize).toHaveBeenCalledTimes(2);
+		const request = globalThis.fetch;
+		const discordGet = vi
+			.spyOn(globalThis, 'fetch')
+			.mockRejectedValue(new Error('Unexpected Discord lookup'));
+		const mutual = new URL('/api/discord/userId/mutualGuilds', url);
+		await expectQuota(await request(mutual, { headers }));
+		expect(discordGet).not.toHaveBeenCalled();
+		expect((await request(new URL('/liveness', url))).status).toBe(200);
+	});
+
+	it('shares the user quota across bot routes and tokens, but not users on the same IP', async () => {
+		const authorize = vi.fn(async (token: string) =>
+			token === 'second-user' ? '22' : '11'
+		);
+		const url = await metadataUrl(
+			authorize,
+			createRequestLimits({ userRequestsPerMinute: 1 })
+		);
+		const mutual = new URL('/api/discord/userId/mutualGuilds', url).href;
+		const load = vi
+			.spyOn(client.puzzlehuntProvider, 'getActivePuzzlehunt')
+			.mockResolvedValue(undefined);
+		const request = globalThis.fetch;
+		const get = (endpoint: string, token: string) =>
+			request(endpoint, { headers: { Authorization: `Bearer ${token}` } });
+		const discordGet = vi
+			.spyOn(globalThis, 'fetch')
+			.mockRejectedValue(new Error('Unexpected Discord lookup'));
+
+		expect((await get(url, 'first-token')).status).toBe(404); // No active hunt
+		expect(load).toHaveBeenCalledOnce();
+		discordGet.mockResolvedValueOnce(Response.json({ id: '11' }));
+		await expectQuota(await get(mutual, 'renewed-token'));
+		expect(discordGet).toHaveBeenCalledExactlyOnceWith(
+			'https://discord.com/api/v10/users/@me',
+			expect.anything()
+		);
+
+		discordGet
+			.mockResolvedValueOnce(Response.json({ id: '22' }))
+			.mockResolvedValueOnce(
+				Response.json([{ id: discord.getGuild().id }])
+			);
+		expect((await get(mutual, 'second-user')).status).toBe(200);
+		await expectQuota(await get(url, 'second-user'));
+		expect(authorize).toHaveBeenCalledTimes(2);
+		expect(load).toHaveBeenCalledOnce();
+		expect(discordGet).toHaveBeenCalledTimes(3);
 	});
 
 	it('authorizes before looking up active hunts or loading models', async () => {
-		const authorize = vi.fn(async () => false);
+		const authorize = vi.fn(async () => undefined);
 		const url = await metadataUrl(authorize);
 		const activeRead = vi.spyOn(backend.documents, 'readActive');
 		const load = vi.spyOn(client.puzzlehuntProvider, 'getActivePuzzlehunt');

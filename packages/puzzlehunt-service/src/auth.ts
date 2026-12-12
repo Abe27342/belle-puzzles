@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { HuntCommandError } from '@belle-puzzles/puzzlehunt-model/document';
-import type { HuntAuthorizer } from './app.js';
+import type { HuntAuthorizer, HuntPrincipal } from './app.js';
 import { LruCache } from './lruCache.js';
 
 export interface DiscordHuntAuthorizerOptions {
@@ -20,6 +20,7 @@ export class DiscordRateLimitError extends Error {
 }
 
 const maxCachedGrants = 4096;
+const guildIdPattern = /^[0-9]{1,20}$/;
 
 /** People prove guild membership through this application's OAuth; the single trusted bot authenticates locally. */
 export function createDiscordHuntAuthorizer(
@@ -30,8 +31,8 @@ export function createDiscordHuntAuthorizer(
 	}
 	const serviceDigest = options.serviceToken && digest(options.serviceToken);
 	const fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-	const grants = new LruCache<string, true>(maxCachedGrants);
-	const pending = new Map<string, Promise<void>>();
+	const grants = new LruCache<string, HuntPrincipal>(maxCachedGrants);
+	const pending = new Map<string, Promise<HuntPrincipal>>();
 	async function get(path: string, authorization: string): Promise<Response> {
 		const response = await fetch(`https://discord.com/api/v10${path}`, {
 			headers: { Authorization: authorization },
@@ -48,13 +49,27 @@ export function createDiscordHuntAuthorizer(
 				header && /^\d+(\.\d+)?$/.test(header)
 					? String(Math.ceil(Number(header)))
 					: header && Number.isFinite(Date.parse(header))
-						? header
-						: '30';
+							? header
+							: '30';
 			throw new DiscordRateLimitError(delay);
 		}
 		return response;
 	}
-	return async (authorization, guildId) => {
+	function authorizeService(
+		authorization: string | undefined,
+		guildId: string
+	) {
+		const token = authorization?.match(/^Service (\S+)$/i)?.[1];
+		if (
+			token &&
+			serviceDigest &&
+			guildIdPattern.test(guildId) &&
+			timingSafeEqual(digest(token), serviceDigest)
+		)
+			return { kind: 'service' } as const;
+	}
+
+	const authorize: HuntAuthorizer = async (authorization, guildId) => {
 		const credential = authorization?.match(/^(Bearer|Service) ([^\s]+)$/i);
 		if (!credential) {
 			throw new HuntCommandError(
@@ -63,47 +78,48 @@ export function createDiscordHuntAuthorizer(
 			);
 		}
 		const [, scheme, token] = credential;
-		if (!/^[0-9]{1,20}$/.test(guildId)) {
+		if (!guildIdPattern.test(guildId)) {
 			throw new HuntCommandError(
 				'invalid-command',
 				'Expected a Discord guild ID.'
 			);
 		}
-		const tokenDigest = digest(token);
-		const matchesService =
-			serviceDigest && timingSafeEqual(tokenDigest, serviceDigest);
 		if (scheme.toLowerCase() === 'service') {
-			if (!matchesService) {
-				throw new HuntCommandError(
-					'unauthorized',
-					'Invalid service credential.'
-				);
-			}
-			return;
+			const principal = authorizeService(authorization, guildId);
+			if (principal) return principal;
+			throw new HuntCommandError(
+				'unauthorized',
+				'Invalid service credential.'
+			);
 		}
-		if (matchesService) {
+		const tokenDigest = digest(token);
+		if (serviceDigest && timingSafeEqual(tokenDigest, serviceDigest)) {
 			throw new HuntCommandError(
 				'unauthorized',
 				'Trusted-bot credentials require Service authorization.'
 			);
 		}
 		const key = `${guildId}:${tokenDigest.toString('hex')}`;
-		if (grants.get(key)) return;
+		const cached = grants.get(key);
+		if (cached) return cached;
 		const ongoing = pending.get(key);
 		if (ongoing) return ongoing;
 		const check = verifyBearer(token, guildId)
-			.then((expires) => {
-				grants.set(key, true, expires);
+			.then(({ userId, expires }) => {
+				const principal: HuntPrincipal = { kind: 'user', userId };
+				grants.set(key, principal, expires);
+				return principal;
 			})
 			.finally(() => pending.delete(key));
 		pending.set(key, check);
 		return check;
 	};
+	return Object.assign(authorize, { authorizeService });
 
 	async function verifyBearer(
 		token: string,
 		guildId: string
-	): Promise<number> {
+	): Promise<{ userId: string; expires: number }> {
 		const authorizationResponse = await get(
 			'/oauth2/@me',
 			`Bearer ${token}`
@@ -146,6 +162,22 @@ export function createDiscordHuntAuthorizer(
 				'The Discord token was not issued for this application.'
 			);
 		}
+		if (!('user' in authorizationInfo)) {
+			throw new HuntCommandError(
+				'forbidden',
+				'The Discord token requires the identify OAuth scope.'
+			);
+		}
+		if (
+			typeof authorizationInfo.user !== 'object' ||
+			authorizationInfo.user === null ||
+			!('id' in authorizationInfo.user) ||
+			typeof authorizationInfo.user.id !== 'string' ||
+			!/^[0-9]{1,20}$/.test(authorizationInfo.user.id)
+		) {
+			throw new Error('Discord returned an invalid OAuth user ID.');
+		}
+		const userId = authorizationInfo.user.id;
 		// Without a known expiry, allow a successful live check but don't cache it.
 		const expires =
 			'expires' in authorizationInfo &&
@@ -199,7 +231,7 @@ export function createDiscordHuntAuthorizer(
 						'The Discord token has expired.'
 					);
 				}
-				return expires;
+				return { userId, expires };
 			}
 			if (ids.length < 200) {
 				throw new HuntCommandError(

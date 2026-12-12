@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { LruCache } from '@belle-puzzles/puzzlehunt-model/lruCache';
+import type { HuntPrincipal } from '@belle-puzzles/puzzlehunt-service/app';
 import type { Guild } from 'discord.js';
 
 interface GuildDiscoveryOptions {
@@ -80,14 +81,22 @@ export class GuildDiscovery {
 		this.lifetimeMs = lifetimeMs;
 	}
 
-	/**
-	 * Returns only the ID, name and public CDN icon hash of each shared guild.
-	 * @param userToken - The user's Discord OAuth bearer token, so Belle can
-	 * identify the caller (`identify` scope) and read their memberships
-	 * (`guilds` scope) without trusting a client-supplied user ID or guild list.
-	 */
-	async getMutualGuilds(userToken: string) {
-		const ids = await this.getUserGuildIds(userToken);
+	async identify(token: string): Promise<Extract<HuntPrincipal, { kind: 'user' }>> {
+		const digest = createHash('sha256').update(token).digest('hex');
+		let discordUserId = this.userByTokenDigest.get(digest);
+		if (!discordUserId) {
+			discordUserId = discordId(await discordGet('/users/@me', token));
+			this.userByTokenDigest.set(
+				digest,
+				discordUserId,
+				Date.now() + this.lifetimeMs
+			);
+		}
+		return { kind: 'user', userId: discordUserId };
+	}
+
+	async getMutualGuilds(token: string, userId: string) {
+		const ids = await this.getUserGuildIds(token, userId);
 		return ids.flatMap((id) => {
 			const guild = this.getServedGuild(id);
 			return guild?.name
@@ -96,13 +105,10 @@ export class GuildDiscovery {
 		});
 	}
 
-	private async getUserGuildIds(token: string): Promise<readonly string[]> {
-		const digest = createHash('sha256').update(token).digest('hex');
-		let userId = this.userByTokenDigest.get(digest);
-		if (!userId) {
-			userId = discordId(await discordGet('/users/@me', token));
-			this.userByTokenDigest.set(digest, userId, Date.now() + this.lifetimeMs);
-		}
+	private async getUserGuildIds(
+		token: string,
+		userId: string
+	): Promise<readonly string[]> {
 		const cached = this.guildsByUser.get(userId);
 		if (cached) return cached;
 

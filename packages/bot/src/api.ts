@@ -1,6 +1,11 @@
 import express from 'express';
 import cors from 'cors';
-import { rateLimit } from 'express-rate-limit';
+import {
+	createRequestLimits,
+	readRequestLimitConfiguration,
+	RequestQuotaError,
+	type RequestLimits,
+} from '@belle-puzzles/puzzlehunt-service/request-limits';
 import { Routes, REST, type Guild } from 'discord.js';
 import { BelleBotClient } from './client.js';
 import { DiscordDiscoveryError, GuildDiscovery } from './guild-discovery.js';
@@ -9,21 +14,26 @@ import {
 	resolveHuntDescriptor,
 } from './puzzlehunt-context.js';
 
-async function authorizeMember(token: string, guild: Guild): Promise<boolean> {
+async function authorizeMember(
+	token: string,
+	guild: Guild
+): Promise<string | undefined> {
 	const rest = new REST({ version: '10' }).setToken(token);
 	try {
 		const userInfo = (await rest.get(Routes.user(), {
 			authPrefix: 'Bearer',
 		})) as { id: string };
+		if (!userInfo?.id || typeof userInfo.id !== 'string')
+			throw new Error('Discord returned a user without an ID.');
 		await guild.members.fetch(userInfo.id);
-		return guild.members.cache.has(userInfo.id);
+		return guild.members.cache.has(userInfo.id) ? userInfo.id : undefined;
 	} catch (error) {
 		if (
 			error.status === 401 ||
 			error.status === 403 ||
 			error.status === 404
 		)
-			return false;
+			return undefined;
 		throw new HuntContextError(
 			503,
 			'Discord membership verification is unavailable.',
@@ -32,22 +42,66 @@ async function authorizeMember(token: string, guild: Guild): Promise<boolean> {
 	}
 }
 
-/**
- * Returns the bearer token from the Authorization header, or sends a 401 if absent or malformed.
- *
- * @remarks
- * This only checks that a bearer token is present. It does not validate the token or authenticate the caller.
- */
-function requireBearerToken(req: express.Request, res: express.Response) {
+/** Parse the credential; the route's authorization policy must still verify it. */
+const requireBearerToken: express.RequestHandler = (req, res, next) => {
 	res.set('Cache-Control', 'no-store');
 	const token = /^Bearer ([^\s]+)$/i.exec(
 		req.headers.authorization ?? ''
 	)?.[1];
-	if (!token)
+	if (!token) {
 		res.status(401).json({
 			body: 'No auth or invalid bearer token provided',
 		});
-	return token;
+		return;
+	}
+	res.locals.bearerToken = token;
+	next();
+};
+
+function authorizeAndIdentify(
+	verify: (
+		token: string,
+		res: express.Response
+	) => Promise<string | undefined>,
+	sendError: (res: express.Response, error: unknown) => void
+): express.RequestHandler {
+	return async function authorizeUser(_req, res, next) {
+		try {
+			const userId = await verify(res.locals.bearerToken, res);
+			if (!userId) {
+				res.status(401).json({
+					body: 'User does not have access to this resource.',
+				});
+				return;
+			}
+			res.locals.huntPrincipal = { kind: 'user', userId };
+		} catch (error) {
+			sendError(res, error);
+			return;
+		}
+		next();
+	};
+}
+
+function sendDiscoveryError(res: express.Response, error: unknown) {
+	if (error instanceof DiscordDiscoveryError) {
+		if (error.status === 429 && error.retryAfter)
+			res.set('Retry-After', error.retryAfter);
+		res.status(error.status).json({ body: error.message });
+		return;
+	}
+	console.error('Failed to list Discord guilds.', error);
+	res.status(503).json({ body: 'Discord guild discovery is unavailable.' });
+}
+
+function sendMetadataError(res: express.Response, error: unknown) {
+	console.error('Failed to resolve hunt metadata.', error);
+	res.status(error instanceof HuntContextError ? error.status : 503).json({
+		body:
+			error instanceof HuntContextError
+				? error.message
+				: 'Puzzlehunt metadata is unavailable.',
+	});
 }
 
 /**
@@ -66,77 +120,61 @@ function requireBearerToken(req: express.Request, res: express.Response) {
  */
 export function createBelleBotApi(
 	client: BelleBotClient,
-	authorize: (
-		token: string,
-		guild: Guild
-	) => Promise<boolean> = authorizeMember,
+	authorize: typeof authorizeMember = authorizeMember,
 	allowedOrigins: readonly string[] = [
 		'https://localhost:9000',
 		'http://localhost:9000',
 		'https://purple-smoke-08a64b310.1.azurestaticapps.net',
 		'https://belle-puzzles.com',
-	]
+	],
+	limits: RequestLimits = createRequestLimits()
 ): express.Express {
 	const app = express();
-	const discovery = new GuildDiscovery((id) =>
-		client.isGuildAllowed(id) ? client.guilds.cache.get(id) : undefined
-	);
+	const getServedGuild = (id: string) =>
+		client.isGuildAllowed(id) ? client.guilds.cache.get(id) : undefined;
+	const discovery = new GuildDiscovery(getServedGuild);
 	app.use(
 		cors({
 			origin: [...allowedOrigins],
 			exposedHeaders: ['Retry-After'],
 		})
 	);
-	// See https://learn.microsoft.com/en-us/azure/container-apps/health-probes?tabs=arm-template
-	app.get('/liveness', (_, res) => res.sendStatus(200));
-	const limitMetadata = rateLimit({
-		windowMs: 60_000,
-		limit: 120,
-		standardHeaders: 'draft-8',
-		legacyHeaders: false,
-		message: { body: 'Too many metadata requests. Try again later.' },
-	});
-	app.get(
-		'/api/discord/userId/mutualGuilds',
-		limitMetadata,
-		async (req, res) => {
-			const token = requireBearerToken(req, res);
-			if (!token) return;
-			try {
-				const mutualGuilds = await discovery.getMutualGuilds(token);
-				res.json({ mutualGuilds });
-			} catch (error) {
-				if (error instanceof DiscordDiscoveryError) {
-					if (error.status === 429 && error.retryAfter)
-						res.set('Retry-After', error.retryAfter);
-					res.status(error.status).json({ body: error.message });
-					return;
-				}
-				console.error('Failed to list Discord guilds.', error);
-				res.status(503).json({
-					body: 'Discord guild discovery is unavailable.',
-				});
-			}
-		}
-	);
-	app.get('/guilds/:guildId/puzzlehunt', limitMetadata, async (req, res) => {
-		const token = requireBearerToken(req, res);
-		if (!token) return;
-		const guild = client.guilds.cache.get(req.params.guildId);
-		if (!guild || !client.isGuildAllowed(guild.id)) {
+	const requireServedGuild: express.RequestHandler = (req, res, next) => {
+		const guild = getServedGuild(req.params.guildId);
+		if (!guild) {
 			res.status(404).json({
 				body: 'Puzzlehunt not found: no matching guild',
 			});
 			return;
 		}
+		res.locals.guild = guild;
+		next();
+	};
+	const identifyDiscoveryUser = authorizeAndIdentify(
+		async (token) => (await discovery.identify(token)).userId,
+		sendDiscoveryError
+	);
+	const requireGuildMembership = authorizeAndIdentify(
+		(token, res) => authorize(token, res.locals.guild),
+		sendMetadataError
+	);
+	const listMutualGuilds: express.RequestHandler = async (_req, res) => {
 		try {
-			if (!(await authorize(token, guild))) {
-				res.status(401).json({
-					body: 'User does not have access to this resource.',
-				});
-				return;
-			}
-			const descriptor = await resolveHuntDescriptor(client, guild);
+			const mutualGuilds = await discovery.getMutualGuilds(
+				res.locals.bearerToken,
+				res.locals.huntPrincipal.userId
+			);
+			res.json({ mutualGuilds });
+		} catch (error) {
+			sendDiscoveryError(res, error);
+		}
+	};
+	const readHuntMetadata: express.RequestHandler = async (_req, res) => {
+		try {
+			const descriptor = await resolveHuntDescriptor(
+				client,
+				res.locals.guild
+			);
 			if (!descriptor) {
 				res.status(404).json({
 					body: 'No active PostgreSQL hunt exists for this guild.',
@@ -145,23 +183,49 @@ export function createBelleBotApi(
 			}
 			res.status(200).json(descriptor);
 		} catch (error) {
-			console.error('Failed to resolve hunt metadata.', error);
-			res.status(
-				error instanceof HuntContextError ? error.status : 503
-			).json({
-				body:
-					error instanceof HuntContextError
-						? error.message
-						: 'Puzzlehunt metadata is unavailable.',
-			});
+			sendMetadataError(res, error);
 		}
-	});
+	};
+
+	const authenticated = (...checks: express.RequestHandler[]) => [
+		limits.ip,
+		requireBearerToken,
+		...checks,
+		limits.user,
+	];
+	app.get('/liveness', (_, res) => res.sendStatus(200));
+	app.get(
+		'/api/discord/userId/mutualGuilds',
+		authenticated(identifyDiscoveryUser),
+		listMutualGuilds
+	);
+	app.get(
+		'/guilds/:guildId/puzzlehunt',
+		authenticated(requireServedGuild, requireGuildMembership),
+		readHuntMetadata
+	);
+	const handleQuotaError: express.ErrorRequestHandler = (
+		error,
+		_req,
+		res,
+		next
+	) => {
+		if (error instanceof RequestQuotaError)
+			res.status(429).json({ body: error.message });
+		else next(error);
+	};
+	app.use(handleQuotaError);
 	return app;
 }
 
 export function exposeBelleBotApi(client: BelleBotClient) {
 	const port = Number(process.env.PORT ?? 3000);
-	return createBelleBotApi(client).listen(port, '127.0.0.1', () =>
-		console.log(`Belle-puzzle API listening on port ${port}.`)
+	const limits = createRequestLimits(
+		readRequestLimitConfiguration(process.env)
+	);
+	return createBelleBotApi(client, undefined, undefined, limits).listen(
+		port,
+		'127.0.0.1',
+		() => console.log(`Belle-puzzle API listening on port ${port}.`)
 	);
 }

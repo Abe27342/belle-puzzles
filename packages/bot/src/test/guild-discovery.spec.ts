@@ -12,6 +12,11 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+async function list(discovery: GuildDiscovery, token: string) {
+	const { userId } = await discovery.identify(token);
+	return discovery.getMutualGuilds(token, userId);
+}
+
 it('expires identity and membership independently after lifetimeMs, not last access', async () => {
 	const now = vi.spyOn(Date, 'now').mockReturnValue(0);
 	const discord = vi.fn<typeof fetch>();
@@ -23,23 +28,26 @@ it('expires identity and membership independently after lifetimeMs, not last acc
 	discord
 		.mockResolvedValueOnce(Response.json({ id: '1' }))
 		.mockResolvedValueOnce(Response.json([{ id: '2' }]));
-	expect(await discovery.getMutualGuilds('first')).toEqual([guild('2')]);
+	const principal = await discovery.identify('first');
+	expect(principal).toStrictEqual({ kind: 'user', userId: '1' });
+	expect(calls()).toEqual(['']);
+	expect(await discovery.getMutualGuilds('first', principal.userId)).toEqual([guild('2')]);
 	expect(calls()).toEqual(['', '/guilds?limit=200']);
 	discord.mockClear();
 	now.mockReturnValue(99);
-	expect(await discovery.getMutualGuilds('first')).toEqual([guild('2')]);
+	expect(await list(discovery, 'first')).toEqual([guild('2')]);
 	expect(calls()).toEqual([]);
 	discord.mockResolvedValueOnce(Response.json({ id: '1' }));
-	expect(await discovery.getMutualGuilds('renewed')).toEqual([guild('2')]);
+	expect(await list(discovery, 'renewed')).toEqual([guild('2')]);
 	expect(calls()).toEqual(['']);
 
 	discord.mockClear();
 	now.mockReturnValue(100);
 	discord.mockResolvedValueOnce(Response.json([]));
-	expect(await discovery.getMutualGuilds('renewed')).toEqual([]);
+	expect(await list(discovery, 'renewed')).toEqual([]);
 	expect(calls()).toEqual(['/guilds?limit=200']);
 	discord.mockResolvedValueOnce(Response.json({ id: '1' }));
-	expect(await discovery.getMutualGuilds('first')).toEqual([]);
+	expect(await list(discovery, 'first')).toEqual([]);
 	expect(calls()).toEqual(['/guilds?limit=200', '']);
 });
 
@@ -50,14 +58,14 @@ it('evicts the least recently used token and user at the configured capacity', a
 	});
 	vi.stubGlobal('fetch', discord);
 	const discovery = new GuildDiscovery(guild, { capacity: 2 });
-	await discovery.getMutualGuilds('1');
-	await discovery.getMutualGuilds('2');
-	await discovery.getMutualGuilds('1');
-	await discovery.getMutualGuilds('3');
+	await list(discovery, '1');
+	await list(discovery, '2');
+	await list(discovery, '1');
+	await list(discovery, '3');
 	discord.mockClear();
-	expect(await discovery.getMutualGuilds('1')).toEqual([guild('1')]);
+	expect(await list(discovery, '1')).toEqual([guild('1')]);
 	expect(discord).not.toHaveBeenCalled();
-	expect(await discovery.getMutualGuilds('2')).toEqual([guild('2')]);
+	expect(await list(discovery, '2')).toEqual([guild('2')]);
 	expect(discord).toHaveBeenCalledTimes(2);
 });
 
@@ -72,12 +80,12 @@ it('retries a failed guild lookup instead of caching an empty or partial result'
 		.mockResolvedValueOnce(Response.json([{ id: '3' }]));
 	vi.stubGlobal('fetch', discord);
 	const discovery = new GuildDiscovery(guild);
-	await expect(discovery.getMutualGuilds('token')).rejects.toMatchObject({
+	await expect(list(discovery, 'token')).rejects.toMatchObject({
 		status: 429,
 		retryAfter: '5',
 	});
-	await expect(discovery.getMutualGuilds('token')).rejects.toThrow(
+	await expect(list(discovery, 'token')).rejects.toThrow(
 		'without an ID'
 	);
-	expect(await discovery.getMutualGuilds('token')).toEqual([guild('3')]);
+	expect(await list(discovery, 'token')).toEqual([guild('3')]);
 });

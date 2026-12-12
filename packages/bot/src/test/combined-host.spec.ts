@@ -155,6 +155,70 @@ it('serves metadata and authenticated SSE on one port, and keeps the service ava
 	}
 });
 
+it('shares the configured IP and user quotas across bot metadata and document routes', async () => {
+	const { origin, token, bot, ready } = await fixture();
+	vi.stubEnv('PUZZLEHUNT_USER_REQUESTS_PER_MINUTE', '1');
+	vi.stubEnv('PUZZLEHUNT_IP_REQUESTS_PER_MINUTE', '4');
+	const request = globalThis.fetch;
+	const discord = vi.fn(async (url: string, init?: RequestInit) => {
+		if (url === 'https://discord.com/api/v10/oauth2/@me')
+			return Response.json({
+				application: { id: '123' },
+				user: { id: '456' },
+			});
+		if (url === 'https://discord.com/api/v10/users/@me') {
+			const bearer = new Headers(init?.headers).get('Authorization');
+			return Response.json({
+				id: bearer === 'Bearer bob' ? '789' : '456',
+			});
+		}
+		if (url.startsWith('https://discord.com/api/v10/users/@me/guilds?'))
+			return Response.json([{ id: '42' }]);
+		throw new Error('Unexpected network call');
+	});
+	vi.stubGlobal('fetch', discord);
+	vi.mocked(createConfiguredBot).mockImplementationOnce(() => {
+		queueMicrotask(ready);
+		return bot;
+	});
+	const service = await startCombinedHost();
+	try {
+		const listHunts = () =>
+			request(`${origin}/puzzlehunt/guilds/42/hunts`, {
+				headers: { Authorization: 'Bearer test-user-token' },
+			});
+		const hunts = `${origin}/puzzlehunt/guilds/42/hunts`;
+		const mutual = `${origin}/api/discord/userId/mutualGuilds`;
+		const get = (url: string, authorization: string) =>
+			request(url, { headers: { Authorization: authorization } });
+		const trusted = await get(hunts, `Service ${token}`);
+		expect(trusted.status).toBe(200);
+		expect(trusted.headers.has('RateLimit')).toBe(false);
+		expect((await get(hunts, 'Service invalid')).status).toBe(401);
+		expect((await listHunts()).status).toBe(200);
+		expect((await get(mutual, 'Bearer rotated')).status).toBe(429);
+		expect((await get(mutual, 'Bearer bob')).status).toBe(200);
+		discord.mockClear();
+		const overIp = await request(hunts, {
+			headers: {
+				Authorization: 'Bearer new',
+				'X-Forwarded-For': '192.0.2.1',
+			},
+		});
+		expect(overIp.status).toBe(429);
+		expect(Number(overIp.headers.get('Retry-After'))).toBeGreaterThan(0);
+		expect((await get(hunts, 'Service invalid')).status).toBe(429);
+		expect((await get(hunts, `Service ${token}`)).status).toBe(200);
+		expect((await request(`${origin}/liveness`)).status).toBe(200);
+		expect((await request(`${origin}/puzzlehunt/liveness`)).status).toBe(
+			200
+		);
+		expect(discord).not.toHaveBeenCalled();
+	} finally {
+		await service.close();
+	}
+});
+
 it('closes the shared listener and database if Discord startup fails', async () => {
 	const { origin, bot, failLogin } = await fixture();
 	vi.mocked(createConfiguredBot).mockImplementationOnce(() => {
@@ -204,7 +268,9 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 		expect(result.headers.get('Access-Control-Allow-Origin')).toBe(browser);
 		expect(result.headers.get('Cache-Control')).toBe('no-store');
 		expect(await result.json()).toEqual({
-			mutualGuilds: [{ id: guild.id, name: guild.name, icon: guild.icon }],
+			mutualGuilds: [
+				{ id: guild.id, name: guild.name, icon: guild.icon },
+			],
 		});
 		expect(discord).toHaveBeenCalledWith(
 			'https://discord.com/api/v10/users/@me/guilds?limit=200',
@@ -221,7 +287,9 @@ it('lists only guilds shared with the caller and served by this bot', async () =
 		expect(await (await get()).json()).toEqual({ mutualGuilds: [] });
 		bot.guilds.cache.set(guild.id, guild);
 		expect(await (await get()).json()).toEqual({
-			mutualGuilds: [{ id: guild.id, name: guild.name, icon: guild.icon }],
+			mutualGuilds: [
+				{ id: guild.id, name: guild.name, icon: guild.icon },
+			],
 		});
 		expect(discord).toHaveBeenCalledTimes(2);
 		discord

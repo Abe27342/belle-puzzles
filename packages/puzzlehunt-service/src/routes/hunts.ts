@@ -12,6 +12,7 @@ import {
 	decodeHuntSelectionRequest,
 } from '@belle-puzzles/puzzlehunt-model/http';
 import type { PuzzlehuntAppOptions } from '../app.js';
+import { createRequestLimits } from '../request-limits.js';
 import { asyncHandler, methodNotAllowed } from '../middleware.js';
 import { noopHuntTelemetry } from '../telemetry.js';
 import { createDeltaReader } from '../deltaReads.js';
@@ -27,30 +28,46 @@ const commandPath = `${huntPath}/commands`;
 export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 	const router = Router();
 	const telemetry = options.telemetry ?? noopHuntTelemetry;
+	const limits = options.requestLimits ?? createRequestLimits();
+	router.param('guildId', function traceHuntRequest(req, res, next) {
+		// Start the request span before the guild check so it includes authorization.
+		// Use the Express route template to keep user input out of operation labels.
+		if (req.method === 'POST' && req.route?.path === commandPath)
+			telemetry.request('submit_command', res, next);
+		else if (req.method === 'GET' && req.route?.path === huntPath)
+			telemetry.request(
+				req.query.since === undefined ? 'read_snapshot' : 'read_delta',
+				res,
+				next
+			);
+		else next();
+	});
+	router.param(
+		'guildId',
+		function recognizeTrustedService(req, res, next, guildId: string) {
+			res.locals.huntPrincipal = options.authorize.authorizeService?.(
+				req.headers.authorization,
+				guildId
+			);
+			next();
+		}
+	);
+	router.param('guildId', limits.ip);
 	router.param(
 		'guildId',
 		function authorizeGuild(req, res, next, guildId: string) {
-			const authorize = () =>
-				options.authorize(req.headers.authorization, guildId);
-			const proceed = () =>
-				telemetry
-					.phase('guild.authorize', authorize)
-					.then(() => next(), next);
-			// Start the request span before the guild check so it includes authorization.
-			// Use the Express route template to keep user input out of operation labels.
-			if (req.method === 'POST' && req.route?.path === commandPath)
-				telemetry.request('submit_command', res, proceed);
-			else if (req.method === 'GET' && req.route?.path === huntPath)
-				telemetry.request(
-					req.query.since === undefined
-						? 'read_snapshot'
-						: 'read_delta',
-					res,
-					proceed
-				);
-			else void proceed();
+			if (res.locals.huntPrincipal?.kind === 'service') return next();
+			void telemetry
+				.phase('guild.authorize', () =>
+					options.authorize(req.headers.authorization, guildId)
+				)
+				.then((principal) => {
+					res.locals.huntPrincipal = principal;
+					next();
+				}, next);
 		}
 	);
+	router.param('guildId', limits.user);
 	router.param(
 		'huntId',
 		function validateHuntId(_req, _res, next, huntId: string) {

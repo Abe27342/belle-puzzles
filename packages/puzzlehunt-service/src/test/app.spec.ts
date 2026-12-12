@@ -26,9 +26,10 @@ import type {
 	HuntCommand,
 	HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
-import { createPuzzlehuntApp } from '../app.js';
-import { DiscordRateLimitError } from '../auth.js';
+import { createPuzzlehuntApp, type HuntAuthorizer } from '../app.js';
+import { createDiscordHuntAuthorizer, DiscordRateLimitError } from '../auth.js';
 import { HuntChangesUnavailableError } from '../changes.js';
+import { createRequestLimits } from '../request-limits.js';
 import type { HuntChangeFeed } from '../changes.js';
 
 const huntId = '00000000-0000-4000-8000-000000000001';
@@ -60,7 +61,12 @@ afterEach(async () => {
 	);
 });
 
-async function fixture(mountPath?: string, telemetry?: HuntTelemetry) {
+async function fixture(
+	mountPath?: string,
+	telemetry?: HuntTelemetry,
+	userRequestsPerMinute?: number,
+	ipRequestsPerMinute?: number
+) {
 	const listeners = new Set<{
 		revision: (value: number) => void;
 		disconnected: () => void;
@@ -96,9 +102,10 @@ async function fixture(mountPath?: string, telemetry?: HuntTelemetry) {
 			replayed: false,
 		})),
 	};
-	const authorize = vi.fn(
-		async (_authorization: string | undefined, _guild: string) => {}
-	);
+	const authorize = vi.fn<HuntAuthorizer>(async () => ({
+		kind: 'user',
+		userId: '1',
+	}));
 	const onError = vi.fn();
 	const app = createPuzzlehuntApp({
 		store,
@@ -106,6 +113,10 @@ async function fixture(mountPath?: string, telemetry?: HuntTelemetry) {
 		authorize,
 		onError,
 		telemetry,
+		requestLimits: createRequestLimits({
+			userRequestsPerMinute,
+			ipRequestsPerMinute,
+		}),
 		allowedOrigins: ['https://allowed.test'],
 	});
 	const host =
@@ -249,6 +260,85 @@ describe('In-flight HTTP delta reads', () => {
 });
 
 describe('Scoped SSE and synchronization routes (injected store)', () => {
+	it('charges SSE, reads and writes to the verified user across tokens; only trusted service calls bypass', async () => {
+		const f = await fixture(undefined, undefined, 1);
+		const discord = vi.fn<typeof fetch>(async (url, init) => {
+			if (String(url).endsWith('/oauth2/@me')) {
+				const token = new Headers(init?.headers).get('Authorization');
+				return Response.json({
+					application: { id: '10' },
+					user: { id: token === 'Bearer bob' ? '2' : '1' },
+					expires: new Date(Date.now() + 300_000).toISOString(),
+				});
+			}
+			return Response.json([{ id: '123' }, { id: '456' }]);
+		});
+		f.authorize.mockImplementation(
+			createDiscordHuntAuthorizer({
+				discordClientId: '10',
+				serviceToken: 'trusted',
+				fetch: discord,
+			})
+		);
+		const url = f.url.replace('/guilds/guild/', '/guilds/123/');
+		const call = (path: string, credential: string, method = 'GET') =>
+			fetch(path, { method, headers: { Authorization: credential } });
+		const stream = await call(`${url}/changes`, 'Bearer alice');
+		expect(stream.status).toBe(200);
+		f.disconnect();
+		await stream.text();
+		const otherGuild = url.replace('/guilds/123/', '/guilds/456/');
+		const denied = await call(
+			`${otherGuild}/commands`,
+			'Bearer rotated',
+			'POST'
+		);
+		expect(denied.status).toBe(429);
+		expect(await denied.json()).toMatchObject({
+			error: { code: 'rate-limited' },
+		});
+		expect(f.store.submit).not.toHaveBeenCalled();
+		expect((await call(url, 'Bearer bob')).status).toBe(200);
+		expect((await call(`${url}/changes`, 'Bearer bob')).status).toBe(429);
+		expect(f.changes.subscribe).toHaveBeenCalledOnce();
+		expect((await call(url, 'Service invalid')).status).toBe(401);
+		expect((await call(url, 'Bearer trusted')).status).toBe(401);
+		for (let i = 0; i < 2; i++)
+			expect((await call(url, 'Service trusted')).status).toBe(200);
+		expect(discord).toHaveBeenCalledTimes(6);
+		expect((await fetch(`${new URL(url).origin}/liveness`)).status).toBe(
+			200
+		);
+	});
+
+	it("returns Retry-After in whole seconds until each user's own window expires", async () => {
+		const f = await fixture(undefined, undefined, 1);
+		f.authorize.mockImplementation(async (token) => ({
+			kind: 'user',
+			userId: token === 'Bearer bob' ? '2' : '1',
+		}));
+		const read = (user: string) =>
+			fetch(f.url, { headers: { Authorization: `Bearer ${user}` } });
+		const start = Date.now();
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+		try {
+			expect((await read('alice')).status).toBe(200);
+			clock.mockReturnValue(start + 58_500);
+			expect((await read('bob')).status).toBe(200);
+			const limited = await read('alice');
+			expect(limited.status).toBe(429);
+			expect(limited.headers.get('Retry-After')).toBe('2');
+			clock.mockReturnValue(start + 60_000);
+			expect((await read('alice')).status).toBe(200);
+			const stillLimited = await read('bob');
+			expect(stillLimited.status).toBe(429);
+			expect(stillLimited.headers.get('Retry-After')).toBe('59');
+			expect(f.store.read).toHaveBeenCalledTimes(3);
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
 	it('separates request, commit, readback and acquire timings without exporting request data or SSE lifetimes', async () => {
 		const metrics = new InMemoryMetricExporter(
 			AggregationTemporality.DELTA
@@ -399,6 +489,29 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 		expect(response.status).toBe(429);
 		expect(response.headers.get('Retry-After')).toBe('5');
 		expect(f.store.submit).not.toHaveBeenCalled();
+	});
+
+	it('rejects an over-quota delta GET even while an identical read is pending', async () => {
+		const f = await fixture(undefined, undefined, 1);
+		let release!: () => void;
+		const gate = new Promise<void>((done) => (release = done));
+		f.store.readUpdates.mockImplementation(async () => {
+			await gate;
+			return { type: 'snapshot', snapshot };
+		});
+		const url = `${f.url}?since=1`;
+		const first = fetch(url);
+		try {
+			await vi.waitFor(() =>
+				expect(f.store.readUpdates).toHaveBeenCalledOnce()
+			);
+			expect((await fetch(url)).status).toBe(429);
+			expect(f.authorize).toHaveBeenCalledTimes(2);
+			expect(f.store.readUpdates).toHaveBeenCalledOnce();
+		} finally {
+			release();
+		}
+		expect((await first).status).toBe(200);
 	});
 
 	it('resolves active hunts before UUID routes and scopes full reads', async () => {
