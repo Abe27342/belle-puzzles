@@ -6,6 +6,7 @@ import type {
 } from '@belle-puzzles/puzzlehunt-model';
 import { Button, Skeleton } from '../../fast';
 import { useDocumentTitle } from '../../useDocumentTitle';
+import { useMediaQuery } from '../../useMediaQuery';
 import { PuzzleFilter } from '../puzzleFilter';
 import { ErrorMessage } from '../feedback';
 import { useHuntEditing } from './huntEditing';
@@ -15,8 +16,6 @@ import { useHuntTreeSearch } from './useHuntTreeSearch';
 import type { HuntTreeView } from './huntTreeProjection';
 import { HuntSaveStatus } from './huntSaveStatus';
 import './huntOverview.css';
-
-const compactHuntQuery = '(max-width: 48rem)';
 
 export function Puzzles() {
 	const { name, puzzlehunt, loadError, postgresModel, navigationBlocked } =
@@ -76,19 +75,10 @@ function HuntOverview({
 	const { guildId } = puzzlehunt;
 	const { name, googleFolderId, postgresModel } = useHuntSession();
 	const [view, setView] = React.useState<HuntTreeView>('tree');
-	const [compact, setCompact] = React.useState(
-		() => window.matchMedia(compactHuntQuery).matches
-	);
+	const compact = useMediaQuery('(max-width: 48rem)');
 	const [optionsOpen, setOptionsOpen] = React.useState(false);
 	const optionsId = React.useId();
 	const optionsToggle = React.useRef<HTMLButtonElement>(null);
-	React.useEffect(() => {
-		const media = window.matchMedia(compactHuntQuery);
-		const update = () => setCompact(media.matches);
-		update();
-		media.addEventListener('change', update);
-		return () => media.removeEventListener('change', update);
-	}, []);
 	const { filter, ...tree } = useHuntTreeSearch(
 		snapshot,
 		view,

@@ -17,6 +17,7 @@ import { scheduleIdle } from './scheduleIdle';
 import { PuzzleFilter } from '../components/puzzleFilter';
 import { ErrorMessage } from '../components/feedback';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { useMediaQuery } from '../useMediaQuery';
 import {
 	setSolutionFormat,
 	type SolutionFormat,
@@ -53,23 +54,15 @@ export function SolverNavigation() {
 		? isolatedSolverPath(solverHomePath)
 		: solverHomePath;
 	const [expanded, setExpanded] = React.useState(true);
-	const [mobile, setMobile] = React.useState(
-		() => window.matchMedia('(max-width: 640px)').matches
-	);
+	const mobile = useMediaQuery('(max-width: 640px)');
 	const [mobileOpen, setMobileOpen] = React.useState(false);
 	const [search, setSearch] = React.useState('');
 	const menu = React.useRef<HTMLElement>(null);
 	const trigger = React.useRef<HTMLButtonElement>(null);
 	const searchInput = React.useRef<HTMLInputElement>(null);
 	React.useEffect(() => {
-		const media = window.matchMedia('(max-width: 640px)');
-		const onChange = (event: MediaQueryListEvent) => {
-			setMobile(event.matches);
-			setMobileOpen(false);
-		};
-		media.addEventListener('change', onChange);
-		return () => media.removeEventListener('change', onChange);
-	}, []);
+		if (!mobile) setMobileOpen(false);
+	}, [mobile]);
 	React.useEffect(() => {
 		if (!mobile || !mobileOpen) return;
 		searchInput.current?.focus();
