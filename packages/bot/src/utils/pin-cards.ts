@@ -73,19 +73,6 @@ function escapeText(line: string): string {
 		.replace(/[@<]/g, '$&\u200b');
 }
 
-function name(value: string, limit: number): string {
-	return escapeText(singleLine(value, limit)) || 'Untitled';
-}
-
-function answerText(value: string, limit: number): string {
-	const answer = singleLine(value, limit);
-	// Backslashes aren't escapes inside code spans. For literal backticks,
-	// use escaped normal text rather than corrupting the copied answer.
-	return answer && !answer.includes('`')
-		? `\`${answer}\``
-		: escapeText(answer);
-}
-
 function huntUrl(guildId: string): string {
 	const origin = new URL(
 		process.env.BELLE_SITE_ORIGIN || 'https://belle-puzzles.com'
@@ -103,46 +90,65 @@ function workspaceUrl(hunt: string, puzzle: DocumentPuzzle): string {
 	return `${hunt}/puzzle/${encodeURIComponent(puzzle.id)}`;
 }
 
-function originalLink(value: string): string | undefined {
-	if (!value || value.length > 1400) return;
-	try {
-		const url = new URL(value);
-		if (
-			!['https:', 'http:'].includes(url.protocol) ||
-			url.username ||
-			url.password
-		)
-			return;
-		// Parentheses and backslashes in a valid URL can escape the Markdown link.
-		const href = url.href.replace(
-			/[()\\<>]/g,
-			(c) => '%' + c.charCodeAt(0).toString(16)
-		);
-		if (href.length <= 1400) return `🧩 [puzzle](${href})`;
-	} catch {
-		// Older hunts may have no usable original URL.
-	}
-}
+const textRepresentations = {
+	name(value: string, limit: number): string {
+		return escapeText(singleLine(value, limit)) || 'Untitled';
+	},
 
-function ancestry(
-	parentId: string,
-	hunt: { getRound(id: string): DocumentRound }
-): string {
-	const names: string[] = [];
-	let id = parentId;
-	let remaining = 400;
-	while (id !== undefined) {
-		const round = hunt.getRound(id);
-		if (!round) break;
-		const label = name(round.name, 48);
-		remaining -= label.length + ' · '.length;
-		if (remaining < 0) break;
-		names.unshift(label);
-		id = round.parentId;
-	}
-	if (id !== undefined && names.length) names.unshift('…');
-	return names.join(' · ');
-}
+	ancestry(
+		parentId: string,
+		hunt: { getRound(id: string): DocumentRound }
+	): string {
+		const names: string[] = [];
+		let id: string | undefined = parentId;
+		let remaining = 400;
+		while (id !== undefined) {
+			const round = hunt.getRound(id);
+			if (!round) break;
+			const label = textRepresentations.name(round.name, 48);
+			remaining -= label.length + ' · '.length;
+			if (remaining < 0) break;
+			names.unshift(label);
+			id = round.parentId;
+		}
+		if (id !== undefined && names.length) names.unshift('…');
+		return names.join(' · ');
+	},
+
+	answer(value: string, limit: number): string {
+		const answer = singleLine(value, limit);
+		// Backslashes aren't escapes inside code spans. For literal backticks,
+		// use escaped normal text rather than corrupting the copied answer.
+		return answer && !answer.includes('`')
+			? `\`${answer}\``
+			: escapeText(answer);
+	},
+
+	status(value: string | undefined, limit: number): string {
+		return escapeText(singleLine(value ?? '', limit));
+	},
+
+	originalLink(value: string): string | undefined {
+		if (!value || value.length > 1400) return;
+		try {
+			const url = new URL(value);
+			if (
+				!['https:', 'http:'].includes(url.protocol) ||
+				url.username ||
+				url.password
+			)
+				return;
+			// Parentheses and backslashes in a valid URL can escape the Markdown link.
+			const href = url.href.replace(
+				/[()\\<>]/g,
+				(c) => '%' + c.charCodeAt(0).toString(16)
+			);
+			if (href.length <= 1400) return `🧩 [puzzle](${href})`;
+		} catch {
+			// Older hunts may have no usable original URL.
+		}
+	},
+};
 
 export function generatePuzzleCard(
 	puzzle: DocumentPuzzle,
@@ -152,6 +158,8 @@ export function generatePuzzleCard(
 	},
 	huntId: string
 ): PinContent {
+	const { name, ancestry, answer, status, originalLink } =
+		textRepresentations;
 	const trail = ancestry(puzzle.parentId, hunt);
 	const title = `## ${name(puzzle.name, 100)}${trail ? `\n-# ${trail}` : ''}`;
 	const parts: APIContainerComponent['components'] = [
@@ -163,15 +171,15 @@ export function generatePuzzleCard(
 	];
 	const solved = puzzle.answer !== undefined;
 	if (solved)
-		parts.push(text(`✅ **Solved** · ${answerText(puzzle.answer, 240)}`));
-	const status = singleLine(puzzle.status ?? '', 400);
-	if (status) {
+		parts.push(text(`✅ **Solved** · ${answer(puzzle.answer, 240)}`));
+	const statusLine = status(puzzle.status, 400);
+	if (statusLine) {
 		const ms = puzzle.lastStatusUpdate;
 		const updated =
-			Number.isSafeInteger(ms) && ms >= 0
+			ms !== undefined && Number.isSafeInteger(ms) && ms >= 0
 				? `\n-# Updated <t:${Math.floor(ms / 1000)}:R>`
 				: '';
-		parts.push(text(`**Status:** ${escapeText(status)}${updated}`));
+		parts.push(text(`**Status:** ${statusLine}${updated}`));
 	}
 	const original = originalLink(puzzle.url);
 	const links = original ? [original] : [];
@@ -223,6 +231,7 @@ export function generateRoundCard(
 		getRound(id: string): DocumentRound;
 	}
 ): PinContent {
+	const { name, answer, status } = textRepresentations;
 	const url = huntUrl(hunt.guildId);
 	const rows: string[] = [];
 	let total = 0;
@@ -235,8 +244,8 @@ export function generateRoundCard(
 		if (rows.length === previewRows) continue;
 		const link = `[${name(puzzle.name, 80)}](${workspaceUrl(url, puzzle)})`;
 		const detail = isSolved
-			? answerText(puzzle.answer, 80)
-			: escapeText(singleLine(puzzle.status ?? '', 100));
+			? answer(puzzle.answer, 80)
+			: status(puzzle.status, 100);
 		rows.push(
 			`${isSolved ? '✅' : '🧩'} **${link}**${
 				detail ? `\n-# ${detail}` : ''
