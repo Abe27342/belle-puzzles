@@ -14,10 +14,12 @@ import {
 import { createHuntTelemetry } from './telemetry.js';
 
 /**
- * Both hosts export only to the console. Each 30-second metric export reports
- * counts and histograms for that interval and the current active-stream count.
- * Sampling selects 5% of root requests together with their child spans.
- * Shutdown flushes pending metrics and spans. SDK output is multiline, not JSON Lines.
+ * The standalone and combined hosts write telemetry only to the console.
+ * Every 30 seconds, the exporter reports counts and histograms for that interval.
+ * It also reports how many streams are open at that moment.
+ * The sampler selects about 5% of requests. Each selected trace includes its child spans.
+ * At shutdown, the exporters write the remaining metrics and spans.
+ * A console record can contain several lines. The exporters do not use the JSON Lines format.
  */
 export function startConsoleTelemetry() {
 	const metrics = new MeterProvider({

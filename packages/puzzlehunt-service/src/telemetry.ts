@@ -22,42 +22,47 @@ export type StreamEnd =
 	| 'client_close'
 	| 'rotation'
 	| 'backpressure'
-	/** The PostgreSQL change listener was lost or the service is shutting down. */
+	/** The service lost its PostgreSQL listener or began to shut down. */
 	| 'feed_closed'
 	| 'error';
 
-/** Server-side hunt telemetry. Use fixed labels, never URLs, IDs, credentials or payloads. */
+/** Use fixed labels for hunt telemetry. Do not include URLs, IDs, credentials or payloads. */
 export interface HuntTelemetry {
 	/**
-	 * Run `next` in the context of a snapshot read, delta read or command.
-	 * Time from the start of guild authorization until the response finishes
-	 * or disconnects, grouped by operation and status (not client delivery time).
+	 * Runs `next` in the request span for a snapshot read, a delta read, or a command.
+	 * The measurement starts before guild authorization. It ends when the server
+	 * finishes the response or the connection closes. The metric groups durations
+	 * by operation and response status.
 	 */
 	request(operation: Operation, res: Response, next: () => void): void;
 
 	/**
-	 * Run work in a child span of the current request or phase, preserving its
-	 * result or error. Without a request context, just run the work.
-	 * Command commit and delta readback are separate: readback can fail after a successful write.
+	 * Runs `work` in a child span of the current request or phase. If there is no
+	 * request span, `work` runs without a span. In both cases, the caller receives
+	 * the result or error from `work`.
+	 * A command has separate spans for the commit and the optional delta read.
+	 * The read can fail even if the commit succeeded.
 	 */
 	phase<T>(name: Phase, work: () => Promise<T>): Promise<T>;
 
 	/**
-	 * Wrap a pool to time obtaining a connection, including opening a new one
-	 * but excluding query execution. Acquisitions outside a timed request
-	 * (such as an SSE baseline read) are grouped under `other`.
+	 * Returns a pool that measures how long `connect()` takes. The measurement
+	 * includes waiting for a connection or opening a new one. It excludes query
+	 * execution. If there is no request span, the operation label is `other`.
+	 * An SSE baseline read uses this label.
 	 */
 	observePool(pool: HuntDatabasePool): HuntDatabasePool;
 
 	/**
-	 * Count an SSE stream once its headers have been sent. Call the returned
-	 * function exactly once to remove it from the active gauge and count its
-	 * end reason. Neither stream lifetime nor heartbeats are request timings.
+	 * Call this method after the server sends the SSE headers. It adds the stream
+	 * to the active count. When the stream ends, call the returned function
+	 * exactly once. It removes the stream from the count and records why it ended.
+	 * The request duration metric excludes SSE streams and their heartbeats.
 	 */
 	openStream(): (reason: StreamEnd) => void;
 }
 
-/** Instruments just the document service, even when it shares a process with the bot. */
+/** Creates telemetry for the document service only, even when the bot runs in the same process. */
 export function createHuntTelemetry(
 	meter: Meter,
 	tracer: Tracer
@@ -117,7 +122,7 @@ export function createHuntTelemetry(
 				span.setAttribute('belle.response.status', status);
 				if (status === 'aborted' || status >= 500)
 					span.setStatus({ code: SpanStatusCode.ERROR });
-				// Warn regardless of trace sampling; an unsampled ID has no exported spans.
+				// The warning includes a trace ID even if the sampler skips the trace.
 				if (status === 'aborted' || status >= 400 || duration >= 500) {
 					console.warn(
 						JSON.stringify({

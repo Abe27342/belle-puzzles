@@ -35,7 +35,8 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 				telemetry
 					.phase('guild.authorize', authorize)
 					.then(() => next(), next);
-			// Start before authorization; classify by Express's fixed route templates, not user input.
+			// Start the request span before the guild check so it includes authorization.
+			// Use the Express route template to keep user input out of operation labels.
 			if (req.method === 'POST' && req.route?.path === commandPath)
 				telemetry.request('submit_command', res, proceed);
 			else if (req.method === 'GET' && req.route?.path === huntPath)
