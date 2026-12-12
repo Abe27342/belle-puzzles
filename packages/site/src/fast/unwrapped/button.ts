@@ -1,10 +1,7 @@
-import { buttonTemplate, ButtonOptions } from '@microsoft/fast-foundation';
-import { Button, buttonStyles } from '@microsoft/fast-components';
-import { Constructable, css } from '@microsoft/fast-element';
+import { fastButton, buttonStyles } from '@microsoft/fast-components';
+import { css } from '@microsoft/fast-element';
 
-const fastButton = Button.compose<ButtonOptions, Constructable<Button>>({
-	baseName: 'button',
-	template: buttonTemplate,
+export const button = fastButton({
 	styles: (ctx, def) => css`
 		${buttonStyles(ctx, def)}
 		.control {
@@ -12,5 +9,3 @@ const fastButton = Button.compose<ButtonOptions, Constructable<Button>>({
 		}
 	`,
 });
-
-export const button = fastButton();

@@ -1,10 +1,7 @@
-import { anchorTemplate, AnchorOptions } from '@microsoft/fast-foundation';
-import { Anchor, anchorStyles } from '@microsoft/fast-components';
-import { Constructable, css } from '@microsoft/fast-element';
+import { fastAnchor, anchorStyles } from '@microsoft/fast-components';
+import { css } from '@microsoft/fast-element';
 
-const fastAnchor = Anchor.compose<AnchorOptions, Constructable<Anchor>>({
-	baseName: 'anchor',
-	template: anchorTemplate,
+export const anchor = fastAnchor({
 	styles: (ctx, def) => css`
 		${anchorStyles(ctx, def)}
 		.control {
@@ -12,5 +9,3 @@ const fastAnchor = Anchor.compose<AnchorOptions, Constructable<Anchor>>({
 		}
 	`,
 });
-
-export const anchor = fastAnchor();
