@@ -15,6 +15,7 @@ import type { PuzzlehuntAppOptions } from '../app.js';
 import { createRequestLimits } from '../request-limits.js';
 import { asyncHandler, methodNotAllowed } from '../middleware.js';
 import { noopHuntTelemetry } from '../telemetry.js';
+import { createDeltaReader } from '../deltaReads.js';
 import { createObserveChangesHandler } from './changes.js';
 import {
 	createSubmitCommandHandler,
@@ -106,6 +107,7 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 	) {
 		res.json(await options.store.readActive(req.params.guildId));
 	};
+	const readDelta = createDeltaReader(options.store);
 	const readHunt: RequestHandler = async function readHunt(req, res) {
 		const scope: HuntScope = {
 			guildId: snowflake(req.params.guildId),
@@ -114,10 +116,7 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 		const read = async () =>
 			req.query.since === undefined
 				? options.store.read(scope)
-				: options.store.readUpdates(
-						scope,
-						decodeHuntRevision(req.query.since)
-				  );
+				: readDelta(scope, decodeHuntRevision(req.query.since));
 		res.json(await telemetry.phase('hunt.read', read));
 	};
 	const listHunts: RequestHandler = async function listHunts(req, res) {
