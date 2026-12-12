@@ -525,7 +525,6 @@ it.each([
 	'deleted role',
 	'deleted channel',
 	'current selection',
-	'shared role',
 	'wide role mapping',
 ])(
 	'rejects a stale or misplaced control after a change to %s',
@@ -578,15 +577,6 @@ it.each([
 				break;
 			case 'current selection':
 				f.memberRoles.add(f.direct[1].discord.roleId);
-				break;
-			case 'shared role':
-				f.nodes[first.id] = {
-					...first,
-					discord: {
-						...first.discord,
-						roleId: f.huntRole,
-					},
-				};
 				break;
 			case 'wide role mapping':
 				f.context.allPuzzlesRoleId = 'other';

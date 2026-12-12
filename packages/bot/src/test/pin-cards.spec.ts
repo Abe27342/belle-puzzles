@@ -102,8 +102,16 @@ it('renders a puzzle handoff with its workspace, ancestor names, source links an
 	);
 	const target = `${huntId}:${puzzle.id}`;
 	expect(pin.controls).toMatchObject([
-		{ type: ComponentType.Button, custom_id: `puzzleStatus:${target}` },
-		{ type: ComponentType.Button, custom_id: `puzzleSolve:${target}` },
+		{
+			type: ComponentType.Button,
+			label: 'Update status',
+			custom_id: `puzzleStatus:${target}`,
+		},
+		{
+			type: ComponentType.Button,
+			label: 'Solve',
+			custom_id: `puzzleSolve:${target}`,
+		},
 	]);
 });
 

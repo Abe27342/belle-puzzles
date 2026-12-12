@@ -202,12 +202,12 @@ export function generatePuzzleCard(
 				type: ComponentType.ActionRow,
 				components: [
 					button(
-						'Update status…',
+						'Update status',
 						`${puzzleStatusAction}:${target}`,
 						ButtonStyle.Secondary
 					),
 					button(
-						'Solve…',
+						'Solve',
 						`${puzzleSolveAction}:${target}`,
 						ButtonStyle.Primary
 					),

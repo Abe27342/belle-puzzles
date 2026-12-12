@@ -300,6 +300,9 @@ async function updatePicker(
 	else await privateNotice(interaction, stale);
 }
 
+// Discord allows 25 options per select, so the form's two puzzle selects fit
+// 50 channels. Rounds with more selectable puzzle channels use these buttons
+// and the select menu to page through the choices in a private message.
 export const pickerButton = {
 	kind: 'button',
 	name: 'picker',

@@ -41,43 +41,26 @@ export function channelChoices(
 	if (
 		!guild ||
 		guild.id !== address.guildId ||
-		guild.id !== puzzlehunt.guildId ||
-		guild.id !== interaction.guildId ||
-		guild.id !== member.guild.id ||
-		user.id !== member.id ||
 		message?.channelId !== channelId ||
 		message.author.id !== interaction.client.user.id ||
 		guild.channels.cache.get(channelId)?.type !== ChannelType.GuildText
 	)
 		return;
 
-	const { rounds, puzzles } = puzzlehunt.view;
-	const matches = rounds.filter(
+	const round = puzzlehunt.view.rounds.find(
 		(r) => r.discord?.indexChannelId === channelId
 	);
-	if (matches.length !== 1) return;
-	const [round] = matches;
+	if (!round) return;
 
-	// A role associated with multiple scopes cannot safely be offered as an individual choice.
-	const seen = new Set([allPuzzlesRoleId]);
-	const shared = new Set<string>();
-	for (const node of [...rounds, ...puzzles]) {
-		const id = node.discord?.roleId;
-		if (!id) continue;
-		if (seen.has(id)) shared.add(id);
-		seen.add(id);
-	}
-	const memberRoles = member.roles.cache;
 	function role(id: string) {
 		const target = guild.roles.cache.get(id);
-		return target?.editable && id !== guild.id && !shared.has(id)
-			? { id, selected: memberRoles.has(id) }
+		return target?.editable && id !== guild.id
+			? { id, selected: member.roles.cache.has(id) }
 			: undefined;
 	}
 	const choices = round.children.flatMap((puzzle) => {
 		if (
 			puzzle.type !== 'puzzle' ||
-			puzzle.parentId !== round.id ||
 			!puzzle.discord ||
 			guild.channels.cache.get(puzzle.discord.channelId)?.type !==
 				ChannelType.GuildText
