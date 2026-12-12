@@ -262,8 +262,8 @@ export class PuzzlehuntModel implements IPuzzlehuntModel {
 		});
 	}
 
-	move(node: DocumentNode, parent: PuzzlehuntRound): void {
-		this.dispatch({ type: 'move', nodeId: node.id, parentId: parent.id });
+	move(node: DocumentNode, parent: PuzzlehuntRound | undefined): void {
+		this.dispatch({ type: 'move', nodeId: node.id, parentId: parent?.id });
 	}
 
 	solve(id: string, answer: string): DocumentPuzzle {

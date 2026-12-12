@@ -1,3 +1,4 @@
+import { getPuzzleCapacityError } from '@belle-puzzles/puzzlehunt-model';
 import {
 	CacheType,
 	ChatInputCommandInteraction,
@@ -53,6 +54,12 @@ export const addPuzzle: Command = {
 			await interaction.editReply(
 				'Either run this command from a puzzle channel (to create a sibling puzzle) or specify the parent_round argument.'
 			);
+			return;
+		}
+
+		const capacityError = getPuzzleCapacityError(parentRound, 1);
+		if (capacityError) {
+			await interaction.editReply(capacityError);
 			return;
 		}
 

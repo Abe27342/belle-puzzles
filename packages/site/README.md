@@ -83,6 +83,12 @@ status. If the service rejects an edit, the change is undone and the reason is
 shown. If the save can't be confirmed, the change stays visible: use **Retry save**
 to retry the original command rather than submitting the edit again.
 
+Use **Manage round** or **Manage puzzle** → **Change parent** to move an item.
+Choose a destination by its round path, or **Top level** for a nested round.
+The website rejects puzzle adds (including batches) and moves that would leave
+more than 45 puzzles directly in the destination round. Nested puzzles do not
+count toward that limit, and it does not restrict adding or moving rounds.
+
 Pending edits block in-app navigation/logout and warn before closing or reloading
 the tab. **Keep the hunt open** to retry an uncertain save. The retry is kept
 only in the open model; it does not survive a reload, logout, or switch to

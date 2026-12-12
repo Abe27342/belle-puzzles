@@ -96,7 +96,8 @@ export interface IPuzzlehunt {
 	delete(node: DocumentNode): void;
 	changeName(node: DocumentNode, name: string): void;
 	changeUrl(node: DocumentNode, url: string): void;
-	move(node: DocumentNode, parent: PuzzlehuntRound): void;
+	/** Use undefined to move a round to the top level; puzzles always need a parent. */
+	move(node: DocumentNode, parent: PuzzlehuntRound | undefined): void;
 	solve(id: string, answer: string): DocumentPuzzle;
 	unsolve(id: string): DocumentPuzzle;
 	updateStatus(puzzle: DocumentPuzzle, status: string): void;

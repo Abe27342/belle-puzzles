@@ -966,6 +966,136 @@ describe('Backend loading and lifecycle', () => {
 	});
 });
 
+describe('Changing parents and checking round capacity', () => {
+	const node = (n: number, type: 'puzzle' | 'round', name: string, parentId?: string) =>
+		({ id: id(n), type, name, url: `https://hunt.test/${n}`, parentId });
+	const fillers = (count: number, parentId: string) => Array.from(
+		{ length: count }, (_, i) => node(100 + i, 'puzzle', `Filler ${i}`, parentId)
+	);
+
+	async function start(...nodes: ReturnType<typeof node>[]) {
+		const service = backend();
+		service.commit({ commandId: id(90), command: { type: 'add', nodes } });
+		showSite(store);
+		await screen.findByText('HTTP Hunt');
+		await waitFor(() => expect(service.streams()).toHaveLength(1));
+		return service;
+	}
+
+	function manage(name: string, type: 'round' | 'puzzle', action: string) {
+		fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }));
+		fireEvent.click(screen.getByRole('menuitem', { name: `Manage ${type}…` }));
+		fireEvent.click(screen.getByRole('menuitem', { name: action }));
+	}
+
+	function chooseParent(value: string) {
+		fireEvent.change(screen.getByRole('combobox', { name: 'Destination round' }), {
+			target: { value },
+		});
+	}
+
+	function fillRow(index: number, name: string) {
+		fireEvent.change(screen.getAllByPlaceholderText('name')[index], { target: { value: name } });
+		fireEvent.change(screen.getAllByPlaceholderText('url')[index], { target: { value: 'https://hunt.test/new' } });
+	}
+
+	it('checks the whole add batch against the live parent and allows exactly 45 direct puzzles', async () => {
+		const service = await start(...fillers(42, rootId), node(4, 'round', 'Nested', rootId),
+			node(5, 'puzzle', 'Nested puzzle', id(4)));
+		manage('Puzzle', 'puzzle', 'Add a sibling puzzle');
+		fireEvent.click(screen.getByRole('button', { name: '+' }));
+		fillRow(0, 'First');
+		fillRow(1, 'Second');
+		// 43 direct puzzles at open, 44 at submit.
+		service.commit({ commandId: id(91), command: { type: 'add', nodes: [node(6, 'puzzle', 'Remote', rootId)] } });
+		await act(async () => service.notify());
+		await screen.findByText('Remote');
+		fireEvent.click(screen.getByRole('button', { name: 'Add puzzles' }));
+		const alert = within(screen.getByRole('dialog')).getByRole('alert');
+		expect(alert.tagName).toBe('P');
+		expect(alert).toHaveTextContent('45');
+		expect(service.commands).toHaveLength(0);
+		fireEvent.click(screen.getAllByRole('button', { name: '-' })[1]);
+		fireEvent.click(screen.getByRole('button', { name: 'Add puzzle' }));
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		expect(service.commands[0].command).toMatchObject({
+			type: 'add', nodes: [{ type: 'puzzle', name: 'First', parentId: rootId }],
+		});
+	});
+
+	it('moves a puzzle by path and id, rejecting a live count of 45 but accepting 44', async () => {
+		const target = id(6);
+		const service = await start(node(4, 'round', 'Twin', rootId), node(5, 'round', 'Other'),
+			node(6, 'round', 'Twin', id(5)), ...fillers(44, target));
+		manage('Puzzle', 'puzzle', 'Change parent');
+		const dialog = within(screen.getByRole('dialog', { name: 'Change parent' }));
+		expect(dialog.queryByRole('option', { name: 'Root' })).toBeNull();
+		expect(dialog.queryByRole('option', { name: 'Top level' })).toBeNull();
+		expect(dialog.getByRole('option', { name: 'Root / Twin' })).toHaveValue(id(4));
+		expect(dialog.getByRole('option', { name: 'Other / Twin' })).toHaveValue(target);
+		chooseParent(target);
+		service.commit({ commandId: id(91), command: { type: 'add', nodes: [node(7, 'puzzle', 'Remote', target)] } });
+		await act(async () => service.notify());
+		await screen.findByText('Remote');
+		const move = dialog.getByRole('button', { name: 'Move' });
+		fireEvent.click(move);
+		expect(dialog.getByRole('alert')).toHaveTextContent('45');
+		expect(dialog.getByRole('alert').tagName).toBe('P');
+		expect(service.commands).toHaveLength(0);
+		service.commit({ commandId: id(92), command: { type: 'delete', nodeId: id(7) } });
+		await act(async () => service.notify());
+		await waitFor(() => expect(screen.queryByText('Remote')).toBeNull());
+		fireEvent.click(move);
+		expect(screen.queryByRole('dialog')).toBeNull();
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		expect(service.commands[0].command).toEqual({ type: 'move', nodeId: puzzleId, parentId: target });
+	});
+
+	it('invalidates a selected round that becomes a descendant and offers Top level only to nested rounds', async () => {
+		const service = await start(node(4, 'round', 'Branch', rootId),
+			node(5, 'round', 'Leaf', id(4)), node(6, 'round', 'Other'));
+		manage('Branch', 'round', 'Change parent');
+		const select = screen.getByRole('combobox', { name: 'Destination round' });
+		expect(within(select).getAllByRole('option').map(o => o.textContent)).toEqual([
+			'Select a destination', 'Top level', 'Other',
+		]);
+		const topLevel = within(select).getByRole<HTMLOptionElement>('option', { name: 'Top level' }).value;
+		chooseParent(id(6));
+		service.commit({ commandId: id(91), command: { type: 'move', nodeId: id(6), parentId: id(5) } });
+		await act(async () => service.notify());
+		await waitFor(() => expect(within(select).queryByRole('option', { name: 'Other' })).toBeNull());
+		expect(select).toHaveValue('');
+		expect(screen.getByRole('alert')).toHaveTextContent('no longer available');
+		const move = screen.getByRole('button', { name: 'Move' });
+		expect(move).toBeDisabled();
+		expect(service.commands).toHaveLength(0);
+		chooseParent(topLevel);
+		fireEvent.click(move);
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		expect(service.commands[0].command).toEqual({ type: 'move', nodeId: id(4) });
+		await waitFor(() => expect(screen.queryByText('Saving changes...')).toBeNull());
+		manage('Branch', 'round', 'Change parent');
+		expect(screen.queryByRole('option', { name: 'Top level' })).toBeNull();
+	});
+
+	it('allows both adding and moving a round into a round with 45 direct puzzles', async () => {
+		const service = await start(node(4, 'round', 'Other'), ...fillers(44, rootId));
+		manage('Root', 'round', 'Add a round');
+		fillRow(0, 'New round');
+		fireEvent.click(screen.getByRole('button', { name: 'Add round' }));
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		expect(service.commands[0].command).toMatchObject({
+			type: 'add', nodes: [{ type: 'round', name: 'New round', parentId: rootId }],
+		});
+		await waitFor(() => expect(screen.queryByText('Saving changes...')).toBeNull());
+		manage('Other', 'round', 'Change parent');
+		chooseParent(rootId);
+		fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+		await waitFor(() => expect(service.commands).toHaveLength(2));
+		expect(service.commands[1].command).toEqual({ type: 'move', nodeId: id(4), parentId: rootId });
+	});
+});
+
 describe('Live website and settlement', () => {
 	it('keeps the active filter as live changes arrive, without stealing focus from an editor', async () => {
 		const service = backend();

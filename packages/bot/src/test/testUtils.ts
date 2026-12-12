@@ -186,3 +186,10 @@ export function expectParentChild(parent: Round, child: DocumentNode) {
 	expect(parent.children.map((child) => child.id)).toContain(child.id);
 	expect(child.parentId).toEqual(parent.id);
 }
+
+export function puzzleInputs(count: number) {
+	return Array.from({ length: count }, (_, i) => ({
+		name: `Filler ${i + 1}`,
+		url: 'mock-url',
+	}));
+}

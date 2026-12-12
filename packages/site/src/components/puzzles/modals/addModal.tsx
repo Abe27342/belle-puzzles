@@ -1,12 +1,18 @@
 import * as React from 'react';
 import { v4 as uuid } from 'uuid';
 import { Card, TextField, Button, Dialog } from '../../../fast';
-import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
-import type { EditDialogActions } from './singleInputModal';
+import {
+	getPuzzleCapacityError,
+	type IPuzzlehunt,
+	type Puzzle,
+	type Round,
+} from '@belle-puzzles/puzzlehunt-model';
+import type { EditDialogActions, InputResult } from './singleInputModal';
 
 export interface AddModalProps extends EditDialogActions {
 	puzzleObj: Round | Puzzle;
 	puzzlehunt: IPuzzlehunt;
+	rounds: readonly Round[];
 	createType: 'puzzle' | 'round';
 }
 
@@ -19,16 +25,17 @@ type PuzzleFormData = {
 export const AddModal: React.FC<AddModalProps> = ({
 	puzzleObj,
 	puzzlehunt,
+	rounds,
 	createType,
 	close,
 	canSubmit,
 	submitEdit,
 }) => {
-	const [parent] = React.useState(() =>
-		puzzleObj.type === 'round'
-			? puzzleObj
-			: puzzlehunt.getRound(puzzleObj.parentId)
+	// A sibling moving elsewhere must not silently retarget an open add form.
+	const [parentId] = React.useState(
+		puzzleObj.type === 'round' ? puzzleObj.id : puzzleObj.parentId
 	);
+	const parent = rounds.find((round) => round.id === parentId);
 
 	const [puzzleData, setPuzzleData] = React.useState<PuzzleFormData[]>([
 		{ key: uuid() },
@@ -39,9 +46,34 @@ export const AddModal: React.FC<AddModalProps> = ({
 	);
 	React.useEffect(() => {
 		if (errorText) {
-			setTimeout(() => setErrorText(undefined), 5000);
+			const timer = setTimeout(() => setErrorText(undefined), 5000);
+			return () => clearTimeout(timer);
 		}
 	}, [errorText]);
+
+	function add(): InputResult | void {
+		const rows: { name: string; url: string }[] = [];
+		for (const { name, url } of puzzleData) {
+			if (!name || !url) {
+				return {
+					type: 'error',
+					displayMessage: 'All fields must be filled.',
+				};
+			}
+			rows.push({ name, url });
+		}
+		const currentParent = puzzlehunt.getRound(parentId);
+		if (createType === 'puzzle') {
+			const displayMessage = getPuzzleCapacityError(
+				currentParent,
+				rows.length
+			);
+			if (displayMessage) return { type: 'error', displayMessage };
+			puzzlehunt.addPuzzles(rows, currentParent);
+		} else {
+			puzzlehunt.addRounds(rows, currentParent);
+		}
+	}
 
 	return (
 		<Dialog modal className="modal">
@@ -51,10 +83,13 @@ export const AddModal: React.FC<AddModalProps> = ({
 				onClick={(event) => event.stopPropagation()}
 			>
 				<h1>Add a {createType === 'puzzle' ? 'Puzzle' : 'Round'}</h1>
-				<p>
-					Fill out the following information to add one or more
-					puzzles to "{parent.name}".
-				</p>
+				{parent ? (
+					<p>
+						Add one or more {createType}s to "{parent.name}".
+					</p>
+				) : (
+					<p role="alert">This destination round no longer exists.</p>
+				)}
 				<div
 					style={{
 						display: 'grid',
@@ -63,7 +98,9 @@ export const AddModal: React.FC<AddModalProps> = ({
 						gridTemplateColumns: '200px 200px 200px 1fr',
 					}}
 				>
-					<b style={{ gridColumn: 1 }}>Puzzle Name</b>
+					<b style={{ gridColumn: 1 }}>
+						{createType === 'puzzle' ? 'Puzzle' : 'Round'} Name
+					</b>
 					<b style={{ gridColumn: 2 }}>Url</b>
 					{...puzzleData.map(({ key, name, url }, index) => {
 						const errorStyles = {
@@ -175,40 +212,16 @@ export const AddModal: React.FC<AddModalProps> = ({
 							gridColumn: 3,
 							gridRow: Math.max(5, puzzleData.length + 3),
 						}}
-						onClick={() => {
-							const validatedData: {
-								name: string;
-								url: string;
-							}[] = [];
-							for (const { name, url } of puzzleData) {
-								if (!name || !url) {
-									setErrorText('All fields must be filled.');
-									return;
-								}
-								validatedData.push({ name, url });
-							}
-
-							setErrorText(
-								submitEdit(() => {
-									if (createType === 'puzzle') {
-										puzzlehunt.addPuzzles(
-											validatedData,
-											parent
-										);
-									} else {
-										puzzlehunt.addRounds(
-											validatedData,
-											parent
-										);
-									}
-								})
-							);
-						}}
-						disabled={!canSubmit}
+						onClick={() => setErrorText(submitEdit(add))}
+						disabled={!canSubmit || !parent}
 					>
 						Add {`${createType}${puzzleData.length > 1 ? 's' : ''}`}
 					</Button>
-					{errorText && <p style={{ gridColumn: 3 }}>{errorText}</p>}
+					{errorText && (
+						<p role="alert" style={{ gridColumn: 3 }}>
+							{errorText}
+						</p>
+					)}
 				</div>
 			</Card>
 		</Dialog>
