@@ -12,6 +12,10 @@ import type {
 	IPuzzlehunt,
 	Round,
 } from '@belle-puzzles/puzzlehunt-model';
+import {
+	puzzleSolveAction,
+	puzzleStatusAction,
+} from './puzzle-form-actions.js';
 
 /** Wire components, usable as both a Discord message create and edit payload. */
 export interface PinContent {
@@ -198,12 +202,12 @@ export function generatePuzzleCard(
 				components: [
 					button(
 						'Update status…',
-						`puzzleStatus:${target}`,
+						`${puzzleStatusAction}:${target}`,
 						ButtonStyle.Secondary
 					),
 					button(
 						'Solve…',
-						`puzzleSolve:${target}`,
+						`${puzzleSolveAction}:${target}`,
 						ButtonStyle.Primary
 					),
 				],

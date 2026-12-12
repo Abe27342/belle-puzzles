@@ -12,8 +12,13 @@ import {
 	savePuzzleStatus,
 } from '../commands/puzzle-write.js';
 import type { Registration } from '../interaction-registrations.js';
+import {
+	puzzleSolveAction,
+	puzzleStatusAction,
+} from '../utils/puzzle-form-actions.js';
 
-type Action = 'puzzleStatus' | 'puzzleSolve';
+type Action = typeof puzzleStatusAction | typeof puzzleSolveAction;
+const submitActionName = (action: Action) => `${action}Submit`;
 const stale =
 	'This puzzle card is out of date or in the wrong channel. Open the current puzzle card and try again.';
 
@@ -31,7 +36,7 @@ function openForm(action: Action) {
 				});
 				return;
 			}
-			const solve = action === 'puzzleSolve';
+			const solve = action === puzzleSolveAction;
 			const input = new TextInputBuilder()
 				.setCustomId(solve ? 'answer' : 'status')
 				.setStyle(
@@ -47,7 +52,9 @@ function openForm(action: Action) {
 				);
 			await interaction.showModal(
 				new ModalBuilder()
-					.setCustomId(`${action}Submit:${huntId}:${puzzleId}`)
+					.setCustomId(
+						`${submitActionName(action)}:${huntId}:${puzzleId}`
+					)
 					.setTitle(solve ? 'Solve puzzle' : 'Update puzzle status')
 					.addLabelComponents(label)
 			);
@@ -58,7 +65,7 @@ function openForm(action: Action) {
 function submitForm(action: Action) {
 	return {
 		kind: 'modalSubmit',
-		name: `${action}Submit`,
+		name: submitActionName(action),
 		argCount: 2,
 		async runWithHunt(
 			{ address, puzzlehunt },
@@ -66,6 +73,8 @@ function submitForm(action: Action) {
 			[huntId, puzzleId]
 		) {
 			const puzzle = puzzleForChannel(puzzlehunt, interaction.channelId);
+			// A Discord server can host multiple hunts over time. An old pin or
+			// open form must never write to the server's next active hunt.
 			if (
 				address.guildId !== interaction.guildId ||
 				address.huntId !== huntId ||
@@ -76,7 +85,7 @@ function submitForm(action: Action) {
 				return;
 			}
 			const result =
-				action === 'puzzleSolve'
+				action === puzzleSolveAction
 					? await savePuzzleAnswer(
 							puzzlehunt,
 							puzzle,
@@ -92,7 +101,7 @@ function submitForm(action: Action) {
 	} satisfies Registration;
 }
 
-export const puzzleStatus = openForm('puzzleStatus');
-export const puzzleSolve = openForm('puzzleSolve');
-export const puzzleStatusSubmit = submitForm('puzzleStatus');
-export const puzzleSolveSubmit = submitForm('puzzleSolve');
+export const puzzleStatus = openForm(puzzleStatusAction);
+export const puzzleSolve = openForm(puzzleSolveAction);
+export const puzzleStatusSubmit = submitForm(puzzleStatusAction);
+export const puzzleSolveSubmit = submitForm(puzzleSolveAction);
