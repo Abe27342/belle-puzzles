@@ -79,7 +79,7 @@ export function createBelleBotApi(
 ): express.Express {
 	const app = express();
 	const discovery = new GuildDiscovery((id) =>
-		client.isGuildAllowed(id) ? client.guilds.cache.get(id)?.name : undefined
+		client.isGuildAllowed(id) ? client.guilds.cache.get(id) : undefined
 	);
 	app.use(
 		cors({

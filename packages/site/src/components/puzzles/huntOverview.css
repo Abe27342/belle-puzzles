@@ -31,6 +31,9 @@
 }
 
 .hunt-overview-heading a {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
 	color: var(--accent-foreground-rest);
 	text-underline-offset: 0.15em;
 }
@@ -288,7 +291,9 @@ a.hunt-tree-name {
 	border-radius: var(--site-control-radius);
 	box-shadow: var(--site-popup-shadow);
 	position: fixed;
+	box-sizing: border-box;
 	width: max-content;
+	min-width: min(16rem, 100vw);
 	max-height: 100dvh;
 	max-width: 100vw;
 	overflow: auto;
@@ -303,7 +308,9 @@ a.hunt-tree-name {
 }
 
 .hunt-row-menu [role='menuitem'] {
-	display: block;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
 	box-sizing: border-box;
 	width: 100%;
 	border: none;
@@ -326,8 +333,27 @@ a.hunt-tree-name {
 	background: var(--site-popup-hover);
 }
 
-.hunt-row-menu hr {
-	border-color: var(--site-divider);
+.hunt-menu-section {
+	padding: var(--space-1) var(--space-4);
+	font-size: var(--type-ramp-minus-1-font-size);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+}
+
+.hunt-row-menu > .hunt-menu-section {
+	padding: var(--space-2) calc(var(--space-4) + var(--space-1)) 0;
+}
+
+.hunt-menu-section[role='separator'] {
+	border-block-start: 1px solid var(--site-divider);
+	margin-block-start: var(--space-1);
+	padding-block-start: var(--space-2);
+}
+
+:is(.hunt-row-menu, .hunt-overview-heading) .hunt-icon {
+	flex: none;
+	inline-size: 1.125rem;
+	block-size: 1.125rem;
 }
 
 :is(.hunt-overview, .puzzle-workspace) .modal {

@@ -100,17 +100,24 @@ it('keeps the sheet mounted while showing and dismissing its controls', async ()
 	await user.click(more);
 	const items = screen.getAllByRole('menuitem');
 	expect(items.map((item) => item.textContent)).toEqual([
-		'Open original puzzle',
-		'Open in Google Sheets',
-		'Open Discord channel',
+		'Puzzle page',
+		'Google sheet',
+		'Discord channel',
 		'Solve',
 	]);
-	expect(screen.getByRole('separator').nextElementSibling).toBe(items[3]);
+	expect(screen.getByText('Open...')).toBeVisible();
+	expect(
+		screen.getByRole('separator', { name: 'Actions' }).nextElementSibling
+	).toBe(items[3]);
 	expect(items.slice(0, 3).map((item) => item.getAttribute('href'))).toEqual([
 		'https://hunt.example/a',
 		sheet.replace('/edit', ''),
 		'discord://discord.com/channels/team/chat',
 	]);
+	expect(items[0]).toHaveFocus();
+	await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+	expect(items[3]).toHaveFocus();
+	await user.keyboard('{Home}');
 	expect(items[0]).toHaveFocus();
 	await user.keyboard('{Escape}');
 	expect(more).toHaveFocus();
@@ -149,8 +156,8 @@ it('keeps an unlinked title readable and shows unavailable destinations in the m
 	);
 	for (const name of [
 		'No HTTPS puzzle link',
-		'Spreadsheet pending',
-		'Discord pending',
+		'Google sheet (pending)',
+		'Discord channel (pending)',
 	]) {
 		expect(screen.getByRole('menuitem', { name })).toHaveAttribute(
 			'aria-disabled',

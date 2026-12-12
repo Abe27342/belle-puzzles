@@ -175,8 +175,8 @@ it('shows only the name, status and actions trigger, targeting the same node in 
 		'href',
 		`/hunt/${guildId}/puzzle/${cipher.id}`
 	);
-	expect(screen.queryByText('Spreadsheet pending')).toBeNull();
-	expect(screen.queryByText('Open Discord channel')).toBeNull();
+	expect(screen.queryByText('Google sheet (pending)')).toBeNull();
+	expect(screen.queryByText('Discord channel')).toBeNull();
 	const rootItem = document.getElementById(`round-obj-${alpha.id}`);
 	const nestedItem = document.getElementById(`round-obj-${inner.id}`);
 	fireEvent.click(screen.getByText('Alpha'));

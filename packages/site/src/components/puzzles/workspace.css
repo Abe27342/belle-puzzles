@@ -135,7 +135,7 @@ a.workspace-identity {
 	pointer-events: auto;
 	background: var(--site-popup);
 	border: 1px solid var(--site-divider);
-	border-radius: 0 0 var(--site-control-radius) var(--site-control-radius);
+	border-radius: var(--site-control-radius);
 }
 
 .workspace-overlay summary {
@@ -149,7 +149,6 @@ a.workspace-identity {
 	width: fit-content;
 	min-height: var(--space-6);
 	padding-inline: var(--space-3);
-	border-block-start: 0;
 	font-weight: 600;
 	cursor: grab;
 	touch-action: none;

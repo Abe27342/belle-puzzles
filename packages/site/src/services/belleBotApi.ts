@@ -20,6 +20,12 @@ import {
 
 export type PuzzlehuntContext = PuzzlehuntDescriptor;
 
+export interface MutualGuild {
+	id: string;
+	name: string;
+	icon?: string | null;
+}
+
 const fetchBot = fetchBaseQuery({
 	baseUrl: readHuntEndpoints(import.meta.env, window.location).botBaseUrl,
 	// The URLs are shared by all accounts; cache responses only in the per-user query cache.
@@ -52,7 +58,7 @@ export const belleBotApi = createApi({
 	endpoints: (builder) => ({
 		// The account ID partitions the UI cache; only the bearer token identifies the caller to the bot.
 		getMutualGuilds: builder.query<
-			{ mutualGuilds: { id: string; name: string }[] },
+			{ mutualGuilds: MutualGuild[] },
 			string
 		>({
 			query: (userId) => ({

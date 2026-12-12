@@ -2,6 +2,7 @@ import * as React from 'react';
 import type { Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
 import { Menu } from '../../fast';
 import { httpsUrl } from './httpsUrl';
+import { HuntIcon, type HuntIconName } from './huntIcon';
 
 export interface RowMenuAnchor {
 	trigger: HTMLElement;
@@ -12,11 +13,13 @@ export interface RowMenuAnchor {
 export function HuntRowMenu({
 	anchor,
 	label,
+	firstSection,
 	children,
 	onLeave,
 }: {
 	anchor: RowMenuAnchor;
 	label: string;
+	firstSection?: string;
 	children: React.ReactNode;
 	onLeave(): void;
 }) {
@@ -66,18 +69,38 @@ export function HuntRowMenu({
 					onLeave();
 			}}
 		>
+			{/* FAST's initial keyboard index is its first child, so keep the leading caption outside the menu. */}
+			{firstSection && (
+				<div className="hunt-menu-section">{firstSection}</div>
+			)}
 			<Menu aria-label={label}>{children}</Menu>
 		</div>
 	);
 }
 
-/** Native links and buttons handle activation; FAST handles arrow-key navigation. */
+/** Keep menu items direct children so FAST can move focus past the section labels. */
+export function MenuSection({ children }: { children: string }) {
+	return (
+		<div
+			className="hunt-menu-section"
+			role="separator"
+			aria-label={children}
+		>
+			{children}
+		</div>
+	);
+}
+
 export function MenuButton({
 	children,
+	icon,
+	label,
 	disabled = false,
 	onClick,
 }: {
 	children: React.ReactNode;
+	icon: HuntIconName;
+	label?: string;
 	disabled?: boolean;
 	onClick?(): void;
 }) {
@@ -86,9 +109,11 @@ export function MenuButton({
 			type="button"
 			role="menuitem"
 			tabIndex={-1}
+			aria-label={label}
 			aria-disabled={disabled || undefined}
 			onClick={disabled ? undefined : onClick}
 		>
+			<HuntIcon name={icon} />
 			{children}
 		</button>
 	);
@@ -96,10 +121,12 @@ export function MenuButton({
 
 function Destination({
 	href,
+	icon,
 	children,
 	close,
 }: {
 	href: string;
+	icon: HuntIconName;
 	children: string;
 	close(): void;
 }) {
@@ -111,6 +138,7 @@ function Destination({
 			rel="noreferrer"
 			onClick={close}
 		>
+			<HuntIcon name={icon} />
 			{children}
 		</a>
 	);
@@ -133,35 +161,42 @@ function RowDestinations({
 	return (
 		<>
 			{url ? (
-				<Destination
-					href={url}
-					close={close}
-				>{`Open original ${node.type}`}</Destination>
+				<Destination href={url} icon={node.type} close={close}>
+					{node.type === 'round' ? 'Round page' : 'Puzzle page'}
+				</Destination>
 			) : (
-				<MenuButton disabled>No HTTPS {node.type} link</MenuButton>
+				<MenuButton icon={node.type} disabled>
+					No HTTPS {node.type} link
+				</MenuButton>
 			)}
 			{node.type === 'puzzle' &&
 				(node.sheetId ? (
 					<Destination
+						icon="sheets"
 						href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(
 							node.sheetId
 						)}`}
 						close={close}
 					>
-						Open in Google Sheets
+						Google sheet
 					</Destination>
 				) : (
-					<MenuButton disabled>Spreadsheet pending</MenuButton>
+					<MenuButton icon="sheets" disabled>
+						Google sheet (pending)
+					</MenuButton>
 				))}
 			{channel ? (
 				<Destination
+					icon="discord"
 					href={`discord://discord.com/channels/${guildId}/${channel}`}
 					close={close}
 				>
-					Open Discord channel
+					Discord channel
 				</Destination>
 			) : (
-				<MenuButton disabled>Discord pending</MenuButton>
+				<MenuButton icon="discord" disabled>
+					Discord channel (pending)
+				</MenuButton>
 			)}
 		</>
 	);
@@ -185,21 +220,18 @@ export function RowActions({
 	return (
 		<>
 			<RowDestinations node={node} guildId={guildId} close={close} />
+			{(node.type === 'puzzle' || manage) && (
+				<MenuSection>Actions</MenuSection>
+			)}
 			{node.type === 'puzzle' && (
-				<>
-					<hr />
-					<MenuButton disabled={!canEdit} onClick={solve}>
-						Solve
-					</MenuButton>
-				</>
+				<MenuButton icon="solve" disabled={!canEdit} onClick={solve}>
+					Solve
+				</MenuButton>
 			)}
 			{manage && (
-				<>
-					<hr />
-					<MenuButton disabled={!canEdit} onClick={manage}>
-						Manage {node.type}&hellip;
-					</MenuButton>
-				</>
+				<MenuButton icon="manage" disabled={!canEdit} onClick={manage}>
+					Manage {node.type}&hellip;
+				</MenuButton>
 			)}
 		</>
 	);

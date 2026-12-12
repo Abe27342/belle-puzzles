@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { LruCache } from '@belle-puzzles/puzzlehunt-model/lruCache';
+import type { Guild } from 'discord.js';
 
 interface GuildDiscoveryOptions {
 	/** Maximum entries in each of the identity and membership caches. Defaults to 1,000. */
@@ -54,7 +55,7 @@ function discordId(value: unknown): string {
 
 /**
  * Lists the guilds a user shares with Belle for the website's server picker.
- * Each lookup uses the names and availability of the guilds Belle currently serves.
+ * Each lookup uses the current display metadata of the guilds Belle serves.
  *
  * @remarks
  * Reuse one instance across requests to avoid calling Discord on each visit.
@@ -67,7 +68,9 @@ export class GuildDiscovery {
 	private readonly lifetimeMs: number;
 
 	constructor(
-		private readonly getServedGuildName: (id: string) => string | undefined,
+		private readonly getServedGuild: (
+			id: string
+		) => Pick<Guild, 'name' | 'icon'> | undefined,
 		{ capacity = 1000, lifetimeMs = 60 * 60 * 1000 }: GuildDiscoveryOptions = {}
 	) {
 		if (!Number.isFinite(lifetimeMs) || lifetimeMs < 0)
@@ -78,7 +81,7 @@ export class GuildDiscovery {
 	}
 
 	/**
-	 * Returns the IDs and names of the user's guilds that Belle serves.
+	 * Returns only the ID, name and public CDN icon hash of each shared guild.
 	 * @param userToken - The user's Discord OAuth bearer token, so Belle can
 	 * identify the caller (`identify` scope) and read their memberships
 	 * (`guilds` scope) without trusting a client-supplied user ID or guild list.
@@ -86,8 +89,10 @@ export class GuildDiscovery {
 	async getMutualGuilds(userToken: string) {
 		const ids = await this.getUserGuildIds(userToken);
 		return ids.flatMap((id) => {
-			const name = this.getServedGuildName(id);
-			return name === undefined ? [] : [{ id, name }];
+			const guild = this.getServedGuild(id);
+			return guild?.name
+				? [{ id, name: guild.name, icon: guild.icon ?? null }]
+				: [];
 		});
 	}
 

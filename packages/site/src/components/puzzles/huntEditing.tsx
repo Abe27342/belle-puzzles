@@ -9,6 +9,7 @@ import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import {
 	HuntRowMenu,
 	MenuButton,
+	MenuSection,
 	RowActions,
 	type RowMenuAnchor,
 } from './huntRowMenu';
@@ -135,6 +136,13 @@ export function useHuntEditing(
 		<HuntRowMenu
 			key={editor.kind}
 			anchor={editor.anchor}
+			firstSection={
+				editor.kind === 'actions'
+					? 'Open...'
+					: editor.anchor.point
+					? 'Add...'
+					: undefined
+			}
 			label={`${editor.kind === 'manage' ? 'Manage' : 'Actions for'} ${
 				node.name
 			}`}
@@ -156,6 +164,7 @@ export function useHuntEditing(
 				<>
 					{!editor.anchor.point && (
 						<MenuButton
+							icon="back"
 							onClick={() =>
 								setEditor({ ...editor, kind: 'actions' })
 							}
@@ -163,6 +172,7 @@ export function useHuntEditing(
 							Back
 						</MenuButton>
 					)}
+					{!editor.anchor.point && <MenuSection>Add...</MenuSection>}
 					<EditMenuItems node={node} choose={choose} />
 				</>
 			)}
@@ -202,31 +212,45 @@ function EditMenuItems({
 	const open = (action: EditAction) => () => choose(action);
 	return (
 		<>
-			<MenuButton onClick={open('addPuzzle')}>
-				{node.type === 'round'
-					? 'Add a puzzle'
-					: 'Add a sibling puzzle'}
+			<MenuButton
+				icon="puzzle"
+				label={node.type === 'round' ? 'Add a puzzle' : 'Add a sibling puzzle'}
+				onClick={open('addPuzzle')}
+			>
+				{node.type === 'round' ? 'Puzzle' : 'Sibling puzzle'}
 			</MenuButton>
 			{node.type === 'round' && (
-				<MenuButton onClick={open('addRound')}>Add a round</MenuButton>
+				<MenuButton icon="round" label="Add a round" onClick={open('addRound')}>
+					Round
+				</MenuButton>
 			)}
-			<MenuButton onClick={open('editName')}>Change name</MenuButton>
-			<MenuButton onClick={open('changeParent')}>
-				Change parent
+			<MenuSection>Change...</MenuSection>
+			<MenuButton icon="rename" label="Change name" onClick={open('editName')}>
+				Name
 			</MenuButton>
-			<MenuButton onClick={open('editUrl')}>Change URL</MenuButton>
+			<MenuButton icon="parent" label="Change parent" onClick={open('changeParent')}>
+				Parent
+			</MenuButton>
+			<MenuButton icon="link" label="Change URL" onClick={open('editUrl')}>
+				URL
+			</MenuButton>
 			{node.type === 'puzzle' && (
-				<MenuButton onClick={open('editSheetId')}>
-					Change sheet ID
+				<MenuButton icon="sheets" label="Change sheet ID" onClick={open('editSheetId')}>
+					Sheet ID
 				</MenuButton>
 			)}
 			{(node.type === 'puzzle' || !node.children.length) && (
-				<MenuButton onClick={open('delete')}>
-					Delete this {node.type}
-				</MenuButton>
-			)}
-			{node.type === 'puzzle' && (
-				<MenuButton onClick={open('solve')}>Solve</MenuButton>
+				<>
+					<MenuSection>Actions</MenuSection>
+					{node.type === 'puzzle' && (
+						<MenuButton icon="solve" onClick={open('solve')}>
+							Solve
+						</MenuButton>
+					)}
+					<MenuButton icon="delete" onClick={open('delete')}>
+						Delete this {node.type}
+					</MenuButton>
+				</>
 			)}
 		</>
 	);

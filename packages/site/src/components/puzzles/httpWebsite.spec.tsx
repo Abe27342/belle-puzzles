@@ -339,7 +339,7 @@ function openPage(store: AppStore, path: string) {
 
 function edit(menu: string, placeholder?: string, value?: string) {
 	fireEvent.contextMenu(document.getElementById(`puzzle-obj-${puzzleId}`));
-	fireEvent.click(screen.getByText(menu));
+	fireEvent.click(screen.getByRole('menuitem', { name: menu }));
 	if (placeholder)
 		fireEvent.change(screen.getByPlaceholderText(placeholder), {
 			target: { value },
@@ -387,6 +387,43 @@ describe('Local website configuration and metadata', () => {
 		fireEvent.click(option);
 		await screen.findByText('Puzzle');
 		expect(window.location.pathname).toBe(`/hunt/${guildId}`);
+	});
+
+	it('shows decorative guild icons, falls back on failure, and tries a changed icon on refresh', async () => {
+		const service = backend();
+		const guildList = (icon: string) =>
+			json({
+				mutualGuilds: [
+					{ id: guildId, name: 'Autumn', icon },
+					{ id: secondUserId, name: 'Winter', icon: null },
+				],
+			});
+		service.mutualGuilds.mockResolvedValueOnce(guildList('autumn-icon'));
+		openPage(store, '/servers');
+		const autumn = await screen.findByRole('link', { name: 'Autumn' });
+		const icon = within(autumn).getByAltText('');
+		const cdn = `https://cdn.discordapp.com/icons/${guildId}`;
+		expect(icon).toHaveAttribute('src', `${cdn}/autumn-icon.png?size=64`);
+		expect(icon).toHaveAttribute('crossorigin', 'anonymous');
+
+		const winter = screen.getByRole('link', { name: 'Winter' });
+		expect(within(winter).queryByAltText('')).not.toBeInTheDocument();
+		expect(within(winter).getByText('W')).toBeVisible();
+		fireEvent.error(icon);
+		expect(within(autumn).queryByAltText('')).not.toBeInTheDocument();
+		expect(within(autumn).getByText('A')).toBeVisible();
+		expect(autumn).toHaveAccessibleName('Autumn');
+		expect(service.fetch).toHaveBeenCalledTimes(1);
+
+		service.mutualGuilds.mockResolvedValueOnce(guildList('new-icon'));
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Refresh server list' })
+		);
+		expect(await within(autumn).findByAltText('')).toHaveAttribute(
+			'src',
+			`${cdn}/new-icon.png?size=64`
+		);
+		expect(service.fetch).toHaveBeenCalledTimes(2);
 	});
 
 	it('hides the previous account’s server list while loading the next one', async () => {
@@ -1308,7 +1345,10 @@ describe('Live website and settlement', () => {
 		const match = await screen.findByText('Hidden Cipher');
 		expect(screen.getByText('Root')).toBeInTheDocument();
 		fireEvent.contextMenu(match.closest('.hunt-tree-row'));
-		fireEvent.click(screen.getByText('Change name'));
+		expect(screen.getByText('Ctrl+K / Cmd+K')).toBeVisible();
+		expect(filter).not.toHaveAttribute('aria-keyshortcuts');
+		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(true);
+		fireEvent.click(screen.getByRole('menuitem', { name: 'Change name' }));
 		const editor = screen.getByPlaceholderText('new puzzle name');
 		editor.focus();
 		fireEvent.keyDown(editor, { key: 'k', ctrlKey: true });
@@ -1467,10 +1507,10 @@ describe('Live website and settlement', () => {
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		expect(service.metadata).not.toHaveBeenCalled();
-		expect(screen.queryByText('Discord pending')).not.toBeInTheDocument();
+		expect(screen.queryByText('Discord channel (pending)')).not.toBeInTheDocument();
 		fireEvent.click(screen.getByRole('button', { name: 'Actions for Puzzle' }));
-		expect(screen.getByText('Discord pending')).toBeInTheDocument();
-		expect(screen.getByText('Spreadsheet pending')).toBeInTheDocument();
+		expect(screen.getByText('Discord channel (pending)')).toBeInTheDocument();
+		expect(screen.getByText('Google sheet (pending)')).toBeInTheDocument();
 		expect(document.querySelector('a[href*="undefined"]')).toBeNull();
 	});
 
@@ -1524,9 +1564,9 @@ describe('Live website and settlement', () => {
 				1234
 			).document,
 		};
-		expect(screen.getByText('Spreadsheet pending')).toBeInTheDocument();
+		expect(screen.getByText('Google sheet (pending)')).toBeInTheDocument();
 		await act(async () => service.notify());
-		expect(await screen.findByText('Open in Google Sheets')).toHaveProperty(
+		expect(await screen.findByText('Google sheet')).toHaveProperty(
 			'href',
 			'https://docs.google.com/spreadsheets/d/new-sheet'
 		);
@@ -1588,8 +1628,9 @@ describe('Live website and settlement', () => {
 		const title = screen.getByRole('link', { name: 'Puzzle' });
 		expect(fireEvent.contextMenu(title)).toBe(false);
 		expect(screen.queryByText('Back')).not.toBeInTheDocument();
-		expect(screen.queryByText('Add a round')).not.toBeInTheDocument();
-		fireEvent.click(screen.getByText('Change name'));
+		expect(screen.getByText('Add...')).toBeVisible();
+		expect(screen.queryByRole('menuitem', { name: 'Add a round' })).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole('menuitem', { name: 'Change name' }));
 		expect(
 			screen.getByText('Enter a new name for "Puzzle"')
 		).toBeInTheDocument();
@@ -1647,19 +1688,22 @@ describe('Live website and settlement', () => {
 		showSite(store);
 		const trigger = await screen.findByRole('button', { name: 'Actions for Puzzle' });
 		fireEvent.click(trigger);
-		const original = screen.getByRole('menuitem', { name: 'Open original puzzle' });
+		const original = screen.getByRole('menuitem', { name: 'Puzzle page' });
+		expect(screen.getByText('Open...')).toBeVisible();
 		expect(original).toHaveAttribute('href', 'https://hunt.test/puzzle');
 		expect(original).toHaveFocus();
 		expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-			'Open original puzzle', 'Spreadsheet pending', 'Discord pending', 'Solve', 'Manage puzzle…',
+			'Puzzle page', 'Google sheet (pending)', 'Discord channel (pending)', 'Solve', 'Manage puzzle…',
 		]);
-		const divider = screen.getByText('Solve').nextElementSibling;
-		expect(screen.getAllByRole('separator')).toContain(divider);
-		expect(divider?.nextElementSibling).toBe(screen.getByText('Manage puzzle…'));
+		expect(screen.getByRole('separator', { name: 'Actions' }).nextElementSibling).toBe(screen.getByText('Solve'));
 		fireEvent.click(screen.getByText('Manage puzzle…'));
-		expect(screen.getByText('Change name')).toBeInTheDocument();
+		expect(screen.getByRole('separator', { name: 'Add...' }).nextElementSibling).toBe(screen.getByText('Sibling puzzle'));
+		expect(screen.getByRole('separator', { name: 'Change...' }).nextElementSibling).toBe(screen.getByText('Name'));
+		expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+			'Back', 'Sibling puzzle', 'Name', 'Parent', 'URL', 'Sheet ID', 'Solve', 'Delete this puzzle',
+		]);
 		fireEvent.click(screen.getByText('Back'));
-		expect(screen.queryByText('Change name')).not.toBeInTheDocument();
+		expect(screen.queryByRole('menuitem', { name: 'Change name' })).not.toBeInTheDocument();
 		fireEvent.click(screen.getByText('Solve'));
 		expect(screen.getByText('Solve "Puzzle"')).toBeInTheDocument();
 		fireEvent.change(screen.getByPlaceholderText('Answer'), { target: { value: 'BINGO' } });
@@ -1669,8 +1713,11 @@ describe('Live website and settlement', () => {
 		expect(trigger).toHaveFocus();
 
 		fireEvent.click(screen.getByRole('button', { name: 'Actions for Root' }));
-		expect(screen.getByText('Open original round')).toBeInTheDocument();
+		expect(screen.getByRole('menuitem', { name: 'Round page' })).toBeInTheDocument();
 		expect(screen.queryByText('Solve')).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole('menuitem', { name: 'Manage round…' }));
+		expect(screen.getByRole('menuitem', { name: 'Add a puzzle' })).toHaveTextContent('Puzzle');
+		expect(screen.getByRole('menuitem', { name: 'Add a round' })).toHaveTextContent('Round');
 	});
 
 	it.each([
