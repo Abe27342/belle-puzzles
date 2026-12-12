@@ -1,20 +1,10 @@
 import {
-	DesignToken,
 	treeItemTemplate,
 	TreeItem,
 	TreeItemOptions,
 } from '@microsoft/fast-foundation';
-import {
-	treeItemStyles,
-	baseHeightMultiplier,
-	density,
-	designUnit,
-	neutralFillStealthHover,
-} from '@microsoft/fast-components';
+import { accentForegroundRest, treeItemStyles } from '@microsoft/fast-components';
 import { Constructable, css } from '@microsoft/fast-element';
-
-const treeItemPadding = DesignToken.create<string>('tree-item-padding');
-treeItemPadding.withDefault('5px');
 
 const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 	{
@@ -22,30 +12,26 @@ const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 		template: treeItemTemplate,
 		styles: (ctx, def) => css`
 			${treeItemStyles(ctx, def)}
-			.positioning-region {
-				padding: ${treeItemPadding} 0 0 0;
-				height: calc(
-					(
-							(var(--base-height-multiplier) + var(--density)) *
-								var(--design-unit) + 1
-						) * 1px + 2 * ${treeItemPadding}
-				);
-			}
-
+			/* The host also contains expanded children. Center the marker on its row instead. */
 			:host([selected])::after {
-				top: calc(
-					(${baseHeightMultiplier} + ${density}) * ${designUnit} / 4 *
-						1px + 2 * ${treeItemPadding}
-				);
+				content: none;
 			}
-
-			:host(:not([disabled])) .positioning-region:hover {
-				background: ${neutralFillStealthHover};
-				border-radius: 5px;
+			:host([selected]) > .positioning-region::after {
+				content: '';
+				position: absolute;
+				inset-inline-start: 2px;
+				inset-block: 0;
+				margin-block: auto;
+				width: 3px;
+				height: 1.125rem;
+				border-radius: 2px;
+				background: ${accentForegroundRest};
+				pointer-events: none;
 			}
-
-			:host([selected]) .positioning-region {
-				border-radius: 5px;
+			@media (forced-colors: active) {
+				:host([selected]) > .positioning-region::after {
+					background: HighlightText;
+				}
 			}
 		`,
 		expandCollapseGlyph: `

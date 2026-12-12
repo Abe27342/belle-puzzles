@@ -8,8 +8,26 @@
 	background-color: var(--subtle-page-surface);
 }
 
-[data-theme='light'] .hunt-overview .hunt-tree {
+/* FAST sets the resting fill on each item, not just the enclosing tree. */
+.hunt-overview .hunt-tree fast-tree-item {
 	--neutral-fill-stealth-rest: transparent;
+}
+
+.hunt-tree,
+.hunt-view-switch,
+.hunt-row-menu {
+	--hunt-corner-radius: calc(var(--control-corner-radius, 5) * 1px);
+}
+
+.hunt-overview > .hunt-tree,
+.hunt-row-menu {
+	background: color-mix(
+		in srgb,
+		var(--subtle-page-surface) 90%,
+		var(--neutral-foreground-rest, CanvasText)
+	);
+	border: 1px solid var(--neutral-stroke-divider-rest, GrayText);
+	border-radius: var(--hunt-corner-radius);
 }
 
 .hunt-overview-heading,
@@ -75,7 +93,9 @@
 }
 
 .hunt-overview > .hunt-tree {
+	box-sizing: border-box;
 	margin-block-start: 0;
+	padding: var(--space-1);
 }
 
 .hunt-overview .hunt-tree :is(fast-tree-item, a, button) {
@@ -96,7 +116,8 @@
 .hunt-view-switch {
 	display: inline-flex;
 	border: 1px solid var(--neutral-stroke-rest);
-	border-radius: calc(var(--control-corner-radius) * 1px);
+	border-radius: var(--hunt-corner-radius);
+	overflow: hidden;
 }
 
 .hunt-view-switch button {
@@ -119,13 +140,18 @@
 
 .hunt-view-switch button:focus-visible {
 	outline: 2px solid var(--focus-stroke-outer);
-	outline-offset: 2px;
+	outline-offset: -3px;
 }
 
 /* FAST tree items are normally a single fixed-height line. */
 .hunt-tree {
 	margin-block-start: var(--space-3);
 	min-width: 0;
+	--hunt-action-hover: color-mix(
+		in srgb,
+		var(--neutral-fill-hover, Canvas) 75%,
+		var(--accent-foreground-rest, CanvasText)
+	);
 }
 
 .hunt-tree fast-tree-item::part(positioning-region),
@@ -136,6 +162,7 @@
 
 .hunt-tree fast-tree-item::part(positioning-region) {
 	padding: 0;
+	border-radius: var(--hunt-corner-radius);
 }
 
 .hunt-tree fast-tree-item::part(content-region) {
@@ -143,22 +170,33 @@
 	white-space: normal;
 }
 
+.hunt-tree fast-tree-item::part(expand-collapse-button) {
+	border-radius: var(--hunt-corner-radius);
+}
+
 .hunt-tree-row {
 	font-size: var(--type-ramp-base-font-size, 1rem);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	align-self: stretch;
 	gap: var(--space-1) var(--space-3);
 	min-width: 0;
 	flex: 1;
-	padding: var(--space-1);
+	padding-inline: var(--space-1);
 	border-inline-start: var(--space-1) solid transparent;
+	border-radius: var(--hunt-corner-radius);
 }
 
 .hunt-tree-name {
 	flex: 0 1 18rem;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	min-width: 0;
 	font-weight: 600;
 	overflow-wrap: anywhere;
+	border-radius: var(--hunt-corner-radius);
 }
 
 .hunt-tree-row[data-search-active] {
@@ -195,11 +233,14 @@ a.hunt-tree-name {
 .hunt-row-more {
 	margin-inline-start: auto;
 	padding: var(--space-2) var(--space-3);
-	border-radius: calc(var(--control-corner-radius) * 1px);
+	border-radius: var(--hunt-corner-radius);
 }
 
-.hunt-row-more:is(:hover, [aria-expanded='true']) {
-	background: var(--neutral-fill-hover);
+@media (forced-colors: none) {
+	.hunt-row-more:is(:hover, :focus-visible, [aria-expanded='true']),
+	.hunt-tree fast-tree-item::part(expand-collapse-button):hover {
+		background: var(--hunt-action-hover);
+	}
 }
 
 .hunt-row-menu {
@@ -209,9 +250,13 @@ a.hunt-tree-name {
 	max-width: 100vw;
 	overflow: auto;
 	z-index: 6;
-	background: var(--fill-color, Canvas);
-	border: 1px solid var(--neutral-stroke-divider-rest, GrayText);
-	border-radius: calc(var(--control-corner-radius, 4) * 1px);
+}
+
+.hunt-row-menu fast-menu {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	padding: var(--space-1);
 }
 
 .hunt-row-menu [role='menuitem'] {
@@ -219,6 +264,7 @@ a.hunt-tree-name {
 	box-sizing: border-box;
 	width: 100%;
 	border: none;
+	border-radius: var(--hunt-corner-radius);
 	background: transparent;
 	font: inherit;
 	text-align: start;
