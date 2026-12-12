@@ -13,7 +13,11 @@ import {
 	InMemorySpanExporter,
 	SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { createHuntTelemetry, type HuntTelemetry } from '../telemetry.js';
+import {
+	createHuntTelemetry,
+	noopHuntTelemetry,
+	type HuntTelemetry,
+} from '../telemetry.js';
 import {
 	HuntCommandError,
 	snowflake,
@@ -134,6 +138,115 @@ async function fixture(mountPath?: string, telemetry?: HuntTelemetry) {
 		controller,
 	};
 }
+
+function hold() {
+	let release!: () => void;
+	const pending = new Promise<void>((resolve) => (release = resolve));
+	cleanups.push(release);
+	return { pending, release };
+}
+
+describe('In-flight HTTP delta reads', () => {
+	it('shares one in-flight delta only after each caller passes authorization', async () => {
+		const telemetry = {
+			...noopHuntTelemetry,
+			request: vi.fn(noopHuntTelemetry.request),
+		};
+		const phase = vi.spyOn(telemetry, 'phase');
+		const f = await fixture(undefined, telemetry);
+		const gate = hold();
+		f.store.readUpdates.mockImplementation(async () => {
+			await gate.pending;
+			return { type: 'snapshot', snapshot };
+		});
+		const url = `${f.url}?since=1`;
+		const first = fetch(url, {
+			headers: { Authorization: 'Bearer alice' },
+			signal: f.controller.signal,
+		});
+		await vi.waitFor(() =>
+			expect(f.store.readUpdates).toHaveBeenCalledOnce()
+		);
+		const second = fetch(`${f.url}?since=%31`, {
+			headers: { Authorization: 'Bearer bob' },
+		});
+		await vi.waitFor(() =>
+			expect(
+				phase.mock.calls.filter(([name]) => name === 'hunt.read')
+			).toHaveLength(2)
+		);
+		f.authorize.mockRejectedValueOnce(
+			new HuntCommandError('forbidden', 'Not a member.')
+		);
+		expect((await fetch(url)).status).toBe(403);
+		expect(f.authorize.mock.calls).toEqual([
+			['Bearer alice', 'guild'],
+			['Bearer bob', 'guild'],
+			[undefined, 'guild'],
+		]);
+		expect(telemetry.request).toHaveBeenCalledTimes(3);
+		f.controller.abort();
+		await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+		gate.release();
+		expect(await (await second).json()).toEqual({
+			type: 'snapshot',
+			snapshot,
+		});
+		expect(f.store.readUpdates).toHaveBeenCalledExactlyOnceWith(
+			{ guildId: 'guild', huntId },
+			1
+		);
+	});
+
+	it('reads command readback independently and refreshes the same GET cursor after settlement', async () => {
+		const f = await fixture();
+		const gate = hold();
+		let current = snapshot;
+		f.store.submit.mockImplementation(async (_scope, { commandId }) => {
+			current = { ...current, revision: 2 };
+			return {
+				snapshot: current,
+				receipt: { commandId, committedRevision: 2 },
+				replayed: false,
+			};
+		});
+		f.store.readUpdates
+			.mockImplementationOnce(async () => {
+				await gate.pending;
+				return { type: 'snapshot', snapshot };
+			})
+			.mockImplementation(async () => ({
+				type: 'snapshot',
+				snapshot: current,
+			}));
+		const before = fetch(`${f.url}?since=1`);
+		await vi.waitFor(() =>
+			expect(f.store.readUpdates).toHaveBeenCalledOnce()
+		);
+		const command = fetch(`${f.url}/commands?since=1`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				commandId: '00000000-0000-4000-8000-000000000002',
+				command: { type: 'add', nodes: [] },
+			}),
+		});
+		await vi.waitFor(() =>
+			expect(f.store.readUpdates).toHaveBeenCalledTimes(2)
+		);
+		expect(await (await command).json()).toMatchObject({
+			update: { snapshot: { revision: 2 } },
+		});
+		gate.release();
+		expect(await (await before).json()).toMatchObject({
+			snapshot: { revision: 1 },
+		});
+		expect(await (await fetch(`${f.url}?since=1`)).json()).toMatchObject({
+			snapshot: { revision: 2 },
+		});
+		expect(f.store.readUpdates).toHaveBeenCalledTimes(3);
+	});
+});
 
 describe('Scoped SSE and synchronization routes (injected store)', () => {
 	it('separates request, commit, readback and acquire timings without exporting request data or SSE lifetimes', async () => {

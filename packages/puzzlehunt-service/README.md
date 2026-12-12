@@ -148,6 +148,11 @@ until the token expires or is revoked.
 | `POST /guilds/:guildId/hunts/:huntId/commands?since=R` | `{ receipt, replayed, update: HuntStateUpdate }`; unchanged command body.            |
 | `GET /guilds/:guildId/hunts/:huntId/changes`           | Authorized SSE revision hints, including a current baseline on every connection.     |
 
+After authorization, concurrent HTTP delta reads with the same
+guild ID, hunt ID, and decoded `since` revision share one in-flight read. Each
+host's LRU tracks up to 256 such keys and retains no completed results. Snapshot
+reads and command readbacks stay independent.
+
 Commands require `application/json`, have a 1 MiB request limit, and reject
 unknown properties and integration-only commands. Responses are uncached.
 Creation and active-selection requests use the same content type, size limit,
