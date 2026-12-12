@@ -36,7 +36,7 @@ importers:
         specifier: ^4.3.4
         version: 4.4.3
       discord.js:
-        specifier: ^14.8.0
+        specifier: ^14.25.1
         version: 14.25.1
       dotenv:
         specifier: ^16.0.2

@@ -1,5 +1,12 @@
 import { describe, it, beforeAll, expect, vi } from 'vitest';
-import { ChannelType, OverwriteType, PermissionsBitField } from 'discord.js';
+import {
+	ChannelType,
+	ComponentType,
+	MessageFlags,
+	OverwriteType,
+	PermissionsBitField,
+	Routes,
+} from 'discord.js';
 import type { IServerState, PermissionOverwriteData } from './mockDiscord.js';
 import { usePostgresBotHunts } from './postgresBotHunt.js';
 import {
@@ -10,18 +17,32 @@ import { BELLE_USER_ID } from '../utils/index.js';
 import { calculateChangeWork } from '../sync/viewChangeHandler.js';
 import {
 	provisionDiscordResources,
+	resyncHunt,
 	type DiscordProvisioningOptions,
 } from '../sync/sync.js';
 vi.mock('../integrations/google.js');
+
+function pinnedCard(server: IServerState, channelId: string) {
+	const pins = server.messages
+		.get(channelId)
+		.filter((message) => message.pinned);
+	expect(pins).toHaveLength(1);
+	expect(pins[0].flags & MessageFlags.IsComponentsV2).toBeTruthy();
+	return JSON.stringify(pins[0].components);
+}
 
 describe('Resource provisioning', () => {
 	const createHunt = usePostgresBotHunts();
 
 	async function createContext() {
-		const { discord, documents, reconcile, getContext } = await createHunt();
+		const { discord, documents, reconcile, getContext } =
+			await createHunt();
 		const guild = discord.getGuild();
 		const context = await getContext();
-		const puzzlehunt = await PuzzlehuntModel.load(documents, context.address);
+		const puzzlehunt = await PuzzlehuntModel.load(
+			documents,
+			context.address
+		);
 		return {
 			context: { ...context, puzzlehunt },
 			guild,
@@ -56,7 +77,15 @@ describe('Resource provisioning', () => {
 		);
 
 		expect(new Set(work.channelsToSync.map((node) => node.id))).toEqual(
-			new Set([moved.id, first.id, second.id, third.id, incoming.id, nested.id])
+			new Set([
+				moved.id,
+				first.id,
+				second.id,
+				third.id,
+				incoming.id,
+				nested.id,
+				descendant.id,
+			])
 		);
 		expect(new Set(work.rolesToSync.map((node) => node.id))).toEqual(
 			new Set([moved.id, nested.id, descendant.id, incoming.id])
@@ -208,7 +237,9 @@ describe('Resource provisioning', () => {
 		const create = vi.spyOn(guild.channels, 'create');
 		try {
 			await sync();
-			const { channelId, roleId } = puzzlehunt.getRound(second.id).discord;
+			const { channelId, roleId } = puzzlehunt.getRound(
+				second.id
+			).discord;
 			expect(create).toHaveBeenCalledExactlyOnceWith(
 				expect.objectContaining({
 					parent: channelId,
@@ -241,29 +272,24 @@ describe('Resource provisioning', () => {
 
 		const currentRound = puzzlehunt.getRound(round.id);
 		const currentPuzzle = puzzlehunt.getPuzzle(puzzle.id);
-		const currentRoot = puzzlehunt.getRound(root.id);
 		expect(
 			serverState.findChannelBy('id', currentRound.discord.channelId).name
 		).toBe('current-round');
-		const roundEmbed = serverState.messages.get(
+		const roundCard = pinnedCard(
+			serverState,
 			currentRound.discord.indexChannelId
-		)[0].embeds[0];
-		expect(roundEmbed.description).toContain('**Current puzzle**');
-		expect(roundEmbed.description).toContain('**New puzzle**');
-		expect(roundEmbed.description).not.toContain('Event puzzle');
-		expect(roundEmbed.fields).toContainEqual({
-			name: 'Parent Round',
-			value: channelRef(currentRoot.discord.indexChannelId),
-		});
-		const puzzleEmbed = serverState.messages.get(
+		);
+		expect(roundCard).toContain('Current puzzle');
+		expect(roundCard).toContain('New puzzle');
+		expect(roundCard).not.toContain('Event puzzle');
+		const puzzleCard = pinnedCard(
+			serverState,
 			currentPuzzle.discord.channelId
-		)[0].embeds[0];
-		expect(puzzleEmbed.title).toBe('Current puzzle');
-		expect(puzzleEmbed.fields).toContainEqual({
-			name: 'Status',
-			value: 'Working',
-			inline: true,
-		});
+		);
+		expect(puzzleCard).toContain('Current puzzle');
+		expect(puzzleCard).toContain('Current round');
+		expect(puzzleCard).toContain('Current root');
+		expect(puzzleCard).toContain('Working');
 	});
 
 	it('updates both parent indexes and permissions for equal-count exchanges', async () => {
@@ -300,27 +326,31 @@ describe('Resource provisioning', () => {
 				.permission_overwrites.map((overwrite) => overwrite.id);
 			expect(permissionRoles).toContain(parent.discord.roleId);
 			expect(permissionRoles).not.toContain(oldParent.discord.roleId);
-			const parentEmbed = serverState.messages.get(
-				parent.discord.indexChannelId
-			)[0].embeds[0];
-			expect(parentEmbed.description).toContain(`**${puzzle.name}**`);
-			const oldParentEmbed = serverState.messages.get(
-				oldParent.discord.indexChannelId
-			)[0].embeds[0];
-			expect(oldParentEmbed.description).not.toContain(
-				`**${puzzle.name}**`
-			);
+			expect(
+				pinnedCard(serverState, parent.discord.indexChannelId)
+			).toContain(puzzle.name);
+			expect(
+				pinnedCard(serverState, oldParent.discord.indexChannelId)
+			).not.toContain(puzzle.name);
 		}
 	});
 
-	it('updates moved rounds and all descendant permissions using current ancestry', async () => {
-		const { context, serverState, sync } = await createContext();
+	it('updates descendant permissions and pins after a round move without renaming the puzzle channel', async () => {
+		const { context, serverState, guild, sync } = await createContext();
 		const { puzzlehunt } = context;
 		const root = puzzlehunt.addRound('Root', '');
 		const destination = puzzlehunt.addRound('Destination', '');
 		const moved = puzzlehunt.addRound('Moved', '', root);
-		const puzzle = puzzlehunt.addPuzzle('Puzzle', '', moved);
+		const puzzle = puzzlehunt.addPuzzle('Hidden Cipher', '', moved);
 		await sync();
+		const channelId = puzzlehunt.getPuzzle(puzzle.id).discord.channelId;
+		expect(serverState.findChannelBy('id', channelId).name).toBe(
+			'hidden-cipher'
+		);
+		expect(pinnedCard(serverState, channelId)).toContain('Root');
+
+		const patch = vi.spyOn(guild.client.rest, 'patch');
+		patch.mockClear();
 		puzzlehunt.move(moved, destination);
 		await sync();
 
@@ -336,17 +366,65 @@ describe('Resource provisioning', () => {
 			);
 			expect(permissionRoles).not.toContain(currentRoot.discord.roleId);
 		}
-		expect(
-			serverState.messages.get(currentMoved.discord.indexChannelId)[0]
-				.embeds[0].fields
-		).toContainEqual({
-			name: 'Parent Round',
-			value: channelRef(currentDestination.discord.indexChannelId),
+		const puzzlePin = pinnedCard(serverState, channelId);
+		expect(puzzlePin).toContain('Destination');
+		expect(puzzlePin).not.toContain('Root');
+		expect(patch).not.toHaveBeenCalledWith(
+			Routes.channel(channelId),
+			expect.objectContaining({
+				body: expect.objectContaining({ name: expect.any(String) }),
+			})
+		);
+	});
+
+	it('upgrades a classic pin in place and leaves an equivalent V2 card alone', async () => {
+		const { context, serverState, guild, sync } = await createContext();
+		const round = context.puzzlehunt.addRound('Upgrade this pin', '');
+		await sync();
+		const channelId = context.puzzlehunt.getRound(round.id).discord
+			.indexChannelId;
+		const [pin] = serverState.messages.get(channelId);
+		Object.assign(pin, {
+			flags: 0,
+			components: [],
+			embeds: [{ title: 'List of Puzzles' }],
 		});
+		const patch = vi.spyOn(guild.client.rest, 'patch');
+		patch.mockClear();
+		await resyncHunt(context, guild, channelId);
+		expect(patch).toHaveBeenCalledWith(
+			Routes.channelMessage(channelId, pin.id),
+			expect.objectContaining({
+				body: expect.objectContaining({
+					embeds: [],
+					flags: MessageFlags.IsComponentsV2,
+				}),
+			})
+		);
+		expect(pinnedCard(serverState, channelId)).toContain(
+			'Upgrade this pin'
+		);
+		expect(pin.embeds).toEqual([]);
+		// Generated numeric IDs and explicit defaults in the API response are not edits.
+		Object.assign(pin.components[0], { id: 1, spoiler: false });
+		const container = pin.components[0];
+		if (container.type !== ComponentType.Container)
+			throw new Error('Expected card');
+		const header = container.components.find(
+			(c) => c.type === ComponentType.Section
+		);
+		if (
+			!header ||
+			!('emoji' in header.accessory) ||
+			!header.accessory.emoji
+		)
+			throw new Error('Expected a button with the Belle emoji');
+		Object.assign(header.accessory.emoji, { id: null, animated: false });
+		patch.mockClear();
+		await resyncHunt(context, guild, channelId);
+		expect(patch).not.toHaveBeenCalled();
 	});
 });
-
-const channelRef = (id: string | number): string => `<#${id}>`;
 
 describe('Sync', () => {
 	const createHunt = usePostgresBotHunts();
@@ -468,152 +546,26 @@ describe('Sync', () => {
 		);
 	});
 
-	// Assert that embeds for the above scenario are all in a reasonable state after executing
-	// all synchronization.
-	describe('updates embeds', () => {
-		function workspaceLink(name: string) {
-			const puzzle = Array.from(webPuzzlehunt.puzzles).find(
-				(p) => p.name === name
+	it('pins the handoff and directory cards after provisioning and solving', () => {
+		const card = (channelName: string) =>
+			pinnedCard(
+				serverState,
+				serverState.findChannelBy('name', channelName).id
 			);
-			return `[Open sheet in Belle](https://belle-puzzles.com/hunt/${webPuzzlehunt.guildId}/puzzle/${puzzle.id})`;
-		}
-		it('on round add', () => {
-			const round1d2Channel = serverState.findChannelBy(
-				'name',
-				'round-1d2-puzzles'
-			);
-			const messages = serverState.messages.get(round1d2Channel.id);
-			expect(messages.length).toBe(1);
-			expect(messages[0].content).toBeUndefined();
-			expect(messages[0].embeds).toMatchObject([
-				{
-					description:
-						'You may select which puzzle channels to join using the drop-down menu below.\n',
-					title: 'List of Puzzles',
-				},
-			]);
-		});
-
-		describe('on puzzle add', () => {
-			it('for the puzzle channel', () => {
-				const puzzleChannel = serverState.findChannelBy(
-					'name',
-					'puzzle-1d1d1'
-				);
-				const messages = serverState.messages.get(puzzleChannel.id);
-				expect(messages.length).toBe(1);
-				expect(messages[0].content).toBeUndefined();
-				expect(messages[0].embeds).toMatchObject([
-					{
-						title: 'puzzle 1d1d1',
-						fields: [
-							{
-								name: 'Puzzle Page',
-								value: '[Link](puzzle-1d1d1-url)',
-							},
-							{
-								name: 'Belle',
-								value: workspaceLink('puzzle 1d1d1'),
-							},
-							{
-								name: 'Spreadsheet',
-								value: '[Link](https://docs.google.com/spreadsheets/d/mock-google-sheet-id)',
-								inline: true,
-							},
-						],
-					},
-				]);
-			});
-
-			it('for the round channel', () => {
-				const round1d2Channel = serverState.findChannelBy(
-					'name',
-					'round-1d1-puzzles'
-				);
-				const messages = serverState.messages.get(round1d2Channel.id);
-				expect(messages.length).toBe(1);
-				expect(messages[0].content).toBeUndefined();
-				expect(messages[0].embeds).toMatchObject([
-					{
-						description: `You may select which puzzle channels to join using the drop-down menu below.
-
-**puzzle 1d1d1** | [Puzzle Link](puzzle-1d1d1-url) | [Spreadsheet](https://docs.google.com/spreadsheets/d/mock-google-sheet-id) | ${channelRef(
-							serverState.findChannelBy('name', 'puzzle-1d1d1').id
-						)}`,
-						title: 'List of Puzzles',
-						fields: [
-							{
-								name: 'Parent Round',
-								value: channelRef(
-									serverState.findChannelBy(
-										'name',
-										'round-1-puzzles'
-									).id
-								),
-							},
-						],
-					},
-				]);
-			});
-		});
-
-		it('on puzzle solve', () => {
-			const puzzleChannel = serverState.findChannelBy(
-				'name',
-				'solved-puzzle-1'
-			);
-			const messages = serverState.messages.get(puzzleChannel.id);
-			expect(messages.length).toBe(1);
-			expect(messages[0].content).toBeUndefined();
-			expect(messages[0].embeds).toMatchObject([
-				{
-					title: 'puzzle 1',
-					fields: [
-						{
-							name: 'Puzzle Page',
-							value: '[Link](puzzle-1-url)',
-						},
-						{ name: 'Belle', value: workspaceLink('puzzle 1') },
-						{
-							name: 'Spreadsheet',
-							value: '[Link](https://docs.google.com/spreadsheets/d/mock-google-sheet-id)',
-							inline: true,
-						},
-						{
-							name: 'Answer',
-							value: 'foo',
-							inline: true,
-						},
-					],
-				},
-			]);
-		});
-
-		it('with several puzzles in the root round', () => {
-			const round1Channel = serverState.findChannelBy(
-				'name',
-				'round-1-puzzles'
-			);
-			const messages = serverState.messages.get(round1Channel.id);
-			expect(messages.length).toBe(1);
-			expect(messages[0].content).toBeUndefined();
-			expect(messages[0].embeds).toMatchObject([
-				{
-					description: `You may select which puzzle channels to join using the drop-down menu below.
-
-**puzzle 1** | [Puzzle Link](puzzle-1-url) | [Spreadsheet](https://docs.google.com/spreadsheets/d/mock-google-sheet-id) | ${channelRef(
-						serverState.findChannelBy('name', 'solved-puzzle-1').id
-					)} | SOLVED: foo
-**puzzle 2** | [Puzzle Link](puzzle-2-url) | [Spreadsheet](https://docs.google.com/spreadsheets/d/mock-google-sheet-id) | ${channelRef(
-						serverState.findChannelBy('name', 'puzzle-2').id
-					)}
-**puzzle 3** | [Puzzle Link](puzzle-3-url) | [Spreadsheet](https://docs.google.com/spreadsheets/d/mock-google-sheet-id) | ${channelRef(
-						serverState.findChannelBy('name', 'solved-puzzle-3').id
-					)} | SOLVED: bar`,
-					title: 'List of Puzzles',
-				},
-			]);
-		});
+		expect(card('round-1d2-puzzles')).toContain('chooseChannels');
+		const unsolved = card('puzzle-1d1d1');
+		expect(unsolved).toContain('Open on belle-puzzles');
+		expect(unsolved).toContain('mock-google-sheet-id');
+		expect(unsolved).toContain('puzzleSolve:');
+		const solved = card('solved-puzzle-1');
+		expect(solved).toContain('foo');
+		expect(solved).not.toContain('puzzleSolve:');
+		const directory = card('round-1-puzzles');
+		expect(directory).toContain('puzzle 1');
+		expect(directory).toContain('puzzle 2');
+		expect(directory).toContain('puzzle 3');
+		expect(directory).toContain('foo');
+		expect(directory).not.toContain('puzzle 1d1d1');
 	});
 
 	describe('updates permissions', () => {

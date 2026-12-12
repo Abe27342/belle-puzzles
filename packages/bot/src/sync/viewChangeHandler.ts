@@ -27,12 +27,19 @@ export function calculateChangeWork({
 		}
 	};
 
-	const refreshRoles = (id: string) => {
-		if (rolesToSync.has(id)) return;
-		rolesToSync.add(id);
+	const subtree = function* (id: string): Iterable<string> {
+		yield id;
 		const node = nodes.get(id);
 		if (node?.type === 'round') {
-			for (const child of node.children) refreshRoles(child.id);
+			for (const child of node.children) {
+				yield* subtree(child.id);
+			}
+		}
+	};
+
+	const addSubtreeIds = (id: string, target: Set<string>) => {
+		for (const subId of subtree(id)) {
+			target.add(subId);
 		}
 	};
 
@@ -50,21 +57,18 @@ export function calculateChangeWork({
 				change.before.parentId !== change.after.parentId ||
 				change.before.discord?.roleId !== change.after.discord?.roleId
 			) {
-				refreshRoles(change.after.id);
+				addSubtreeIds(change.after.id, rolesToSync);
 			}
 			if (
-				change.before.discord?.indexChannelId !==
-				change.after.discord?.indexChannelId
+				change.after.type === 'round' &&
+				(change.before.name !== change.after.name ||
+					change.before.parentId !== change.after.parentId ||
+					change.before.discord?.indexChannelId !==
+						change.after.discord?.indexChannelId)
 			) {
-				// Embeds have a reference to their parent round.
-				// This ensures that reference remains valid on index channel changes
-				// (though I don't think user interaction flows ever currently cause an index channel
-				// to be recreated)
-				for (const round of after.rounds.filter(
-					(round) => round.parentId === change.after.id
-				)) {
-					channelsToSync.add(round.id);
-				}
+				// Puzzle embeds display the spine of their round heritage.
+				// Renaming or moving this round changes that path for puzzles at any depth below it.
+				addSubtreeIds(change.after.id, channelsToSync);
 			}
 		}
 	}

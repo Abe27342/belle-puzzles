@@ -491,7 +491,7 @@ describe('Durable integration worker', () => {
 		await model.flush();
 		await vi.waitFor(() => {
 			expect(embeds(puzzle)).toContain('BINGO');
-			expect(embeds(oldIndex)).toContain('SOLVED: BINGO');
+			expect(embeds(oldIndex)).toContain('-# `BINGO`');
 		});
 		expect(fetchPinned).not.toHaveBeenCalled();
 		expect(read).not.toHaveBeenCalled(); // Rendering used the committed command response.
@@ -499,12 +499,12 @@ describe('Durable integration worker', () => {
 
 		await submit({ type: 'move', nodeId: puzzleId, parentId: rootId });
 		await vi.waitFor(() => {
-			expect(embeds(oldIndex)).not.toContain('SOLVED: BINGO');
-			expect(embeds(newIndex)).toContain('SOLVED: BINGO');
+			expect(embeds(oldIndex)).not.toContain('-# `BINGO`');
+			expect(embeds(newIndex)).toContain('-# `BINGO`');
 		});
 		await submit({ type: 'delete', nodeId: puzzleId });
 		await vi.waitFor(() =>
-			expect(embeds(newIndex)).not.toContain('SOLVED: BINGO')
+			expect(embeds(newIndex)).not.toContain('-# `BINGO`')
 		);
 		expect(createSheet).toHaveBeenCalledOnce();
 		expect(errors).toEqual([]);
@@ -926,10 +926,10 @@ describe('Durable integration worker', () => {
 		await instance.reconcile();
 		// The committed notification queues a best-effort render after the job pass.
 		await vi.waitFor(() => {
-			const embeds = [...discord.serverState.messages.values()]
+			const cards = [...discord.serverState.messages.values()]
 				.flat()
-				.filter((m) => m.embeds?.length);
-			expect(embeds.filter((m) => m.pinned)).toHaveLength(2);
+				.filter((m) => m.components?.length);
+			expect(cards.filter((m) => m.pinned)).toHaveLength(2);
 			expect(
 				errors.some((e) => e.message.includes('Pin unavailable'))
 			).toBe(true);
@@ -942,7 +942,7 @@ describe('Durable integration worker', () => {
 		);
 		const unpinned = [...discord.serverState.messages.values()]
 			.flat()
-			.find((message) => message.embeds?.length && !message.pinned)!;
+			.find((message) => message.components?.length && !message.pinned)!;
 		await instance.resync(scope, discord.getGuild(), unpinned.channel_id);
 		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
 			messageCount + 1
@@ -950,11 +950,11 @@ describe('Durable integration worker', () => {
 		expect(errors.map((error) => error.message)).toEqual([
 			expect.stringContaining('Pin unavailable'),
 		]);
-		const embeds = [...discord.serverState.messages.values()]
+		const cards = [...discord.serverState.messages.values()]
 			.flat()
-			.filter((message) => message.embeds?.length);
-		expect(embeds.filter((message) => message.pinned)).toHaveLength(3);
-		expect(embeds.filter((message) => !message.pinned)).toHaveLength(1);
+			.filter((message) => message.components?.length);
+		expect(cards.filter((message) => message.pinned)).toHaveLength(3);
+		expect(cards.filter((message) => !message.pinned)).toHaveLength(1);
 		await instance.reconcile();
 		expect([...discord.serverState.messages.values()].flat()).toHaveLength(
 			messageCount + 1
