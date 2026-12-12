@@ -22,6 +22,9 @@ one hour after lookup, even if read repeatedly. The picker always uses the bot's
 current guilds, names, and allow list. A user's membership changes can take up to
 one hour to appear in the picker; hunt access is authorized separately.
 
+The server picker and hunt metadata routes use the same [IP and per-user request
+limits](../puzzlehunt-service/README.md#configuration) as the document API.
+
 `PuzzlehuntProvider` shares a live model between Discord commands and authorized
 website metadata polls. The first access opens the model
 and subscribes to the service's SSE revision stream; a warm command does not check

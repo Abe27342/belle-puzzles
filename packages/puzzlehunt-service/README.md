@@ -76,6 +76,7 @@ The example configuration listens on `http://127.0.0.1:3001`. An authenticated
 | `PORT`                       | Listen port; defaults to `3001`. `0` allows a host-assigned local port.                                                                            |
 | `PUZZLEHUNT_ALLOWED_ORIGINS` | Comma-separated browser origins. Browser requests must match an allowed origin; authentication uses explicit headers.                              |
 | `PUZZLEHUNT_USER_REQUESTS_PER_MINUTE` | Requests per verified Discord user per host; defaults to `120`. Override with a positive decimal safe integer. |
+| `PUZZLEHUNT_IP_REQUESTS_PER_MINUTE` | Requests per source IP per host; defaults to `6000`. Override with a positive decimal safe integer. |
 | `PUZZLEHUNT_SERVICE_TOKEN`   | Optional separate trusted-bot credential, at least 32 non-whitespace characters. Keep this server-side; never include it in website configuration. |
 | `DISCORD_TOKEN`              | Discord bot token, required only when trusted-service access is enabled. Used to verify the bot belongs to the requested guild.                    |
 
@@ -88,12 +89,16 @@ closes change streams before draining HTTP requests and closing the database
 connections on shutdown.
 `GET /liveness` checks that the HTTP process is responding.
 
-On standalone and combined hosts, the first user request starts a fixed 60-second
-window. All authenticated puzzlehunt routes share each user's quota across guilds
-and tokens. Opening an SSE stream counts once; heartbeats, trusted-service calls,
-and liveness do not count. Requests over quota receive HTTP 429 with `Retry-After`
-in seconds. Each host tracks up to 4,096 users per window; once full, it returns
-429 to untracked users until reset rather than evicting live quotas.
+Bot metadata (including `mutualGuilds`) and document routes use `express-rate-limit`
+with two 60-second windows: source IP before Discord calls, then verified Discord
+user ID across guilds and tokens. The combined host shares both counters across
+the APIs; separate processes have separate in-memory counters. Opening an SSE
+stream counts once. Heartbeats, liveness, and authenticated trusted-service calls
+do not count. Either limit returns HTTP 429 with `Retry-After` in seconds.
+
+The IP key uses the peer address (IPv4 or the library's default IPv6 /56);
+the hosts do not trust forwarded IP headers. Users behind one NAT or ingress
+proxy can share the IP quota; their per-user quotas remain independent.
 
 Service telemetry is documented in [src/telemetry.ts](./src/telemetry.ts).
 

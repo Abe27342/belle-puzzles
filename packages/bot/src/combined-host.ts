@@ -3,6 +3,7 @@ import {
 	readServiceConfiguration,
 	startPuzzlehuntService,
 } from '@belle-puzzles/puzzlehunt-service/host';
+import { createRequestLimits } from '@belle-puzzles/puzzlehunt-service/request-limits';
 import { createBelleBotApi } from './api.js';
 import type { BelleBotClient } from './client.js';
 import { createConfiguredBot } from './configured-bot.js';
@@ -29,7 +30,9 @@ export async function startCombinedHost() {
 	const app = express();
 	let client: BelleBotClient | undefined;
 	let stopping = false;
+	const requestLimits = createRequestLimits(config);
 	const service = await startPuzzlehuntService(config, {
+		requestLimits,
 		app,
 		path: hostedServicePath,
 		beforeClose: async () => {
@@ -43,7 +46,14 @@ export async function startCombinedHost() {
 		app.use((_req, res, next) =>
 			ready && !stopping ? next() : res.sendStatus(503)
 		);
-		app.use(createBelleBotApi(client, undefined, config.allowedOrigins));
+		app.use(
+			createBelleBotApi(
+				client,
+				undefined,
+				config.allowedOrigins,
+				requestLimits
+			)
+		);
 		await client.postgresStartup;
 		ready = true;
 		return service;

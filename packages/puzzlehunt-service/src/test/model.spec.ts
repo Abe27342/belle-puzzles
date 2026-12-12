@@ -14,6 +14,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/testing/model-contract';
 import { startLocalPostgres } from '@belle-puzzles/puzzlehunt-model/testing/postgres';
 import { createPuzzlehuntApp } from '../app.js';
+import { createRequestLimits } from '../request-limits.js';
 import { PostgresHuntChangeFeed } from '../changes.js';
 
 const guildId = snowflake('contract-guild');
@@ -33,7 +34,7 @@ beforeAll(async () => {
 		store: database.store,
 		changes,
 		// All contract cases use the same test user and loopback service.
-		userRequestsPerMinute: 10_000,
+		requestLimits: createRequestLimits({ userRequestsPerMinute: 10_000 }),
 		async authorize(authorization, requestedGuildId) {
 			if (authorization !== `Bearer ${token}`) {
 				throw new HuntCommandError(

@@ -25,6 +25,7 @@ import type {
 import { createPuzzlehuntApp, type HuntAuthorizer } from '../app.js';
 import { createDiscordHuntAuthorizer, DiscordRateLimitError } from '../auth.js';
 import { HuntChangesUnavailableError } from '../changes.js';
+import { createRequestLimits } from '../request-limits.js';
 import type { HuntChangeFeed } from '../changes.js';
 
 const huntId = '00000000-0000-4000-8000-000000000001';
@@ -59,7 +60,8 @@ afterEach(async () => {
 async function fixture(
 	mountPath?: string,
 	telemetry?: HuntTelemetry,
-	userRequestsPerMinute?: number
+	userRequestsPerMinute?: number,
+	ipRequestsPerMinute?: number
 ) {
 	const listeners = new Set<{
 		revision: (value: number) => void;
@@ -107,7 +109,10 @@ async function fixture(
 		authorize,
 		onError,
 		telemetry,
-		userRequestsPerMinute,
+		requestLimits: createRequestLimits({
+			userRequestsPerMinute,
+			ipRequestsPerMinute,
+		}),
 		allowedOrigins: ['https://allowed.test'],
 	});
 	const host =
@@ -193,19 +198,29 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 		);
 	});
 
-	it('returns the remaining window in whole seconds and restores quota on expiry', async () => {
+	it("returns Retry-After in whole seconds until each user's own window expires", async () => {
 		const f = await fixture(undefined, undefined, 1);
+		f.authorize.mockImplementation(async (token) => ({
+			kind: 'user',
+			userId: token === 'Bearer bob' ? '2' : '1',
+		}));
+		const read = (user: string) =>
+			fetch(f.url, { headers: { Authorization: `Bearer ${user}` } });
 		const start = Date.now();
 		const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
 		try {
-			expect((await fetch(f.url)).status).toBe(200);
+			expect((await read('alice')).status).toBe(200);
 			clock.mockReturnValue(start + 58_500);
-			const limited = await fetch(f.url);
+			expect((await read('bob')).status).toBe(200);
+			const limited = await read('alice');
 			expect(limited.status).toBe(429);
 			expect(limited.headers.get('Retry-After')).toBe('2');
 			clock.mockReturnValue(start + 60_000);
-			expect((await fetch(f.url)).status).toBe(200);
-			expect(f.store.read).toHaveBeenCalledTimes(2);
+			expect((await read('alice')).status).toBe(200);
+			const stillLimited = await read('bob');
+			expect(stillLimited.status).toBe(429);
+			expect(stillLimited.headers.get('Retry-After')).toBe('59');
+			expect(f.store.read).toHaveBeenCalledTimes(3);
 		} finally {
 			clock.mockRestore();
 		}
