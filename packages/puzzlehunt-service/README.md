@@ -107,7 +107,8 @@ Document requests use one of two explicit authorization schemes:
 
 -   `Authorization: Bearer <token>` carries a person's Discord OAuth access token,
     which must be issued for Belle's configured application and have the existing `guilds` scope.
-    Any current guild member may read, create, select, and edit that guild's hunts.
+    Any current guild member may read, create, select, and edit that guild's hunts. Guild membership
+    is checked with Discord on each request, including pagination where necessary.
 -   `Authorization: Service <token>` carries the optional trusted-bot credential,
     separate from the Discord bot token.
     The service verifies this credential locally; it does not ask Discord which guilds
@@ -115,13 +116,11 @@ Document requests use one of two explicit authorization schemes:
     exclusively on the trusted server and derive the guild from trusted bot context.
     The standalone document service does not need `DISCORD_TOKEN`; the bot still does.
 
-For a bearer token without a cached grant for the requested guild, the service
-first calls Discord's `GET /api/v10/oauth2/@me` with the OAuth bearer
+The service first calls Discord's `GET /api/v10/oauth2/@me` with the OAuth bearer
 token and requires its `application.id` to match `VITE_BELLE_BOT_CLIENT_ID`.
 Tokens issued for other applications are rejected before guild or hunt access.
 It then calls `GET /api/v10/users/@me/guilds`, following pagination as needed.
-Successful checks can be reused for the same token and guild until token expiry;
-failed checks are not cached. Discord identifies the
+Both checks run on each bearer-authenticated request. Discord identifies the
 user from that credential and returns their guild memberships. Authorization
 relies on Discord's membership records, rather than trusting a guild ID supplied
 by the caller. The policy grants every current guild member read/write access;
@@ -175,15 +174,8 @@ rejected mutation.
 Failures use `{ "error": { "code": "...", "message": "..." } }`.
 Explicit 400/404/409 domain rejections and 401/403 authorization failures mean
 the request did not commit. Wrong methods (405), oversized bodies (413), and
-unsupported content (415) are also explicit rejections. If Discord user authorization
-times out, the service returns **503 `authorization-timeout`** with `Retry-After: 5`.
-Authorization did not finish, so no command ran. The caller can try the operation
-again after the delay; the HTTP client does not automatically replay mutations.
-A bare 503 or a different error code does not establish that a write was rejected.
-If authorization times out on a retry of an already uncertain write, the earlier
-attempt is still unconfirmed: keep its original command ID.
-Unexpected failures are logged server-side and return a generic 500, without
-database or credential details.
+unsupported content (415) are also explicit rejections. Unexpected failures are
+logged server-side and return a generic 500, without database or credential details.
 A failed response does not imply a failed commit: retry uncertain document commands
 with their original command ID, never a new one. Creation is not idempotent and
 has no command ID. After an uncertain creation response, list the guild's hunts
@@ -240,8 +232,8 @@ supplied Authorization header.
 
 The adapter validates snapshots and receipts before accepting them. Only a
 recognized rejection envelope with a matching HTTP status becomes
-`HuntCommandError`, allowing rollback. Network failures, client-side timeouts, malformed
-responses, and other 5xx responses remain uncertain; the model keeps the original
+`HuntCommandError`, allowing rollback. Network failures, timeouts, malformed
+responses, and 5xx responses remain uncertain; the model keeps the original
 command ID and exposes `retryPending()`.
 
 `syncModel` keeps the supplied model synchronized by consuming authenticated SSE
@@ -257,8 +249,8 @@ full snapshot.
 The `/changes` endpoint sends an initial revision followed by revision hints.
 Clients should use those hints to request updates, with the durable PostgreSQL
 state as the recovery source. Streams send 15-second heartbeats and rotate after 180
-seconds; reconnecting requests recheck authorization under the same grant-cache policy.
-Listener failure or
+seconds; reconnecting requests recheck authorization. Membership revocation is
+therefore checked on the next request or stream reconnection. Listener failure or
 transport backpressure closes affected streams so clients can reconnect.
 
 If the listener is unavailable before the SSE response headers are sent, including

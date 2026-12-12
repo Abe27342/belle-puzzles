@@ -399,7 +399,6 @@ export const huntRejectionStatuses: Readonly<
 	'not-found': [404],
 	conflict: [409],
 	unauthorized: [401],
-	'authorization-timeout': [503],
 	forbidden: [403],
 };
 const rejection = z.object({
@@ -409,7 +408,6 @@ const rejection = z.object({
 			'not-found',
 			'conflict',
 			'unauthorized',
-			'authorization-timeout',
 			'forbidden',
 		]),
 		message: z.string(),

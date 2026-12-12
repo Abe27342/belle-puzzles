@@ -52,8 +52,6 @@ export function createErrorHandler(
 			const status = huntRejectionStatuses[error.code][0];
 			if (status === 401) {
 				res.set('WWW-Authenticate', 'Bearer, Service');
-			} else if (error.code === 'authorization-timeout') {
-				res.set('Retry-After', '5');
 			}
 			res.status(status).json({
 				error: { code: error.code, message: error.message },

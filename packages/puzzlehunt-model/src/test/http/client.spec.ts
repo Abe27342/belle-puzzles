@@ -307,89 +307,6 @@ describe('HTTP hunt document client', () => {
 		expect(model.failures[0].error).toBeInstanceOf(HuntCommandError);
 	});
 
-	it('rolls back a pre-command authorization timeout and allows a new edit without replaying the first', async () => {
-		const { client, fetch } = transport();
-		fetch.mockResolvedValueOnce(
-			json(
-				{
-					error: {
-						code: 'authorization-timeout',
-						message: 'Discord timed out. Try again.',
-					},
-				},
-				503
-			)
-		);
-		const model = new PuzzlehuntModel(client, snapshot);
-		model.addRound('First', '');
-		await expect(model.flush()).rejects.toBeInstanceOf(AggregateError);
-		expect(model.failures[0].error).toMatchObject({
-			name: 'HuntCommandError',
-			code: 'authorization-timeout',
-		});
-		expect(model.pendingChanges).toHaveLength(0);
-		expect(model.rounds).toHaveLength(0);
-		expect(fetch).toHaveBeenCalledOnce();
-
-		fetch.mockImplementationOnce(async (_url, init) => {
-			const request = decodeHuntCommandRequest(
-				JSON.parse(String(init?.body))
-			);
-			return json({
-				snapshot: {
-					...snapshot,
-					revision: 1,
-					document: applyHuntCommand(
-						snapshot.document,
-						request.command,
-						1234
-					).document,
-				},
-				receipt: { commandId: request.commandId, committedRevision: 1 },
-				replayed: false,
-			});
-		});
-		model.addRound('Second', '');
-		await model.flush();
-		expect(fetch).toHaveBeenCalledTimes(2);
-		expect(model.rounds.map((round) => round.name)).toEqual(['Second']);
-	});
-
-	it.each([
-		() =>
-			json(
-				{
-					error: {
-						code: 'authorization-timeout',
-						message: 'Wrong status',
-					},
-				},
-				500
-			),
-		() =>
-			json(
-				{ error: { code: 'unavailable', message: 'Different 503' } },
-				503
-			),
-		() => new Response('Unavailable', { status: 503 }),
-		() =>
-			new Response('{', {
-				status: 503,
-				headers: { 'Content-Type': 'application/json' },
-			}),
-	])(
-		'keeps a write uncertain without the matching timeout status and envelope %#',
-		async (response) => {
-			const { client, fetch } = transport();
-			fetch.mockResolvedValueOnce(response());
-			const model = new PuzzlehuntModel(client, snapshot);
-			model.addRound('Root', '');
-			await expect(model.flush()).rejects.toBeInstanceOf(HuntHttpError);
-			expect(model.pendingChanges[0].status).toBe('uncertain');
-			expect(fetch).toHaveBeenCalledOnce();
-		}
-	);
-
 	it('retains the command and its ID after server uncertainty and retries explicitly', async () => {
 		const { client, fetch } = transport();
 		fetch.mockResolvedValueOnce(
@@ -408,19 +325,6 @@ describe('HTTP hunt document client', () => {
 		await expect(model.flush()).rejects.toBeInstanceOf(HuntHttpError);
 		expect(model.pendingChanges[0].status).toBe('uncertain');
 		const originalBody = fetch.mock.calls[0][1]?.body;
-		fetch.mockResolvedValueOnce(
-			json(
-				{
-					error: {
-						code: 'authorization-timeout',
-						message: 'Try again.',
-					},
-				},
-				503
-			)
-		);
-		await expect(model.retryPending()).rejects.toThrow('still unconfirmed');
-		expect(model.pendingChanges[0].status).toBe('uncertain');
 		fetch.mockImplementationOnce(async (_url, init) => {
 			const request = decodeHuntCommandRequest(
 				JSON.parse(String(init?.body))
@@ -441,7 +345,6 @@ describe('HTTP hunt document client', () => {
 		});
 		await model.retryPending();
 		expect(fetch.mock.calls[1][1]?.body).toBe(originalBody);
-		expect(fetch.mock.calls[2][1]?.body).toBe(originalBody);
 		expect(model.pendingChanges).toHaveLength(0);
 		expect(model.rounds).toHaveLength(1);
 	});

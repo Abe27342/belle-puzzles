@@ -60,6 +60,7 @@ function documentFixture() {
 describe('HTTP model ownership', () => {
 	function fixture() {
 		const { documents, snapshot } = documentFixture();
+		const onError = vi.fn();
 		return {
 			snapshot,
 			address: {
@@ -67,7 +68,8 @@ describe('HTTP model ownership', () => {
 				huntId: snapshot.huntId,
 			},
 			documents,
-			provider: createPuzzlehuntProvider(documents),
+			onError,
+			provider: createPuzzlehuntProvider(documents, onError),
 		};
 	}
 
@@ -299,26 +301,41 @@ describe('HTTP model ownership', () => {
 			expect(stream.close).toHaveBeenCalledOnce();
 	});
 
-	it('refuses a new model rather than losing an uncertain write when every slot is protected', async () => {
+	it('refuses a new model while every slot has a write in flight', async () => {
 		const { provider, documents } = fixture();
-		documents.submit.mockRejectedValue(new Error('Lost response'));
-		for (let i = 0; i < 16; i++) {
-			const model = await provider.getActivePuzzlehunt(`guild-${i}`);
-			model.addRound('Pending', '');
-			await expect(model.flush()).rejects.toThrow('uncertain');
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const save = documents.submit.getMockImplementation()!;
+		documents.submit.mockImplementation(async (scope, request) => {
+			await gate;
+			const result = await save(scope, request);
+			return { ...result, snapshot: { ...result.snapshot, ...scope } };
+		});
+		try {
+			for (let i = 0; i < 16; i++) {
+				const model = await provider.getActivePuzzlehunt(`guild-${i}`);
+				model.addRound('Pending', '');
+			}
+			await expect(
+				provider.getActivePuzzlehunt('overflow')
+			).rejects.toThrow('cache is full');
+			const streams = documents.syncModel.mock.results.map(
+				({ value }) => value
+			);
+			for (const stream of streams.slice(0, 16))
+				expect(stream.close).not.toHaveBeenCalled();
+			expect(streams[16].close).toHaveBeenCalledOnce();
+			const first = await provider.getActivePuzzlehunt('guild-0');
+			expect(first.pendingChanges[0].status).toBe('pending');
+			release();
+			await first.flush();
+			expect(await provider.getActivePuzzlehunt('guild-0')).toBe(first);
+		} finally {
+			release();
+			await provider.close();
 		}
-		await expect(provider.getActivePuzzlehunt('overflow')).rejects.toThrow(
-			'cache is full'
-		);
-		const streams = documents.syncModel.mock.results.map(
-			({ value }) => value
-		);
-		for (const stream of streams.slice(0, 16))
-			expect(stream.close).not.toHaveBeenCalled();
-		expect(streams[16].close).toHaveBeenCalledOnce();
-		const first = await provider.getActivePuzzlehunt('guild-0');
-		expect(first.pendingChanges[0].status).toBe('uncertain');
-		await expect(provider.close()).rejects.toThrow('failed to settle');
 	});
 
 	it('shares concurrent initial loads and scopes cached models by guild and hunt', async () => {
@@ -351,42 +368,52 @@ describe('HTTP model ownership', () => {
 		await provider.close();
 	});
 
-	it('keeps uncertain command IDs across inactivity and reports them on shutdown', async () => {
-		vi.useFakeTimers();
-		const { provider, address, documents } = fixture();
-		const model = await provider.getPuzzlehunt(address);
-		documents.submit.mockRejectedValueOnce(new Error('Lost response'));
-		model.addRound('Pending', '');
-		const settlement = model.flush();
-		await expect(settlement).rejects.toThrow(
-			`uncertain for hunt ${address.huntId}`
+	it('retires only the uncertain model even before flush and abandons unsent edits', async () => {
+		const { provider, address, documents, onError } = fixture();
+		const model = await provider.getActivePuzzlehunt(address.guildId);
+		const stream = documents.syncModel.mock.results[0].value;
+		const otherScope = { ...address, huntId: crypto.randomUUID() };
+		const other = await provider.getHuntModel(otherScope);
+		const cause = new Error('Connection failed before save');
+		documents.submit.mockRejectedValueOnce(cause);
+		model.addRound('First', '');
+		model.addRound('Queued', '');
+		const [first, queued] = model.pendingChanges.map(
+			({ request }) => request.commandId
 		);
-		const commandId = documents.submit.mock.calls[0][1].commandId;
-		await expect(settlement).rejects.toThrow(commandId);
-		try {
-			await vi.advanceTimersByTimeAsync(1000 * 60 * 16);
-			expect(await provider.getActivePuzzlehunt(address.guildId)).toBe(
-				model
-			);
-			await expect(provider.getPuzzlehunt(address)).rejects.toThrow(
-				commandId
-			);
-			expect(await provider.getHuntModel(address)).toBe(model);
-			expect(documents.read).toHaveBeenCalledOnce();
-			await expect(provider.close()).rejects.toMatchObject({
-				errors: [
-					expect.objectContaining({
-						message: expect.stringContaining(commandId),
-					}),
-				],
-			});
-			expect(documents.submit).toHaveBeenCalledOnce();
-			await expect(provider.getPuzzlehunt(address)).rejects.toThrow(
-				'shutting down'
-			);
-		} finally {
-			vi.useRealTimers();
-		}
+
+		await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+		const failure = {
+			cause,
+			message: expect.stringContaining(`command ${first}.`),
+		};
+		expect(onError).toHaveBeenCalledWith(
+			expect.objectContaining(failure),
+			address
+		);
+		expect(onError.mock.calls[0][0].message).toContain(
+			`not sent: ${queued}`
+		);
+		expect(stream.close).toHaveBeenCalledOnce();
+		expect(documents.forgetSnapshot).toHaveBeenCalledExactlyOnceWith(
+			address
+		);
+		expect(await provider.getHuntModel(otherScope)).toBe(other);
+		const fresh = await provider.getActivePuzzlehunt(address.guildId);
+		expect(fresh).not.toBe(model);
+		expect(documents.readActive).toHaveBeenCalledTimes(2);
+		expect(fresh.rounds).toHaveLength(0);
+
+		await expect(model.flush()).rejects.toMatchObject(failure);
+		await expect(model.retryPending()).rejects.toMatchObject(failure);
+		expect(() => model.addRound('Stale', '')).toThrow('no longer cached');
+		expect(await provider.getPuzzlehunt(address)).toBe(fresh);
+		expect(documents.submit).toHaveBeenCalledOnce();
+		fresh.addRound('New request', '');
+		await fresh.flush();
+		expect(fresh.rounds.map(({ name }) => name)).toEqual(['New request']);
+		expect(documents.submit).toHaveBeenCalledTimes(2);
+		await provider.close();
 	});
 
 	it('allows another command after a definitive rejection instead of trapping the model on the last failed drain', async () => {

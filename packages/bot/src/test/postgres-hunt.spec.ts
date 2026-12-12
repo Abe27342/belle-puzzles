@@ -55,7 +55,6 @@ let requests: string[];
 let token: string;
 let loseNextCommand: boolean;
 let loseNextCreate: boolean;
-let expectedPendingId: string | undefined;
 let changes: PostgresHuntChangeFeed;
 const createCommand =
 	'/create name: Local hunt folder_link: https://drive.google.com/drive/folders/local-folder?usp=sharing';
@@ -98,7 +97,6 @@ beforeEach(async () => {
 	token = 'first-server-token';
 	loseNextCommand = false;
 	loseNextCreate = false;
-	expectedPendingId = undefined;
 	service = createServer(
 		createPuzzlehuntApp({
 			store: database.store,
@@ -141,13 +139,7 @@ beforeEach(async () => {
 	await client.postgresStartup;
 });
 afterEach(async () => {
-	if (expectedPendingId) {
-		await expect(client.shutdown()).rejects.toMatchObject({
-			errors: [{ errors: [{ message: expect.stringContaining(expectedPendingId) }] }],
-		});
-	} else {
-		await client.shutdown();
-	}
+	await client.shutdown();
 	await close(metadata);
 	metadata = undefined;
 	await close(service);
@@ -567,7 +559,7 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(node).not.toHaveProperty('answer');
 	});
 
-	it('identifies an uncertain write and blocks subsequent mutations without resubmitting', async () => {
+	it('reports a lost acknowledgement and accepts a new command without replaying the committed edit', async () => {
 		await runCommand(createCommand, client, discord);
 		const submit = vi.spyOn(backend.documents, 'submit');
 		loseNextCommand = true;
@@ -575,21 +567,25 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			'/add_round name: Uncertain url: https://example.test'
 		);
 		const retained = submit.mock.calls[0][1].commandId;
-		expectedPendingId = retained;
 		expect(error.message).toContain((await active()).huntId);
 		expect(error.message).toContain('Do not repeat the original mutation');
 		expect(error.message).toContain(retained);
-		expect(
-			(
-				await rejectCommand(
-					'/add_round name: Must not run url: https://example.test'
-				)
-			)[0].message
-		).toContain(retained);
 		expect(submit).toHaveBeenCalledOnce();
-		expect(Object.values((await active()).document.nodes)).toMatchObject([
-			{ name: 'Uncertain' },
+		expect(Array.from((await model()).rounds, ({ name }) => name)).toEqual([
+			'Uncertain',
 		]);
+		await runCommand(
+			'/add_round name: Next url: https://example.test',
+			client,
+			discord
+		);
+		expect(submit).toHaveBeenCalledTimes(2);
+		expect(submit.mock.calls[1][1].commandId).not.toBe(retained);
+		expect(
+			Object.values((await active()).document.nodes)
+				.map(({ name }) => name)
+				.sort()
+		).toEqual(['Next', 'Uncertain']);
 	});
 
 	it('refuses to reset a guild with a PostgreSQL hunt', async () => {

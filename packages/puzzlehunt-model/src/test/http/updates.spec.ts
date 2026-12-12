@@ -113,56 +113,42 @@ describe('Incremental HTTP state', () => {
 		]);
 	});
 
-	it.each([
-		[404, 'not-found'],
-		[503, 'authorization-timeout'],
-	] as const)(
-		'keeps a failed post-acknowledgement recovery read uncertain (%i)',
-		async (status, code) => {
-			const fetch = vi
-				.fn<typeof globalThis.fetch>()
-				.mockResolvedValueOnce(json(base));
-			const client = new HttpHuntDocumentClient({
-				baseUrl: 'https://api.example.test',
-				getToken: () => 'token',
-				fetch,
+	it('keeps a failed post-acknowledgement recovery read uncertain', async () => {
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(json(base));
+		const client = new HttpHuntDocumentClient({
+			baseUrl: 'https://api.example.test',
+			getToken: () => 'token',
+			fetch,
+		});
+		const model = await PuzzlehuntModel.load(client, scope);
+		fetch.mockImplementationOnce(async (_url, init) => {
+			const request = JSON.parse(String(init?.body));
+			return json({
+				update: { type: 'delta', delta: { ...delta, baseRevision: 0 } },
+				receipt: { commandId: request.commandId, committedRevision: 2 },
+				replayed: false,
 			});
-			const model = await PuzzlehuntModel.load(client, scope);
-			fetch.mockImplementationOnce(async (_url, init) => {
-				const request = JSON.parse(String(init?.body));
-				return json({
-					update: {
-						type: 'delta',
-						delta: { ...delta, baseRevision: 0 },
+		});
+		fetch.mockResolvedValueOnce(
+			new Response(
+				JSON.stringify({
+					error: {
+						code: 'not-found',
+						message: 'Recovery read failed.',
 					},
-					receipt: {
-						commandId: request.commandId,
-						committedRevision: 2,
-					},
-					replayed: false,
-				});
-			});
-			fetch.mockResolvedValueOnce(
-				new Response(
-					JSON.stringify({
-						error: {
-							code,
-							message: 'Recovery read failed.',
-						},
-					}),
-					{ status, headers: { 'Content-Type': 'application/json' } }
-				)
-			);
-			model.changeName(model.getRound(root.id), 'Pending');
-			await expect(model.flush()).rejects.toBeInstanceOf(
-				HuntProtocolError
-			);
-			expect(model.pendingChanges[0].status).toBe('uncertain');
-			expect(
-				fetch.mock.calls.filter((call) => call[1]?.method === 'POST')
-			).toHaveLength(1);
-		}
-	);
+				}),
+				{ status: 404, headers: { 'Content-Type': 'application/json' } }
+			)
+		);
+		model.changeName(model.getRound(root.id), 'Pending');
+		await expect(model.flush()).rejects.toBeInstanceOf(HuntProtocolError);
+		expect(model.pendingChanges[0].status).toBe('uncertain');
+		expect(
+			fetch.mock.calls.filter((call) => call[1]?.method === 'POST')
+		).toHaveLength(1);
+	});
 
 	it('assembles after-images without mutating committed base state', () => {
 		const current = applyHuntStateUpdate(base, { type: 'delta', delta });

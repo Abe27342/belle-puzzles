@@ -13,25 +13,6 @@ function digest(token: string): Buffer {
 	return createHash('sha256').update(token).digest();
 }
 
-function timedOut(error: unknown, signal: AbortSignal): boolean {
-	// Body reads can report AbortError rather than the deadline's TimeoutError.
-	if (signal.aborted) return true;
-	if (!(error instanceof Error)) return false;
-	if (error.name === 'TimeoutError') return true;
-	// Node fetch wraps its own connection and response deadlines in a TypeError.
-	const cause = error.cause;
-	return (
-		cause instanceof Error &&
-		'code' in cause &&
-		[
-			'ETIMEDOUT',
-			'UND_ERR_CONNECT_TIMEOUT',
-			'UND_ERR_HEADERS_TIMEOUT',
-			'UND_ERR_BODY_TIMEOUT',
-		].includes(String(cause.code))
-	);
-}
-
 export class DiscordRateLimitError extends Error {
 	constructor(readonly retryAfter: string) {
 		super('Discord authorization is rate limited. Try again later.');
@@ -51,28 +32,14 @@ export function createDiscordHuntAuthorizer(
 	const fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
 	const grants = new LruCache<string, true>(maxCachedGrants);
 	const pending = new Map<string, Promise<void>>();
-	async function get(path: string, authorization: string) {
-		const signal = AbortSignal.timeout(10000);
-		let response: Response;
-		try {
-			response = await fetch(`https://discord.com/api/v10${path}`, {
-				headers: { Authorization: authorization },
-				redirect: 'error',
-				signal,
-			});
-			if (response.status === 200) {
-				const data: unknown = await response.json();
-				return { status: response.status, data };
-			}
+	async function get(path: string, authorization: string): Promise<Response> {
+		const response = await fetch(`https://discord.com/api/v10${path}`, {
+			headers: { Authorization: authorization },
+			redirect: 'error',
+			signal: AbortSignal.timeout(10000),
+		});
+		if (response.status !== 200) {
 			await response.body?.cancel();
-		} catch (error) {
-			if (timedOut(error, signal)) {
-				throw new HuntCommandError(
-					'authorization-timeout',
-					'Discord authorization timed out before the request was processed. Try again.'
-				);
-			}
-			throw error;
 		}
 		if (response.status === 429) {
 			const header = response.headers.get('Retry-After');
@@ -81,11 +48,11 @@ export function createDiscordHuntAuthorizer(
 				header && /^\d+(\.\d+)?$/.test(header)
 					? String(Math.ceil(Number(header)))
 					: header && Number.isFinite(Date.parse(header))
-					? header
-					: '30';
+						? header
+						: '30';
 			throw new DiscordRateLimitError(delay);
 		}
-		return { status: response.status, data: undefined };
+		return response;
 	}
 	return async (authorization, guildId) => {
 		const credential = authorization?.match(/^(Bearer|Service) ([^\s]+)$/i);
@@ -158,7 +125,7 @@ export function createDiscordHuntAuthorizer(
 				`Discord OAuth authorization failed (HTTP ${authorizationResponse.status}).`
 			);
 		}
-		const authorizationInfo = authorizationResponse.data;
+		const authorizationInfo: unknown = await authorizationResponse.json();
 		if (
 			typeof authorizationInfo !== 'object' ||
 			authorizationInfo === null ||
@@ -208,7 +175,7 @@ export function createDiscordHuntAuthorizer(
 					`Discord user guild authorization failed (HTTP ${response.status}).`
 				);
 			}
-			const guilds = response.data;
+			const guilds: unknown = await response.json();
 			if (!Array.isArray(guilds)) {
 				throw new Error('Discord returned an invalid guild list.');
 			}

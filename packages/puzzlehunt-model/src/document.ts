@@ -419,7 +419,6 @@ export class HuntCommandError extends Error {
 			| 'not-found'
 			| 'conflict'
 			| 'unauthorized'
-			| 'authorization-timeout'
 			| 'forbidden',
 		message: string
 	) {

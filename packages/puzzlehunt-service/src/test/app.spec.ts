@@ -11,7 +11,7 @@ import type {
 	HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import { createPuzzlehuntApp } from '../app.js';
-import { createDiscordHuntAuthorizer, DiscordRateLimitError } from '../auth.js';
+import { DiscordRateLimitError } from '../auth.js';
 import { HuntChangesUnavailableError } from '../changes.js';
 import type { HuntChangeFeed } from '../changes.js';
 
@@ -123,40 +123,6 @@ async function fixture(mountPath?: string) {
 }
 
 describe('Scoped SSE and synchronization routes (injected store)', () => {
-	it('returns a retriable authorization timeout before submitting a command', async () => {
-		const f = await fixture();
-		f.authorize.mockImplementation(
-			createDiscordHuntAuthorizer({
-				discordClientId: '456',
-				fetch: vi
-					.fn()
-					.mockRejectedValue(
-						new DOMException('Timed out', 'TimeoutError')
-					),
-			})
-		);
-		const response = await fetch(
-			`${f.url.replace('/guilds/guild/', '/guilds/123/')}/commands`,
-			{
-				method: 'POST',
-				headers: {
-					Authorization: 'Bearer user',
-					'Content-Type': 'application/json',
-				},
-				body: JSON.stringify({
-					commandId: nodeId,
-					command: { type: 'delete', nodeId },
-				}),
-			}
-		);
-		expect(response.status).toBe(503);
-		expect(response.headers.get('Retry-After')).toBe('5');
-		expect(await response.json()).toMatchObject({
-			error: { code: 'authorization-timeout' },
-		});
-		expect(f.store.submit).not.toHaveBeenCalled();
-	});
-
 	it('returns 429 with Retry-After before processing a throttled command', async () => {
 		const f = await fixture();
 		f.authorize.mockRejectedValueOnce(new DiscordRateLimitError('5'));

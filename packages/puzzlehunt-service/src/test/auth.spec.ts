@@ -24,7 +24,7 @@ describe('Discord hunt authorization', () => {
 						? json({
 								application: { id: discordClientId },
 								expires,
-						  })
+							})
 						: json([{ id: '123' }])
 				);
 				const authorize = createDiscordHuntAuthorizer({
@@ -133,72 +133,6 @@ describe('Discord hunt authorization', () => {
 		);
 		expect(fetch.mock.calls[2][0]).toContain('after=200');
 	});
-
-	it.each([
-		['OAuth', 'fetch'],
-		['OAuth', 'body'],
-		['guilds', 'fetch'],
-		['guilds', 'body'],
-	])(
-		'rejects a %s %s deadline without caching the result',
-		async (lookup, phase) => {
-			const fetch = vi.fn<typeof globalThis.fetch>();
-			if (lookup === 'guilds')
-				fetch.mockResolvedValueOnce(authorizationInfo());
-			const timeout = new DOMException('Timed out', 'TimeoutError');
-			const controller = new AbortController();
-			const deadline = vi
-				.spyOn(AbortSignal, 'timeout')
-				.mockReturnValue(controller.signal);
-			fetch.mockImplementationOnce(async () => {
-				if (phase === 'fetch') throw timeout;
-				const response = json({});
-				vi.spyOn(response, 'json').mockImplementation(async () => {
-					controller.abort(timeout);
-					throw new DOMException('Body aborted', 'AbortError');
-				});
-				return response;
-			});
-			const authorize = createDiscordHuntAuthorizer({
-				discordClientId,
-				fetch,
-			});
-			try {
-				await expect(
-					authorize('Bearer user', '123')
-				).rejects.toMatchObject({
-					code: 'authorization-timeout',
-				});
-			} finally {
-				deadline.mockRestore();
-			}
-			fetch
-				.mockResolvedValueOnce(authorizationInfo())
-				.mockResolvedValueOnce(json([{ id: '123' }]));
-			await authorize('Bearer user', '123');
-			expect(fetch).toHaveBeenCalledTimes(lookup === 'guilds' ? 4 : 3);
-		}
-	);
-
-	it.each([
-		['UND_ERR_CONNECT_TIMEOUT', true],
-		['ECONNRESET', false],
-	] as const)(
-		'distinguishes a Node fetch deadline from other failures (%s)',
-		async (code, isTimeout) => {
-			const failure = new TypeError('fetch failed', {
-				cause: Object.assign(new Error(), { code }),
-			});
-			const authorize = createDiscordHuntAuthorizer({
-				discordClientId,
-				fetch: vi.fn().mockRejectedValue(failure),
-			});
-			const check = expect(authorize('Bearer user', '123')).rejects;
-			if (isTimeout)
-				await check.toMatchObject({ code: 'authorization-timeout' });
-			else await check.toBe(failure);
-		}
-	);
 
 	it.each([undefined, '', 'Basic token', 'Bearer two tokens'])(
 		'rejects missing or malformed credentials %#',

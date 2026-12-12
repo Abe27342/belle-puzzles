@@ -212,30 +212,27 @@ describe('Hunt SSE client', () => {
 		}
 	});
 
-	it.each([429, 503])(
-		'honors Retry-After rather than reopening a stream too early (%i)',
-		async (status) => {
-			vi.useFakeTimers();
-			const request = vi
-				.fn(async () => live().response)
-				.mockResolvedValueOnce(
-					new Response(null, {
-						status,
-						headers: { 'Retry-After': '10' },
-					})
-				);
-			const subscription = watchHuntChanges(scope, request, {
-				onRevision: vi.fn(),
-				onError: vi.fn(),
-			});
-			await vi.advanceTimersByTimeAsync(9999);
-			expect(request).toHaveBeenCalledOnce();
-			await vi.advanceTimersByTimeAsync(1);
-			expect(request).toHaveBeenCalledTimes(2);
-			subscription.close();
-			await subscription.done;
-		}
-	);
+	it('honors Retry-After rather than retrying a throttled stream too early', async () => {
+		vi.useFakeTimers();
+		const request = vi
+			.fn(async () => live().response)
+			.mockResolvedValueOnce(
+				new Response(null, {
+					status: 429,
+					headers: { 'Retry-After': '10' },
+				})
+			);
+		const subscription = watchHuntChanges(scope, request, {
+			onRevision: vi.fn(),
+			onError: vi.fn(),
+		});
+		await vi.advanceTimersByTimeAsync(9999);
+		expect(request).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(request).toHaveBeenCalledTimes(2);
+		subscription.close();
+		await subscription.done;
+	});
 
 	it('resets reconnect backoff after receiving a valid revision', async () => {
 		vi.useFakeTimers();
