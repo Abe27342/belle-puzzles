@@ -6,6 +6,7 @@ import {
 	decodeHuntRevision,
 } from '@belle-puzzles/puzzlehunt-model/http';
 import type { PuzzlehuntAppOptions } from '../app.js';
+import type { HuntTelemetry } from '../telemetry.js';
 
 export const requireJsonCommandBody: RequestHandler = function requireJson(
 	req,
@@ -25,7 +26,8 @@ export const requireJsonCommandBody: RequestHandler = function requireJson(
 };
 
 export function createSubmitCommandHandler(
-	store: Pick<PuzzlehuntAppOptions['store'], 'submit' | 'readUpdates'>
+	store: Pick<PuzzlehuntAppOptions['store'], 'submit' | 'readUpdates'>,
+	telemetry?: HuntTelemetry
 ): RequestHandler {
 	return async function submitCommand(req, res) {
 		const since =
@@ -37,14 +39,20 @@ export function createSubmitCommandHandler(
 			guildId: snowflake(req.params.guildId),
 			huntId: req.params.huntId,
 		};
-		const result = await store.submit(scope, request);
+		const commit = () => store.submit(scope, request);
+		const result = await (telemetry
+			? telemetry.phase('command.commit', commit)
+			: commit());
 		if (since === undefined) {
 			res.json(result);
 			return;
 		}
 		try {
 			// A later consistent read may include newer writes; the original receipt stays intact.
-			const update = await store.readUpdates(scope, since);
+			const readback = () => store.readUpdates(scope, since);
+			const update = await (telemetry
+				? telemetry.phase('command.readback', readback)
+				: readback());
 			res.json({
 				receipt: result.receipt,
 				replayed: result.replayed,

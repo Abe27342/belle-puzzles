@@ -6,6 +6,7 @@ import { createPuzzlehuntApp } from './app.js';
 import { createDiscordHuntAuthorizer } from './auth.js';
 import type { PuzzlehuntServiceConfiguration } from './config.js';
 import { PostgresHuntChangeFeed } from './changes.js';
+import { startConsoleTelemetry } from './consoleTelemetry.js';
 
 export { readServiceConfiguration } from './config.js';
 
@@ -31,8 +32,10 @@ export async function startPuzzlehuntService(
 				keepAlive: true,
 			})
 	);
+	const { telemetry, shutdown: shutdownTelemetry } = startConsoleTelemetry();
 	const app = createPuzzlehuntApp({
-		store: new PostgresPuzzlehuntStore(pool),
+		store: new PostgresPuzzlehuntStore(telemetry.observePool(pool)),
+		telemetry,
 		changes,
 		authorize: createDiscordHuntAuthorizer(config),
 		allowedOrigins: config.allowedOrigins,
@@ -55,7 +58,7 @@ export async function startPuzzlehuntService(
 		try {
 			await changes.close();
 		} finally {
-			await pool.end();
+			await pool.end().finally(shutdownTelemetry);
 		}
 		throw error;
 	}
@@ -84,6 +87,7 @@ export async function startPuzzlehuntService(
 						})
 				)
 				.finally(() => pool.end())
+				.finally(shutdownTelemetry)
 				.finally(() => clearTimeout(timeout));
 		}
 	}

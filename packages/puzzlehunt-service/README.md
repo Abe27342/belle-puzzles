@@ -87,6 +87,48 @@ closes change streams before draining HTTP requests and closing the database
 connections on shutdown.
 `GET /liveness` checks that the HTTP process is responding.
 
+### Reading service telemetry
+
+The standalone and combined hosts use the OpenTelemetry API with **console-only**
+SDK exporters. There is no collector, Application Insights connection string, or
+network export. Every 30 seconds the service prints interval histograms and
+counters; graceful shutdown flushes the last interval and pending traces.
+
+- `belle.hunt.request.duration` measures scoped snapshot GETs, delta GETs, and
+  command POSTs in milliseconds from guild authorization through response finish
+  (or disconnect). Use the histogram counts, buckets, and status to compare
+  `read_delta` against `submit_command`; do not average percentiles.
+- `belle.db.pool.acquire.duration` separates time obtaining a connection
+  (including opening one) from time using it. Other operations, such as a
+  stream's baseline read, are grouped under `other`.
+- 5% of instrumented requests produce a trace, including authorization and
+  nested pool acquisition spans. `command.commit` and `command.readback` are
+  separate: a command can commit successfully and still return a slow or failed
+  response. Requests taking at least 500 ms, failures and aborts also produce
+  a short JSON warning regardless of sampling; an unsampled trace ID has no
+  corresponding exported spans.
+- `belle.hunt.stream.active` is the count at collection time.
+  `belle.hunt.stream.ends` counts opened streams by end reason. `feed_closed`
+  includes service shutdown as well as losing the PostgreSQL listener. SSE
+  lifetimes are not request latencies, and heartbeats generate no log entries.
+
+Labels are bounded: no tokens, hunt IDs, URLs, request bodies, SQL parameters,
+or puzzle answers are attached to these instruments. Pool and route timings
+measure the server, not when a browser receives or applies an edit.
+
+**Capture before starting a benchmark.** App Service Log Stream is a live view,
+not a retention guarantee. For the Linux custom container, verify App Service
+container stdout/stderr logging (distinct from HTTP access logging) and confirm
+a fresh telemetry export is visible. With capture enabled, one PowerShell option:
+
+```powershell
+az webapp log tail -g $RESOURCE_GROUP -n $WEB_APP 2>&1 | Tee-Object -FilePath hunt-service.log
+```
+
+Keep the stream running past the next 30-second export and record the benchmark's
+UTC start/end alongside it. The standard SDK console exporters emit multiline
+diagnostic output, not JSON Lines. Secure the capture like any application log.
+
 ## Hosting with the Discord bot
 
 Build the bot and service into one image from the repository root:

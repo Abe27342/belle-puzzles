@@ -3,9 +3,10 @@ import { snowflake } from '@belle-puzzles/puzzlehunt-model/document';
 import type { HuntScope } from '@belle-puzzles/puzzlehunt-model/document';
 import type { PuzzlehuntAppOptions } from '../app.js';
 import { HuntChangesUnavailableError } from '../changes.js';
+import type { StreamEnd } from '../telemetry.js';
 
 export function createObserveChangesHandler(
-	options: Pick<PuzzlehuntAppOptions, 'store' | 'changes'>
+	options: Pick<PuzzlehuntAppOptions, 'store' | 'changes' | 'telemetry'>
 ): RequestHandler {
 	return async function observeChanges(req, res) {
 		if (res.destroyed) return;
@@ -19,12 +20,14 @@ export function createObserveChangesHandler(
 		let heartbeat: ReturnType<typeof setInterval> | undefined;
 		let rotation: ReturnType<typeof setTimeout> | undefined;
 		let unsubscribe: (() => void) | undefined;
-		const cleanup = () => {
+		let endStream: ((reason: StreamEnd) => void) | undefined;
+		const cleanup = (reason: StreamEnd) => {
 			if (cleaned) return;
 			cleaned = true;
 			clearInterval(heartbeat);
 			clearTimeout(rotation);
 			unsubscribe?.();
+			endStream?.(reason);
 		};
 		const write = (revision: number) => {
 			if (cleaned || revision <= highest) return;
@@ -37,11 +40,11 @@ export function createObserveChangesHandler(
 					})}\n\n`
 				)
 			) {
-				cleanup();
+				cleanup('backpressure');
 				res.end();
 			}
 		};
-		res.once('close', cleanup);
+		res.once('close', () => cleanup('client_close'));
 		// Register before the baseline read; hints received during that read are coalesced.
 		unsubscribe = options.changes.subscribe(
 			scope.huntId,
@@ -51,7 +54,7 @@ export function createObserveChangesHandler(
 			},
 			() => {
 				disconnected = true;
-				cleanup();
+				cleanup('feed_closed');
 				if (res.headersSent) res.end();
 			}
 		);
@@ -68,27 +71,28 @@ export function createObserveChangesHandler(
 				'X-Accel-Buffering': 'no',
 			});
 			if (req.method === 'HEAD') {
-				cleanup();
+				cleanup('client_close');
 				res.end();
 				return;
 			}
 			res.flushHeaders();
+			endStream = options.telemetry?.openStream();
 			write(initial);
 			if (cleaned) return;
 			heartbeat = setInterval(() => {
 				if (!res.write(': keepalive\n\n')) {
-					cleanup();
+					cleanup('backpressure');
 					res.end();
 				}
 			}, 15000);
 			heartbeat.unref();
 			rotation = setTimeout(() => {
-				cleanup();
+				cleanup('rotation');
 				res.end();
 			}, 180000);
 			rotation.unref();
 		} catch (error) {
-			cleanup();
+			cleanup('error');
 			throw error;
 		}
 	};

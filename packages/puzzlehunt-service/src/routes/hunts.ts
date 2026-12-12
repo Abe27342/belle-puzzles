@@ -19,16 +19,45 @@ import {
 	requireJsonCommandBody,
 } from './commands.js';
 
+const huntPath = '/guilds/:guildId/hunts/:huntId';
+const commandPath = `${huntPath}/commands`;
+
 export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 	const router = Router();
+	const telemetry = options.telemetry;
 	router.param(
 		'guildId',
-		function authorizeGuild(req, _res, next, guildId: string) {
-			Promise.resolve()
-				.then(() =>
-					options.authorize(req.headers.authorization, guildId)
-				)
-				.then(() => next(), next);
+		function authorizeGuild(req, res, next, guildId: string) {
+			const authorize = () =>
+				options.authorize(req.headers.authorization, guildId);
+			const proceed = () =>
+				Promise.resolve()
+					.then(() =>
+						telemetry
+							? telemetry.phase('guild.authorize', authorize)
+							: authorize()
+					)
+					.then(() => next(), next);
+			// Start before authorization; classify by Express's fixed route templates, not user input.
+			if (
+				telemetry &&
+				req.method === 'POST' &&
+				req.route?.path === commandPath
+			)
+				telemetry.request('submit_command', res, proceed);
+			else if (
+				telemetry &&
+				req.method === 'GET' &&
+				req.route?.path === huntPath
+			)
+				telemetry.request(
+					req.query.since === undefined
+						? 'read_snapshot'
+						: 'read_delta',
+					res,
+					proceed
+				);
+			else void proceed();
 		}
 	);
 	router.param(
@@ -58,13 +87,15 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 			guildId: snowflake(req.params.guildId),
 			huntId: req.params.huntId,
 		};
-		res.json(
+		const read = async () =>
 			req.query.since === undefined
-				? await options.store.read(scope)
-				: await options.store.readUpdates(
+				? options.store.read(scope)
+				: options.store.readUpdates(
 						scope,
 						decodeHuntRevision(req.query.since)
-				  )
+				  );
+		res.json(
+			await (telemetry ? telemetry.phase('hunt.read', read) : read())
 		);
 	};
 	const listHunts: RequestHandler = async function listHunts(req, res) {
@@ -114,7 +145,7 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 			)
 		);
 	router
-		.route('/guilds/:guildId/hunts/:huntId')
+		.route(huntPath)
 		.get(asyncHandler(readHunt))
 		.all(methodNotAllowed('GET, HEAD', 'Use GET to read a hunt.'));
 	router
@@ -122,11 +153,11 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 		.get(asyncHandler(createObserveChangesHandler(options)))
 		.all(methodNotAllowed('GET, HEAD', 'Use GET to observe a hunt.'));
 	router
-		.route('/guilds/:guildId/hunts/:huntId/commands')
+		.route(commandPath)
 		.post(
 			requireJsonCommandBody,
 			json({ limit: 1024 * 1024, strict: true, inflate: false }),
-			asyncHandler(createSubmitCommandHandler(options.store))
+			asyncHandler(createSubmitCommandHandler(options.store, telemetry))
 		)
 		.all(methodNotAllowed('POST', 'Use POST to submit a command.'));
 	return router;

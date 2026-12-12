@@ -5,6 +5,7 @@ import type { PostgresPuzzlehuntStore } from '@belle-puzzles/puzzlehunt-model/po
 import type { HuntChangeFeed } from './changes.js';
 import { createErrorHandler } from './middleware.js';
 import { createHuntRouter } from './routes/hunts.js';
+import type { HuntTelemetry } from './telemetry.js';
 export {
 	HuntChangesUnavailableError,
 	PostgresHuntChangeFeed,
@@ -33,6 +34,7 @@ export interface PuzzlehuntAppOptions {
 	readonly authorize: HuntAuthorizer;
 	readonly allowedOrigins?: readonly string[];
 	readonly onError?: (error: unknown) => void;
+	readonly telemetry?: HuntTelemetry;
 }
 
 /** Construction has no network or environment side effects; the host owns dependencies and listen/close. */
