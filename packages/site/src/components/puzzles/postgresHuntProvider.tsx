@@ -13,6 +13,7 @@ import { getDiscordToken, getDiscordUserId, isLoggedIn } from '../../store/auth'
 import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';
+import { observeBrowserHunt, type HuntSyncStatus } from './browserHuntSync';
 
 export function PostgresHuntProvider({
 	descriptor,
@@ -29,6 +30,7 @@ export function PostgresHuntProvider({
 		model: PuzzlehuntModel;
 	}>();
 	const [loadError, setLoadError] = React.useState<string>();
+	const [syncStatus, setSyncStatus] = React.useState<HuntSyncStatus>();
 	const [, notify] = React.useReducer((n: number) => n + 1, 0);
 
 	React.useEffect(() => {
@@ -82,11 +84,10 @@ export function PostgresHuntProvider({
 	// Renew the authenticated stream without replacing the open document or its edits.
 	React.useEffect(() => {
 		if (!session || !token) return;
-		const onError = (error: unknown) =>
-			console.warn('Could not synchronize live hunt changes.', error);
-		const stream = session.client.syncModel(session.model, { onError });
-		void stream.done.catch(onError);
-		return () => stream.close();
+		return observeBrowserHunt(
+			(options) => session.client.syncModel(session.model, options),
+			setSyncStatus
+		);
 	}, [session, token]);
 
 	const model = session?.model;
@@ -113,6 +114,7 @@ export function PostgresHuntProvider({
 				postgresModel: model,
 				navigationBlocked: blocker.state === 'blocked',
 				loadError,
+				syncStatus,
 				name: descriptor.name,
 				googleFolderId: descriptor.configuration.googleFolderId,
 			}}

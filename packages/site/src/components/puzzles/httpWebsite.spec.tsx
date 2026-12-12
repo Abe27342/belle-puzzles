@@ -200,6 +200,14 @@ function backend(
 		| undefined;
 	let readOverride: (() => Promise<Response>) | undefined;
 	let stream: ReadableStreamDefaultController<Uint8Array>;
+	const openStream = vi.fn(() => new Response(
+		new ReadableStream<Uint8Array>({
+			start(controller) {
+				stream = controller;
+			},
+		}),
+		{ headers: { 'Content-Type': 'text/event-stream' } }
+	));
 	const commit = (request: HuntCommandRequest) => {
 		const replayed = receipts.has(request.commandId);
 		if (!replayed) {
@@ -239,16 +247,7 @@ function backend(
 		if (url.href === `${botOrigin}/api/discord/userId/mutualGuilds`)
 			return mutualGuilds();
 		const huntUrl = `${documentBase}/guilds/${state.guildId}/hunts/${state.huntId}`;
-		if (url.href === `${huntUrl}/changes`) {
-			return new Response(
-				new ReadableStream<Uint8Array>({
-					start(controller) {
-						stream = controller;
-					},
-				}),
-				{ headers: { 'Content-Type': 'text/event-stream' } }
-			);
-		}
+		if (url.href === `${huntUrl}/changes`) return openStream();
 		if (url.origin + url.pathname === `${huntUrl}/commands`) {
 			const request: HuntCommandRequest = JSON.parse(String(init.body));
 			commands.push(request);
@@ -263,6 +262,7 @@ function backend(
 	vi.stubGlobal('fetch', fetch);
 	return {
 		fetch,
+		openStream,
 		metadata,
 		mutualGuilds,
 		streams: () =>
@@ -1031,6 +1031,100 @@ describe('Backend loading and lifecycle', () => {
 			service.fetch.mock.calls.filter(([url]) => url === huntUrl)
 		).toHaveLength(1);
 		expect(service.metadata).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows offline, reconnecting and failure notices until the missed edit is applied', async () => {
+		const service = backend();
+		const online = vi
+			.spyOn(navigator, 'onLine', 'get')
+			.mockReturnValue(true);
+		showSite(store);
+		await screen.findByText('Puzzle');
+		await waitFor(() => expect(service.streams()).toHaveLength(1));
+		act(() => service.notify());
+		await waitFor(() =>
+			expect(screen.queryByText(/Connecting to live/)).toBeNull()
+		);
+
+		online.mockReturnValue(false);
+		fireEvent(window, new Event('offline'));
+		expect(service.streams()[0][1].signal.aborted).toBe(true);
+		expect(screen.getByText(/^You are offline\./)).toBeVisible();
+		expect(screen.getByText('Puzzle')).toBeVisible();
+		service.state = {
+			...service.state,
+			revision: 1,
+			document: applyHuntCommand(
+				service.state.document,
+				{
+					type: 'set-property',
+					property: 'name',
+					nodeId: puzzleId,
+					value: 'Edited while offline',
+				},
+				1234
+			).document,
+		};
+		const read = deferred<Response>();
+		service.onRead(() => read.promise);
+		online.mockReturnValue(true);
+		fireEvent(window, new Event('online'));
+		await waitFor(() => expect(service.streams()).toHaveLength(2));
+		act(() => service.notify());
+		expect(screen.getByText(/Reconnecting to live updates/)).toBeVisible();
+		expect(screen.getByText('Puzzle')).toBeVisible();
+		read.resolve(json({}, 503));
+		expect(
+			await screen.findByText(/^Live updates unavailable/)
+		).toBeVisible();
+
+		service.onRead();
+		fireEvent.focus(window);
+		expect(await screen.findByText('Edited while offline')).toBeVisible();
+		await waitFor(() =>
+			expect(screen.queryByText(/may be out of date/)).toBeNull()
+		);
+		expect(service.streams()).toHaveLength(2);
+		expect(service.commands).toHaveLength(0);
+	});
+
+	it('stops synchronization while hidden and recovers from a failed stream restart in the workspace', async () => {
+		vi.useFakeTimers();
+		const visibility = vi
+			.spyOn(document, 'visibilityState', 'get')
+			.mockReturnValue('visible');
+		const service = backend();
+		const { router } = showSite(store);
+		const tick = (ms: number) =>
+			act(async () => {
+				await vi.advanceTimersByTimeAsync(ms);
+			});
+		await tick(0);
+		await act(async () => {
+			await router.navigate(`/hunt/${guildId}/puzzle/${puzzleId}`);
+		});
+		expect(service.openStream).toHaveBeenCalledTimes(1);
+		const first = service.streams()[0][1].signal;
+		visibility.mockReturnValue('hidden');
+		fireEvent(document, new Event('visibilitychange'));
+		await tick(30_000);
+		await act(async () => service.notify()); // Keep the original stream healthy.
+		await tick(30_000);
+		expect(first.aborted).toBe(true);
+		const paused = service.fetch.mock.calls.length;
+		await tick(60_000);
+		expect(service.fetch).toHaveBeenCalledTimes(paused);
+
+		service.openStream.mockReturnValueOnce(json({}, 503));
+		visibility.mockReturnValue('visible');
+		fireEvent(document, new Event('visibilitychange'));
+		await tick(0);
+		expect(screen.getByText(/^Live updates unavailable/)).toBeVisible();
+		await tick(1500); // First automatic retry (including jitter).
+		expect(service.openStream).toHaveBeenCalledTimes(3);
+		await act(async () => service.notify());
+		expect(screen.queryByText(/may be out of date/)).toBeNull();
+		expect(screen.getByText('Puzzle')).toBeVisible();
 	});
 });
 
@@ -1835,6 +1929,15 @@ describe('Live website and settlement', () => {
 		expect(screen.getByRole('alert')).toHaveClass('site-feedback-error');
 		expect(screen.getByRole('button', { name: 'Retry save' })).toHaveAccessibleDescription(/Keep this hunt open/);
 		expect(screen.queryByText('Logged out page')).not.toBeInTheDocument();
+		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		fireEvent(window, new Event('offline'));
+		expect(screen.getByText(/^You are offline\./)).toBeVisible();
+		online.mockReturnValue(true);
+		fireEvent(window, new Event('online'));
+		await waitFor(() => expect(service.streams()).toHaveLength(2));
+		await act(async () => service.notify());
+		expect(screen.getByRole('button', { name: 'Retry save' })).toBeVisible();
+		expect(screen.getByText('Once')).toBeVisible();
 		expect(service.commands).toHaveLength(1);
 		service.onCommand();
 		fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));

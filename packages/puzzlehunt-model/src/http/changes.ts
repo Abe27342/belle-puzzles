@@ -23,6 +23,8 @@ export interface HuntChangeWatchOptions {
 
 export interface HuntModelSyncOptions {
 	readonly onError: (error: unknown) => void;
+	/** The stream supplied a baseline and the model has reached its latest hint. */
+	readonly onSynced?: () => void;
 	readonly signal?: AbortSignal;
 }
 
@@ -221,15 +223,21 @@ export function watchHuntChanges(
 				await response.body?.cancel();
 				throw new HuntProtocolError('Expected a hunt SSE response.');
 			}
+			let receivedBaseline = false;
 			for await (const revision of readHuntRevisionStream(
 				response.body,
 				scope.huntId,
 				streamSignal,
 				activity
 			)) {
+				receivedBaseline = true;
 				resetBackoff();
 				options.onRevision(revision);
 			}
+			if (!receivedBaseline)
+				throw new Error(
+					'Hunt change stream closed before its baseline.'
+				);
 			return { type: 'retry', minimumDelayMs: 0 };
 		} catch (error) {
 			signal.throwIfAborted();
@@ -371,24 +379,34 @@ export function syncPuzzlehuntModel(
 	let refreshing = false;
 	let closed = false;
 	let authorized = true;
+	let hasBaseline = false;
+	let confirmWhenCaughtUp = false;
 	const catchUp = (force = false) => {
 		if (
 			closed ||
 			refreshing ||
 			!authorized ||
-			model.pendingChanges[0]?.status === 'uncertain' ||
-			(!force && target <= model.committedSnapshot.revision)
+			model.pendingChanges[0]?.status === 'uncertain'
 		)
 			return;
+		if (!force && target <= model.committedSnapshot.revision) {
+			if (confirmWhenCaughtUp) {
+				confirmWhenCaughtUp = false;
+				options.onSynced?.();
+			}
+			return;
+		}
 		refreshing = true;
 		void model.refresh(force ? undefined : target).then(
 			() => {
 				refreshing = false;
+				confirmWhenCaughtUp = hasBaseline;
 				catchUp();
 			},
 			(error) => {
 				refreshing = false;
-				options.onError(error);
+				confirmWhenCaughtUp = false;
+				if (!closed) options.onError(error);
 			}
 		);
 	};
@@ -397,10 +415,14 @@ export function syncPuzzlehuntModel(
 		signal: options.signal,
 		onRevision: (revision) => {
 			authorized = true;
+			hasBaseline = true;
+			confirmWhenCaughtUp = true;
 			target = Math.max(target, revision);
 			catchUp();
 		},
 		onError: (error) => {
+			hasBaseline = false;
+			confirmWhenCaughtUp = false;
 			if (
 				error instanceof HuntWatchCredentialError ||
 				error instanceof HuntProtocolError ||

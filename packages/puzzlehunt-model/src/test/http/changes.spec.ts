@@ -226,12 +226,45 @@ describe('Hunt SSE client', () => {
 			onRevision: vi.fn(),
 			onError: vi.fn(),
 		});
+
 		await vi.advanceTimersByTimeAsync(9999);
 		expect(request).toHaveBeenCalledOnce();
 		await vi.advanceTimersByTimeAsync(1);
 		expect(request).toHaveBeenCalledTimes(2);
 		subscription.close();
 		await subscription.done;
+	});
+
+	it('reports a stream that ends before its baseline, then retries and confirms recovery', async () => {
+		vi.useFakeTimers();
+		const first = live();
+		const second = live();
+		const client = new HttpHuntDocumentClient({
+			baseUrl: 'https://api.example.test',
+			getToken: () => 'token',
+			fetch: vi
+				.fn()
+				.mockResolvedValueOnce(first.response)
+				.mockResolvedValueOnce(second.response),
+		});
+		const onSynced = vi.fn();
+		const onError = vi.fn();
+		const subscription = client.syncModel(
+			new PuzzlehuntModel(client, base),
+			{ onSynced, onError }
+		);
+		try {
+			first.controller.close();
+			await vi.advanceTimersByTimeAsync(1500);
+			expect(onError).toHaveBeenCalledOnce();
+			expect(onSynced).not.toHaveBeenCalled();
+			second.controller.enqueue(encoder.encode(event(0)));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(onSynced).toHaveBeenCalledOnce();
+		} finally {
+			subscription.close();
+			await subscription.done;
+		}
 	});
 
 	it('resets reconnect backoff after receiving a valid revision', async () => {

@@ -15,12 +15,11 @@ import { HuntTree } from './huntTree';
 import { HuntIcon } from './huntIcon';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
 import type { HuntTreeView } from './huntTreeProjection';
-import { HuntSaveStatus } from './huntSaveStatus';
+import { HuntStatus } from './huntStatus';
 import './huntOverview.css';
 
 export function Puzzles() {
-	const { name, puzzlehunt, loadError, postgresModel, navigationBlocked } =
-		useHuntSession();
+	const { name, puzzlehunt, loadError } = useHuntSession();
 	const { hash } = useLocation();
 	const roundId = hash.startsWith('#round-obj-')
 		? hash.slice('#round-obj-'.length)
@@ -30,12 +29,7 @@ export function Puzzles() {
 		<main className="hunt-overview">
 			{loadError && <ErrorMessage>{loadError}</ErrorMessage>}
 			{!loadError && !puzzlehunt && <HuntOverviewSkeleton />}
-			{postgresModel && (
-				<HuntSaveStatus
-					model={postgresModel}
-					navigationBlocked={navigationBlocked}
-				/>
-			)}
+			<HuntStatus />
 			{puzzlehunt && (
 				<HuntOverview
 					key={`${puzzlehunt.guildId}:${roundId ?? ''}`}
