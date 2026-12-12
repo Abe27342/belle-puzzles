@@ -41,8 +41,7 @@ export function SolverEntrypoint() {
 			<h1>Logic Puzzle Solvers</h1>
 			<ErrorMessage>
 				The solver requires cross-origin isolation and shared memory,
-				but this browser or host did not make them available. Try a
-				current browser or ask the site administrator to check the isolation headers.
+				but this browser or host did not make them available.
 			</ErrorMessage>
 		</main>
 	);
