@@ -19,17 +19,12 @@ export const EditSheetIdModal: React.FC<EditSheetIdModalProps> = ({
 			placeholderText={`new ${puzzleObj.type} sheet ID`}
 			confirmText={'Change Sheet ID'}
 			{...dialog}
-			processInput={(input) => {
-				if (!input) {
-					return {
-						type: 'error',
-						displayMessage: 'Sheet ID must be filled.',
-					};
-				}
-
-				puzzlehunt.augmentWithGoogleSheet(puzzleObj, input);
-				return { type: 'success' };
-			}}
+			validateInput={(input) =>
+				input ? undefined : 'Enter a Google Sheet ID.'
+			}
+			processInput={(input) =>
+				puzzlehunt.augmentWithGoogleSheet(puzzleObj, input)
+			}
 		/>
 	);
 };

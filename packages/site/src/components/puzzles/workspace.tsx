@@ -2,6 +2,7 @@ import * as React from 'react';
 import type { IPuzzlehunt, Puzzle } from '@belle-puzzles/puzzlehunt-model';
 import { Link, useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../../useDocumentTitle';
+import { ErrorMessage } from '../feedback';
 import { useHuntEditing } from './huntEditing';
 import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
@@ -18,17 +19,17 @@ export function WorkspaceRoute() {
 	const { guildId, puzzleId } = useParams();
 	const { puzzlehunt, loadError } = useHuntSession();
 	const huntPath = `/hunt/${encodeURIComponent(guildId)}`;
-	if (loadError) return <p role="alert">{loadError}</p>;
+	if (loadError) return <ErrorMessage>{loadError}</ErrorMessage>;
 	if (!puzzlehunt) return <p role="status">Loading puzzlehunt...</p>;
 	const puzzle = Array.from(puzzlehunt.puzzles).find(
 		(p) => p.id === puzzleId
 	);
 	if (!puzzle)
 		return (
-			<p role="alert">
+			<ErrorMessage>
 				Puzzle not found in this hunt.{' '}
 				<Link to={huntPath}>Open hunt</Link>
-			</p>
+			</ErrorMessage>
 		);
 	return (
 		<Workspace
@@ -133,12 +134,6 @@ function Workspace({
 				canEdit={canEdit}
 				onSolve={(trigger) => openSolve(puzzle, trigger)}
 			/>
-			{postgresModel && (
-				<HuntSaveStatus
-					model={postgresModel}
-					navigationBlocked={navigationBlocked}
-				/>
-			)}
 		</div>
 	);
 	return (
@@ -162,6 +157,12 @@ function Workspace({
 					<header>{controls}</header>
 					<p>No spreadsheet associated with this puzzle yet.</p>
 				</>
+			)}
+			{postgresModel && (
+				<HuntSaveStatus
+					model={postgresModel}
+					navigationBlocked={navigationBlocked}
+				/>
 			)}
 			{overlay}
 		</main>

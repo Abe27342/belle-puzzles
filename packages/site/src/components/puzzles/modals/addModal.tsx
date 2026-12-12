@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { v4 as uuid } from 'uuid';
-import { Card, TextField, Button, Dialog } from '../../../fast';
+import { Card, Button, Dialog } from '../../../fast';
+import { ErrorMessage } from '../../feedback';
 import {
 	getPuzzleCapacityError,
 	type IPuzzlehunt,
@@ -17,8 +18,8 @@ export interface AddModalProps extends EditDialogActions {
 }
 
 type PuzzleFormData = {
-	name?: string;
-	url?: string;
+	name: string;
+	url: string;
 	key: string;
 };
 
@@ -38,30 +39,18 @@ export const AddModal: React.FC<AddModalProps> = ({
 	const parent = rounds.find((round) => round.id === parentId);
 
 	const [puzzleData, setPuzzleData] = React.useState<PuzzleFormData[]>([
-		{ key: uuid() },
+		{ key: uuid(), name: '', url: '' },
 	]);
 
-	const [errorText, setErrorText] = React.useState<string | undefined>(
-		undefined
-	);
-	React.useEffect(() => {
-		if (errorText) {
-			const timer = setTimeout(() => setErrorText(undefined), 5000);
-			return () => clearTimeout(timer);
-		}
-	}, [errorText]);
+	const errorId = React.useId();
+	const [submitted, setSubmitted] = React.useState(false);
+	const [submitError, setSubmitError] = React.useState<string>();
+	const missing = puzzleData.some(({ name, url }) => !name || !url);
+	const message =
+		submitted && missing ? 'Enter a name and a URL for every row.' : submitError;
 
 	function add(): InputResult | void {
-		const rows: { name: string; url: string }[] = [];
-		for (const { name, url } of puzzleData) {
-			if (!name || !url) {
-				return {
-					type: 'error',
-					displayMessage: 'All fields must be filled.',
-				};
-			}
-			rows.push({ name, url });
-		}
+		const rows = puzzleData.map(({ name, url }) => ({ name, url }));
 		const currentParent = puzzlehunt.getRound(parentId);
 		if (createType === 'puzzle') {
 			const displayMessage = getPuzzleCapacityError(
@@ -76,7 +65,7 @@ export const AddModal: React.FC<AddModalProps> = ({
 	}
 
 	return (
-		<Dialog modal className="modal">
+		<Dialog modal className="modal" aria-label={`Add a ${createType}`}>
 			<Card
 				style={{ overflow: 'auto' }}
 				/* prevent light-dismiss */
@@ -88,110 +77,83 @@ export const AddModal: React.FC<AddModalProps> = ({
 						Add one or more {createType}s to "{parent.name}".
 					</p>
 				) : (
-					<p role="alert">This destination round no longer exists.</p>
+					<ErrorMessage>
+						This destination round no longer exists. Cancel and
+						choose another round.
+					</ErrorMessage>
 				)}
 				<div
 					style={{
 						display: 'grid',
 						columnGap: '10px',
 						rowGap: '10px',
-						gridTemplateColumns: '200px 200px 200px 1fr',
+						gridTemplateColumns:
+							'minmax(0, 200px) minmax(0, 200px) auto',
 					}}
 				>
 					<b style={{ gridColumn: 1 }}>
 						{createType === 'puzzle' ? 'Puzzle' : 'Round'} Name
 					</b>
-					<b style={{ gridColumn: 2 }}>Url</b>
-					{...puzzleData.map(({ key, name, url }, index) => {
-						const errorStyles = {
-							border: '2px solid red',
-							borderRadius: '5px',
-						};
-						return (
-							<>
-								<TextField
-									autofocus={index === puzzleData.length}
-									required={true}
-									key={`add-puzzle-name-${key}`}
-									style={{
-										gridColumn: 1,
-										...(!name && errorText
-											? errorStyles
-											: {}),
-									}}
-									onChange={(event) => {
-										const content = (event.target as any)
-											.value;
-										setPuzzleData((data) => {
-											const newData: PuzzleFormData[] =
-												JSON.parse(
-													JSON.stringify(data)
-												);
-											const elem = newData.find(
-												(item) => item.key === key
-											);
-											elem.name = content;
-											return newData;
-										});
-									}}
-									{...(name ? { value: name } : {})}
-									placeholder="name"
-								/>
-								<TextField
-									required={true}
-									key={`add-puzzle-url-${key}`}
-									type={'url'}
-									style={{
-										gridColumn: 2,
-										...(!url && errorText
-											? errorStyles
-											: {}),
-									}}
-									onChange={(event) => {
-										const content = (event.target as any)
-											.value;
-										setPuzzleData((data) => {
-											const newData: PuzzleFormData[] =
-												JSON.parse(
-													JSON.stringify(data)
-												);
-											const elem = newData.find(
-												(item) => item.key === key
-											);
-											elem.url = content;
-											return newData;
-										});
-									}}
-									placeholder="url"
-									{...(url ? { value: url } : {})}
-								/>
-								{puzzleData.length > 1 && (
-									<Button
-										key={`delete-${key}`}
-										style={{ gridColumn: 3, width: '30px' }}
-										onClick={() => {
-											setPuzzleData((data) => {
-												const newData = JSON.parse(
-													JSON.stringify(data)
-												).filter(
-													(item: any) =>
-														item.key !== key
-												);
-												return newData;
-											});
+					<b style={{ gridColumn: 2 }}>URL</b>
+					{puzzleData.map((row, index) => (
+						<React.Fragment key={row.key}>
+							{(['name', 'url'] as const).map((field) => {
+								const invalid = submitted && !row[field];
+								const label = field === 'url' ? 'URL' : 'name';
+								return (
+									<input
+										key={field}
+										className="site-edit-field"
+										type={field === 'url' ? 'url' : 'text'}
+										required
+										aria-label={`${createType} ${index + 1} ${label}`}
+										aria-invalid={invalid || undefined}
+										aria-describedby={
+											invalid ? errorId : undefined
+										}
+										style={{
+											gridColumn: field === 'name' ? 1 : 2,
 										}}
-									>
-										-
-									</Button>
-								)}
-							</>
-						);
-					})}
+										placeholder={field}
+										value={row[field]}
+										onChange={(event) => {
+											const value = event.target.value;
+											setSubmitError(undefined);
+											setPuzzleData((data) =>
+												data.map((item) =>
+													item.key === row.key
+														? { ...item, [field]: value }
+														: item
+												)
+											);
+										}}
+									/>
+								);
+							})}
+							{puzzleData.length > 1 && (
+								<Button
+									style={{ gridColumn: 3, width: '30px' }}
+									onClick={() => {
+										setSubmitError(undefined);
+										setPuzzleData((data) =>
+											data.filter((item) => item.key !== row.key)
+										);
+									}}
+								>
+									-
+								</Button>
+							)}
+						</React.Fragment>
+					))}
 					<Button
 						key={'add-more-puzzles'}
 						style={{ gridColumn: 3, width: '30px' }}
 						onClick={() => {
-							setPuzzleData((data) => [...data, { key: uuid() }]);
+							setSubmitError(undefined);
+							setPuzzleData((data) => [
+								...data,
+								{ key: uuid(), name: '', url: '' },
+							]);
 						}}
 					>
 						+
@@ -212,17 +174,16 @@ export const AddModal: React.FC<AddModalProps> = ({
 							gridColumn: 3,
 							gridRow: Math.max(5, puzzleData.length + 3),
 						}}
-						onClick={() => setErrorText(submitEdit(add))}
+						onClick={() => {
+							setSubmitted(true);
+							if (!missing) setSubmitError(submitEdit(add));
+						}}
 						disabled={!canSubmit || !parent}
 					>
 						Add {`${createType}${puzzleData.length > 1 ? 's' : ''}`}
 					</Button>
-					{errorText && (
-						<p role="alert" style={{ gridColumn: 3 }}>
-							{errorText}
-						</p>
-					)}
 				</div>
+				{message && <ErrorMessage id={errorId}>{message}</ErrorMessage>}
 			</Card>
 		</Dialog>
 	);

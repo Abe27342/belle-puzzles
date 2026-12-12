@@ -1,0 +1,37 @@
+.site-feedback-error {
+	color: var(--site-error-foreground);
+	overflow-wrap: anywhere;
+}
+
+.site-edit-field {
+	box-sizing: border-box;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid var(--site-field-stroke);
+	border-radius: var(--site-control-radius);
+	background: var(--site-panel);
+	color: var(--neutral-foreground-rest);
+	font: inherit;
+}
+
+.site-edit-field[aria-invalid='true'] {
+	border: 2px solid var(--site-error-foreground);
+}
+
+.site-edit-field:focus-visible {
+	outline: 2px solid var(--site-focus-stroke);
+	outline-offset: 2px;
+}
+
+.hunt-save-feedback {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	padding: var(--space-2);
+}
+
+.hunt-save-feedback p {
+	margin: 0;
+}

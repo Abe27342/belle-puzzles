@@ -87,10 +87,5 @@ export function applyColorScheme(scheme: keyof typeof palettes) {
 	document.documentElement.dataset.theme = scheme;
 }
 
-const errorPalette = PaletteRGB.from(rgb(157, 22, 22));
-DesignToken.create<SwatchRGB>('solver-error-foreground').withDefault(
-	(element) => errorPalette.colorContrast(fillColor.getValueFor(element), 7)
-);
-
 export const designSystem = provideFASTDesignSystem();
 designSystem.register(...Object.keys(unwrappedComponents));

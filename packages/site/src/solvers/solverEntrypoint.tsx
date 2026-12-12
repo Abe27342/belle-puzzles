@@ -2,6 +2,7 @@ import * as React from 'react';
 import { matchPath, useLocation, useParams } from 'react-router-dom';
 import { puzzleTypes } from '@belle-puzzles/solver';
 import { useDocumentTitle } from '../useDocumentTitle';
+import { ErrorMessage } from '../components/feedback';
 import { puzzleTypeFromRouteParam } from './routes';
 import { connectSolverFrame } from './solverFrame';
 import { SolverPageSkeleton } from './solverSkeleton';
@@ -38,10 +39,11 @@ export function SolverEntrypoint() {
 	return (
 		<main className="page-body">
 			<h1>Logic Puzzle Solvers</h1>
-			<p role="alert">
+			<ErrorMessage>
 				The solver requires cross-origin isolation and shared memory,
-				but this browser or host did not make them available.
-			</p>
+				but this browser or host did not make them available. Try a
+				current browser or ask the site administrator to check the isolation headers.
+			</ErrorMessage>
 		</main>
 	);
 }

@@ -1014,6 +1014,9 @@ describe('Changing parents and checking round capacity', () => {
 		const alert = within(screen.getByRole('dialog')).getByRole('alert');
 		expect(alert.tagName).toBe('P');
 		expect(alert).toHaveTextContent('45');
+		expect(alert).toHaveClass('site-feedback-error');
+		for (const field of screen.getAllByRole('textbox'))
+			expect(field).not.toHaveAttribute('aria-invalid', 'true');
 		expect(service.commands).toHaveLength(0);
 		fireEvent.click(screen.getAllByRole('button', { name: '-' })[1]);
 		fireEvent.click(screen.getByRole('button', { name: 'Add puzzle' }));
@@ -1066,10 +1069,13 @@ describe('Changing parents and checking round capacity', () => {
 		await waitFor(() => expect(within(select).queryByRole('option', { name: 'Other' })).toBeNull());
 		expect(select).toHaveValue('');
 		expect(screen.getByRole('alert')).toHaveTextContent('no longer available');
+		expect(select).toHaveAttribute('aria-invalid', 'true');
+		expect(select).toHaveAccessibleDescription(/Choose another round/);
 		const move = screen.getByRole('button', { name: 'Move' });
 		expect(move).toBeDisabled();
 		expect(service.commands).toHaveLength(0);
 		chooseParent(topLevel);
+		expect(select).not.toHaveAttribute('aria-describedby');
 		fireEvent.click(move);
 		await waitFor(() => expect(service.commands).toHaveLength(1));
 		expect(service.commands[0].command).toEqual({ type: 'move', nodeId: id(4) });
@@ -1439,6 +1445,10 @@ describe('Live website and settlement', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Solve puzzle' }));
 		expect(more).toHaveFocus();
 		expect(screen.getByText('Saving changes...')).toBeVisible();
+		fireEvent.focus(frame);
+		expect(more).not.toBeVisible();
+		expect(screen.getByText('Saving changes...')).toBeVisible();
+		fireEvent.click(screen.getByLabelText('Belle workspace controls'));
 		fireEvent.click(more);
 		expect(screen.getByRole('menuitem', { name: 'Solve' })).toHaveAttribute('aria-disabled', 'true');
 		await waitFor(() => expect(service.commands).toHaveLength(1));
@@ -1483,6 +1493,32 @@ describe('Live website and settlement', () => {
 	});
 
 	it.each([
+		['Change URL', 'new puzzle URL', 'not a URL', 'Change URL', 'Enter a full URL', 'https://hunt.test/fixed'],
+		['Solve', 'Answer', '', 'Solve puzzle', 'Enter an answer', 'BINGO'],
+	])('associates %s validation with the field until corrected', async (menu, name, invalid, confirm, message, valid) => {
+		const service = backend();
+		showSite(store);
+		await screen.findByText('HTTP Hunt');
+		edit(menu);
+		const field = screen.getByRole('textbox', { name });
+		const submit = screen.getByRole('button', { name: confirm });
+		fireEvent.change(field, { target: { value: invalid } });
+		fireEvent.click(submit);
+		const alert = screen.getByRole('alert');
+		expect(alert).toHaveClass('site-feedback-error');
+		expect(alert).toHaveTextContent(message);
+		expect(field).toHaveAttribute('aria-invalid', 'true');
+		expect(field).toHaveAccessibleDescription(alert.textContent);
+		expect(service.commands).toHaveLength(0);
+		fireEvent.change(field, { target: { value: valid } });
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(field).not.toHaveAttribute('aria-invalid');
+		expect(field).not.toHaveAttribute('aria-describedby');
+		fireEvent.click(submit);
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+	});
+
+	it.each([
 		['Change name', 'new puzzle name', 'Renamed', 'Change Name'],
 		['Change URL', 'new puzzle URL', 'https://new.test', 'Change URL'],
 		[
@@ -1514,6 +1550,8 @@ describe('Live website and settlement', () => {
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'Saving changes...'
 			);
+			expect(screen.getByRole('status')).not.toHaveClass('site-feedback-error');
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 			await waitFor(() => expect(service.commands).toHaveLength(1));
 			await act(async () => {
 				response.resolve(service.commit(service.commands[0]));
@@ -1566,6 +1604,8 @@ describe('Live website and settlement', () => {
 		expect(screen.getByRole('alert')).toHaveTextContent(
 			'You may have unsaved changes.'
 		);
+		expect(screen.getByRole('alert')).toHaveClass('site-feedback-error');
+		expect(screen.getByRole('button', { name: 'Retry save' })).toHaveAccessibleDescription(/Keep this hunt open/);
 		expect(screen.queryByText('Logged out page')).not.toBeInTheDocument();
 		expect(service.commands).toHaveLength(1);
 		service.onCommand();
@@ -1603,7 +1643,10 @@ describe('Live website and settlement', () => {
 		await screen.findByText('HTTP Hunt');
 		edit('Change name', 'new puzzle name', 'Rejected name');
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
-		await screen.findByText("Your change wasn't saved: Rejected by server");
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveClass('site-feedback-error');
+		expect(alert).toHaveTextContent("Your change wasn't saved: Rejected by server");
+		expect(alert).toHaveTextContent('Review the hunt before submitting');
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(screen.getByText('Puzzle')).toBeInTheDocument();
 		expect(screen.queryByText('Retry save')).not.toBeInTheDocument();
@@ -1629,13 +1672,18 @@ describe('Live website and settlement', () => {
 		edit('Add a sibling puzzle', 'name', 'New puzzle');
 		const add = screen.getByRole('button', { name: 'Add puzzle' });
 		fireEvent.click(add);
-		expect(
-			screen.getByText('All fields must be filled.')
-		).toBeInTheDocument();
+		const alert = screen.getByRole('alert');
+		const url = screen.getByRole('textbox', { name: 'puzzle 1 URL' });
+		expect(alert).toHaveTextContent('Enter a name and a URL for every row.');
+		expect(url).toHaveAttribute('aria-invalid', 'true');
+		expect(url).toHaveAccessibleDescription(alert.textContent);
+		expect(screen.getByRole('textbox', { name: 'puzzle 1 name' })).not.toHaveAttribute('aria-describedby');
 		expect(service.commands).toHaveLength(0);
-		fireEvent.change(screen.getByPlaceholderText('url'), {
+		fireEvent.change(url, {
 			target: { value: 'https://new.test' },
 		});
+		expect(url).not.toHaveAttribute('aria-invalid');
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 		fireEvent.click(add);
 		await screen.findByText(/You may have unsaved changes/);
 		expect(screen.getByText('New puzzle')).toBeInTheDocument();
@@ -1646,7 +1694,7 @@ describe('Live website and settlement', () => {
 			)
 		);
 		fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
-		await screen.findByText("Your change wasn't saved: Cannot add puzzle");
+		expect(await screen.findByText(/Your change wasn't saved: Cannot add puzzle/)).toHaveAttribute('role', 'alert');
 		expect(screen.queryByText('New puzzle')).not.toBeInTheDocument();
 		expect(
 			screen.queryByRole('button', { name: 'Refresh' })

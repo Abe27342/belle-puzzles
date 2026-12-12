@@ -12,7 +12,7 @@
 	height: 100vh;
 	height: 100dvh;
 	overflow: hidden;
-	background: var(--subtle-page-surface);
+	background: var(--site-canvas);
 	color: var(--neutral-foreground-rest);
 }
 
@@ -30,11 +30,6 @@
 }
 
 .solver-menu {
-	--solver-menu-surface: color-mix(
-		in srgb,
-		color-mix(in srgb, var(--neutral-layer-1) 93%, var(--neutral-foreground-rest)) 85%,
-		var(--neutral-layer-2)
-	);
 	box-sizing: border-box;
 	grid-column: 1;
 	grid-row: 1;
@@ -43,8 +38,8 @@
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	border-right: 1px solid var(--neutral-stroke-divider-rest);
-	background: var(--solver-menu-surface);
+	border-right: 1px solid var(--site-divider);
+	background: var(--site-panel);
 	color: var(--neutral-foreground-rest);
 }
 
@@ -81,7 +76,7 @@
 	position: sticky;
 	top: 0;
 	z-index: 1;
-	background: var(--solver-menu-surface);
+	background: var(--site-panel);
 }
 
 .solver-menu ul {
@@ -94,18 +89,30 @@
 	display: block;
 	padding: 0.6rem;
 	border-inline-start: 3px solid transparent;
+	border-radius: var(--site-control-radius);
 	color: inherit;
 	text-decoration: none;
 }
 
 .solver-menu a:hover {
-	background: var(--neutral-fill-stealth-hover);
+	background: var(--site-row-hover);
 }
 
 .solver-menu a[aria-current='page'] {
-	border-inline-start-color: var(--accent-fill-rest);
-	background: var(--neutral-fill-rest);
+	border-inline-start-color: var(--accent-foreground-rest);
+	background: var(--site-selection);
 	font-weight: 600;
+}
+
+.solver-menu a:focus-visible {
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+	.solver-menu a[aria-current='page'] {
+		border-inline-start-color: Highlight;
+	}
 }
 
 .solver-input,
@@ -141,16 +148,16 @@
 	content: '';
 	position: absolute;
 	inset: 0 auto 0 50%;
-	border-left: 1px solid var(--neutral-stroke-divider-rest);
+	border-left: 1px solid var(--site-divider);
 }
 
 .solver-divider:hover,
 .solver-divider:focus-visible {
-	background: var(--neutral-fill-stealth-hover);
+	background: var(--site-row-hover);
 }
 
 .solver-divider:focus-visible {
-	outline: 2px solid var(--focus-stroke-outer);
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
 	outline-offset: -2px;
 }
 
@@ -186,8 +193,9 @@
 .empty-grid-generator {
 	margin: 1rem 0;
 	padding: 0.75rem;
-	border: 1px solid var(--neutral-stroke-divider-rest);
-	background: var(--neutral-layer-1);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	background: var(--site-panel);
 }
 
 .empty-grid-generator h2 {
@@ -232,17 +240,17 @@
 	display: grid;
 	align-items: center;
 	justify-items: center;
-	background: color-mix(in srgb, var(--neutral-foreground-rest) 35%, transparent);
+	background: var(--site-scrim);
 }
 
 .solver-share-notice {
 	max-width: calc(100% - 3rem);
 	padding: 0.85rem 1.25rem;
-	border: 1px solid var(--neutral-stroke-divider-rest);
-	border-radius: 0.5rem;
-	background: var(--neutral-layer-floating);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	background: var(--site-popup);
 	color: var(--neutral-foreground-rest);
-	box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--neutral-foreground-rest) 18%, transparent);
+	box-shadow: var(--site-popup-shadow);
 }
 
 .solver-share-notice input {
@@ -267,17 +275,17 @@
 
 .solver-area button {
 	padding: 0.5rem 1rem;
-	border: 1px solid var(--neutral-stroke-divider-rest);
-	border-radius: calc(var(--control-corner-radius) * 1px);
-	background: var(--neutral-fill-rest);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	background: var(--site-popup);
 	color: var(--neutral-foreground-rest);
 	font: inherit;
 	cursor: pointer;
 }
 
 .solver-area button:where(:enabled:hover) {
-	background: var(--neutral-fill-hover);
-	border-color: var(--neutral-stroke-hover);
+	background: var(--site-row-hover);
+	border-color: var(--site-field-stroke);
 }
 
 .solver-actions button[type='submit']:enabled {
@@ -315,12 +323,12 @@
 
 .solver-area .solver-menu-toggle:enabled:hover,
 .solver-area .solver-copy-icon:enabled:hover {
-	background: var(--neutral-fill-stealth-hover);
+	background: var(--site-action-hover);
 }
 
 .solver-area button:focus-visible {
 	outline: calc(var(--focus-stroke-width) * 1px) solid
-		var(--focus-stroke-outer);
+		var(--site-focus-stroke);
 	outline-offset: 3px;
 }
 
@@ -343,9 +351,8 @@
 }
 
 .solver-actions button:disabled {
-	border-color: color-mix(in srgb, var(--neutral-foreground-rest) 22%, var(--neutral-layer-1));
-	background: color-mix(in srgb, var(--neutral-foreground-rest) 14%, var(--neutral-layer-1));
-	color: color-mix(in srgb, var(--neutral-foreground-rest) 64%, var(--neutral-layer-1));
+	background: var(--site-panel);
+	opacity: var(--disabled-opacity);
 }
 
 .solver-output pre {
@@ -377,7 +384,7 @@
 	display: inline-flex;
 	padding: 0.35rem;
 	border: 0;
-	border-radius: 0.25rem;
+	border-radius: var(--site-control-radius);
 	background: transparent;
 	color: var(--accent-foreground-rest);
 }
@@ -404,10 +411,6 @@
 	margin-block: 1rem;
 	max-width: 100%;
 	height: auto;
-}
-
-.solver-output [role='alert'] {
-	color: var(--solver-error-foreground);
 }
 
 .solver-visually-hidden {
@@ -498,7 +501,7 @@
 	.solver-output {
 		grid-column: 2;
 		grid-row: 2;
-		border-top: 1px solid var(--neutral-stroke-divider-rest);
+		border-top: 1px solid var(--site-divider);
 	}
 
 	.solver-divider {
@@ -576,14 +579,19 @@
 		max-height: min(70vh, 28rem);
 		max-height: min(70dvh, 28rem);
 		padding: 0 1rem 1rem;
-		border: 1px solid var(--neutral-stroke-divider-rest);
-		border-radius: 0.75rem;
-		background: var(--solver-menu-surface);
-		box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--neutral-foreground-rest) 18%, transparent);
+		border: 1px solid var(--site-divider);
+		border-radius: var(--site-control-radius);
+		background: var(--site-popup);
+		box-shadow: var(--site-popup-shadow);
 	}
 
 	.solver-menu .puzzle-filter {
 		padding-block-start: var(--space-4);
+		background: var(--site-popup);
+	}
+
+	.solver-menu a:not([aria-current='page']):hover {
+		background: var(--site-popup-hover);
 	}
 
 	.solver-page-skeleton .solver-menu > .solver-skeleton-line,

@@ -1,11 +1,9 @@
 :root {
 	background-color: var(--fill-color);
 	color: var(--neutral-foreground-rest);
-	--subtle-page-surface: color-mix(
-		in srgb,
-		var(--neutral-layer-1, Canvas) 97%,
-		var(--neutral-foreground-rest, CanvasText)
-	);
+	--site-control-radius: calc(var(--control-corner-radius, 5) * 1px);
+	--site-popup-shadow: 0 0.4rem 1rem rgb(0 0 0 / 16%);
+	--site-scrim: rgb(0 0 0 / 55%);
 	/* FAST's design unit is a number; expose its multiples as CSS lengths. */
 	--space-1: calc(var(--design-unit, 4) * 1px);
 	--space-2: calc(2 * var(--space-1));

@@ -15,5 +15,14 @@
 	box-sizing: border-box;
 	width: 100%;
 	padding: var(--space-2);
+	border: 1px solid var(--site-field-stroke);
+	border-radius: var(--site-control-radius);
+	background: var(--fill-color);
+	color: var(--neutral-foreground-rest);
 	font: inherit;
+}
+
+.puzzle-filter input:focus-visible {
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline-offset: -2px;
 }

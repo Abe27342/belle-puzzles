@@ -3,8 +3,13 @@ import {
 	TreeItem,
 	TreeItemOptions,
 } from '@microsoft/fast-foundation';
-import { accentForegroundRest, treeItemStyles } from '@microsoft/fast-components';
+import {
+	accentForegroundRest,
+	focusStrokeWidth,
+	treeItemStyles,
+} from '@microsoft/fast-components';
 import { Constructable, css } from '@microsoft/fast-element';
+import { actionHover, focusStroke, rowHover, selection } from '../surfaceTokens';
 
 const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 	{
@@ -12,6 +17,44 @@ const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 		template: treeItemTemplate,
 		styles: (ctx, def) => css`
 			${treeItemStyles(ctx, def)}
+			.positioning-region {
+				padding: 0;
+			}
+			.positioning-region,
+			.content-region {
+				height: auto;
+				min-height: 2.5rem;
+			}
+			.positioning-region,
+			.expand-collapse-button {
+				border-radius: var(--site-control-radius);
+			}
+			.content-region {
+				min-width: 0;
+				white-space: normal;
+			}
+			@media (forced-colors: none) {
+				:host {
+					background: transparent;
+				}
+				/* Scope FAST's row-state tokens to the row, not its child tree items. */
+				.positioning-region {
+					--neutral-fill-stealth-rest: transparent;
+					--neutral-fill-stealth-hover: ${rowHover};
+					--neutral-fill-stealth-active: ${actionHover};
+					--neutral-fill-rest: ${selection};
+					--neutral-fill-hover: ${selection};
+					--neutral-fill-active: ${actionHover};
+				}
+				:host(:not([disabled])) .positioning-region .expand-collapse-button:hover {
+					background: ${actionHover};
+				}
+				:host(:focus-visible) > .positioning-region {
+					border-color: transparent;
+					outline: calc(${focusStrokeWidth} * 1px) solid ${focusStroke};
+					outline-offset: calc(${focusStrokeWidth} * -1px);
+				}
+			}
 			/* The host also contains expanded children. Center the marker on its row instead. */
 			:host([selected])::after {
 				content: none;
@@ -30,7 +73,9 @@ const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 			}
 			@media (forced-colors: active) {
 				:host([selected]) > .positioning-region::after {
+					forced-color-adjust: none;
 					background: HighlightText;
+					outline: 1px solid Highlight;
 				}
 			}
 		`,

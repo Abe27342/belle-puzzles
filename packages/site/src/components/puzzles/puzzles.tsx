@@ -7,6 +7,7 @@ import type {
 import { Skeleton } from '../../fast';
 import { useDocumentTitle } from '../../useDocumentTitle';
 import { PuzzleFilter } from '../puzzleFilter';
+import { ErrorMessage } from '../feedback';
 import { useHuntEditing } from './huntEditing';
 import { useHuntSession } from './huntSession';
 import { HuntTree } from './huntTree';
@@ -25,7 +26,7 @@ export function Puzzles() {
 	useDocumentTitle(name);
 	return (
 		<main className="hunt-overview">
-			{loadError && <p role="alert">{loadError}</p>}
+			{loadError && <ErrorMessage>{loadError}</ErrorMessage>}
 			{!loadError && !puzzlehunt && <HuntOverviewSkeleton />}
 			{postgresModel && (
 				<HuntSaveStatus

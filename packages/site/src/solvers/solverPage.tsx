@@ -15,6 +15,7 @@ import { gridPrefix, SharePuzzle } from './sharePuzzle';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
 import { PuzzleFilter } from '../components/puzzleFilter';
+import { ErrorMessage } from '../components/feedback';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import {
 	setSolutionFormat,
@@ -408,7 +409,10 @@ export function SolverPage({
 	const [uniqueness, setUniqueness] = React.useState<Uniqueness>('unchecked');
 	const [exhausted, setExhausted] = React.useState(false);
 	const [message, setMessage] = React.useState('');
-	const [error, setError] = React.useState('');
+	const [error, setError] = React.useState<{
+		message: string;
+		invalidInput?: boolean;
+	}>();
 	const client = React.useRef<SolverClient>();
 	const generation = React.useRef(0);
 	const stop = React.useCallback(() => {
@@ -443,7 +447,7 @@ export function SolverPage({
 			setUniqueness('unchecked');
 			setExhausted(false);
 			setMessage('');
-			setError('');
+			setError(undefined);
 		},
 		[stop, onTextChange]
 	);
@@ -454,16 +458,16 @@ export function SolverPage({
 			sharedText = decodeURIComponent(hash.slice(gridPrefix.length));
 		} catch (error) {
 			if (!(error instanceof URIError)) throw error;
-			setError(
-				'Invalid puzzle URL: the shared grid could not be decoded.'
-			);
+			setError({
+				message: 'Invalid puzzle URL: the shared grid could not be decoded. Paste the puzzle text or ask for a new link.',
+			});
 			return;
 		}
 		changeInput(sharedText);
 	}, [hash, changeInput]);
-	const reportError = (message: string) => {
+	const reportError = (message: string, invalidInput = false) => {
 		stop();
-		setError(message);
+		setError({ message, invalidInput });
 		setPhase('done');
 		setUniqueness((value) => (value === 'checking' ? 'unknown' : value));
 	};
@@ -476,7 +480,7 @@ export function SolverPage({
 		setUniqueness('unchecked');
 		setExhausted(false);
 		setMessage('');
-		setError('');
+		setError(undefined);
 		setPhase('first');
 		let receivedFirst = false;
 		let probing = false;
@@ -519,7 +523,7 @@ export function SolverPage({
 						setMessage('No more solutions.');
 					}
 				} else if (response.type === 'error') {
-					reportError(response.message);
+					reportError(response.message, response.stage === 'parse');
 				}
 			});
 		} catch (error) {
@@ -574,7 +578,10 @@ export function SolverPage({
 						value={text}
 						placeholder={`${example}\n\n(example)`}
 						onChange={(event) => changeInput(event.target.value)}
-						aria-describedby="input-help"
+						aria-invalid={error?.invalidInput || undefined}
+						aria-describedby={
+							error?.invalidInput ? 'input-help solver-error' : 'input-help'
+						}
 						spellCheck={false}
 						rows={12}
 						required
@@ -687,7 +694,9 @@ export function SolverPage({
 					)}
 					{message && <p>{message}</p>}
 				</div>
-				{error && <p role="alert">{error}</p>}
+				{error && (
+					<ErrorMessage id="solver-error">{error.message}</ErrorMessage>
+				)}
 			</section>
 		</>
 	);

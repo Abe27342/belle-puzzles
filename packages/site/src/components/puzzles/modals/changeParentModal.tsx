@@ -6,6 +6,7 @@ import {
 	type Round,
 } from '@belle-puzzles/puzzlehunt-model';
 import { Button, Card, Dialog } from '../../../fast';
+import { ErrorMessage } from '../../feedback';
 import type { EditDialogActions, InputResult } from './singleInputModal';
 
 type Destination = { value: string; label: string; parent?: Round };
@@ -44,12 +45,14 @@ export function ChangeParentModal({
 }) {
 	const [selection, setSelection] = React.useState('');
 	const [error, setError] = React.useState<string>();
+	const errorId = React.useId();
+	const [targetInvalid, setTargetInvalid] = React.useState(false);
 	const options = destinations(rounds, puzzleObj);
 	const selected = options.find((option) => option.value === selection);
-	const message =
-		selection && !selected
-			? 'The selected destination is no longer available.'
-			: error;
+	const lostTarget = !!selection && !selected;
+	const message = lostTarget
+		? 'The selected destination is no longer available. Choose another round or cancel.'
+		: error;
 
 	function move(): InputResult | void {
 		const view = puzzlehunt.view;
@@ -66,6 +69,7 @@ export function ChangeParentModal({
 			(option) => option.value === selection
 		);
 		if (!target) {
+			setTargetInvalid(true);
 			return {
 				type: 'error',
 				displayMessage: 'Choose an available destination.',
@@ -73,7 +77,10 @@ export function ChangeParentModal({
 		}
 		if (node.type === 'puzzle') {
 			const displayMessage = getPuzzleCapacityError(target.parent, 1);
-			if (displayMessage) return { type: 'error', displayMessage };
+			if (displayMessage) {
+				setTargetInvalid(true);
+				return { type: 'error', displayMessage };
+			}
 		}
 		puzzlehunt.move(node, target.parent);
 	}
@@ -93,9 +100,15 @@ export function ChangeParentModal({
 					Destination round
 					<select
 						value={selected?.value ?? ''}
+						className="site-edit-field"
+						aria-invalid={lostTarget || targetInvalid || undefined}
+						aria-describedby={
+							lostTarget || targetInvalid ? errorId : undefined
+						}
 						disabled={!options.length || !canSubmit}
 						onChange={(event) => {
 							setSelection(event.target.value);
+							setTargetInvalid(false);
 							setError(undefined);
 						}}
 					>
@@ -111,7 +124,7 @@ export function ChangeParentModal({
 						))}
 					</select>
 				</label>
-				{message && <p role="alert">{message}</p>}
+				{message && <ErrorMessage id={errorId}>{message}</ErrorMessage>}
 				<p>
 					<Button appearance="neutral" onClick={close}>
 						Cancel
@@ -119,7 +132,10 @@ export function ChangeParentModal({
 					<Button
 						appearance="accent"
 						disabled={!selected || !canSubmit}
-						onClick={() => setError(submitEdit(move))}
+						onClick={() => {
+							setTargetInvalid(false);
+							setError(submitEdit(move));
+						}}
 					>
 						Move
 					</Button>

@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Card, Button, Dialog, TextField } from '../../../fast';
+import { Card, Button, Dialog } from '../../../fast';
+import { ErrorMessage } from '../../feedback';
 
 export type InputResult =
 	| { type: 'success' }
@@ -18,7 +19,8 @@ export interface SingleInputModalProps extends EditDialogActions {
 	description: string;
 	placeholderText: string;
 	confirmText: string;
-	processInput(input: string): InputResult;
+	validateInput(input: string): string | undefined;
+	processInput(input: string): void;
 }
 
 export const SingleInputModal: React.FC<SingleInputModalProps> = ({
@@ -26,30 +28,24 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 	description,
 	placeholderText,
 	confirmText,
+	validateInput,
 	processInput,
 	close,
 	canSubmit,
 	submitEdit,
 }) => {
-	const [errorText, setErrorText] = React.useState<string | undefined>(
-		undefined
-	);
-	const [content, setContent] = React.useState<string | undefined>(undefined);
-
-	React.useEffect(() => {
-		if (errorText) {
-			setTimeout(() => setErrorText(undefined), 5000);
-		}
-	}, [errorText]);
-	const errorStyles = {
-		border: '2px solid red',
-		borderRadius: '5px',
-	};
+	const errorId = React.useId();
+	const [content, setContent] = React.useState('');
+	const [submitted, setSubmitted] = React.useState(false);
+	const [submitError, setSubmitError] = React.useState<string>();
+	const inputError = submitted ? validateInput(content) : undefined;
+	const message = inputError ?? submitError;
 
 	return (
 		<Dialog
 			modal
 			className="modal"
+			aria-label={title}
 			style={
 				{
 					'--dialog-width': '480px',
@@ -64,54 +60,40 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 			>
 				<h1>{title}</h1>
 				<p>{description}</p>
-				<TextField
-					required={true}
-					style={{
-						...(!content && errorText ? errorStyles : {}),
-					}}
+				<input
+					required
+					className="site-edit-field"
+					aria-label={placeholderText}
+					aria-invalid={inputError ? true : undefined}
+					aria-describedby={inputError ? errorId : undefined}
 					onChange={(event) => {
-						const content = (event.target as any).value;
-						setContent(content);
+						setContent(event.target.value);
+						setSubmitError(undefined);
 					}}
 					placeholder={placeholderText}
-					{...(content ? { value: content } : {})}
+					value={content}
 				/>
-				{errorText && (
-					<p
-						style={{
-							position: 'fixed',
-							bottom: 'calc(var(--card-padding) + 25px)',
-							right: 'var(--card-padding)',
-						}}
-					>
-						{errorText}
-					</p>
+				{message && (
+					<ErrorMessage id={errorId}>{message}</ErrorMessage>
 				)}
-				<Button
-					appearance={'neutral'}
-					style={{
-						position: 'fixed',
-						bottom: 'var(--card-padding)',
-						left: 'var(--card-padding)',
-					}}
-					onClick={close}
-				>
-					Cancel
-				</Button>
-				<Button
-					appearance={'accent'}
-					style={{
-						position: 'fixed',
-						bottom: 'var(--card-padding)',
-						right: 'var(--card-padding)',
-					}}
-					onClick={() =>
-						setErrorText(submitEdit(() => processInput(content)))
-					}
-					disabled={!canSubmit}
-				>
-					{confirmText}
-				</Button>
+				<p>
+					<Button appearance="neutral" onClick={close}>
+						Cancel
+					</Button>{' '}
+					<Button
+						appearance="accent"
+						onClick={() => {
+							setSubmitted(true);
+							if (!validateInput(content))
+								setSubmitError(
+									submitEdit(() => processInput(content))
+								);
+						}}
+						disabled={!canSubmit}
+					>
+						{confirmText}
+					</Button>
+				</p>
 			</Card>
 		</Dialog>
 	);

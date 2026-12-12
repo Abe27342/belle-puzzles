@@ -3,31 +3,14 @@
 	padding-inline: clamp(var(--page-margin), 3vw, calc(3 * var(--page-margin)));
 }
 
-:root[data-theme='light']:has(.hunt-overview),
-[data-theme='light'] .hunt-overview-controls {
-	background-color: var(--subtle-page-surface);
+:root:has(.hunt-overview) {
+	background-color: var(--site-canvas);
 }
 
-/* FAST sets the resting fill on each item, not just the enclosing tree. */
-.hunt-overview .hunt-tree fast-tree-item {
-	--neutral-fill-stealth-rest: transparent;
-}
-
-.hunt-tree,
-.hunt-view-switch,
-.hunt-row-menu {
-	--hunt-corner-radius: calc(var(--control-corner-radius, 5) * 1px);
-}
-
-.hunt-overview > .hunt-tree,
-.hunt-row-menu {
-	background: color-mix(
-		in srgb,
-		var(--subtle-page-surface) 90%,
-		var(--neutral-foreground-rest, CanvasText)
-	);
-	border: 1px solid var(--neutral-stroke-divider-rest, GrayText);
-	border-radius: var(--hunt-corner-radius);
+.hunt-overview > .hunt-tree {
+	background: var(--site-panel);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
 }
 
 .hunt-overview-heading,
@@ -42,7 +25,7 @@
 .hunt-overview-heading {
 	justify-content: space-between;
 	padding-block-end: var(--space-4);
-	border-bottom: 1px solid var(--neutral-stroke-divider-rest);
+	border-bottom: 1px solid var(--site-divider);
 }
 
 .hunt-overview-heading h1 {
@@ -86,7 +69,7 @@
 	position: sticky;
 	inset-block-start: 0;
 	z-index: 1;
-	background: var(--fill-color, Canvas);
+	background: var(--site-canvas);
 	align-items: end;
 	justify-content: space-between;
 	padding-block: var(--space-4) var(--space-3);
@@ -115,8 +98,8 @@
 
 .hunt-view-switch {
 	display: inline-flex;
-	border: 1px solid var(--neutral-stroke-rest);
-	border-radius: var(--hunt-corner-radius);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
 	overflow: hidden;
 }
 
@@ -129,49 +112,25 @@
 	cursor: pointer;
 }
 
+.hunt-view-switch button:hover {
+	background: var(--site-row-hover);
+}
+
 .hunt-view-switch button[aria-pressed='true'] {
-	background: var(--neutral-fill-rest);
+	background: var(--site-selection);
 	box-shadow: inset 0 -3px var(--accent-foreground-rest);
 }
 
-.hunt-view-switch button:hover {
-	background: var(--neutral-fill-hover);
-}
-
-.hunt-view-switch button:focus-visible {
-	outline: 2px solid var(--focus-stroke-outer);
+.hunt-view-switch button:focus-visible,
+.hunt-tree :is(a, button):focus-visible,
+.hunt-row-menu [role='menuitem']:focus-visible {
+	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
 	outline-offset: -3px;
 }
 
-/* FAST tree items are normally a single fixed-height line. */
 .hunt-tree {
 	margin-block-start: var(--space-3);
 	min-width: 0;
-	--hunt-action-hover: color-mix(
-		in srgb,
-		var(--neutral-fill-hover, Canvas) 75%,
-		var(--accent-foreground-rest, CanvasText)
-	);
-}
-
-.hunt-tree fast-tree-item::part(positioning-region),
-.hunt-tree fast-tree-item::part(content-region) {
-	height: auto;
-	min-height: 2.5rem;
-}
-
-.hunt-tree fast-tree-item::part(positioning-region) {
-	padding: 0;
-	border-radius: var(--hunt-corner-radius);
-}
-
-.hunt-tree fast-tree-item::part(content-region) {
-	min-width: 0;
-	white-space: normal;
-}
-
-.hunt-tree fast-tree-item::part(expand-collapse-button) {
-	border-radius: var(--hunt-corner-radius);
 }
 
 .hunt-tree-row {
@@ -183,9 +142,8 @@
 	gap: var(--space-1) var(--space-3);
 	min-width: 0;
 	flex: 1;
-	padding-inline: var(--space-1);
-	border-inline-start: var(--space-1) solid transparent;
-	border-radius: var(--hunt-corner-radius);
+	padding-inline: var(--space-2) var(--space-1);
+	border-radius: var(--site-control-radius);
 }
 
 .hunt-tree-name {
@@ -196,18 +154,19 @@
 	min-width: 0;
 	font-weight: 600;
 	overflow-wrap: anywhere;
-	border-radius: var(--hunt-corner-radius);
+	border-radius: var(--site-control-radius);
 }
 
-.hunt-tree-row[data-search-active] {
-	background: var(--neutral-fill-hover, Highlight);
-	border-inline-start-color: var(--accent-foreground-rest, currentColor);
+/* Virtual focus while typing in Search, not a second selection marker. */
+fast-tree-item:not([selected]) > .hunt-tree-row[data-search-active] {
+	outline: 1px dashed currentColor;
+	outline-offset: -2px;
 }
 
 @media (forced-colors: active) {
-	.hunt-tree-row[data-search-active] {
-		outline: 2px solid Highlight;
-		outline-offset: -2px;
+	.hunt-view-switch button[aria-pressed='true'] {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 }
 
@@ -233,17 +192,20 @@ a.hunt-tree-name {
 .hunt-row-more {
 	margin-inline-start: auto;
 	padding: var(--space-2) var(--space-3);
-	border-radius: var(--hunt-corner-radius);
+	border-radius: var(--site-control-radius);
 }
 
 @media (forced-colors: none) {
-	.hunt-row-more:is(:hover, :focus-visible, [aria-expanded='true']),
-	.hunt-tree fast-tree-item::part(expand-collapse-button):hover {
-		background: var(--hunt-action-hover);
+	.hunt-row-more:is(:hover, [aria-expanded='true']) {
+		background: var(--site-action-hover);
 	}
 }
 
 .hunt-row-menu {
+	background: var(--site-popup);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	box-shadow: var(--site-popup-shadow);
 	position: fixed;
 	width: max-content;
 	max-height: 100dvh;
@@ -264,7 +226,7 @@ a.hunt-tree-name {
 	box-sizing: border-box;
 	width: 100%;
 	border: none;
-	border-radius: var(--hunt-corner-radius);
+	border-radius: var(--site-control-radius);
 	background: transparent;
 	font: inherit;
 	text-align: start;
@@ -279,9 +241,12 @@ a.hunt-tree-name {
 	cursor: default;
 }
 
-.hunt-row-menu [role='menuitem']:is(:hover, :focus-visible) {
-	background: var(--neutral-fill-hover);
-	outline-offset: -2px;
+.hunt-row-menu [role='menuitem']:not([aria-disabled='true']):hover {
+	background: var(--site-popup-hover);
+}
+
+.hunt-row-menu hr {
+	border-color: var(--site-divider);
 }
 
 :is(.hunt-overview, .puzzle-workspace) .modal {
@@ -293,7 +258,7 @@ a.hunt-tree-name {
 }
 
 :is(.hunt-overview, .puzzle-workspace) .modal::part(overlay) {
-	background-color: rgba(0, 0, 0, 0.58);
+	background-color: var(--site-scrim);
 }
 
 :is(.hunt-overview, .puzzle-workspace) .modal fast-card {
