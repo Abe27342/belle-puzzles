@@ -42,22 +42,45 @@ async function authorizeMember(
 	}
 }
 
-/**
- * Returns the bearer token from the Authorization header, or sends a 401 if absent or malformed.
- *
- * @remarks
- * This only checks that a bearer token is present. It does not validate the token or authenticate the caller.
- */
-function requireBearerToken(req: express.Request, res: express.Response) {
+/** Parse the credential; the route's authorization policy must still verify it. */
+const requireBearerToken: express.RequestHandler = (req, res, next) => {
 	res.set('Cache-Control', 'no-store');
 	const token = /^Bearer ([^\s]+)$/i.exec(
 		req.headers.authorization ?? ''
 	)?.[1];
-	if (!token)
+	if (!token) {
 		res.status(401).json({
 			body: 'No auth or invalid bearer token provided',
 		});
-	return token;
+		return;
+	}
+	res.locals.bearerToken = token;
+	next();
+};
+
+function authorizeAndIdentify(
+	verify: (
+		token: string,
+		res: express.Response
+	) => Promise<string | undefined>,
+	sendError: (res: express.Response, error: unknown) => void
+): express.RequestHandler {
+	return async function authorizeUser(_req, res, next) {
+		try {
+			const userId = await verify(res.locals.bearerToken, res);
+			if (!userId) {
+				res.status(401).json({
+					body: 'User does not have access to this resource.',
+				});
+				return;
+			}
+			res.locals.discordUserId = userId;
+		} catch (error) {
+			sendError(res, error);
+			return;
+		}
+		next();
+	};
 }
 
 function sendDiscoveryError(res: express.Response, error: unknown) {
@@ -107,91 +130,79 @@ export function createBelleBotApi(
 	limits: RequestLimits = createRequestLimits()
 ): express.Express {
 	const app = express();
-	const discovery = new GuildDiscovery((id) =>
-		client.isGuildAllowed(id) ? client.guilds.cache.get(id) : undefined
-	);
+	const getServedGuild = (id: string) =>
+		client.isGuildAllowed(id) ? client.guilds.cache.get(id) : undefined;
+	const discovery = new GuildDiscovery(getServedGuild);
 	app.use(
 		cors({
 			origin: [...allowedOrigins],
 			exposedHeaders: ['Retry-After'],
 		})
 	);
-	// See https://learn.microsoft.com/en-us/azure/container-apps/health-probes?tabs=arm-template
-	app.get('/liveness', (_, res) => res.sendStatus(200));
-	app.get(
-		'/api/discord/userId/mutualGuilds',
-		limits.ip,
-		async (req, res, next) => {
-			const token = requireBearerToken(req, res);
-			if (!token) return;
-			try {
-				const principal = await discovery.identify(token);
-				res.locals.discordUserId = principal.userId;
-				res.locals.bearerToken = token;
-				next();
-			} catch (error) {
-				sendDiscoveryError(res, error);
-			}
-		},
-		limits.user,
-		async (_req, res) => {
-			try {
-				const mutualGuilds = await discovery.getMutualGuilds(
-					res.locals.bearerToken,
-					res.locals.discordUserId
-				);
-				res.json({ mutualGuilds });
-			} catch (error) {
-				sendDiscoveryError(res, error);
-			}
+	const requireServedGuild: express.RequestHandler = (req, res, next) => {
+		const guild = getServedGuild(req.params.guildId);
+		if (!guild) {
+			res.status(404).json({
+				body: 'Puzzlehunt not found: no matching guild',
+			});
+			return;
 		}
+		res.locals.guild = guild;
+		next();
+	};
+	const identifyDiscoveryUser = authorizeAndIdentify(
+		async (token) => (await discovery.identify(token)).userId,
+		sendDiscoveryError
 	);
-	app.get(
-		'/guilds/:guildId/puzzlehunt',
-		limits.ip,
-		async (req, res, next) => {
-			const token = requireBearerToken(req, res);
-			if (!token) return;
-			const guild = client.guilds.cache.get(req.params.guildId);
-			if (!guild || !client.isGuildAllowed(guild.id)) {
+	const requireGuildMembership = authorizeAndIdentify(
+		(token, res) => authorize(token, res.locals.guild),
+		sendMetadataError
+	);
+	const listMutualGuilds: express.RequestHandler = async (_req, res) => {
+		try {
+			const mutualGuilds = await discovery.getMutualGuilds(
+				res.locals.bearerToken,
+				res.locals.discordUserId
+			);
+			res.json({ mutualGuilds });
+		} catch (error) {
+			sendDiscoveryError(res, error);
+		}
+	};
+	const readHuntMetadata: express.RequestHandler = async (_req, res) => {
+		try {
+			const descriptor = await resolveHuntDescriptor(
+				client,
+				res.locals.guild
+			);
+			if (!descriptor) {
 				res.status(404).json({
-					body: 'Puzzlehunt not found: no matching guild',
+					body: 'No active PostgreSQL hunt exists for this guild.',
 				});
 				return;
 			}
-			try {
-				const userId = await authorize(token, guild);
-				if (!userId) {
-					res.status(401).json({
-						body: 'User does not have access to this resource.',
-					});
-					return;
-				}
-				res.locals.discordUserId = userId;
-				res.locals.guild = guild;
-				next();
-			} catch (error) {
-				sendMetadataError(res, error);
-			}
-		},
-		limits.user,
-		async (_req, res) => {
-			try {
-				const descriptor = await resolveHuntDescriptor(
-					client,
-					res.locals.guild
-				);
-				if (!descriptor) {
-					res.status(404).json({
-						body: 'No active PostgreSQL hunt exists for this guild.',
-					});
-					return;
-				}
-				res.status(200).json(descriptor);
-			} catch (error) {
-				sendMetadataError(res, error);
-			}
+			res.status(200).json(descriptor);
+		} catch (error) {
+			sendMetadataError(res, error);
 		}
+	};
+
+	const authenticated = (...checks: express.RequestHandler[]) => [
+		limits.ip,
+		requireBearerToken,
+		...checks,
+		limits.user,
+	];
+	app.get('/liveness', (_, res) => res.sendStatus(200));
+	app.get(
+		'/api/discord/userId/mutualGuilds',
+		authenticated(identifyDiscoveryUser),
+		listMutualGuilds
+	);
+	app.get(
+		'/guilds/:guildId/puzzlehunt',
+		authenticated(requireServedGuild, requireGuildMembership),
+		readHuntMetadata
 	);
 	const handleQuotaError: express.ErrorRequestHandler = (
 		error,
