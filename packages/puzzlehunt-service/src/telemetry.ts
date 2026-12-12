@@ -137,3 +137,10 @@ export function createHuntTelemetry(meter: Meter, tracer: Tracer) {
 }
 
 export type HuntTelemetry = ReturnType<typeof createHuntTelemetry>;
+
+export const noopHuntTelemetry: HuntTelemetry = {
+	request: (_operation, _res, next) => next(),
+	phase: async (_name, work) => work(),
+	observePool: (pool) => pool,
+	openStream: () => () => {},
+};

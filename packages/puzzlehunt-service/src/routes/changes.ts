@@ -3,10 +3,11 @@ import { snowflake } from '@belle-puzzles/puzzlehunt-model/document';
 import type { HuntScope } from '@belle-puzzles/puzzlehunt-model/document';
 import type { PuzzlehuntAppOptions } from '../app.js';
 import { HuntChangesUnavailableError } from '../changes.js';
-import type { StreamEnd } from '../telemetry.js';
+import type { HuntTelemetry, StreamEnd } from '../telemetry.js';
 
 export function createObserveChangesHandler(
-	options: Pick<PuzzlehuntAppOptions, 'store' | 'changes' | 'telemetry'>
+	options: Pick<PuzzlehuntAppOptions, 'store' | 'changes'>,
+	telemetry: HuntTelemetry
 ): RequestHandler {
 	return async function observeChanges(req, res) {
 		if (res.destroyed) return;
@@ -76,7 +77,7 @@ export function createObserveChangesHandler(
 				return;
 			}
 			res.flushHeaders();
-			endStream = options.telemetry?.openStream();
+			endStream = telemetry.openStream();
 			write(initial);
 			if (cleaned) return;
 			heartbeat = setInterval(() => {

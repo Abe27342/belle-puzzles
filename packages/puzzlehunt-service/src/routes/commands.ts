@@ -27,7 +27,7 @@ export const requireJsonCommandBody: RequestHandler = function requireJson(
 
 export function createSubmitCommandHandler(
 	store: Pick<PuzzlehuntAppOptions['store'], 'submit' | 'readUpdates'>,
-	telemetry?: HuntTelemetry
+	telemetry: HuntTelemetry
 ): RequestHandler {
 	return async function submitCommand(req, res) {
 		const since =
@@ -39,20 +39,18 @@ export function createSubmitCommandHandler(
 			guildId: snowflake(req.params.guildId),
 			huntId: req.params.huntId,
 		};
-		const commit = () => store.submit(scope, request);
-		const result = await (telemetry
-			? telemetry.phase('command.commit', commit)
-			: commit());
+		const result = await telemetry.phase('command.commit', () =>
+			store.submit(scope, request)
+		);
 		if (since === undefined) {
 			res.json(result);
 			return;
 		}
 		try {
 			// A later consistent read may include newer writes; the original receipt stays intact.
-			const readback = () => store.readUpdates(scope, since);
-			const update = await (telemetry
-				? telemetry.phase('command.readback', readback)
-				: readback());
+			const update = await telemetry.phase('command.readback', () =>
+				store.readUpdates(scope, since)
+			);
 			res.json({
 				receipt: result.receipt,
 				replayed: result.replayed,
