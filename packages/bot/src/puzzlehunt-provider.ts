@@ -55,12 +55,17 @@ export interface WorkerHuntModels {
 }
 
 export class PendingPostgresWriteError extends Error {
-	// TODO: Design operator-facing recovery if real incidents show what's needed.
-	constructor(huntId: string, commandIds: string[], cause: unknown) {
+	constructor(
+		huntId: string,
+		commandId: string,
+		unsentIds: string[],
+		cause: unknown
+	) {
+		const unsent = unsentIds.join(', ');
 		super(
-			`Write settlement is uncertain for hunt ${huntId}. Do not repeat the original mutation. ` +
-				`Inspect database state and bot logs. Pending command IDs: ` +
-				commandIds.join(', '),
+			`Write settlement is uncertain for hunt ${huntId}, command ${commandId}. ` +
+				'Do not repeat the original mutation without checking the committed hunt state.' +
+				(unsent ? ` Later queued commands were not sent: ${unsent}.` : ''),
 			{ cause }
 		);
 	}
@@ -78,26 +83,34 @@ class BotDocumentModel extends PuzzlehuntModel {
 		return super.dispatch(command);
 	}
 
+	get uncertainWrite(): PendingPostgresWriteError | undefined {
+		const [head, ...queued] = this.pendingChanges;
+		if (head?.status !== 'uncertain') return;
+		return new PendingPostgresWriteError(
+			this.committedSnapshot.huntId,
+			head.request.commandId,
+			queued.map(({ request }) => request.commandId),
+			head.error
+		);
+	}
+
 	override async flush(): Promise<void> {
 		try {
 			await super.flush();
 		} catch (error) {
-			const pending = this.pendingChanges;
-			if (pending.some((change) => change.status === 'uncertain')) {
-				throw new PendingPostgresWriteError(
-					this.committedSnapshot.huntId,
-					pending.map((change) => change.request.commandId),
-					error
-				);
-			}
-			throw error;
+			throw this.uncertainWrite ?? error;
 		}
+	}
+
+	override retryPending(): Promise<void> {
+		// Bot callers may wait for settlement, never replay a write from a stale model.
+		return this.flush();
 	}
 }
 
 interface CachedHunt {
 	model: BotDocumentModel;
-	unsubscribeCommitted: () => void;
+	unsubscribe: () => void;
 	stream?: HuntChangeSubscription;
 	timeout: NodeJS.Timeout;
 }
@@ -157,12 +170,12 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 	 */
 	private disposeHunt({
 		model,
-		unsubscribeCommitted,
+		unsubscribe,
 		stream,
 		timeout,
 	}: CachedHunt): void {
 		model.retired = true;
-		unsubscribeCommitted();
+		unsubscribe();
 		const scope = model.committedSnapshot;
 		if (
 			model.activeSelection &&
@@ -214,7 +227,7 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 		const stream = this.subscribeToChanges(model);
 		const hunt: CachedHunt = {
 			model,
-			unsubscribeCommitted: this.observeCommitted(model),
+			unsubscribe: this.observeModel(model),
 			stream,
 			timeout: setTimeout(
 				() => this.expireIdleHunt(hunt),
@@ -229,9 +242,18 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 		return model;
 	}
 
-	private observeCommitted(model: BotDocumentModel): () => void {
+	private observeModel(model: BotDocumentModel): () => void {
 		let previous = model.committedSnapshot;
 		return model.subscribe(() => {
+			const failure = model.uncertainWrite;
+			if (failure) {
+				const key = keyOf(previous);
+				if (this.hunts.get(key)?.model === model) {
+					this.hunts.delete(key);
+					this.reportSyncError(previous, failure);
+				}
+				return;
+			}
 			const before = previous;
 			const after = model.committedSnapshot;
 			previous = after;
@@ -286,7 +308,7 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 
 	/**
 	 * Evict a hunt when it stops receiving live updates so the next caller can reopen it.
-	 * Keep the model if a write still needs confirmation.
+	 * Wait for healthy in-flight writes; uncertain ones retire via the model subscription.
 	 */
 	private async retireWhenStreamEnds(
 		hunt: CachedHunt,
@@ -297,7 +319,7 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 		} catch (error) {
 			this.reportSyncError(hunt.model.committedSnapshot, error);
 		}
-		if (hunt.model.isPending)
+		if (!hunt.model.retired && hunt.model.isPending)
 			await Promise.allSettled([hunt.model.flush()]);
 		if (!hunt.model.retired && !hunt.model.isPending)
 			this.hunts.delete(keyOf(hunt.model.committedSnapshot));

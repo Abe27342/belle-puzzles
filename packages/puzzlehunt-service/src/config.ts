@@ -5,7 +5,6 @@ export interface PuzzlehuntServiceConfiguration {
 	readonly port: number;
 	readonly allowedOrigins: readonly string[];
 	readonly serviceToken?: string;
-	readonly discordBotToken?: string;
 }
 
 export function readServiceConfiguration(
@@ -75,15 +74,6 @@ export function readServiceConfiguration(
 			'PUZZLEHUNT_SERVICE_TOKEN must contain at least 32 non-whitespace characters.'
 		);
 	}
-	const discordBotToken = environment.DISCORD_TOKEN;
-	if (
-		serviceToken !== undefined &&
-		(!discordBotToken || !/^\S+$/.test(discordBotToken))
-	) {
-		throw new Error(
-			'DISCORD_TOKEN is required when trusted-service access is enabled.'
-		);
-	}
 	return {
 		databaseUrl,
 		discordClientId,
@@ -91,6 +81,5 @@ export function readServiceConfiguration(
 		port,
 		allowedOrigins,
 		serviceToken,
-		discordBotToken,
 	};
 }

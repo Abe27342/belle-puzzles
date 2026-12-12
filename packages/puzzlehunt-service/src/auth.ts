@@ -6,14 +6,11 @@ import { LruCache } from './lruCache.js';
 export interface DiscordHuntAuthorizerOptions {
 	readonly discordClientId: string;
 	readonly serviceToken?: string;
-	readonly discordBotToken?: string;
 	readonly fetch?: typeof globalThis.fetch;
 }
 
-function sameToken(left: string, right: string): boolean {
-	const a = Buffer.from(left);
-	const b = Buffer.from(right);
-	return a.length === b.length && timingSafeEqual(a, b);
+function digest(token: string): Buffer {
+	return createHash('sha256').update(token).digest();
 }
 
 export class DiscordRateLimitError extends Error {
@@ -24,18 +21,14 @@ export class DiscordRateLimitError extends Error {
 
 const maxCachedGrants = 4096;
 
-/** People prove guild membership through this application's OAuth; a trusted bot is limited to its own guilds. */
+/** People prove guild membership through this application's OAuth; the single trusted bot authenticates locally. */
 export function createDiscordHuntAuthorizer(
 	options: DiscordHuntAuthorizerOptions
 ): HuntAuthorizer {
 	if (!/^[0-9]{1,20}$/.test(options.discordClientId)) {
 		throw new Error('A Discord OAuth client ID is required.');
 	}
-	if (options.serviceToken !== undefined && !options.discordBotToken) {
-		throw new Error(
-			'Trusted-service access requires the Discord bot credential.'
-		);
-	}
+	const serviceDigest = options.serviceToken && digest(options.serviceToken);
 	const fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
 	const grants = new LruCache<string, true>(maxCachedGrants);
 	const pending = new Map<string, Promise<void>>();
@@ -76,52 +69,25 @@ export function createDiscordHuntAuthorizer(
 				'Expected a Discord guild ID.'
 			);
 		}
+		const tokenDigest = digest(token);
+		const matchesService =
+			serviceDigest && timingSafeEqual(tokenDigest, serviceDigest);
 		if (scheme.toLowerCase() === 'service') {
-			if (
-				options.serviceToken === undefined ||
-				!sameToken(token, options.serviceToken)
-			) {
+			if (!matchesService) {
 				throw new HuntCommandError(
 					'unauthorized',
 					'Invalid service credential.'
 				);
 			}
-			const response = await get(
-				`/guilds/${guildId}`,
-				`Bot ${options.discordBotToken}`
-			);
-			if (response.status === 403 || response.status === 404) {
-				throw new HuntCommandError(
-					'forbidden',
-					'The bot does not have access to this guild.'
-				);
-			}
-			if (response.status !== 200) {
-				throw new Error(
-					`Discord bot guild authorization failed (HTTP ${response.status}).`
-				);
-			}
-			const guild: unknown = await response.json();
-			if (
-				typeof guild !== 'object' ||
-				guild === null ||
-				!('id' in guild) ||
-				guild.id !== guildId
-			) {
-				throw new Error('Discord returned an invalid guild response.');
-			}
 			return;
 		}
-		if (
-			options.serviceToken !== undefined &&
-			sameToken(token, options.serviceToken)
-		) {
+		if (matchesService) {
 			throw new HuntCommandError(
 				'unauthorized',
 				'Trusted-bot credentials require Service authorization.'
 			);
 		}
-		const key = `${guildId}:${createHash('sha256').update(token).digest('hex')}`;
+		const key = `${guildId}:${tokenDigest.toString('hex')}`;
 		if (grants.get(key)) return;
 		const ongoing = pending.get(key);
 		if (ongoing) return ongoing;

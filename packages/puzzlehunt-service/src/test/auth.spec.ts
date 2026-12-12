@@ -193,61 +193,32 @@ describe('Discord hunt authorization', () => {
 		}
 	);
 
-	it('checks the configured bot membership for a separate service credential', async () => {
-		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-			json({ id: '123' })
-		);
+	it('accepts the trusted service locally without looking up guild membership', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
 		const authorize = createDiscordHuntAuthorizer({
 			discordClientId,
 			serviceToken,
-			discordBotToken: 'bot-token',
 			fetch,
 		});
 		await authorize(`Service ${serviceToken}`, '123');
-		expect(fetch).toHaveBeenCalledOnce();
-		expect(fetch.mock.calls[0][0]).toBe(
-			'https://discord.com/api/v10/guilds/123'
-		);
-		expect(fetch.mock.calls[0][1]?.headers).toEqual({
-			Authorization: 'Bot bot-token',
-		});
-	});
-
-	it.each([403, 404])(
-		'limits trusted-bot requests to accessible guilds (%i)',
-		async (status) => {
-			const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-				json({}, status)
-			);
-			const authorize = createDiscordHuntAuthorizer({
-				discordClientId,
-				serviceToken,
-				discordBotToken: 'bot-token',
-				fetch,
-			});
-			await expect(
-				authorize(`Service ${serviceToken}`, '123')
-			).rejects.toMatchObject({ code: 'forbidden' });
-		}
-	);
-
-	it('does not downgrade invalid server bot configuration to a client rejection', async () => {
-		const fetch = vi.fn<typeof globalThis.fetch>(async () => json({}, 401));
-		const authorize = createDiscordHuntAuthorizer({
-			discordClientId,
-			serviceToken,
-			discordBotToken: 'bot-token',
-			fetch,
-		});
+		await authorize(`Service ${serviceToken}`, '789');
 		await expect(
-			authorize(`Service ${serviceToken}`, '123')
-		).rejects.not.toBeInstanceOf(HuntCommandError);
+			authorize(`Service ${serviceToken}`, 'invalid')
+		).rejects.toMatchObject({
+			code: 'invalid-command',
+		});
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
-	it('requires the bot credential before enabling trusted-service access', () => {
-		expect(() =>
-			createDiscordHuntAuthorizer({ discordClientId, serviceToken })
-		).toThrow('requires the Discord bot credential');
+	it('rejects Service when no credential is configured', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		await expect(
+			createDiscordHuntAuthorizer({ discordClientId, fetch })(
+				`Service ${serviceToken}`,
+				'123'
+			)
+		).rejects.toMatchObject({ code: 'unauthorized' });
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
 	it.each(['Service invalid-service-token', `Bearer ${serviceToken}`])(
@@ -257,7 +228,6 @@ describe('Discord hunt authorization', () => {
 			const authorize = createDiscordHuntAuthorizer({
 				discordClientId,
 				serviceToken,
-				discordBotToken: 'bot-token',
 				fetch,
 			});
 			await expect(authorize(header, '123')).rejects.toMatchObject({
