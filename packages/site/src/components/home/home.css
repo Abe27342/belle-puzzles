@@ -1,70 +1,52 @@
 .home {
+	position: relative;
 	display: grid;
-	grid-template-columns: 1fr 1fr;
-	height: calc(100vh - var(--header-height));
-	overflow: hidden;
+	align-items: center;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	min-block-size: calc(100dvh - var(--header-height));
+	background: var(--site-canvas);
 }
 
-.home .home-card {
-	border-radius: 0;
-	grid-column: 1 / 1;
-	grid-row: 1 / 1;
+.home-intro {
+	z-index: 1;
+	padding: clamp(var(--page-margin), 4vw, 4rem);
 	text-align: center;
-	padding-top: 30%;
-}
-
-.home img {
-	display: block;
-	background: center / cover no-repeat url('./assets/belle-preview.webp');
-	max-width: 100%;
-	width: 100%;
-	min-height: 100%;
-	object-fit: cover;
-	height: auto;
 }
 
 .home h1 {
-	font-size: 96px;
+	margin: 0 auto;
+	text-wrap: balance;
+	font-size: clamp(2.5rem, 5vw, 5rem);
+	line-height: 1.04;
 }
 
-.home fast-button {
-	padding: 20px 15%;
+.home p {
+	max-inline-size: 38ch;
+	margin-block: var(--space-4) var(--space-6);
+	margin-inline: auto;
+	font-size: 1.15rem;
+	line-height: 1.5;
 }
 
-.home span {
-	font-size: 32px;
+.home img {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	inline-size: 50%;
+	block-size: 100%;
+	object-fit: cover;
+	object-position: center 30%;
+	background: var(--site-placeholder) center 30% / cover no-repeat url('./assets/belle-preview.webp');
 }
 
-@media screen and (max-height: 600px) {
-	.home .home-card {
-		padding-top: 5%;
-	}
-}
-
-/* Display image behind text */
-@media screen and (max-width: 1200px) {
+@media (max-width: 1200px) {
 	.home {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.home > * {
-		grid-row: 1 / 1;
-		grid-column: 1 / 1;
-	}
-
-	.home-card-background {
-		opacity: 0.8;
-	}
-
-	.home h1 {
-		font-size: 64px;
-	}
-
-	.home fast-button {
-		padding: 12px 7%;
-	}
-
-	.home span {
-		font-size: 22px;
+	.home img {
+		inline-size: 100%;
+		opacity: 0.2;
+		pointer-events: none;
 	}
 }

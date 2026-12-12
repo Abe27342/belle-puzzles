@@ -431,8 +431,8 @@
 .solver-skeleton-textarea,
 .solver-skeleton-button {
 	display: block;
-	background: color-mix(in srgb, var(--neutral-foreground-rest) 16%, var(--neutral-layer-1));
-	border-radius: 0.25rem;
+	background: var(--site-placeholder);
+	border-radius: var(--site-control-radius);
 	animation: solver-skeleton-pulse 1.2s ease-in-out infinite alternate;
 }
 

@@ -1,9 +1,9 @@
 import * as React from 'react';
-import './css/login.css';
 import { matchPath, Navigate, useSearchParams } from 'react-router-dom';
 import { authorizeToDiscord, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
-import { Button, Card } from '../fast';
+import { Button } from '../fast';
+import { ErrorMessage } from './feedback';
 import { localReturnPath } from '../redirect';
 
 export const Login: React.FC = () => {
@@ -22,19 +22,24 @@ export const Login: React.FC = () => {
 			: '/home';
 	if (signedIn) return <Navigate replace to={returnPath} />;
 	return (
-		<Card id="login">
+		<main className="site-page">
 			<h1>Login</h1>
 			<p>
 				Sign in with the Discord account you use for your puzzlehunts to
 				view them here.
 			</p>
 			{searchParams.get('error') === 'discord' && (
-				<p role="alert">Discord sign-in failed. Please try again.</p>
+				<ErrorMessage>
+					Discord sign-in failed. Please try again.
+				</ErrorMessage>
 			)}
-			<Button onClick={() => authorizeToDiscord(returnPath)}>
+			<Button
+				appearance="accent"
+				onClick={() => authorizeToDiscord(returnPath)}
+			>
 				Sign in with Discord
 			</Button>
-		</Card>
+		</main>
 	);
 };
 

@@ -43,15 +43,16 @@ when developing locally) as a Discord OAuth redirect and add it to the host's
 
 ## Local development
 
-### Styling working pages
+### Styling pages
 
-The hunt tree, puzzle workspace, and solver use the FAST [surface tokens](./src/fast/surfaceTokens.ts).
+All pages share the FAST [surface tokens](./src/fast/surfaceTokens.ts).
 Use `--site-canvas` for the page, `--site-panel` for embedded lists, and
 `--site-popup` for floating menus. A hovered row changes fill; a selected row
 keeps its accent marker even on hover. Use `--site-action-hover` for a button
 inside a row and `--site-focus-stroke` for the keyboard outline. Apply tokens
 where the component paints: for example, the tree item owns its shadow row,
-not the page containing the tree. Check nested states in both themes.
+not the page containing the tree. Use `--site-placeholder` for loading skeletons.
+Check nested states in both themes.
 
 ### Running against local services
 

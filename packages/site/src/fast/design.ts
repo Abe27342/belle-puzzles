@@ -85,6 +85,9 @@ export function applyColorScheme(scheme: keyof typeof palettes) {
 			: neutralForegroundRecipe.getValueFor(el).evaluate(el)
 	);
 	document.documentElement.dataset.theme = scheme;
+	document
+		.querySelector('meta[name="theme-color"]')
+		?.setAttribute('content', header.source.toColorString());
 }
 
 export const designSystem = provideFASTDesignSystem();

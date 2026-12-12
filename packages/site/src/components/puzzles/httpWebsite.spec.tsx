@@ -371,7 +371,7 @@ describe('Local website configuration and metadata', () => {
 	it('opens a hunt from a single authenticated server-list request to the configured bot', async () => {
 		const service = backend();
 		openPage(store, '/servers');
-		const option = await screen.findByRole('button', {
+		const option = await screen.findByRole('link', {
 			name: 'Shared server',
 		});
 		expect(service.fetch).toHaveBeenCalledTimes(1);
@@ -392,7 +392,7 @@ describe('Local website configuration and metadata', () => {
 	it('hides the previous account’s server list while loading the next one', async () => {
 		const service = backend();
 		openPage(store, '/servers');
-		await screen.findByRole('button', { name: 'Shared server' });
+		await screen.findByRole('link', { name: 'Shared server' });
 		const pending = deferred<Response>();
 		service.mutualGuilds.mockImplementationOnce(() => pending.promise);
 		act(() => setToken(store, 'second-token', secondUserId));
@@ -407,7 +407,38 @@ describe('Local website configuration and metadata', () => {
 		pending.resolve(
 			json({ mutualGuilds: [{ id: guildId, name: 'Second server' }] })
 		);
-		await screen.findByRole('button', { name: 'Second server' });
+		await screen.findByRole('link', { name: 'Second server' });
+	});
+
+	it('filters server links locally and restores them when the search clears', async () => {
+		const service = backend();
+		service.mutualGuilds.mockResolvedValueOnce(
+			json({
+				mutualGuilds: [
+					{ id: guildId, name: 'Autumn' },
+					{ id: secondUserId, name: 'Winter' },
+				],
+			})
+		);
+		openPage(store, '/servers');
+		const search = await screen.findByRole('searchbox', {
+			name: 'Search servers',
+		});
+		fireEvent.change(search, { target: { value: ' WIN ' } });
+		expect(screen.getByRole('link', { name: 'Winter' })).toHaveAttribute(
+			'href',
+			`/hunt/${secondUserId}`
+		);
+		expect(
+			screen.queryByRole('link', { name: 'Autumn' })
+		).not.toBeInTheDocument();
+		fireEvent.change(search, { target: { value: 'Summer' } });
+		expect(screen.getByRole('status')).toHaveTextContent(
+			'No servers match'
+		);
+		fireEvent.change(search, { target: { value: '' } });
+		expect(screen.getByRole('link', { name: 'Autumn' })).toBeVisible();
+		expect(service.mutualGuilds).toHaveBeenCalledTimes(1);
 	});
 
 	it('discards untrusted destination fields from PostgreSQL metadata', () => {

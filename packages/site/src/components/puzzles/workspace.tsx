@@ -19,17 +19,27 @@ export function WorkspaceRoute() {
 	const { guildId, puzzleId } = useParams();
 	const { puzzlehunt, loadError } = useHuntSession();
 	const huntPath = `/hunt/${encodeURIComponent(guildId)}`;
-	if (loadError) return <ErrorMessage>{loadError}</ErrorMessage>;
-	if (!puzzlehunt) return <p role="status">Loading puzzlehunt...</p>;
+	if (!puzzlehunt || loadError)
+		return (
+			<main className="site-page">
+				{loadError ? (
+					<ErrorMessage>{loadError}</ErrorMessage>
+				) : (
+					<p role="status">Loading puzzlehunt...</p>
+				)}
+			</main>
+		);
 	const puzzle = Array.from(puzzlehunt.puzzles).find(
 		(p) => p.id === puzzleId
 	);
 	if (!puzzle)
 		return (
-			<ErrorMessage>
-				Puzzle not found in this hunt.{' '}
-				<Link to={huntPath}>Open hunt</Link>
-			</ErrorMessage>
+			<main className="site-page">
+				<ErrorMessage>
+					Puzzle not found in this hunt.{' '}
+					<Link to={huntPath}>Open hunt</Link>
+				</ErrorMessage>
+			</main>
 		);
 	return (
 		<Workspace

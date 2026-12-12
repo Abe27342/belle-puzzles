@@ -37,7 +37,7 @@ export function SolverEntrypoint() {
 		return <SolverRoute />;
 	}
 	return (
-		<main className="page-body">
+		<main className="site-page">
 			<h1>Logic Puzzle Solvers</h1>
 			<ErrorMessage>
 				The solver requires cross-origin isolation and shared memory,

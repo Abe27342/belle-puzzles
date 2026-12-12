@@ -3,10 +3,6 @@
 	padding-inline: clamp(var(--page-margin), 3vw, calc(3 * var(--page-margin)));
 }
 
-:root:has(.hunt-overview) {
-	background-color: var(--site-canvas);
-}
-
 .hunt-overview > .hunt-tree {
 	background: var(--site-panel);
 	border: 1px solid var(--site-divider);
@@ -39,7 +35,7 @@
 }
 
 .hunt-overview-skeleton {
-	--skeleton-fill: var(--neutral-fill-rest);
+	--skeleton-fill: var(--site-placeholder);
 	display: grid;
 	gap: var(--space-4);
 }
@@ -263,6 +259,27 @@ a.hunt-tree-name {
 
 :is(.hunt-overview, .puzzle-workspace) .modal fast-card {
 	padding: var(--card-padding);
+}
+
+@media (forced-colors: none) {
+	.modal::part(control) {
+		background: var(--site-popup);
+		border-color: var(--site-divider);
+		box-shadow: var(--site-popup-shadow);
+	}
+
+	/* Let the dialog paint the surface once; the inner card owns scrolling. */
+	.modal > fast-card {
+		background: transparent;
+		box-shadow: none;
+	}
+
+	.modal fast-button {
+		--neutral-fill-rest: var(--site-panel);
+		--neutral-fill-hover: var(--site-row-hover);
+		--neutral-fill-active: var(--site-action-hover);
+		--focus-stroke-outer: var(--site-focus-stroke);
+	}
 }
 
 :is(.hunt-overview, .puzzle-workspace) .change-parent-modal {

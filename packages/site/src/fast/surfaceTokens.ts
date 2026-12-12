@@ -26,6 +26,7 @@ function surface(name: string, base: typeof neutralLayer1, contrast: number) {
 export const canvas = surface('canvas', neutralLayer1, 1.06);
 export const panel = surface('panel', canvas, 1.08);
 export const popup = surface('popup', neutralLayerFloating, 1.04);
+export const placeholder = surface('placeholder', panel, 1.17);
 export const rowHover = surface('row-hover', panel, 1.11);
 export const popupHover = surface('popup-hover', popup, 1.11);
 export const selection = surface('selection', panel, 1.2);
