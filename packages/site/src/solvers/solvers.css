@@ -12,7 +12,7 @@
 	height: 100vh;
 	height: 100dvh;
 	overflow: hidden;
-	background: color-mix(in srgb, var(--neutral-layer-1) 97%, var(--neutral-foreground-rest));
+	background: var(--subtle-page-surface);
 	color: var(--neutral-foreground-rest);
 }
 

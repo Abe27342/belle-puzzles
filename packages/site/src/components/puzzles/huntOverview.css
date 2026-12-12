@@ -3,6 +3,15 @@
 	padding-inline: clamp(var(--page-margin), 3vw, calc(3 * var(--page-margin)));
 }
 
+:root[data-theme='light']:has(.hunt-overview),
+[data-theme='light'] .hunt-overview-controls {
+	background-color: var(--subtle-page-surface);
+}
+
+[data-theme='light'] .hunt-overview .hunt-tree {
+	--neutral-fill-stealth-rest: transparent;
+}
+
 .hunt-overview-heading,
 .hunt-overview-heading nav,
 .hunt-overview-controls {
