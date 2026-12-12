@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { LruCache } from '@belle-puzzles/puzzlehunt-model/lruCache';
+import type { HuntPrincipal } from '@belle-puzzles/puzzlehunt-service/app';
 import type { Guild } from 'discord.js';
 
 interface GuildDiscoveryOptions {
@@ -7,11 +8,6 @@ interface GuildDiscoveryOptions {
 	capacity?: number;
 	/** Milliseconds from lookup to expiry, regardless of reads. Defaults to one hour. */
 	lifetimeMs?: number;
-}
-
-interface DiscoveryIdentity {
-	readonly discordUserId: string;
-	readonly token: string;
 }
 
 const discoveryErrorMessages = {
@@ -85,7 +81,7 @@ export class GuildDiscovery {
 		this.lifetimeMs = lifetimeMs;
 	}
 
-	async identify(token: string): Promise<DiscoveryIdentity> {
+	async identify(token: string): Promise<Extract<HuntPrincipal, { kind: 'user' }>> {
 		const digest = createHash('sha256').update(token).digest('hex');
 		let discordUserId = this.userByTokenDigest.get(digest);
 		if (!discordUserId) {
@@ -96,11 +92,11 @@ export class GuildDiscovery {
 				Date.now() + this.lifetimeMs
 			);
 		}
-		return { token, discordUserId };
+		return { kind: 'user', userId: discordUserId };
 	}
 
-	async getMutualGuilds({ token, discordUserId }: DiscoveryIdentity) {
-		const ids = await this.getUserGuildIds(token, discordUserId);
+	async getMutualGuilds(token: string, userId: string) {
+		const ids = await this.getUserGuildIds(token, userId);
 		return ids.flatMap((id) => {
 			const guild = this.getServedGuild(id);
 			return guild?.name

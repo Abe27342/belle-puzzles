@@ -125,9 +125,9 @@ export function createBelleBotApi(
 			const token = requireBearerToken(req, res);
 			if (!token) return;
 			try {
-				const identity = await discovery.identify(token);
-				res.locals.discordUserId = identity.discordUserId;
-				res.locals.discoveryIdentity = identity;
+				const principal = await discovery.identify(token);
+				res.locals.discordUserId = principal.userId;
+				res.locals.bearerToken = token;
 				next();
 			} catch (error) {
 				sendDiscoveryError(res, error);
@@ -137,7 +137,8 @@ export function createBelleBotApi(
 		async (_req, res) => {
 			try {
 				const mutualGuilds = await discovery.getMutualGuilds(
-					res.locals.discoveryIdentity
+					res.locals.bearerToken,
+					res.locals.discordUserId
 				);
 				res.json({ mutualGuilds });
 			} catch (error) {

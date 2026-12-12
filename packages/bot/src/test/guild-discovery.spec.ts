@@ -13,7 +13,8 @@ afterEach(() => {
 });
 
 async function list(discovery: GuildDiscovery, token: string) {
-	return discovery.getMutualGuilds(await discovery.identify(token));
+	const { userId } = await discovery.identify(token);
+	return discovery.getMutualGuilds(token, userId);
 }
 
 it('expires identity and membership independently after lifetimeMs, not last access', async () => {
@@ -27,10 +28,10 @@ it('expires identity and membership independently after lifetimeMs, not last acc
 	discord
 		.mockResolvedValueOnce(Response.json({ id: '1' }))
 		.mockResolvedValueOnce(Response.json([{ id: '2' }]));
-	const identity = await discovery.identify('first');
-	expect(identity.discordUserId).toBe('1');
+	const principal = await discovery.identify('first');
+	expect(principal).toStrictEqual({ kind: 'user', userId: '1' });
 	expect(calls()).toEqual(['']);
-	expect(await discovery.getMutualGuilds(identity)).toEqual([guild('2')]);
+	expect(await discovery.getMutualGuilds('first', principal.userId)).toEqual([guild('2')]);
 	expect(calls()).toEqual(['', '/guilds?limit=200']);
 	discord.mockClear();
 	now.mockReturnValue(99);
