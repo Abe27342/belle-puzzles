@@ -133,6 +133,7 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
     siteConfig: {
       alwaysOn: true
       ftpsState: 'Disabled'
+      http20Enabled: true
       minTlsVersion: '1.2'
       healthCheckPath: '/liveness'
       linuxFxVersion: 'DOCKER|${registry.properties.loginServer}/belle-combined:${imageTag}'
