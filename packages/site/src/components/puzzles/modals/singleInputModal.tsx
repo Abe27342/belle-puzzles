@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Card, Button, Dialog } from '../../../fast';
-import { ErrorMessage } from '../../feedback';
+import { ErrorMessage } from '../../errorMessage';
 
 export type InputResult =
 	| { type: 'success' }

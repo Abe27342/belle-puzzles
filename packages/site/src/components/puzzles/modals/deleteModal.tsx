@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Card, Button, Dialog } from '../../../fast';
-import { ErrorMessage } from '../../feedback';
+import { ErrorMessage } from '../../errorMessage';
 import { IPuzzlehunt, Puzzle, Round } from '@belle-puzzles/puzzlehunt-model';
 import type { EditDialogActions } from './singleInputModal';
 

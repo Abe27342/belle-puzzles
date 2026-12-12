@@ -2,7 +2,7 @@ import * as React from 'react';
 import { v4 as uuid } from 'uuid';
 import { Button, Dialog } from '../../../fast';
 import './addModal.css';
-import { ErrorMessage } from '../../feedback';
+import { ErrorMessage } from '../../errorMessage';
 import {
 	getPuzzleCapacityError,
 	type IPuzzlehunt,

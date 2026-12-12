@@ -2,7 +2,7 @@ import * as React from 'react';
 import type { PuzzleScene } from '@belle-puzzles/solver';
 import type { SolverSolution } from './protocol';
 import type { SolutionFormat } from '../store/solutionFormat';
-import { ErrorMessage } from '../components/feedback';
+import { ErrorMessage } from '../components/errorMessage';
 import { renderPenpaScene } from './penpaRenderer';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 

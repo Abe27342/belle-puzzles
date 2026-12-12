@@ -8,7 +8,7 @@ import { Button, Skeleton } from '../../fast';
 import { useDocumentTitle } from '../../useDocumentTitle';
 import { useMediaQuery } from '../../useMediaQuery';
 import { PuzzleFilter } from '../puzzleFilter';
-import { ErrorMessage } from '../feedback';
+import { ErrorMessage } from '../errorMessage';
 import { useHuntEditing } from './huntEditing';
 import { useHuntSession } from './huntSession';
 import { HuntTree } from './huntTree';

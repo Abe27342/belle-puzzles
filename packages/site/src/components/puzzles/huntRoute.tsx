@@ -3,7 +3,7 @@ import { Outlet, useParams } from 'react-router-dom';
 import { useGetPuzzlehuntContextQuery } from '../../services/belleBotApi';
 import { getDiscordToken, getDiscordUserId, isLoggedIn } from '../../store/auth';
 import { useAppSelector } from '../../store/hooks';
-import { ErrorMessage } from '../feedback';
+import { ErrorMessage } from '../errorMessage';
 import { HuntContext } from './huntSession';
 import { PostgresHuntProvider } from './postgresHuntProvider';
 

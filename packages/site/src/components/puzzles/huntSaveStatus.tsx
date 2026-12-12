@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
-import { ErrorMessage } from '../feedback';
+import { ErrorMessage } from '../errorMessage';
 
 export function HuntSaveStatus({
 	model,

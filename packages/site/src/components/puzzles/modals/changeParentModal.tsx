@@ -6,7 +6,7 @@ import {
 	type Round,
 } from '@belle-puzzles/puzzlehunt-model';
 import { Button, Card, Dialog } from '../../../fast';
-import { ErrorMessage } from '../../feedback';
+import { ErrorMessage } from '../../errorMessage';
 import type { EditDialogActions, InputResult } from './singleInputModal';
 
 type Destination = { value: string; label: string; parent?: Round };

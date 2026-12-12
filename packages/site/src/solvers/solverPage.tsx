@@ -15,7 +15,7 @@ import { gridPrefix, SharePuzzle } from './sharePuzzle';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
 import { PuzzleFilter } from '../components/puzzleFilter';
-import { ErrorMessage } from '../components/feedback';
+import { ErrorMessage } from '../components/errorMessage';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { useMediaQuery } from '../useMediaQuery';
 import {

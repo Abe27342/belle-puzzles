@@ -3,7 +3,7 @@ import { matchPath, Navigate, useSearchParams } from 'react-router-dom';
 import { authorizeToDiscord, isLoggedIn } from '../store/auth';
 import { useAppSelector } from '../store/hooks';
 import { Button } from '../fast';
-import { ErrorMessage } from './feedback';
+import { ErrorMessage } from './errorMessage';
 import { localReturnPath } from '../redirect';
 
 export const Login: React.FC = () => {

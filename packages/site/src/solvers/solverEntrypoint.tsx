@@ -2,7 +2,7 @@ import * as React from 'react';
 import { matchPath, useLocation, useParams } from 'react-router-dom';
 import { puzzleTypes } from '@belle-puzzles/solver';
 import { useDocumentTitle } from '../useDocumentTitle';
-import { ErrorMessage } from '../components/feedback';
+import { ErrorMessage } from '../components/errorMessage';
 import { puzzleTypeFromRouteParam } from './routes';
 import { connectSolverFrame } from './solverFrame';
 import { SolverPageSkeleton } from './solverSkeleton';

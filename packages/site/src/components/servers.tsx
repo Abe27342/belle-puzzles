@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import './css/servers.css';
 import { createAddBotToServerUrl, getDiscordUserId } from '../store/auth';
 import { Button } from '../fast';
-import { ErrorMessage } from './feedback';
+import { ErrorMessage } from './errorMessage';
 import { skipToken } from '@reduxjs/toolkit/dist/query';
 import { useGetMutualGuildsQuery } from '../services/belleBotApi';
 import { useAppSelector } from '../store/hooks';

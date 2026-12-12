@@ -2,7 +2,7 @@ import * as React from 'react';
 import type { IPuzzlehunt, Puzzle } from '@belle-puzzles/puzzlehunt-model';
 import { Link, useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../../useDocumentTitle';
-import { ErrorMessage } from '../feedback';
+import { ErrorMessage } from '../errorMessage';
 import { useHuntEditing } from './huntEditing';
 import { HuntSaveStatus } from './huntSaveStatus';
 import { useHuntSession } from './huntSession';
