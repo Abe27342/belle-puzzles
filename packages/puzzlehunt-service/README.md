@@ -87,6 +87,8 @@ closes change streams before draining HTTP requests and closing the database
 connections on shutdown.
 `GET /liveness` checks that the HTTP process is responding.
 
+Service telemetry is documented in [src/telemetry.ts](./src/telemetry.ts).
+
 ## Hosting with the Discord bot
 
 Build the bot and service into one image from the repository root:

@@ -3,6 +3,18 @@ import type { Server } from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+	AggregationTemporality,
+	InMemoryMetricExporter,
+	MeterProvider,
+	PeriodicExportingMetricReader,
+} from '@opentelemetry/sdk-metrics';
+import {
+	BasicTracerProvider,
+	InMemorySpanExporter,
+	SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
+import { createHuntTelemetry, type HuntTelemetry } from '../telemetry.js';
+import {
 	HuntCommandError,
 	snowflake,
 } from '@belle-puzzles/puzzlehunt-model/document';
@@ -44,7 +56,7 @@ afterEach(async () => {
 	);
 });
 
-async function fixture(mountPath?: string) {
+async function fixture(mountPath?: string, telemetry?: HuntTelemetry) {
 	const listeners = new Set<{
 		revision: (value: number) => void;
 		disconnected: () => void;
@@ -89,6 +101,7 @@ async function fixture(mountPath?: string) {
 		changes,
 		authorize,
 		onError,
+		telemetry,
 		allowedOrigins: ['https://allowed.test'],
 	});
 	const host =
@@ -123,6 +136,149 @@ async function fixture(mountPath?: string) {
 }
 
 describe('Scoped SSE and synchronization routes (injected store)', () => {
+	it('separates request, commit, readback and acquire timings without exporting request data or SSE lifetimes', async () => {
+		const metrics = new InMemoryMetricExporter(
+			AggregationTemporality.DELTA
+		);
+		const meter = new MeterProvider({
+			readers: [new PeriodicExportingMetricReader({ exporter: metrics })],
+		});
+		const spans = new InMemorySpanExporter();
+		const tracer = new BasicTracerProvider({
+			spanProcessors: [new SimpleSpanProcessor(spans)],
+		});
+		const telemetry = createHuntTelemetry(
+			meter.getMeter('test'),
+			tracer.getTracer('test')
+		);
+		const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const f = await fixture('/puzzlehunt', telemetry);
+			const connect = vi.fn(async () => ({
+				release() {},
+				async query() {
+					return { rows: [] };
+				},
+			}));
+			const pool = telemetry.observePool({ connect });
+			f.store.readUpdates.mockImplementation(async () => {
+				(await pool.connect()).release();
+				return { type: 'snapshot', snapshot };
+			});
+			const commandId = '00000000-0000-4000-8000-000000000002';
+			const response = await fetch(`${f.url}/commands?since=0`, {
+				method: 'POST',
+				headers: {
+					Authorization: 'Bearer fixture-secret',
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify({
+					commandId,
+					command: {
+						type: 'set-property',
+						nodeId,
+						property: 'answer',
+						value: 'private answer',
+					},
+				}),
+			});
+			expect(response.status).toBe(200);
+			connect.mockRejectedValueOnce(new Error('private db detail'));
+			expect((await fetch(`${f.url}?since=1`)).status).toBe(500);
+			expect(warning).toHaveBeenCalledWith(
+				expect.stringContaining('"operation":"read_delta","status":500')
+			);
+
+			expect(
+				(await fetch(`${f.url}/changes`, { method: 'HEAD' })).status
+			).toBe(200);
+			const stream = await fetch(`${f.url}/changes`);
+			f.disconnect();
+			await stream.text();
+			await meter.forceFlush();
+			await tracer.forceFlush();
+			const exported = metrics
+				.getMetrics()
+				.flatMap((batch) =>
+					batch.scopeMetrics.flatMap((scope) => scope.metrics)
+				);
+			const points = (name: string) =>
+				exported.find((m) => m.descriptor.name === name)?.dataPoints;
+			expect(points('belle.hunt.request.duration')).toHaveLength(2);
+			expect(points('belle.hunt.request.duration')).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						attributes: {
+							operation: 'submit_command',
+							status: 200,
+						},
+						value: expect.objectContaining({ count: 1 }),
+					}),
+					expect.objectContaining({
+						attributes: { operation: 'read_delta', status: 500 },
+						value: expect.objectContaining({ count: 1 }),
+					}),
+				])
+			);
+			expect(
+				points('belle.db.pool.acquire.duration')?.map(
+					(p) => p.attributes
+				)
+			).toEqual(
+				expect.arrayContaining([
+					{ operation: 'submit_command', outcome: 'ok' },
+					{ operation: 'read_delta', outcome: 'error' },
+				])
+			);
+			expect(points('belle.hunt.stream.active')).toMatchObject([
+				{ value: 0 },
+			]);
+			expect(points('belle.hunt.stream.ends')).toMatchObject([
+				{ attributes: { reason: 'feed_closed' }, value: 1 },
+			]);
+
+			const finished = spans.getFinishedSpans();
+			const command = finished.find((s) => s.name === 'submit_command')!;
+			const children = finished.filter(
+				(s) =>
+					s.parentSpanContext?.spanId === command.spanContext().spanId
+			);
+			expect(children.map((s) => s.name).sort()).toEqual([
+				'command.commit',
+				'command.readback',
+				'guild.authorize',
+			]);
+			const readback = children.find(
+				(s) => s.name === 'command.readback'
+			)!;
+			expect(
+				finished.some(
+					(s) =>
+						s.name === 'db.pool.acquire' &&
+						s.parentSpanContext?.spanId ===
+							readback.spanContext().spanId
+				)
+			).toBe(true);
+			const output = JSON.stringify([
+				exported,
+				finished.map((s) => [s.name, s.attributes, s.events, s.status]),
+				warning.mock.calls,
+			]);
+			for (const secret of [
+				'fixture-secret',
+				'private answer',
+				'private db detail',
+				commandId,
+				huntId,
+				nodeId,
+			])
+				expect(output).not.toContain(secret);
+		} finally {
+			warning.mockRestore();
+			await Promise.all([meter.shutdown(), tracer.shutdown()]);
+		}
+	});
+
 	it('returns 429 with Retry-After before processing a throttled command', async () => {
 		const f = await fixture();
 		f.authorize.mockRejectedValueOnce(new DiscordRateLimitError('5'));

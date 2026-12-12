@@ -13,22 +13,41 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/http';
 import type { PuzzlehuntAppOptions } from '../app.js';
 import { asyncHandler, methodNotAllowed } from '../middleware.js';
+import { noopHuntTelemetry } from '../telemetry.js';
 import { createObserveChangesHandler } from './changes.js';
 import {
 	createSubmitCommandHandler,
 	requireJsonCommandBody,
 } from './commands.js';
 
+const huntPath = '/guilds/:guildId/hunts/:huntId';
+const commandPath = `${huntPath}/commands`;
+
 export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 	const router = Router();
+	const telemetry = options.telemetry ?? noopHuntTelemetry;
 	router.param(
 		'guildId',
-		function authorizeGuild(req, _res, next, guildId: string) {
-			Promise.resolve()
-				.then(() =>
-					options.authorize(req.headers.authorization, guildId)
-				)
-				.then(() => next(), next);
+		function authorizeGuild(req, res, next, guildId: string) {
+			const authorize = () =>
+				options.authorize(req.headers.authorization, guildId);
+			const proceed = () =>
+				telemetry
+					.phase('guild.authorize', authorize)
+					.then(() => next(), next);
+			// Start the request span before the guild check so it includes authorization.
+			// Use the Express route template to keep user input out of operation labels.
+			if (req.method === 'POST' && req.route?.path === commandPath)
+				telemetry.request('submit_command', res, proceed);
+			else if (req.method === 'GET' && req.route?.path === huntPath)
+				telemetry.request(
+					req.query.since === undefined
+						? 'read_snapshot'
+						: 'read_delta',
+					res,
+					proceed
+				);
+			else void proceed();
 		}
 	);
 	router.param(
@@ -58,14 +77,14 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 			guildId: snowflake(req.params.guildId),
 			huntId: req.params.huntId,
 		};
-		res.json(
+		const read = async () =>
 			req.query.since === undefined
-				? await options.store.read(scope)
-				: await options.store.readUpdates(
+				? options.store.read(scope)
+				: options.store.readUpdates(
 						scope,
 						decodeHuntRevision(req.query.since)
-				  )
-		);
+				  );
+		res.json(await telemetry.phase('hunt.read', read));
 	};
 	const listHunts: RequestHandler = async function listHunts(req, res) {
 		res.json(await options.store.list(req.params.guildId));
@@ -114,19 +133,19 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 			)
 		);
 	router
-		.route('/guilds/:guildId/hunts/:huntId')
+		.route(huntPath)
 		.get(asyncHandler(readHunt))
 		.all(methodNotAllowed('GET, HEAD', 'Use GET to read a hunt.'));
 	router
 		.route('/guilds/:guildId/hunts/:huntId/changes')
-		.get(asyncHandler(createObserveChangesHandler(options)))
+		.get(asyncHandler(createObserveChangesHandler(options, telemetry)))
 		.all(methodNotAllowed('GET, HEAD', 'Use GET to observe a hunt.'));
 	router
-		.route('/guilds/:guildId/hunts/:huntId/commands')
+		.route(commandPath)
 		.post(
 			requireJsonCommandBody,
 			json({ limit: 1024 * 1024, strict: true, inflate: false }),
-			asyncHandler(createSubmitCommandHandler(options.store))
+			asyncHandler(createSubmitCommandHandler(options.store, telemetry))
 		)
 		.all(methodNotAllowed('POST', 'Use POST to submit a command.'));
 	return router;
