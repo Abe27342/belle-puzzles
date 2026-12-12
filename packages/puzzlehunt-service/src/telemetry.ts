@@ -16,16 +16,52 @@ type Phase =
 	| 'guild.authorize'
 	| 'command.commit'
 	| 'command.readback'
-	| 'hunt.read';
+	| 'hunt.read'
+	| 'db.pool.acquire';
 export type StreamEnd =
 	| 'client_close'
 	| 'rotation'
 	| 'backpressure'
+	/** The PostgreSQL change listener was lost or the service is shutting down. */
 	| 'feed_closed'
 	| 'error';
 
+/** Server-side hunt telemetry. Use fixed labels, never URLs, IDs, credentials or payloads. */
+export interface HuntTelemetry {
+	/**
+	 * Run `next` in the context of a snapshot read, delta read or command.
+	 * Time from the start of guild authorization until the response finishes
+	 * or disconnects, grouped by operation and status (not client delivery time).
+	 */
+	request(operation: Operation, res: Response, next: () => void): void;
+
+	/**
+	 * Run work in a child span of the current request or phase, preserving its
+	 * result or error. Without a request context, just run the work.
+	 * Command commit and delta readback are separate: readback can fail after a successful write.
+	 */
+	phase<T>(name: Phase, work: () => Promise<T>): Promise<T>;
+
+	/**
+	 * Wrap a pool to time obtaining a connection, including opening a new one
+	 * but excluding query execution. Acquisitions outside a timed request
+	 * (such as an SSE baseline read) are grouped under `other`.
+	 */
+	observePool(pool: HuntDatabasePool): HuntDatabasePool;
+
+	/**
+	 * Count an SSE stream once its headers have been sent. Call the returned
+	 * function exactly once to remove it from the active gauge and count its
+	 * end reason. Neither stream lifetime nor heartbeats are request timings.
+	 */
+	openStream(): (reason: StreamEnd) => void;
+}
+
 /** Instruments just the document service, even when it shares a process with the bot. */
-export function createHuntTelemetry(meter: Meter, tracer: Tracer) {
+export function createHuntTelemetry(
+	meter: Meter,
+	tracer: Tracer
+): HuntTelemetry {
 	const requests = meter.createHistogram('belle.hunt.request.duration', {
 		unit: 'ms',
 	});
@@ -42,10 +78,7 @@ export function createHuntTelemetry(meter: Meter, tracer: Tracer) {
 		context: Context;
 	}>();
 
-	async function phase<T>(
-		name: Phase | 'db.pool.acquire',
-		work: () => Promise<T>
-	): Promise<T> {
+	async function phase<T>(name: Phase, work: () => Promise<T>): Promise<T> {
 		const parent = current.getStore();
 		if (!parent) return work();
 		const span = tracer.startSpan(name, {}, parent.context);
@@ -66,7 +99,7 @@ export function createHuntTelemetry(meter: Meter, tracer: Tracer) {
 	}
 
 	return {
-		request(operation: Operation, res: Response, next: () => void) {
+		request(operation, res, next) {
 			const start = performance.now();
 			const span = tracer.startSpan(
 				operation,
@@ -84,6 +117,7 @@ export function createHuntTelemetry(meter: Meter, tracer: Tracer) {
 				span.setAttribute('belle.response.status', status);
 				if (status === 'aborted' || status >= 500)
 					span.setStatus({ code: SpanStatusCode.ERROR });
+				// Warn regardless of trace sampling; an unsampled ID has no exported spans.
 				if (status === 'aborted' || status >= 400 || duration >= 500) {
 					console.warn(
 						JSON.stringify({
@@ -106,7 +140,7 @@ export function createHuntTelemetry(meter: Meter, tracer: Tracer) {
 			);
 		},
 		phase,
-		observePool(pool: HuntDatabasePool): HuntDatabasePool {
+		observePool(pool) {
 			return {
 				connect: () =>
 					phase('db.pool.acquire', async () => {
@@ -128,15 +162,13 @@ export function createHuntTelemetry(meter: Meter, tracer: Tracer) {
 		},
 		openStream() {
 			active++;
-			return (reason: StreamEnd) => {
+			return (reason) => {
 				active--;
 				ended.add(1, { reason });
 			};
 		},
 	};
 }
-
-export type HuntTelemetry = ReturnType<typeof createHuntTelemetry>;
 
 export const noopHuntTelemetry: HuntTelemetry = {
 	request: (_operation, _res, next) => next(),

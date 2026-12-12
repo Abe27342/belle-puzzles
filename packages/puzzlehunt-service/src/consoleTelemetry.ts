@@ -13,6 +13,12 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import { createHuntTelemetry } from './telemetry.js';
 
+/**
+ * Both hosts export only to the console. Each 30-second metric export reports
+ * counts and histograms for that interval and the current active-stream count.
+ * Sampling selects 5% of root requests together with their child spans.
+ * Shutdown flushes pending metrics and spans. SDK output is multiline, not JSON Lines.
+ */
 export function startConsoleTelemetry() {
 	const metrics = new MeterProvider({
 		readers: [
