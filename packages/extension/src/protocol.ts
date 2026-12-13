@@ -1,4 +1,26 @@
-// The page and the isolated script exchange JSON strings, not objects or callbacks.
+/**
+ * Protocol between the Chrome companion and a top-level Belle hunt page.
+ * The page emits `ready` so the worker can resume a command waiting for the
+ * hunt to load. The extension's content script forwards requests from the
+ * worker to the page and relays the page's result back to the worker.
+ *
+ * A `directory` request reads the committed puzzle and round metadata used to
+ * match tabs. A `draft` request opens a prefilled Add form for review: success
+ * means the editor accepted the draft, not that a puzzle or round was created.
+ *
+ * @remarks
+ * The content script and page run in separate JavaScript worlds but share the
+ * document. Request and result events carry JSON strings in `CustomEvent.detail`.
+ * The script listens for one result before dispatching the request; the page
+ * must reply synchronously, before dispatch returns. `ready` carries no data
+ * and can fire again when the page remounts.
+ *
+ * DOM events do not authenticate their sender. The page checks the draft's
+ * owner, guild ID, and hunt ID against the current session so a delayed request
+ * cannot open a form for a different account or hunt.
+ *
+ * @packageDocumentation
+ */
 export const companionRequestEvent = 'belle-companion-request-v1';
 export const companionResultEvent = 'belle-companion-result-v1';
 export const companionReadyEvent = 'belle-companion-ready-v1';
