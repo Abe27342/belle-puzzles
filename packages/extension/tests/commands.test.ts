@@ -303,10 +303,16 @@ function nativeSplit() {
 	};
 	chrome.tabs.createSplit = async (pair) => {
 		calls.push(['split', ...pair]);
+		for (const id of pair) {
+			(await chrome.tabs.get(id)).splitViewId = 0;
+		}
 		return 0;
 	};
 	chrome.tabs.unsplit = async (id) => {
 		calls.push(['unsplit', id]);
+		for (const tab of tabs.filter((tab) => tab.splitViewId === id)) {
+			tab.splitViewId = -1;
+		}
 	};
 	return calls;
 }
@@ -348,18 +354,40 @@ void test('from the sheet, creates the original on its left without moving a tab
 		splitWithTabId: 3,
 	});
 });
-void test('keeps an existing split or reverses just that pair after changing sides', async () => {
+void test('repeated gestures toggle the live split and apply side changes on the next split', async () => {
 	const calls = nativeSplit();
-	tabs[0].splitViewId = tabs[1].splitViewId = 0;
-	await executeCommand('split', tabs[1]);
-	assert.deepEqual(calls, []);
+	const handleCommandGesture = { ...tabs[1] };
+	await executeCommand('split', handleCommandGesture);
 	await saveNavigationPreferences({ sheetSide: 'left' });
-	await executeCommand('split', tabs[1]);
+	await executeCommand('split', handleCommandGesture);
 	assert.deepEqual(calls, [
+		['split', 1, 2],
+		['unsplit', 0],
+	]);
+	await executeCommand('split', handleCommandGesture);
+	assert.deepEqual(calls, [
+		['split', 1, 2],
 		['unsplit', 0],
 		['move', 1, 1],
 		['split', 2, 1],
 	]);
+	assert.deepEqual(creations, []);
+});
+void test('can separate an unrelated split without readable URLs, a hunt, or tab discovery', async () => {
+	const calls = nativeSplit();
+	delete local.hunt;
+	tabs[0].url = tabs[1].url = undefined;
+	tabs[0].splitViewId = tabs[1].splitViewId = 7;
+	assert.deepEqual((await getPopupView(tabs[0])).enabled, ['split']);
+	await executeCommand('split', tabs[0]);
+	assert.deepEqual(calls, [['unsplit', 7]]);
+	assert.deepEqual(focused, [
+		['tab', 1],
+		['window', 1],
+	]);
+	assert.deepEqual(creations, []);
+	assert.deepEqual(session, {});
+	assert.deepEqual((await getPopupView(tabs[0])).enabled, []);
 });
 void test('does not disturb a different split or change group or pin state', async () => {
 	const calls = nativeSplit();

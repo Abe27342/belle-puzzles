@@ -7,7 +7,7 @@ export function supportsSplitView() {
 	);
 }
 
-function getSplitViewId(tab: CompanionTab) {
+export function getSplitViewId(tab: CompanionTab) {
 	return tab.splitViewId !== undefined && tab.splitViewId >= 0
 		? tab.splitViewId
 		: undefined;
@@ -19,7 +19,8 @@ export function canPairTabsInSplit(source: CompanionTab, peer: CompanionTab) {
 		source.windowId === peer.windowId &&
 		source.groupId === peer.groupId &&
 		source.pinned === peer.pinned &&
-		getSplitViewId(source) === getSplitViewId(peer)
+		getSplitViewId(source) === undefined &&
+		getSplitViewId(peer) === undefined
 	);
 }
 
@@ -29,13 +30,13 @@ export async function createPuzzleSplit(
 	peerUrl: string,
 	sourceOnLeft: boolean
 ) {
-	const existing = getSplitViewId(source);
+	if (getSplitViewId(source) !== undefined) {
+		// A delayed request to create a split must not undo one made in the meantime.
+		throw new Error(
+			'This tab is now in a split. Invoke Toggle split view again.'
+		);
+	}
 	if (!peer) {
-		if (existing !== undefined) {
-			throw new Error(
-				'This tab is already split, but Belle cannot verify the other pane as its counterpart. Enable tab discovery or leave the existing split.'
-			);
-		}
 		await chrome.tabs.create({
 			url: peerUrl,
 			windowId: source.windowId,
@@ -50,23 +51,17 @@ export async function createPuzzleSplit(
 			);
 		}
 		const adjacent = peer.index === source.index + (sourceOnLeft ? 1 : -1);
-		if (existing === undefined || !adjacent) {
-			if (existing !== undefined) {
-				// Only undo our requested pair to reverse it, never another split.
-				await chrome.tabs.unsplit(existing);
-			}
-			if (!adjacent) {
-				// Removing a tab to the left shifts the source index down by one.
-				const index =
-					source.index +
-					Number(sourceOnLeft) -
-					Number(peer.index < source.index);
-				await chrome.tabs.move(peer.id, { index });
-			}
-			await chrome.tabs.createSplit(
-				sourceOnLeft ? [source.id, peer.id] : [peer.id, source.id]
-			);
+		if (!adjacent) {
+			// Removing a tab to the left shifts the source index down by one.
+			const index =
+				source.index +
+				Number(sourceOnLeft) -
+				Number(peer.index < source.index);
+			await chrome.tabs.move(peer.id, { index });
 		}
+		await chrome.tabs.createSplit(
+			sourceOnLeft ? [source.id, peer.id] : [peer.id, source.id]
+		);
 	}
 	await focusTab(source);
 }

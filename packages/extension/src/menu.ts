@@ -1,7 +1,7 @@
 /** User-facing labels keyed by the stable Chrome command and context-menu IDs. */
 export const commandLabels = {
 	counterpart: 'Switch to counterpart',
-	split: 'Split puzzle and sheet',
+	split: 'Toggle split view',
 	workspace: 'Go to Belle workspace',
 	sheet: 'Go to standalone sheet',
 	original: 'Go to original puzzle',

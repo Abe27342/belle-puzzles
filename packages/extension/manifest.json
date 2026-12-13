@@ -28,7 +28,7 @@
 			"suggested_key": { "default": "Alt+Shift+J" }
 		},
 		"split": {
-			"description": "Split puzzle and sheet",
+			"description": "Toggle split view",
 			"suggested_key": { "default": "Alt+Shift+L" }
 		},
 		"workspace": { "description": "Go to Belle workspace" },

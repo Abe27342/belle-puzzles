@@ -13,7 +13,7 @@ import {
 	type AssociationType,
 } from './puzzleAssociations.js';
 import type { CompanionDirectory } from './protocol.js';
-import { createPuzzleSplit, canPairTabsInSplit, supportsSplitView } from './split.js';
+import { createPuzzleSplit, canPairTabsInSplit, getSplitViewId, supportsSplitView } from './split.js';
 import {
 	parseBelleHuntUrl,
 	selectHunt,
@@ -88,9 +88,16 @@ export async function getPopupView(tab: CompanionTab): Promise<PopupView> {
 					? Object.keys(commandLabels)
 					: [],
 		  };
+	const enabled = page.enabled.filter((c) => c !== 'split');
+	if (
+		supportsSplitView() &&
+		(getSplitViewId(tab) !== undefined || page.enabled.includes('split'))
+	) {
+		enabled.push('split');
+	}
 	return {
 		status: page.status,
-		enabled: page.enabled.filter((c) => c !== 'split' || supportsSplitView()),
+		enabled,
 		hunts: [...choices].map(([key, h]) => ({ key, name: h.name })),
 		selected: selected ? huntIdentityKey(selected) : null,
 		preferred: prefs.preferred,
@@ -255,10 +262,23 @@ async function* findMatchingTabs(
 
 /** Run a command from a browser gesture. If the hunt is not ready, queue it for the receiver tab for one minute. */
 export async function executeCommand(command: ExtensionCommand, tab: CompanionTab) {
-	if (command === 'split' && !supportsSplitView()) {
-		throw new Error(
-			'Native split view requires Chrome 155 or a compatible browser.'
-		);
+	if (command === 'split') {
+		if (!supportsSplitView()) {
+			throw new Error(
+				'Native split view requires Chrome 155 or a compatible browser.'
+			);
+		}
+		// Earlier queued gestures may have changed the split since this one was captured.
+		const current = await chrome.tabs.get(tab.id);
+		if (!isUsableTab(current) || current.windowId !== tab.windowId) {
+			throw new Error('The tab moved. Invoke Toggle split view again.');
+		}
+		const existing = getSplitViewId(current);
+		if (existing !== undefined) {
+			await chrome.tabs.unsplit(existing);
+			await focusTab(current);
+			return;
+		}
 	}
 	const source = captureCommandSource(tab);
 	const { prefs, selected: hunt, candidates, tabs, open } = await loadNavigationContext(tab);

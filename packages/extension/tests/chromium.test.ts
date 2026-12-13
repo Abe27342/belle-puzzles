@@ -418,7 +418,7 @@ test(
 			await closePopup(changed);
 		}
 		await t.test(
-			'native split respects sheet side and reuses the same two tabs',
+			'toggles native split and reapplies sheet side to the same two tabs',
 			async (t) => {
 				const partner = await openFixture(workspace);
 				for (const target of [belle, partner]) {
@@ -507,6 +507,24 @@ test(
 				);
 				await evaluate(
 					reversed,
+					`setTimeout(() => ${splitButton}.click(), 0)`
+				);
+				await until('both tabs separate', () =>
+					evaluate(
+						worker,
+						`Promise.all([${first.page}, ${first.sheet}].map(id => chrome.tabs.get(id))).then(tabs => tabs.every(t => !(t.splitViewId >= 0)))`
+					)
+				);
+				await until(
+					'unsplit popup closing',
+					async () => !(await popupTarget())
+				);
+				const reopen = await openPopup();
+				await until('split command ready again', () =>
+					evaluate(reopen, `${splitButton}?.matches(':enabled')`)
+				);
+				await evaluate(
+					reopen,
 					`setTimeout(() => ${splitButton}.click(), 0)`
 				);
 				await until(
