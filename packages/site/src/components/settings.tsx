@@ -1,6 +1,11 @@
 import * as React from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setTheme } from '../store/theme';
+import {
+	setSolveNotificationPreference,
+	solveNotificationOptions,
+	useSolveNotificationPreference,
+} from '../store/solveNotifications';
 
 const themes = [
 	['system', 'System (follow device setting)'],
@@ -10,6 +15,7 @@ const themes = [
 
 export function Settings() {
 	const theme = useAppSelector((state) => state.theme);
+	const solveNotifications = useSolveNotificationPreference();
 	const dispatch = useAppDispatch();
 	return (
 		<main className="site-page site-settings">
@@ -29,7 +35,24 @@ export function Settings() {
 					</label>
 				))}
 			</fieldset>
-			<p>Your choice is saved in this browser.</p>
+			<fieldset className="site-panel">
+				<legend>Solve notifications</legend>
+				{solveNotificationOptions.map(([value, label]) => (
+					<label key={value}>
+						<input
+							type="radio"
+							name="solve-notifications"
+							value={value}
+							checked={solveNotifications === value}
+							onChange={() =>
+								setSolveNotificationPreference(value)
+							}
+						/>
+						{label}
+					</label>
+				))}
+			</fieldset>
+			<p>Your choices are saved in this browser.</p>
 		</main>
 	);
 }

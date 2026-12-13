@@ -36,6 +36,8 @@ export function PostgresHuntProvider({
 	}>();
 	const [loadError, setLoadError] = React.useState<string>();
 	const [syncStatus, setSyncStatus] = React.useState<HuntSyncStatus>();
+	// Model subscribers need this boundary before React renders the live status.
+	const firstCaughtUpRevision = React.useRef<number | null>(null);
 	const [, notify] = React.useReducer((n: number) => n + 1, 0);
 
 	React.useEffect(() => {
@@ -90,6 +92,7 @@ export function PostgresHuntProvider({
 		};
 	}, [store, guildId, huntId, userId]);
 
+	const model = session?.model;
 	// Renew the authenticated stream without replacing the open document or its edits.
 	React.useEffect(() => {
 		if (!session || !token) {
@@ -97,11 +100,16 @@ export function PostgresHuntProvider({
 		}
 		return observeBrowserHunt(
 			(options) => session.client.syncModel(session.model, options),
-			setSyncStatus
+			(status) => {
+				if (status === 'live') {
+					firstCaughtUpRevision.current ??=
+						session.model.committedSnapshot.revision;
+				}
+				setSyncStatus(status);
+			}
 		);
 	}, [session, token]);
 
-	const model = session?.model;
 	const blocker = useBlocker(() => !!model?.isPending);
 	React.useEffect(() => {
 		if (blocker.state === 'blocked' && !model?.isPending) {
@@ -132,7 +140,10 @@ export function PostgresHuntProvider({
 			}}
 		>
 			<Outlet />
-			<HuntNotifications status={syncStatus} />
+			<HuntNotifications
+				status={syncStatus}
+				firstCaughtUpRevision={firstCaughtUpRevision}
+			/>
 		</HuntContext.Provider>
 	);
 }

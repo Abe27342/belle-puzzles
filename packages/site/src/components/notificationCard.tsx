@@ -1,4 +1,11 @@
-import { useId, useState, type ReactNode } from 'react';
+import {
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+	type ReactNode,
+} from 'react';
 import './notificationCard.css';
 
 export function NotificationStack({ children }: { children: ReactNode }) {
@@ -17,12 +24,34 @@ export function NotificationStack({ children }: { children: ReactNode }) {
 export function NotificationCard({
 	title,
 	children,
+	onDismiss,
+	autoDismissMs,
 }: {
 	title: string;
 	children?: ReactNode;
+	onDismiss?: () => void;
+	autoDismissMs?: number;
 }) {
 	const titleId = useId();
 	const [dismissed, setDismissed] = useState(false);
+	function dismiss() {
+		setDismissed(true);
+		onDismiss?.();
+	}
+	// Use the latest handler without restarting the card's clock on hunt updates.
+	const latestDismiss = useRef(dismiss);
+	useLayoutEffect(() => {
+		latestDismiss.current = dismiss;
+	});
+	useEffect(() => {
+		if (!dismissed && autoDismissMs !== undefined) {
+			const timer = window.setTimeout(
+				() => latestDismiss.current(),
+				autoDismissMs
+			);
+			return () => window.clearTimeout(timer);
+		}
+	}, [autoDismissMs, dismissed]);
 	if (dismissed) {
 		return null;
 	}
@@ -39,7 +68,7 @@ export function NotificationCard({
 			<button
 				type="button"
 				aria-label="Dismiss notification"
-				onClick={() => setDismissed(true)}
+				onClick={dismiss}
 			>
 				<span aria-hidden="true">&times;</span>
 			</button>
