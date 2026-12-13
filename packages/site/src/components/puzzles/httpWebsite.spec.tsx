@@ -1434,6 +1434,37 @@ describe('Solve notifications', () => {
 		expect(screen.queryByRole('group', card)).toBeNull();
 	});
 
+	it.each([false, true])(
+		'dismisses before acknowledgement using the known revision (newer dismissal: %s)',
+		async (hasNewerDismissal) => {
+			setSolveNotificationPreference('all');
+			const service = backend();
+			addPuzzle(service, 'Other');
+			const revision = service.state.revision;
+			const response = deferred<Response>();
+			service.onCommand(() => response.promise);
+			showSite(store);
+			await screen.findByText('HTTP Hunt');
+			await act(async () => service.notify());
+			edit('Solve', 'Answer', 'ONCE');
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Solve puzzle' })
+			);
+			const notice = await screen.findByRole('group', card);
+			if (hasNewerDismissal) {
+				localStorage.setItem(dismissedKey, String(revision + 1));
+			}
+			fireEvent.click(within(notice).getByRole('button'));
+			expect(localStorage.getItem(dismissedKey)).toBe(
+				String(hasNewerDismissal ? revision + 1 : revision)
+			);
+			await act(async () =>
+				response.resolve(service.commit(service.commands[0]))
+			);
+			expect(screen.queryByRole('group', card)).toBeNull();
+		}
+	);
+
 	it('shows a local solve immediately and removes the card if the server rejects it', async () => {
 		setSolveNotificationPreference('all');
 		const service = backend();

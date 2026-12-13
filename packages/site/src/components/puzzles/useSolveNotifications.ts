@@ -150,17 +150,13 @@ export function useSolveNotifications(
 
 	function dismiss(notice: SolveNotice) {
 		setNotices((current) => current.filter((n) => n !== notice));
-		// If closed before confirmation, the card is only dismissed in this tab.
-		const snapshot = model?.committedSnapshot;
-		const node = snapshot?.document.nodes[notice.puzzleId];
+		const revision = model?.committedSnapshot.revision;
 		if (
-			snapshot &&
-			node?.type === 'puzzle' &&
-			node.answer === notice.answer &&
+			revision !== undefined &&
 			dismissalRevision(readLocalStorageItem(notice.storageKey)) <
-				snapshot.revision
+				revision
 		) {
-			writeLocalStorageItem(notice.storageKey, String(snapshot.revision));
+			writeLocalStorageItem(notice.storageKey, String(revision));
 		}
 	}
 	return { notices, dismiss };
