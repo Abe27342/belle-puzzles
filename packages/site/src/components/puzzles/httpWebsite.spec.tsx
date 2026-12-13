@@ -1176,7 +1176,8 @@ describe('Backend loading and lifecycle', () => {
 });
 
 describe('Solve notifications', () => {
-	const dismissedKey = `belle.solveDismissed:${firstUserId}:${guildId}:${postgres.huntId}:${puzzleId}`;
+	const dismissalPrefix = `belle.solveDismissed:${firstUserId}:${guildId}:${postgres.huntId}:${puzzleId}:`;
+	const dismissedKey = dismissalPrefix + 'ONCE';
 	const card = { name: 'Solved: Puzzle' };
 	const workspace = `/hunt/${guildId}/puzzle/${puzzleId}`;
 	function addPuzzle(service: ReturnType<typeof backend>, name: string) {
@@ -1210,6 +1211,7 @@ describe('Solve notifications', () => {
 	}
 	afterEach(() => {
 		localStorage.removeItem(dismissedKey);
+		localStorage.removeItem(dismissalPrefix + 'FIRST, SECOND');
 		localStorage.removeItem('belle.solveNotifications');
 	});
 
@@ -1398,6 +1400,38 @@ describe('Solve notifications', () => {
 		expect(
 			a.getByRole('group', { name: 'You are offline.' })
 		).toBeVisible();
+	});
+
+	it('replaces a solve card for a changed answer, but not for an unchanged answer or an unsolve', async () => {
+		setSolveNotificationPreference('all');
+		const service = backend();
+		showSite(store);
+		await screen.findByText('HTTP Hunt');
+		await act(async () => service.notify());
+		vi.useFakeTimers();
+		const publish = async (value: string | null) => {
+			answer(service, value);
+			await act(async () => service.notify());
+		};
+		const tick = (ms: number) =>
+			act(() => {
+				vi.advanceTimersByTime(ms);
+			});
+		await publish('FIRST');
+		tick(4_000);
+		await publish('FIRST, SECOND');
+		expect(screen.getByRole('group', card)).toHaveTextContent(
+			'FIRST, SECOND'
+		);
+		tick(4_999);
+		expect(screen.getByRole('group', card)).toBeVisible();
+		await publish('FIRST, SECOND');
+		tick(1);
+		expect(screen.queryByRole('group', card)).toBeNull();
+		await publish('THIRD');
+		expect(screen.getByRole('group', card)).toHaveTextContent('THIRD');
+		await publish(null);
+		expect(screen.queryByRole('group', card)).toBeNull();
 	});
 
 	it('shows a local solve immediately and removes the card if the server rejects it', async () => {

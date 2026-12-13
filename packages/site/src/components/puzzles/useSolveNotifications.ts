@@ -1,6 +1,9 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 import { useMatch } from 'react-router-dom';
-import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
+import type {
+	PuzzlehuntModel,
+	PuzzlehuntNodeChange,
+} from '@belle-puzzles/puzzlehunt-model/model';
 import { useSolveNotificationPreference } from '../../store/solveNotifications';
 import {
 	readLocalStorageItem,
@@ -11,9 +14,35 @@ interface SolveNotice {
 	puzzleId: string;
 	name: string;
 	answer: string;
+	/**
+	 * The local storage key used to track dismissals of this solve notification.
+	 *
+	 * The value at this key is treated as a revision, and is intended to signify that
+	 * notifications for this puzzle and answer have been dismissed through that revision.
+	 *
+	 * (Note that puzzles can be solved multiple times, in practice in cases where someone made an error,
+	 * or for more exotic things like puzzles with multiple answers that were input separately as "answer1" and later "answer1, answer2").
+	 */
 	storageKey: string;
-	// A dismissal newer than the last observed unsolved revision covers this solve.
+	// Revision before this tab observed the answer change.
 	before: number;
+}
+
+function puzzleAnswerChange(change: PuzzlehuntNodeChange) {
+	const puzzle = change.type === 'node-changed' ? change.after : change.node;
+	if (puzzle.type !== 'puzzle') {
+		return;
+	}
+	if (change.type === 'node-removed') {
+		return { puzzle, answer: undefined };
+	}
+	const previousAnswer =
+		change.type === 'node-changed' && change.before.type === 'puzzle'
+			? change.before.answer
+			: undefined;
+	if (puzzle.answer !== previousAnswer) {
+		return { puzzle, answer: puzzle.answer };
+	}
 }
 
 function dismissalRevision(raw: string | null) {
@@ -58,49 +87,39 @@ export function useSolveNotifications(
 				return;
 			}
 			const added: SolveNotice[] = [];
-			const removed = new Set<string>();
+			const changedIds = new Set<string>();
 			for (const change of changes) {
-				const node =
-					change.type === 'node-changed' ? change.after : change.node;
+				const update = puzzleAnswerChange(change);
+				if (!update || (!all && update.puzzle.id !== activePuzzleId)) {
+					continue;
+				}
+				const { puzzle, answer } = update;
+				changedIds.add(puzzle.id);
+				const storageKey = `${prefix}${puzzle.id}:${answer}`;
 				if (
-					node.type !== 'puzzle' ||
-					(!all && node.id !== activePuzzleId)
+					answer !== undefined &&
+					dismissalRevision(readLocalStorageItem(storageKey)) <=
+						before
 				) {
-					continue;
+					added.push({
+						puzzleId: puzzle.id,
+						name: puzzle.name,
+						answer,
+						storageKey,
+						before,
+					});
 				}
-				if (change.type === 'node-removed' || !node.answer) {
-					removed.add(node.id);
-					continue;
-				}
-				if (
-					change.type === 'node-changed' &&
-					change.before.type === 'puzzle' &&
-					change.before.answer
-				) {
-					continue;
-				}
-				const storageKey = prefix + node.id;
-				if (
-					dismissalRevision(readLocalStorageItem(storageKey)) > before
-				) {
-					continue;
-				}
-				added.push({
-					puzzleId: node.id,
-					name: node.name,
-					answer: node.answer,
-					storageKey,
-					before,
-				});
 			}
-			if (added.length || removed.size) {
+			if (changedIds.size) {
 				setNotices((current) =>
 					current
-						.filter((n) => !removed.has(n.puzzleId))
+						.filter((n) => !changedIds.has(n.puzzleId))
 						.concat(added)
 				);
 			}
 		});
+
+		// Respond to dismissals of notifications initiated in other tabs.
 		const onStorage = ({ key, newValue }: StorageEvent) => {
 			if (key?.startsWith(prefix) && newValue !== null) {
 				const revision = dismissalRevision(newValue);
@@ -126,7 +145,7 @@ export function useSolveNotifications(
 		if (
 			snapshot &&
 			node?.type === 'puzzle' &&
-			node.answer &&
+			node.answer === notice.answer &&
 			dismissalRevision(readLocalStorageItem(notice.storageKey)) <
 				snapshot.revision
 		) {

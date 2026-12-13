@@ -46,7 +46,7 @@ export function HuntNotifications({
 			)}
 			{solves.notices.map((solve) => (
 				<NotificationCard
-					key={`${solve.puzzleId}:${solve.before}`}
+					key={`${solve.storageKey}:${solve.before}`}
 					title={`Solved: ${solve.name}`}
 					autoDismissMs={5_000}
 					onDismiss={() => solves.dismiss(solve)}
