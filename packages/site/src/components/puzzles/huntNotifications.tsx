@@ -1,9 +1,12 @@
 import { NotificationCard, NotificationStack } from '../notificationCard';
-import type { ReactNode } from 'react';
-import type { HuntSyncStatus } from './browserHuntSync';
+import { getDiscordUserId } from '../../store/auth';
+import { useAppSelector } from '../../store/hooks';
+import { useHuntSession } from './huntSession';
+import { useSolveNotifications } from './useSolveNotifications';
+import type { HuntSyncPhase, HuntSyncStatus } from './browserHuntSync';
 
 const notices: Record<
-	Exclude<HuntSyncStatus, 'live'>,
+	Exclude<HuntSyncPhase, 'live'>,
 	{ title: string; detail?: string }
 > = {
 	connecting: { title: 'Connecting to live updates...' },
@@ -18,22 +21,42 @@ const notices: Record<
 	},
 };
 
-export function HuntNotifications({
-	status,
-	children,
-}: {
-	status?: HuntSyncStatus;
-	children?: ReactNode;
-}) {
-	const notice = status && status !== 'live' && notices[status];
+export function HuntNotifications({ status }: { status: HuntSyncStatus }) {
+	const { phase, firstLiveRevision } = status;
+	const notice = phase && phase !== 'live' && notices[phase];
+	const { postgresModel } = useHuntSession();
+	const userId = useAppSelector(getDiscordUserId);
+	const solves = useSolveNotifications(
+		postgresModel,
+		userId,
+		firstLiveRevision
+	);
 	return (
 		<NotificationStack>
 			{notice && (
-				<NotificationCard key={status} title={notice.title}>
+				<NotificationCard key={phase} title={notice.title}>
 					{notice.detail}
 				</NotificationCard>
 			)}
-			{children}
+			{solves.notices.map((solve) => {
+				const node =
+					postgresModel?.committedSnapshot.document.nodes[
+						solve.puzzleId
+					];
+				return (
+					node?.type === 'puzzle' &&
+					node.answer && (
+						<NotificationCard
+							key={`${solve.puzzleId}:${solve.through}`}
+							title={`Solved: ${node.name}`}
+							autoDismissMs={5_000}
+							onDismiss={() => solves.dismiss(solve)}
+						>
+							{node.answer}
+						</NotificationCard>
+					)
+				);
+			})}
 		</NotificationStack>
 	);
 }

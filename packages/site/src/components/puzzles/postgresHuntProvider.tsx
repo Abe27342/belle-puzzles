@@ -18,9 +18,7 @@ import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';
 import { HuntNotifications } from './huntNotifications';
-import { NotificationCard } from '../notificationCard';
-import { useSolveNotifications } from './useSolveNotifications';
-import { observeBrowserHunt, type HuntSyncStatus } from './browserHuntSync';
+import { observeBrowserHunt, type HuntSyncPhase } from './browserHuntSync';
 
 export function PostgresHuntProvider({
 	descriptor,
@@ -37,7 +35,8 @@ export function PostgresHuntProvider({
 		model: PuzzlehuntModel;
 	}>();
 	const [loadError, setLoadError] = React.useState<string>();
-	const [syncStatus, setSyncStatus] = React.useState<HuntSyncStatus>();
+	const [phase, setPhase] = React.useState<HuntSyncPhase>();
+	const firstLiveRevision = React.useRef<number | null>(null);
 	const [, notify] = React.useReducer((n: number) => n + 1, 0);
 
 	React.useEffect(() => {
@@ -93,7 +92,6 @@ export function PostgresHuntProvider({
 	}, [store, guildId, huntId, userId]);
 
 	const model = session?.model;
-	const { notices, dismiss, onLive } = useSolveNotifications(model, userId);
 	// Renew the authenticated stream without replacing the open document or its edits.
 	React.useEffect(() => {
 		if (!session || !token) {
@@ -101,14 +99,15 @@ export function PostgresHuntProvider({
 		}
 		return observeBrowserHunt(
 			(options) => session.client.syncModel(session.model, options),
-			(status) => {
-				if (status === 'live') {
-					onLive();
+			(nextPhase) => {
+				if (nextPhase === 'live') {
+					firstLiveRevision.current ??=
+						session.model.committedSnapshot.revision;
 				}
-				setSyncStatus(status);
+				setPhase(nextPhase);
 			}
 		);
-	}, [session, token, onLive]);
+	}, [session, token]);
 
 	const blocker = useBlocker(() => !!model?.isPending);
 	React.useEffect(() => {
@@ -140,27 +139,7 @@ export function PostgresHuntProvider({
 			}}
 		>
 			<Outlet />
-			<HuntNotifications status={syncStatus}>
-				{notices.map((notice) => {
-					const node =
-						model?.committedSnapshot.document.nodes[
-							notice.puzzleId
-						];
-					return (
-						node?.type === 'puzzle' &&
-						node.answer && (
-							<NotificationCard
-								key={`${notice.puzzleId}:${notice.through}`}
-								title={`Solved: ${node.name}`}
-								autoDismissMs={5_000}
-								onDismiss={() => dismiss(notice)}
-							>
-								{node.answer}
-							</NotificationCard>
-						)
-					);
-				})}
-			</HuntNotifications>
+			<HuntNotifications status={{ phase, firstLiveRevision }} />
 		</HuntContext.Provider>
 	);
 }

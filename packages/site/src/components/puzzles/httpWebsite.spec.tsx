@@ -22,6 +22,7 @@ import {
 	type HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
 import {
+	HttpHuntDocumentClient,
 	parsePuzzlehuntDescriptor,
 	type PuzzlehuntDescriptor,
 } from '@belle-puzzles/puzzlehunt-model/http';
@@ -1261,6 +1262,30 @@ describe('Solve notifications', () => {
 		expect(
 			await screen.findByRole('group', { name: 'Solved: Third' })
 		).toHaveTextContent('NEW');
+	});
+
+	it('detects the first post-catch-up solve even before React renders the live phase', async () => {
+		setSolveNotificationPreference('all');
+		const service = backend();
+		const other = addPuzzle(service, 'Other');
+		const sync = vi.spyOn(HttpHuntDocumentClient.prototype, 'syncModel');
+		showSite(store);
+		await screen.findByText('HTTP Hunt');
+		const [model, options] = sync.mock.calls[0];
+		// Deliver both committed updates and the real session callback in one React batch.
+		await act(async () => {
+			answer(service, 'ALREADY SOLVED', other);
+			await model.refresh();
+			options.onSynced?.();
+			answer(service, 'JUST SOLVED');
+			await model.refresh();
+		});
+		expect(
+			screen.queryByRole('group', { name: 'Solved: Other' })
+		).toBeNull();
+		expect(screen.getByRole('group', card)).toHaveTextContent(
+			'JUST SOLVED'
+		);
 	});
 
 	it('only shows new solves for the current route and preference, never a backlog when they change', async () => {

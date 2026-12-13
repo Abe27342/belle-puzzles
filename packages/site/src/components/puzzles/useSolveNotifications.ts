@@ -1,6 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState, type RefObject } from 'react';
 import { useMatch } from 'react-router-dom';
-import type { HuntSnapshot } from '@belle-puzzles/puzzlehunt-model/document';
 import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { useSolveNotificationPreference } from '../../store/solveNotifications';
 import {
@@ -28,27 +27,22 @@ function dismissalRevision(raw: string | null) {
 
 export function useSolveNotifications(
 	model: PuzzlehuntModel | undefined,
-	userId: string
+	userId: string | undefined,
+	firstLiveRevision: RefObject<number>
 ) {
 	const preference = useSolveNotificationPreference();
 	const workspace = useMatch('/hunt/:guildId/puzzle/:puzzleId');
 	const all = preference === 'all';
 	const activePuzzleId =
 		preference === 'active' ? workspace?.params.puzzleId : undefined;
-	const previous = useRef<HuntSnapshot>();
 	const [notices, setNotices] = useState<SolveNotice[]>([]);
 
-	// Arm once per open document, after its first authenticated stream catch-up.
-	// Later reconnects keep the baseline: the hunt was open for those solves.
-	const onLive = useCallback(() => {
-		previous.current ??= model?.committedSnapshot;
-	}, [model]);
-
 	useLayoutEffect(() => {
-		if (!model) {
+		if (!model || !userId) {
 			return;
 		}
-		const { guildId, huntId } = model.committedSnapshot;
+		let previous = model.committedSnapshot;
+		const { guildId, huntId } = previous;
 		const prefix = `belle.solveDismissed:${userId}:${guildId}:${huntId}:`;
 		setNotices((current) =>
 			current.filter(
@@ -57,12 +51,19 @@ export function useSolveNotifications(
 		);
 
 		const unsubscribe = model.subscribe(() => {
-			const before = previous.current;
+			const before = previous;
 			const after = model.committedSnapshot;
-			if (!before || before.revision === after.revision) {
+			if (before.revision === after.revision) {
 				return;
 			}
-			previous.current = after;
+			previous = after;
+			// Advance silently through initial catch-up. Later reconnects keep the same boundary.
+			if (
+				firstLiveRevision.current === null ||
+				before.revision < firstLiveRevision.current
+			) {
+				return;
+			}
 			if (!all && !activePuzzleId) {
 				return;
 			}
@@ -118,7 +119,7 @@ export function useSolveNotifications(
 			unsubscribe();
 			window.removeEventListener('storage', onStorage);
 		};
-	}, [model, userId, all, activePuzzleId]);
+	}, [model, userId, all, activePuzzleId, firstLiveRevision]);
 
 	function dismiss(notice: SolveNotice) {
 		setNotices((current) => current.filter((n) => n !== notice));
@@ -129,5 +130,5 @@ export function useSolveNotifications(
 			writeLocalStorageItem(notice.storageKey, String(notice.through));
 		}
 	}
-	return { notices, dismiss, onLive };
+	return { notices, dismiss };
 }
