@@ -26,12 +26,14 @@ are needed. Initialize the Penpa submodule first (see below).
 
 Run `pnpm start` from `packages/site` (or `pnpm --filter @belle-puzzles/site start`
 from the repository root), then open `http://localhost:9000`. This runs the website
-locally against the live PostgreSQL service configured in [`.env.remote-bot`](./.env.remote-bot).
+locally against the live PostgreSQL service configured in [`.env`](./.env).
 **Edits affect the production hunt.** No local database is needed. To point this
 command elsewhere, set `VITE_COMBINED_HOST_ORIGIN` in `.env.remote-bot.local`.
 
-For `start:combined-host`, `build`, and `build:combined-host`, set the origin
-in `packages/site/.env.combined-host.local` (ignored by Git) or the build environment:
+`pnpm build` at the repository root, and the site's `start:combined-host`,
+`build`, and `build:combined-host` commands use the same checked-in origin by
+default. To target a different host, override it in `packages/site/.env.combined-host.local`
+(ignored by Git) or in the build environment:
 
 ```dotenv
 VITE_COMBINED_HOST_ORIGIN=https://your-app.example.org
@@ -48,7 +50,7 @@ same host. Register the website's origin (`http://localhost:9000`
 when developing locally) as a Discord OAuth redirect and add it to the host's
 `PUZZLEHUNT_ALLOWED_ORIGINS`. The static site needs no bot token.
 
--   **Build:** `pnpm --filter @belle-puzzles/site build`. A missing or malformed host origin fails the build. CI supplies a placeholder origin for its build check only.
+-   **Build just the site:** `pnpm --filter @belle-puzzles/site build`. An explicitly empty or malformed origin still fails validation.
 
 ## Local development
 
