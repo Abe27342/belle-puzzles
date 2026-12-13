@@ -43,6 +43,9 @@ jobs:
             - name: Install dependencies
               run: pnpm install
 
+            - name: Check formatting
+              run: pnpm run format:check
+
             - name: Run build
               # Compile the production profile without deploying or contacting a live host.
               env:

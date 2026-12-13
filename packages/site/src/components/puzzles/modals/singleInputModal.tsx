@@ -73,9 +73,7 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 					placeholder={placeholderText}
 					value={content}
 				/>
-				{message && (
-					<ErrorMessage id={errorId}>{message}</ErrorMessage>
-				)}
+				{message && <ErrorMessage id={errorId}>{message}</ErrorMessage>}
 				<p>
 					<Button appearance="neutral" onClick={close}>
 						Cancel

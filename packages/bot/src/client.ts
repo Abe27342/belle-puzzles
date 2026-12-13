@@ -12,10 +12,7 @@ import * as commandsModule from './commands/index.js';
 import * as interactionsModule from './interactions/index.js';
 import type { Command } from './commands/types.js';
 import { dispatchInteraction, indexControls } from './interaction-dispatch.js';
-import {
-	getHuntContext,
-	HuntContextError,
-} from './puzzlehunt-context.js';
+import { getHuntContext, HuntContextError } from './puzzlehunt-context.js';
 import {
 	IPuzzlehuntProvider,
 	PendingPostgresWriteError,

@@ -1,7 +1,7 @@
 packages:
-  - packages/**
+    - packages/**
 
 onlyBuiltDependencies:
-  - '@embedded-postgres/windows-x64'
-  - esbuild
-  - keytar
+    - '@embedded-postgres/windows-x64'
+    - esbuild
+    - keytar

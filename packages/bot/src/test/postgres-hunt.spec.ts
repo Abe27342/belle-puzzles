@@ -204,7 +204,9 @@ function channelData(id: string) {
 /** Finish automatic renders from setup before observing explicit /resync repairs. */
 async function settleSetupRenders() {
 	const model = await provider.getActivePuzzlehunt(discord.getGuild().id);
-	await model.refresh(await database.store.readRevision(model.committedSnapshot));
+	await model.refresh(
+		await database.store.readRevision(model.committedSnapshot)
+	);
 	await backend.worker.reconcile();
 }
 async function createPuzzle() {
@@ -233,8 +235,9 @@ async function createPuzzle() {
 	};
 }
 async function metadataUrl(
-	authorize: NonNullable<Parameters<typeof createBelleBotApi>[1]> = async () =>
-		'1',
+	authorize: NonNullable<
+		Parameters<typeof createBelleBotApi>[1]
+	> = async () => '1',
 	limits?: RequestLimits
 ) {
 	metadata = createServer(
@@ -409,7 +412,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		await rejectCommand(createCommand);
 		expect(discord.serverState.channels).toEqual([]);
 		const incomplete = await active();
-		expect((await rejectCommand('/reset_server'))[0]).toMatchObject({ status: 409 });
+		expect((await rejectCommand('/reset_server'))[0]).toMatchObject({
+			status: 409,
+		});
 		await runCommand(createCommand, client, discord);
 		expect((await active()).huntId).not.toBe(incomplete.huntId);
 		expect(await database.store.read(incomplete)).toEqual(incomplete);
@@ -506,7 +511,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(discord.serverState.channels).toHaveLength(channelsBefore);
 		expect(Array.from(hunt.rounds)[0].discord).toBeUndefined();
 		await backend.worker.reconcile();
-		await expect.poll(() => Array.from(hunt.rounds)[0]?.discord).toBeDefined();
+		await expect
+			.poll(() => Array.from(hunt.rounds)[0]?.discord)
+			.toBeDefined();
 		token = 'rotated-server-token';
 		const puzzleReply = await runCommand(
 			'/add_puzzle name: Puzzle url: https://example.test',
@@ -522,7 +529,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(Object.values((await active()).document.nodes)).toHaveLength(2);
 		expect(Array.from(hunt.puzzles)[0].discord).toBeUndefined();
 		await backend.worker.reconcile();
-		await expect.poll(() => Array.from(hunt.puzzles)[0]?.discord).toBeDefined();
+		await expect
+			.poll(() => Array.from(hunt.puzzles)[0]?.discord)
+			.toBeDefined();
 	});
 
 	it('saves status, solve, unsolve and edits without duplicate direct logs or clear-status commands', async () => {
@@ -611,7 +620,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 
 	it('refuses to reset a guild with a PostgreSQL hunt', async () => {
 		await runCommand(createCommand, client, discord);
-		expect((await rejectCommand('/reset_server'))[0]).toMatchObject({ status: 409 });
+		expect((await rejectCommand('/reset_server'))[0]).toMatchObject({
+			status: 409,
+		});
 	});
 
 	it('repairs the whole round by either channel ID, or just the selected puzzle', async () => {
@@ -668,7 +679,8 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		expect(indexPins).toHaveBeenCalledTimes(2);
 		expect(puzzlePins).not.toHaveBeenCalled();
 
-		discord.serverState.messages.get(text).find((m) => m.pinned)!.pinned = false;
+		discord.serverState.messages.get(text).find((m) => m.pinned)!.pinned =
+			false;
 		await run(text);
 		expect(channelData(text).name).toBe('new-puzzle');
 		expect(puzzlePins).toHaveBeenCalledOnce();
@@ -713,10 +725,14 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		});
 		// This selection was made outside the bot. Wait for its LISTEN notification.
 		const observedSelection = () =>
-			resolveHuntDescriptor(client, guild).then((descriptor) => descriptor?.huntId);
+			resolveHuntDescriptor(client, guild).then(
+				(descriptor) => descriptor?.huntId
+			);
 		await expect.poll(observedSelection).toBe(other.huntId);
 		await expect.poll(() => channelData(text).name).toBe('solved-puzzle');
-		await (guild.channels.cache.get(text) as TextChannel).setName('inactive-drift');
+		await (guild.channels.cache.get(text) as TextChannel).setName(
+			'inactive-drift'
+		);
 		await run();
 		expect(channelData(text).name).toBe('inactive-drift');
 		expect(
@@ -841,9 +857,14 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		);
 		await backend.worker.reconcile();
 		const refreshed = await model();
-		await expect.poll(() =>
-			Array.from(refreshed.rounds).find((round) => round.name === 'Second')?.discord
-		).toBeDefined();
+		await expect
+			.poll(
+				() =>
+					Array.from(refreshed.rounds).find(
+						(round) => round.name === 'Second'
+					)?.discord
+			)
+			.toBeDefined();
 		const oldChannel = discord
 			.getGuild()
 			.channels.cache.get(puzzle.discord.channelId) as TextChannel;
@@ -978,7 +999,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		await client.postgresStartup;
 		expect(start).toHaveBeenCalledOnce();
 		expect(load).toHaveBeenCalled();
-		expect(load.mock.calls.every(([scope]) => scope.huntId === original.huntId)).toBe(true);
+		expect(
+			load.mock.calls.every(([scope]) => scope.huntId === original.huntId)
+		).toBe(true);
 		expect(
 			Object.values(
 				(await database.store.read(original)).document.nodes
@@ -992,10 +1015,12 @@ describe('HTTP-backed PostgreSQL bot', () => {
 describe('Authorized public bot metadata', () => {
 	// A store write commits before the bot is guaranteed to process its LISTEN notification.
 	async function waitForActiveSelection({ guildId, huntId }: HuntScope) {
-		await expect.poll(async () => {
-			const model = await provider.getActivePuzzlehunt(guildId);
-			return model.committedSnapshot.huntId;
-		}).toBe(huntId);
+		await expect
+			.poll(async () => {
+				const model = await provider.getActivePuzzlehunt(guildId);
+				return model.committedSnapshot.huntId;
+			})
+			.toBe(huntId);
 	}
 
 	it('uses one warm model to add a puzzle, provision it and update both pins without a full read', async () => {
@@ -1012,7 +1037,9 @@ describe('Authorized public bot metadata', () => {
 		const streams = () => requests.filter((u) => u.endsWith('/changes'));
 		await vi.waitFor(() => expect(streams()).toHaveLength(1));
 		expect(
-			requests.filter((u) => !u.endsWith('/changes')).map((u) => new URL(u).pathname)
+			requests
+				.filter((u) => !u.endsWith('/changes'))
+				.map((u) => new URL(u).pathname)
 		).toEqual([`/guilds/${discord.getGuild().id}/hunts/active`]);
 		const warm = requests.length;
 		expect((await poll()).status).toBe(200);
@@ -1025,20 +1052,32 @@ describe('Authorized public bot metadata', () => {
 			discord,
 			channelData(round.discord.indexChannelId)
 		);
-		expect(added.editReply).toHaveBeenLastCalledWith('Puzzle "Warm" added.');
+		expect(added.editReply).toHaveBeenLastCalledWith(
+			'Puzzle "Warm" added.'
+		);
 		expect(requests[warm]).toContain('/commands?since=');
 		await backend.worker.reconcile();
 		const hunt = await provider.getActivePuzzlehunt(discord.getGuild().id);
-		await expect.poll(() => {
-			const puzzle = hunt.puzzles.find((p) => p.name === 'Warm');
-			if (!puzzle?.discord || !puzzle.sheetId) return false;
-			const pinned = (channelId: string) =>
-				JSON.stringify(discord.serverState.messages.get(channelId)?.filter((m) => m.pinned) ?? []);
-			const index = pinned(round.discord.indexChannelId);
-			const card = pinned(puzzle.discord.channelId);
-			return card.includes(puzzle.url) && card.includes(puzzle.sheetId) &&
-				index.includes(`/puzzle/${puzzle.id}`) && index.includes(puzzle.name);
-		}).toBe(true);
+		await expect
+			.poll(() => {
+				const puzzle = hunt.puzzles.find((p) => p.name === 'Warm');
+				if (!puzzle?.discord || !puzzle.sheetId) return false;
+				const pinned = (channelId: string) =>
+					JSON.stringify(
+						discord.serverState.messages
+							.get(channelId)
+							?.filter((m) => m.pinned) ?? []
+					);
+				const index = pinned(round.discord.indexChannelId);
+				const card = pinned(puzzle.discord.channelId);
+				return (
+					card.includes(puzzle.url) &&
+					card.includes(puzzle.sheetId) &&
+					index.includes(`/puzzle/${puzzle.id}`) &&
+					index.includes(puzzle.name)
+				);
+			})
+			.toBe(true);
 		expect(fullRead).not.toHaveBeenCalled();
 		expect(activeRead).not.toHaveBeenCalled();
 		expect(streams()).toHaveLength(1);
@@ -1080,7 +1119,9 @@ describe('Authorized public bot metadata', () => {
 			.mockResolvedValue(undefined);
 		const request = globalThis.fetch;
 		const get = (endpoint: string, token: string) =>
-			request(endpoint, { headers: { Authorization: `Bearer ${token}` } });
+			request(endpoint, {
+				headers: { Authorization: `Bearer ${token}` },
+			});
 		const discordGet = vi
 			.spyOn(globalThis, 'fetch')
 			.mockRejectedValue(new Error('Unexpected Discord lookup'));
@@ -1225,7 +1266,9 @@ describe('Authorized public bot metadata', () => {
 			discord
 		);
 		const saved = await database.store.read({ guildId, huntId });
-		expect(Object.values(saved.document.nodes)).toMatchObject([{ name: 'Pilot' }]);
+		expect(Object.values(saved.document.nodes)).toMatchObject([
+			{ name: 'Pilot' },
+		]);
 		expect(fetchPins).not.toHaveBeenCalled();
 		expect(discord.serverState.messages.get(admin.id)).toContainEqual(
 			expect.objectContaining({

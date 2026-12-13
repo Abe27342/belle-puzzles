@@ -200,14 +200,17 @@ function backend(
 		| undefined;
 	let readOverride: (() => Promise<Response>) | undefined;
 	let stream: ReadableStreamDefaultController<Uint8Array>;
-	const openStream = vi.fn(() => new Response(
-		new ReadableStream<Uint8Array>({
-			start(controller) {
-				stream = controller;
-			},
-		}),
-		{ headers: { 'Content-Type': 'text/event-stream' } }
-	));
+	const openStream = vi.fn(
+		() =>
+			new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						stream = controller;
+					},
+				}),
+				{ headers: { 'Content-Type': 'text/event-stream' } }
+			)
+	);
 	const commit = (request: HuntCommandRequest) => {
 		const replayed = receipts.has(request.commandId);
 		if (!replayed) {
@@ -376,14 +379,13 @@ describe('Local website configuration and metadata', () => {
 		});
 		expect(service.fetch).toHaveBeenCalledTimes(1);
 		const [request] = service.fetch.mock.calls[0];
-		if (!(request instanceof Request)) throw new Error('Expected a bot request');
+		if (!(request instanceof Request))
+			throw new Error('Expected a bot request');
 		expect(request.cache).toBe('no-store');
 		expect(request.url).toBe(
 			`${localEnv.VITE_BELLE_BOT_BASE_URL}/api/discord/userId/mutualGuilds`
 		);
-		expect(request.headers.get('Authorization')).toBe(
-			'Bearer first-token'
-		);
+		expect(request.headers.get('Authorization')).toBe('Bearer first-token');
 		fireEvent.click(option);
 		await screen.findByText('Puzzle');
 		expect(window.location.pathname).toBe(`/hunt/${guildId}`);
@@ -934,12 +936,25 @@ describe('Backend loading and lifecycle', () => {
 		const inner = id(4);
 		service.commit({
 			commandId: id(10),
-			command: { type: 'add', nodes: [{ id: inner, type: 'round', name: 'Inner', url: '', parentId: rootId }] },
+			command: {
+				type: 'add',
+				nodes: [
+					{
+						id: inner,
+						type: 'round',
+						name: 'Inner',
+						url: '',
+						parentId: rootId,
+					},
+				],
+			},
 		});
 		openPage(store, `/hunt/${guildId}#round-obj-${inner}`);
 		await screen.findByText('Inner');
 		for (const round of [rootId, inner]) {
-			expect(document.getElementById(`round-obj-${round}`)).toHaveProperty('expanded', true);
+			expect(
+				document.getElementById(`round-obj-${round}`)
+			).toHaveProperty('expanded', true);
 		}
 	});
 
@@ -1071,7 +1086,9 @@ describe('Backend loading and lifecycle', () => {
 		fireEvent(window, new Event('online'));
 		await waitFor(() => expect(service.streams()).toHaveLength(2));
 		act(() => service.notify());
-		expect(await screen.findByText(/Reconnecting to live updates/)).toBeVisible();
+		expect(
+			await screen.findByText(/Reconnecting to live updates/)
+		).toBeVisible();
 		expect(screen.getByText('Puzzle')).toBeVisible();
 		read.resolve(json({}, 503));
 		expect(
@@ -1129,16 +1146,24 @@ describe('Backend loading and lifecycle', () => {
 });
 
 describe('Changing parents and checking round capacity', () => {
-	const node = (n: number, type: 'puzzle' | 'round', name: string, parentId?: string) =>
-		({ id: id(n), type, name, url: `https://hunt.test/${n}`, parentId });
-	const fillers = (count: number, parentId: string) => Array.from(
-		{ length: count }, (_, i) => node(100 + i, 'puzzle', `Filler ${i}`, parentId)
-	);
+	const node = (
+		n: number,
+		type: 'puzzle' | 'round',
+		name: string,
+		parentId?: string
+	) => ({ id: id(n), type, name, url: `https://hunt.test/${n}`, parentId });
+	const fillers = (count: number, parentId: string) =>
+		Array.from({ length: count }, (_, i) =>
+			node(100 + i, 'puzzle', `Filler ${i}`, parentId)
+		);
 
 	async function start(...nodes: ReturnType<typeof node>[]) {
 		const service = backend();
 		if (nodes.length)
-			service.commit({ commandId: id(90), command: { type: 'add', nodes } });
+			service.commit({
+				commandId: id(90),
+				command: { type: 'add', nodes },
+			});
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		await waitFor(() => expect(service.streams()).toHaveLength(1));
@@ -1146,20 +1171,31 @@ describe('Changing parents and checking round capacity', () => {
 	}
 
 	function manage(name: string, type: 'round' | 'puzzle', action: string) {
-		fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }));
-		fireEvent.click(screen.getByRole('menuitem', { name: `Manage ${type}…` }));
+		fireEvent.click(
+			screen.getByRole('button', { name: `Actions for ${name}` })
+		);
+		fireEvent.click(
+			screen.getByRole('menuitem', { name: `Manage ${type}…` })
+		);
 		fireEvent.click(screen.getByRole('menuitem', { name: action }));
 	}
 
 	function chooseParent(value: string) {
-		fireEvent.change(screen.getByRole('combobox', { name: 'Destination round' }), {
-			target: { value },
-		});
+		fireEvent.change(
+			screen.getByRole('combobox', { name: 'Destination round' }),
+			{
+				target: { value },
+			}
+		);
 	}
 
 	function fillRow(index: number, name: string) {
-		fireEvent.change(screen.getAllByPlaceholderText('name')[index], { target: { value: name } });
-		fireEvent.change(screen.getAllByPlaceholderText('url')[index], { target: { value: 'https://hunt.test/new' } });
+		fireEvent.change(screen.getAllByPlaceholderText('name')[index], {
+			target: { value: name },
+		});
+		fireEvent.change(screen.getAllByPlaceholderText('url')[index], {
+			target: { value: 'https://hunt.test/new' },
+		});
 	}
 
 	it('keeps search visible and puts secondary controls in Hunt options on narrow screens', async () => {
@@ -1311,14 +1347,25 @@ describe('Changing parents and checking round capacity', () => {
 	});
 
 	it('checks the whole add batch against the live parent and allows exactly 45 direct puzzles', async () => {
-		const service = await start(...fillers(42, rootId), node(4, 'round', 'Nested', rootId),
-			node(5, 'puzzle', 'Nested puzzle', id(4)));
+		const service = await start(
+			...fillers(42, rootId),
+			node(4, 'round', 'Nested', rootId),
+			node(5, 'puzzle', 'Nested puzzle', id(4))
+		);
 		manage('Puzzle', 'puzzle', 'Add a sibling puzzle');
-		fireEvent.click(screen.getByRole('button', { name: 'Add another row' }));
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Add another row' })
+		);
 		fillRow(0, 'First');
 		fillRow(1, 'Second');
 		// 43 direct puzzles at open, 44 at submit.
-		service.commit({ commandId: id(91), command: { type: 'add', nodes: [node(6, 'puzzle', 'Remote', rootId)] } });
+		service.commit({
+			commandId: id(91),
+			command: {
+				type: 'add',
+				nodes: [node(6, 'puzzle', 'Remote', rootId)],
+			},
+		});
 		await act(async () => service.notify());
 		await screen.findByText('Remote');
 		fireEvent.click(screen.getByRole('button', { name: 'Add 2 puzzles' }));
@@ -1329,27 +1376,48 @@ describe('Changing parents and checking round capacity', () => {
 		for (const field of screen.getAllByRole('textbox'))
 			expect(field).not.toHaveAttribute('aria-invalid', 'true');
 		expect(service.commands).toHaveLength(0);
-		fireEvent.click(screen.getByRole('button', { name: 'Remove puzzle 2' }));
-		expect(screen.getByRole('textbox', { name: 'puzzle 1 name' })).toHaveFocus();
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Remove puzzle 2' })
+		);
+		expect(
+			screen.getByRole('textbox', { name: 'puzzle 1 name' })
+		).toHaveFocus();
 		fireEvent.click(screen.getByRole('button', { name: 'Add puzzle' }));
 		await waitFor(() => expect(service.commands).toHaveLength(1));
 		expect(service.commands[0].command).toMatchObject({
-			type: 'add', nodes: [{ type: 'puzzle', name: 'First', parentId: rootId }],
+			type: 'add',
+			nodes: [{ type: 'puzzle', name: 'First', parentId: rootId }],
 		});
 	});
 
 	it('moves a puzzle by path and id, rejecting a live count of 45 but accepting 44', async () => {
 		const target = id(6);
-		const service = await start(node(4, 'round', 'Twin', rootId), node(5, 'round', 'Other'),
-			node(6, 'round', 'Twin', id(5)), ...fillers(44, target));
+		const service = await start(
+			node(4, 'round', 'Twin', rootId),
+			node(5, 'round', 'Other'),
+			node(6, 'round', 'Twin', id(5)),
+			...fillers(44, target)
+		);
 		manage('Puzzle', 'puzzle', 'Change parent');
-		const dialog = within(screen.getByRole('dialog', { name: 'Change parent' }));
+		const dialog = within(
+			screen.getByRole('dialog', { name: 'Change parent' })
+		);
 		expect(dialog.queryByRole('option', { name: 'Root' })).toBeNull();
 		expect(dialog.queryByRole('option', { name: 'Top level' })).toBeNull();
-		expect(dialog.getByRole('option', { name: 'Root / Twin' })).toHaveValue(id(4));
-		expect(dialog.getByRole('option', { name: 'Other / Twin' })).toHaveValue(target);
+		expect(dialog.getByRole('option', { name: 'Root / Twin' })).toHaveValue(
+			id(4)
+		);
+		expect(
+			dialog.getByRole('option', { name: 'Other / Twin' })
+		).toHaveValue(target);
 		chooseParent(target);
-		service.commit({ commandId: id(91), command: { type: 'add', nodes: [node(7, 'puzzle', 'Remote', target)] } });
+		service.commit({
+			commandId: id(91),
+			command: {
+				type: 'add',
+				nodes: [node(7, 'puzzle', 'Remote', target)],
+			},
+		});
 		await act(async () => service.notify());
 		await screen.findByText('Remote');
 		const move = dialog.getByRole('button', { name: 'Move' });
@@ -1357,30 +1425,55 @@ describe('Changing parents and checking round capacity', () => {
 		expect(dialog.getByRole('alert')).toHaveTextContent('45');
 		expect(dialog.getByRole('alert').tagName).toBe('P');
 		expect(service.commands).toHaveLength(0);
-		service.commit({ commandId: id(92), command: { type: 'delete', nodeId: id(7) } });
+		service.commit({
+			commandId: id(92),
+			command: { type: 'delete', nodeId: id(7) },
+		});
 		await act(async () => service.notify());
 		await waitFor(() => expect(screen.queryByText('Remote')).toBeNull());
 		fireEvent.click(move);
 		expect(screen.queryByRole('dialog')).toBeNull();
 		await waitFor(() => expect(service.commands).toHaveLength(1));
-		expect(service.commands[0].command).toEqual({ type: 'move', nodeId: puzzleId, parentId: target });
+		expect(service.commands[0].command).toEqual({
+			type: 'move',
+			nodeId: puzzleId,
+			parentId: target,
+		});
 	});
 
 	it('invalidates a selected round that becomes a descendant and offers Top level only to nested rounds', async () => {
-		const service = await start(node(4, 'round', 'Branch', rootId),
-			node(5, 'round', 'Leaf', id(4)), node(6, 'round', 'Other'));
+		const service = await start(
+			node(4, 'round', 'Branch', rootId),
+			node(5, 'round', 'Leaf', id(4)),
+			node(6, 'round', 'Other')
+		);
 		manage('Branch', 'round', 'Change parent');
-		const select = screen.getByRole('combobox', { name: 'Destination round' });
-		expect(within(select).getAllByRole('option').map(o => o.textContent)).toEqual([
-			'Select a destination', 'Top level', 'Other',
-		]);
-		const topLevel = within(select).getByRole<HTMLOptionElement>('option', { name: 'Top level' }).value;
+		const select = screen.getByRole('combobox', {
+			name: 'Destination round',
+		});
+		expect(
+			within(select)
+				.getAllByRole('option')
+				.map((o) => o.textContent)
+		).toEqual(['Select a destination', 'Top level', 'Other']);
+		const topLevel = within(select).getByRole<HTMLOptionElement>('option', {
+			name: 'Top level',
+		}).value;
 		chooseParent(id(6));
-		service.commit({ commandId: id(91), command: { type: 'move', nodeId: id(6), parentId: id(5) } });
+		service.commit({
+			commandId: id(91),
+			command: { type: 'move', nodeId: id(6), parentId: id(5) },
+		});
 		await act(async () => service.notify());
-		await waitFor(() => expect(within(select).queryByRole('option', { name: 'Other' })).toBeNull());
+		await waitFor(() =>
+			expect(
+				within(select).queryByRole('option', { name: 'Other' })
+			).toBeNull()
+		);
 		expect(select).toHaveValue('');
-		expect(screen.getByRole('alert')).toHaveTextContent('no longer available');
+		expect(screen.getByRole('alert')).toHaveTextContent(
+			'no longer available'
+		);
 		expect(select).toHaveAttribute('aria-invalid', 'true');
 		expect(select).toHaveAccessibleDescription(/Choose another round/);
 		const move = screen.getByRole('button', { name: 'Move' });
@@ -1390,27 +1483,42 @@ describe('Changing parents and checking round capacity', () => {
 		expect(select).not.toHaveAttribute('aria-describedby');
 		fireEvent.click(move);
 		await waitFor(() => expect(service.commands).toHaveLength(1));
-		expect(service.commands[0].command).toEqual({ type: 'move', nodeId: id(4) });
-		await waitFor(() => expect(screen.queryByText('Saving changes...')).toBeNull());
+		expect(service.commands[0].command).toEqual({
+			type: 'move',
+			nodeId: id(4),
+		});
+		await waitFor(() =>
+			expect(screen.queryByText('Saving changes...')).toBeNull()
+		);
 		manage('Branch', 'round', 'Change parent');
 		expect(screen.queryByRole('option', { name: 'Top level' })).toBeNull();
 	});
 
 	it('allows both adding and moving a round into a round with 45 direct puzzles', async () => {
-		const service = await start(node(4, 'round', 'Other'), ...fillers(44, rootId));
+		const service = await start(
+			node(4, 'round', 'Other'),
+			...fillers(44, rootId)
+		);
 		manage('Root', 'round', 'Add a round');
 		fillRow(0, 'New round');
 		fireEvent.click(screen.getByRole('button', { name: 'Add round' }));
 		await waitFor(() => expect(service.commands).toHaveLength(1));
 		expect(service.commands[0].command).toMatchObject({
-			type: 'add', nodes: [{ type: 'round', name: 'New round', parentId: rootId }],
+			type: 'add',
+			nodes: [{ type: 'round', name: 'New round', parentId: rootId }],
 		});
-		await waitFor(() => expect(screen.queryByText('Saving changes...')).toBeNull());
+		await waitFor(() =>
+			expect(screen.queryByText('Saving changes...')).toBeNull()
+		);
 		manage('Other', 'round', 'Change parent');
 		chooseParent(rootId);
 		fireEvent.click(screen.getByRole('button', { name: 'Move' }));
 		await waitFor(() => expect(service.commands).toHaveLength(2));
-		expect(service.commands[1].command).toEqual({ type: 'move', nodeId: id(4), parentId: rootId });
+		expect(service.commands[1].command).toEqual({
+			type: 'move',
+			nodeId: id(4),
+			parentId: rootId,
+		});
 	});
 });
 
@@ -1441,7 +1549,9 @@ describe('Live website and settlement', () => {
 		fireEvent.contextMenu(match.closest('.hunt-tree-row'));
 		expect(screen.getByText('Ctrl+K / Cmd+K')).toBeVisible();
 		expect(filter).not.toHaveAttribute('aria-keyshortcuts');
-		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(true);
+		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(
+			true
+		);
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Change name' }));
 		const editor = screen.getByPlaceholderText('new puzzle name');
 		editor.focus();
@@ -1451,9 +1561,14 @@ describe('Live website and settlement', () => {
 		fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
 		expect(filter).toHaveFocus();
 		expect(filter).toHaveValue('cipher');
-		expect(filter).toHaveAttribute('aria-activedescendant', `puzzle-obj-${puzzleId}`);
+		expect(filter).toHaveAttribute(
+			'aria-activedescendant',
+			`puzzle-obj-${puzzleId}`
+		);
 		fireEvent.keyDown(filter, { key: 'Enter' });
-		expect(await screen.findByRole('button', { name: 'Switch puzzle' })).toBeVisible();
+		expect(
+			await screen.findByRole('button', { name: 'Switch puzzle' })
+		).toBeVisible();
 		expect(service.streams()).toHaveLength(1);
 	});
 
@@ -1477,11 +1592,18 @@ describe('Live website and settlement', () => {
 		await act(async () => {
 			service.commit({
 				commandId: id(11),
-				command: { type: 'set-property', nodeId: puzzleId, property: 'name', value: 'Hidden Cipher' },
+				command: {
+					type: 'set-property',
+					nodeId: puzzleId,
+					property: 'name',
+					value: 'Hidden Cipher',
+				},
 			});
 			service.notify();
 		});
-		await waitFor(() => expect(document.title).toBe('Hidden Cipher | Belle Puzzles'));
+		await waitFor(() =>
+			expect(document.title).toBe('Hidden Cipher | Belle Puzzles')
+		);
 		fireEvent.click(screen.getByLabelText('Belle workspace controls'));
 		expect(
 			screen.getByRole('link', { name: 'Back to hunt' })
@@ -1501,10 +1623,9 @@ describe('Live website and settlement', () => {
 		);
 		const calls = service.fetch.mock.calls.length;
 		fireEvent.click(link);
-		expect(await screen.findByRole('link', { name: 'Puzzle' })).toHaveAttribute(
-			'href',
-			'https://hunt.test/puzzle'
-		);
+		expect(
+			await screen.findByRole('link', { name: 'Puzzle' })
+		).toHaveAttribute('href', 'https://hunt.test/puzzle');
 		expect(service.fetch).toHaveBeenCalledTimes(calls);
 		await act(async () => {
 			service.commit({
@@ -1528,7 +1649,9 @@ describe('Live website and settlement', () => {
 		).not.toBeInTheDocument();
 		expect(streams()).toHaveLength(1);
 		expect(signal.aborted).toBe(false);
-		fireEvent.click(screen.getByRole('link', { name: 'Home', hidden: true }));
+		fireEvent.click(
+			screen.getByRole('link', { name: 'Home', hidden: true })
+		);
 		await screen.findByText('Install on Discord');
 		expect(document.title).toBe('Belle Puzzles');
 		expect(signal.aborted).toBe(true);
@@ -1538,39 +1661,78 @@ describe('Live website and settlement', () => {
 		const service = backend();
 		const next = id(15);
 		const { document: doc } = service.state;
-		service.state = { ...service.state, document: { ...doc, nodes: {
-			...doc.nodes,
-			[next]: { id: next, parentId: rootId, type: 'puzzle', name: 'Hidden Cipher',
-				url: 'https://hunt.test/cipher', position: 1, sheetId: 'cipher-sheet' },
-		} } };
+		service.state = {
+			...service.state,
+			document: {
+				...doc,
+				nodes: {
+					...doc.nodes,
+					[next]: {
+						id: next,
+						parentId: rootId,
+						type: 'puzzle',
+						name: 'Hidden Cipher',
+						url: 'https://hunt.test/cipher',
+						position: 1,
+						sheetId: 'cipher-sheet',
+					},
+				},
+			},
+		};
 		openPage(store, `/hunt/${guildId}/puzzle/${puzzleId}`);
-		const trigger = await screen.findByRole('button', { name: 'Switch puzzle' });
+		const trigger = await screen.findByRole('button', {
+			name: 'Switch puzzle',
+		});
 		await waitFor(() => expect(service.streams()).toHaveLength(1));
 		const reads = service.fetch.mock.calls.length;
 		// jsdom doesn't implement the native dialog's top layer or close event.
 		const dialog = document.querySelector('dialog');
-		dialog.showModal = () => { dialog.open = true; };
-		dialog.close = () => { dialog.open = false; fireEvent(dialog, new Event('close')); };
+		dialog.showModal = () => {
+			dialog.open = true;
+		};
+		dialog.close = () => {
+			dialog.open = false;
+			fireEvent(dialog, new Event('close'));
+		};
 		fireEvent.click(trigger);
-		expect(screen.getByRole('dialog', { name: 'Switch puzzle' })).toBeVisible();
+		expect(
+			screen.getByRole('dialog', { name: 'Switch puzzle' })
+		).toBeVisible();
 		expect(screen.getByRole('searchbox')).toHaveFocus();
-		expect(within(dialog).getByRole('link', { name: 'Puzzle' })).toHaveAttribute('aria-current', 'page');
-		expect(screen.queryByRole('button', { name: 'Actions for Puzzle' })).toBeNull();
+		expect(
+			within(dialog).getByRole('link', { name: 'Puzzle' })
+		).toHaveAttribute('aria-current', 'page');
+		expect(
+			screen.queryByRole('button', { name: 'Actions for Puzzle' })
+		).toBeNull();
 		fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 		expect(trigger).toHaveFocus();
 		expect(screen.queryByRole('dialog')).toBeNull();
-		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(false);
+		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(
+			false
+		);
 		const search = screen.getByRole('searchbox');
 		fireEvent.change(search, { target: { value: 'root' } });
-		expect(search).toHaveAttribute('aria-activedescendant', `puzzle-obj-${puzzleId}`);
+		expect(search).toHaveAttribute(
+			'aria-activedescendant',
+			`puzzle-obj-${puzzleId}`
+		);
 		fireEvent.keyDown(search, { key: 'ArrowDown' });
 		expect(search).toHaveFocus();
-		expect(search).toHaveAttribute('aria-activedescendant', `puzzle-obj-${next}`);
-		expect(fireEvent.keyDown(search, { key: 'Enter', isComposing: true })).toBe(true);
+		expect(search).toHaveAttribute(
+			'aria-activedescendant',
+			`puzzle-obj-${next}`
+		);
+		expect(
+			fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+		).toBe(true);
 		expect(screen.getByRole('dialog')).toBeVisible();
 		fireEvent.keyDown(search, { key: 'Enter' });
-		expect(await screen.findByTitle('Hidden Cipher spreadsheet')).toHaveAttribute(
-			'src', 'https://docs.google.com/spreadsheets/d/cipher-sheet/edit'
+		expect(
+			await screen.findByTitle('Hidden Cipher spreadsheet')
+		).toHaveAttribute(
+			'src',
+			'https://docs.google.com/spreadsheets/d/cipher-sheet/edit'
 		);
 		expect(document.title).toBe('Hidden Cipher | Belle Puzzles');
 		expect(screen.queryByRole('dialog')).toBeNull();
@@ -1578,9 +1740,13 @@ describe('Live website and settlement', () => {
 		const handle = screen.getByLabelText('Belle workspace controls');
 		expect(handle.closest('details').open).toBe(false);
 		const nextDialog = document.querySelector('dialog');
-		nextDialog.showModal = () => { nextDialog.open = true; };
+		nextDialog.showModal = () => {
+			nextDialog.open = true;
+		};
 		fireEvent.keyDown(document, { key: 'k', metaKey: true });
-		expect(screen.getByRole('dialog', { name: 'Switch puzzle' })).toBeVisible();
+		expect(
+			screen.getByRole('dialog', { name: 'Switch puzzle' })
+		).toBeVisible();
 		expect(screen.getByRole('searchbox')).toHaveFocus();
 		expect(handle.closest('details').open).toBe(true);
 		expect(service.fetch).toHaveBeenCalledTimes(reads);
@@ -1601,9 +1767,15 @@ describe('Live website and settlement', () => {
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		expect(service.metadata).not.toHaveBeenCalled();
-		expect(screen.queryByText('Discord channel (pending)')).not.toBeInTheDocument();
-		fireEvent.click(screen.getByRole('button', { name: 'Actions for Puzzle' }));
-		expect(screen.getByText('Discord channel (pending)')).toBeInTheDocument();
+		expect(
+			screen.queryByText('Discord channel (pending)')
+		).not.toBeInTheDocument();
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Actions for Puzzle' })
+		);
+		expect(
+			screen.getByText('Discord channel (pending)')
+		).toBeInTheDocument();
 		expect(screen.getByText('Google sheet (pending)')).toBeInTheDocument();
 		expect(document.querySelector('a[href*="undefined"]')).toBeNull();
 	});
@@ -1643,7 +1815,9 @@ describe('Live website and settlement', () => {
 		const service = backend();
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
-		fireEvent.click(screen.getByRole('button', { name: 'Actions for Puzzle' }));
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Actions for Puzzle' })
+		);
 		service.state = {
 			...service.state,
 			revision: 1,
@@ -1701,43 +1875,57 @@ describe('Live website and settlement', () => {
 		);
 	});
 
-	it.each(['tree', 'recent'])('edits the chosen puzzle in the %s view', async (view) => {
+	it.each(['tree', 'recent'])(
+		'edits the chosen puzzle in the %s view',
+		async (view) => {
+			const service = backend();
+			service.commit({
+				commandId: id(10),
+				command: {
+					type: 'set-property',
+					nodeId: puzzleId,
+					property: 'status',
+					value: 'Working',
+				},
+			});
+			showSite(store);
+			await screen.findByText('HTTP Hunt');
+			if (view === 'recent') {
+				fireEvent.click(
+					screen.getByRole('button', {
+						name: 'Recent status changes',
+					})
+				);
+			}
+			const title = screen.getByRole('link', { name: 'Puzzle' });
+			expect(fireEvent.contextMenu(title)).toBe(false);
+			expect(screen.queryByText('Back')).not.toBeInTheDocument();
+			expect(screen.getByText('Add...')).toBeVisible();
+			expect(
+				screen.queryByRole('menuitem', { name: 'Add a round' })
+			).not.toBeInTheDocument();
+			fireEvent.click(
+				screen.getByRole('menuitem', { name: 'Change name' })
+			);
+			expect(
+				screen.getByText('Enter a new name for "Puzzle"')
+			).toBeInTheDocument();
+			fireEvent.keyUp(document, { key: 'Escape' });
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+			expect(service.commands).toHaveLength(0);
+		}
+	);
+
+	it('solves from the workspace actions menu without leaving or replacing the sheet', async () => {
 		const service = backend();
 		service.commit({
 			commandId: id(10),
 			command: {
 				type: 'set-property',
 				nodeId: puzzleId,
-				property: 'status',
-				value: 'Working',
+				property: 'sheetId',
+				value: 'team-sheet',
 			},
-		});
-		showSite(store);
-		await screen.findByText('HTTP Hunt');
-		if (view === 'recent') {
-			fireEvent.click(
-				screen.getByRole('button', { name: 'Recent status changes' })
-			);
-		}
-		const title = screen.getByRole('link', { name: 'Puzzle' });
-		expect(fireEvent.contextMenu(title)).toBe(false);
-		expect(screen.queryByText('Back')).not.toBeInTheDocument();
-		expect(screen.getByText('Add...')).toBeVisible();
-		expect(screen.queryByRole('menuitem', { name: 'Add a round' })).not.toBeInTheDocument();
-		fireEvent.click(screen.getByRole('menuitem', { name: 'Change name' }));
-		expect(
-			screen.getByText('Enter a new name for "Puzzle"')
-		).toBeInTheDocument();
-		fireEvent.keyUp(document, { key: 'Escape' });
-		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-		expect(service.commands).toHaveLength(0);
-	});
-
-	it('solves from the workspace actions menu without leaving or replacing the sheet', async () => {
-		const service = backend();
-		service.commit({
-			commandId: id(10),
-			command: { type: 'set-property', nodeId: puzzleId, property: 'sheetId', value: 'team-sheet' },
 		});
 		const response = deferred<Response>();
 		service.onCommand(() => response.promise);
@@ -1751,13 +1939,20 @@ describe('Live website and settlement', () => {
 		};
 		openSolve();
 		expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
-		expect(fireEvent.keyDown(screen.getByPlaceholderText('Answer'), { key: 'k', ctrlKey: true })).toBe(true);
+		expect(
+			fireEvent.keyDown(screen.getByPlaceholderText('Answer'), {
+				key: 'k',
+				ctrlKey: true,
+			})
+		).toBe(true);
 		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(more).toHaveFocus();
 		expect(service.commands).toHaveLength(0);
 
 		openSolve();
-		fireEvent.change(screen.getByPlaceholderText('Answer'), { target: { value: 'BINGO' } });
+		fireEvent.change(screen.getByPlaceholderText('Answer'), {
+			target: { value: 'BINGO' },
+		});
 		fireEvent.click(screen.getByRole('button', { name: 'Solve puzzle' }));
 		expect(more).toHaveFocus();
 		expect(screen.getByText('Saving changes...')).toBeVisible();
@@ -1766,12 +1961,20 @@ describe('Live website and settlement', () => {
 		expect(screen.getByText('Saving changes...')).toBeVisible();
 		fireEvent.click(screen.getByLabelText('Belle workspace controls'));
 		fireEvent.click(more);
-		expect(screen.getByRole('menuitem', { name: 'Solve' })).toHaveAttribute('aria-disabled', 'true');
+		expect(screen.getByRole('menuitem', { name: 'Solve' })).toHaveAttribute(
+			'aria-disabled',
+			'true'
+		);
 		await waitFor(() => expect(service.commands).toHaveLength(1));
 		expect(service.commands[0].command).toEqual({
-			type: 'set-property', nodeId: puzzleId, property: 'answer', value: 'BINGO',
+			type: 'set-property',
+			nodeId: puzzleId,
+			property: 'answer',
+			value: 'BINGO',
 		});
-		await act(async () => { response.resolve(service.commit(service.commands[0])); });
+		await act(async () => {
+			response.resolve(service.commit(service.commands[0]));
+		});
 		expect(screen.getByText('Answer: BINGO')).toBeVisible();
 		expect(screen.getByTitle('Puzzle spreadsheet')).toBe(frame);
 		expect(service.streams()).toHaveLength(1);
@@ -1780,65 +1983,114 @@ describe('Live website and settlement', () => {
 	it('offers Solve below the puzzle destinations, and a separate management page with Back', async () => {
 		const service = backend();
 		showSite(store);
-		const trigger = await screen.findByRole('button', { name: 'Actions for Puzzle' });
+		const trigger = await screen.findByRole('button', {
+			name: 'Actions for Puzzle',
+		});
 		fireEvent.click(trigger);
 		const original = screen.getByRole('menuitem', { name: 'Puzzle page' });
 		expect(screen.getByText('Open...')).toBeVisible();
 		expect(original).toHaveAttribute('href', 'https://hunt.test/puzzle');
 		expect(original).toHaveFocus();
-		expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-			'Puzzle page', 'Google sheet (pending)', 'Discord channel (pending)', 'Solve', 'Manage puzzle…',
+		expect(
+			screen.getAllByRole('menuitem').map((item) => item.textContent)
+		).toEqual([
+			'Puzzle page',
+			'Google sheet (pending)',
+			'Discord channel (pending)',
+			'Solve',
+			'Manage puzzle…',
 		]);
-		expect(screen.getByRole('separator', { name: 'Actions' }).nextElementSibling).toBe(screen.getByText('Solve'));
+		expect(
+			screen.getByRole('separator', { name: 'Actions' })
+				.nextElementSibling
+		).toBe(screen.getByText('Solve'));
 		fireEvent.click(screen.getByText('Manage puzzle…'));
-		expect(screen.getByRole('separator', { name: 'Add...' }).nextElementSibling).toBe(screen.getByText('Sibling puzzle'));
-		expect(screen.getByRole('separator', { name: 'Change...' }).nextElementSibling).toBe(screen.getByText('Name'));
-		expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-			'Back', 'Sibling puzzle', 'Name', 'Parent', 'URL', 'Sheet ID', 'Solve', 'Delete this puzzle',
+		expect(
+			screen.getByRole('separator', { name: 'Add...' }).nextElementSibling
+		).toBe(screen.getByText('Sibling puzzle'));
+		expect(
+			screen.getByRole('separator', { name: 'Change...' })
+				.nextElementSibling
+		).toBe(screen.getByText('Name'));
+		expect(
+			screen.getAllByRole('menuitem').map((item) => item.textContent)
+		).toEqual([
+			'Back',
+			'Sibling puzzle',
+			'Name',
+			'Parent',
+			'URL',
+			'Sheet ID',
+			'Solve',
+			'Delete this puzzle',
 		]);
 		fireEvent.click(screen.getByText('Back'));
-		expect(screen.queryByRole('menuitem', { name: 'Change name' })).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole('menuitem', { name: 'Change name' })
+		).not.toBeInTheDocument();
 		fireEvent.click(screen.getByText('Solve'));
 		expect(screen.getByText('Solve "Puzzle"')).toBeInTheDocument();
-		fireEvent.change(screen.getByPlaceholderText('Answer'), { target: { value: 'BINGO' } });
+		fireEvent.change(screen.getByPlaceholderText('Answer'), {
+			target: { value: 'BINGO' },
+		});
 		fireEvent.click(screen.getByText('Solve puzzle'));
 		await screen.findByText('Answer: BINGO');
 		expect(service.commands).toHaveLength(1);
 		expect(trigger).toHaveFocus();
 
-		fireEvent.click(screen.getByRole('button', { name: 'Actions for Root' }));
-		expect(screen.getByRole('menuitem', { name: 'Round page' })).toBeInTheDocument();
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Actions for Root' })
+		);
+		expect(
+			screen.getByRole('menuitem', { name: 'Round page' })
+		).toBeInTheDocument();
 		expect(screen.queryByText('Solve')).not.toBeInTheDocument();
-		fireEvent.click(screen.getByRole('menuitem', { name: 'Manage round…' }));
-		expect(screen.getByRole('menuitem', { name: 'Add a puzzle' })).toHaveTextContent('Puzzle');
-		expect(screen.getByRole('menuitem', { name: 'Add a round' })).toHaveTextContent('Round');
+		fireEvent.click(
+			screen.getByRole('menuitem', { name: 'Manage round…' })
+		);
+		expect(
+			screen.getByRole('menuitem', { name: 'Add a puzzle' })
+		).toHaveTextContent('Puzzle');
+		expect(
+			screen.getByRole('menuitem', { name: 'Add a round' })
+		).toHaveTextContent('Round');
 	});
 
 	it.each([
-		['Change URL', 'new puzzle URL', 'not a URL', 'Change URL', 'Enter a full URL', 'https://hunt.test/fixed'],
+		[
+			'Change URL',
+			'new puzzle URL',
+			'not a URL',
+			'Change URL',
+			'Enter a full URL',
+			'https://hunt.test/fixed',
+		],
 		['Solve', 'Answer', '', 'Solve puzzle', 'Enter an answer', 'BINGO'],
-	])('associates %s validation with the field until corrected', async (menu, name, invalid, confirm, message, valid) => {
-		const service = backend();
-		showSite(store);
-		await screen.findByText('HTTP Hunt');
-		edit(menu);
-		const field = screen.getByRole('textbox', { name });
-		const submit = screen.getByRole('button', { name: confirm });
-		fireEvent.change(field, { target: { value: invalid } });
-		fireEvent.click(submit);
-		const alert = screen.getByRole('alert');
-		expect(alert).toHaveClass('site-feedback-error');
-		expect(alert).toHaveTextContent(message);
-		expect(field).toHaveAttribute('aria-invalid', 'true');
-		expect(field).toHaveAccessibleDescription(alert.textContent);
-		expect(service.commands).toHaveLength(0);
-		fireEvent.change(field, { target: { value: valid } });
-		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-		expect(field).not.toHaveAttribute('aria-invalid');
-		expect(field).not.toHaveAttribute('aria-describedby');
-		fireEvent.click(submit);
-		await waitFor(() => expect(service.commands).toHaveLength(1));
-	});
+	])(
+		'associates %s validation with the field until corrected',
+		async (menu, name, invalid, confirm, message, valid) => {
+			const service = backend();
+			showSite(store);
+			await screen.findByText('HTTP Hunt');
+			edit(menu);
+			const field = screen.getByRole('textbox', { name });
+			const submit = screen.getByRole('button', { name: confirm });
+			fireEvent.change(field, { target: { value: invalid } });
+			fireEvent.click(submit);
+			const alert = screen.getByRole('alert');
+			expect(alert).toHaveClass('site-feedback-error');
+			expect(alert).toHaveTextContent(message);
+			expect(field).toHaveAttribute('aria-invalid', 'true');
+			expect(field).toHaveAccessibleDescription(alert.textContent);
+			expect(service.commands).toHaveLength(0);
+			fireEvent.change(field, { target: { value: valid } });
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+			expect(field).not.toHaveAttribute('aria-invalid');
+			expect(field).not.toHaveAttribute('aria-describedby');
+			fireEvent.click(submit);
+			await waitFor(() => expect(service.commands).toHaveLength(1));
+		}
+	);
 
 	it.each([
 		['Change name', 'new puzzle name', 'Renamed', 'Change Name'],
@@ -1872,7 +2124,9 @@ describe('Live website and settlement', () => {
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'Saving changes...'
 			);
-			expect(screen.getByRole('status')).not.toHaveClass('site-feedback-error');
+			expect(screen.getByRole('status')).not.toHaveClass(
+				'site-feedback-error'
+			);
 			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 			await waitFor(() => expect(service.commands).toHaveLength(1));
 			await act(async () => {
@@ -1927,16 +2181,22 @@ describe('Live website and settlement', () => {
 			'You may have unsaved changes.'
 		);
 		expect(screen.getByRole('alert')).toHaveClass('site-feedback-error');
-		expect(screen.getByRole('button', { name: 'Retry save' })).toHaveAccessibleDescription(/Keep this hunt open/);
+		expect(
+			screen.getByRole('button', { name: 'Retry save' })
+		).toHaveAccessibleDescription(/Keep this hunt open/);
 		expect(screen.queryByText('Logged out page')).not.toBeInTheDocument();
-		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		const online = vi
+			.spyOn(navigator, 'onLine', 'get')
+			.mockReturnValue(false);
 		fireEvent(window, new Event('offline'));
 		expect(screen.getByText(/^You are offline\./)).toBeVisible();
 		online.mockReturnValue(true);
 		fireEvent(window, new Event('online'));
 		await waitFor(() => expect(service.streams()).toHaveLength(2));
 		await act(async () => service.notify());
-		expect(screen.getByRole('button', { name: 'Retry save' })).toBeVisible();
+		expect(
+			screen.getByRole('button', { name: 'Retry save' })
+		).toBeVisible();
 		expect(screen.getByText('Once')).toBeVisible();
 		expect(service.commands).toHaveLength(1);
 		service.onCommand();
@@ -1976,7 +2236,9 @@ describe('Live website and settlement', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Change Name' }));
 		const alert = await screen.findByRole('alert');
 		expect(alert).toHaveClass('site-feedback-error');
-		expect(alert).toHaveTextContent("Your change wasn't saved: Rejected by server");
+		expect(alert).toHaveTextContent(
+			"Your change wasn't saved: Rejected by server"
+		);
 		expect(alert).toHaveTextContent('Review the hunt before submitting');
 		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 		expect(screen.getByText('Puzzle')).toBeInTheDocument();
@@ -2005,10 +2267,14 @@ describe('Live website and settlement', () => {
 		fireEvent.click(add);
 		const alert = screen.getByRole('alert');
 		const url = screen.getByRole('textbox', { name: 'puzzle 1 URL' });
-		expect(alert).toHaveTextContent('Enter a name and a URL for every row.');
+		expect(alert).toHaveTextContent(
+			'Enter a name and a URL for every row.'
+		);
 		expect(url).toHaveAttribute('aria-invalid', 'true');
 		expect(url).toHaveAccessibleDescription(alert.textContent);
-		expect(screen.getByRole('textbox', { name: 'puzzle 1 name' })).not.toHaveAttribute('aria-describedby');
+		expect(
+			screen.getByRole('textbox', { name: 'puzzle 1 name' })
+		).not.toHaveAttribute('aria-describedby');
 		expect(service.commands).toHaveLength(0);
 		fireEvent.change(url, {
 			target: { value: 'https://new.test' },
@@ -2025,7 +2291,11 @@ describe('Live website and settlement', () => {
 			)
 		);
 		fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
-		expect(await screen.findByText(/Your change wasn't saved: Cannot add puzzle/)).toHaveAttribute('role', 'alert');
+		expect(
+			await screen.findByText(
+				/Your change wasn't saved: Cannot add puzzle/
+			)
+		).toHaveAttribute('role', 'alert');
 		expect(screen.queryByText('New puzzle')).not.toBeInTheDocument();
 		expect(
 			screen.queryByRole('button', { name: 'Refresh' })

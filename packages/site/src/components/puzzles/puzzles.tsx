@@ -196,7 +196,11 @@ function HuntOverview({
 				</div>
 			</header>
 			<div ref={controls} className="hunt-overview-controls">
-				<PuzzleFilter {...filter} showShortcutHint shortcutEnabled={!overlay} />
+				<PuzzleFilter
+					{...filter}
+					showShortcutHint
+					shortcutEnabled={!overlay}
+				/>
 				{!compact && viewSwitch}
 			</div>
 			{compact && view === 'recent' && (

@@ -1,6 +1,10 @@
 .hunt-overview {
 	padding-block: var(--page-margin) calc(2 * var(--page-margin));
-	padding-inline: clamp(var(--page-margin), 3vw, calc(3 * var(--page-margin)));
+	padding-inline: clamp(
+		var(--page-margin),
+		3vw,
+		calc(3 * var(--page-margin))
+	);
 }
 
 .hunt-overview > .hunt-tree {
@@ -62,7 +66,8 @@
 }
 
 .hunt-options-toggle:focus-visible {
-	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline: calc(var(--focus-stroke-width) * 1px) solid
+		var(--site-focus-stroke);
 	outline-offset: -2px;
 }
 
@@ -123,7 +128,9 @@
 }
 
 .hunt-overview .hunt-tree :is(fast-tree-item, a, button) {
-	scroll-margin-block-start: calc(var(--hunt-controls-height, 0px) + var(--space-3));
+	scroll-margin-block-start: calc(
+		var(--hunt-controls-height, 0px) + var(--space-3)
+	);
 }
 
 .hunt-overview-controls,
@@ -208,7 +215,8 @@
 .hunt-view-switch button:focus-visible,
 .hunt-tree :is(a, button):focus-visible,
 .hunt-row-menu [role='menuitem']:focus-visible {
-	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline: calc(var(--focus-stroke-width) * 1px) solid
+		var(--site-focus-stroke);
 	outline-offset: -3px;
 }
 

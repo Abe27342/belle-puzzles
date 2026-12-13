@@ -9,7 +9,11 @@ import {
 import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
 import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
-import { getDiscordToken, getDiscordUserId, isLoggedIn } from '../../store/auth';
+import {
+	getDiscordToken,
+	getDiscordUserId,
+	isLoggedIn,
+} from '../../store/auth';
 import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';

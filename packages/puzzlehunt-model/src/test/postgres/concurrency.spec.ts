@@ -90,7 +90,12 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			needsProvisioning: true,
 		});
 		await Promise.all([
-			integrations.markResourceProvisioned(scope, job.id, 'channel', 'category'),
+			integrations.markResourceProvisioned(
+				scope,
+				job.id,
+				'channel',
+				'category'
+			),
 			integrations.markResourceProvisioned(
 				scope,
 				job.id,
@@ -135,10 +140,25 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			commandId: crypto.randomUUID(),
 			command: { type: 'delete', nodeId: rootId },
 		});
-		await resumed.markResourceProvisioned(scope, jobId, 'role', 'late-role');
-		await resumed.markResourceProvisioned(scope, jobId, 'role', 'late-role');
+		await resumed.markResourceProvisioned(
+			scope,
+			jobId,
+			'role',
+			'late-role'
+		);
+		await resumed.markResourceProvisioned(
+			scope,
+			jobId,
+			'role',
+			'late-role'
+		);
 		await expect(
-			resumed.markResourceProvisioned(scope, jobId, 'role', 'different-role')
+			resumed.markResourceProvisioned(
+				scope,
+				jobId,
+				'role',
+				'different-role'
+			)
 		).rejects.toThrow('different result');
 		expect(
 			(
@@ -314,7 +334,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		'serializes racing selection and deletion when %s gets the hunt lock first',
 		async (first) => {
 			const { pool, store } = database;
-			const other = await store.create(scope.guildId, { name: 'Current' });
+			const other = await store.create(scope.guildId, {
+				name: 'Current',
+			});
 			const blocker = await pool.connect();
 			const select = () => store.selectActive(scope);
 			const remove = () => store.deleteHunt(scope);

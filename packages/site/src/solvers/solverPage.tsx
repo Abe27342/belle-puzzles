@@ -231,7 +231,9 @@ export function SolverNavigation() {
 
 export function SolverRoute({
 	prepareWorker = prepareSolverWorker,
-}: { prepareWorker?: () => PreparedSolverWorker }) {
+}: {
+	prepareWorker?: () => PreparedSolverWorker;
+}) {
 	const { hash } = useLocation();
 	React.useEffect(preparePenpaRenderer, []);
 	const { puzzleType: puzzleRouteParam } = useParams();
@@ -452,7 +454,8 @@ export function SolverPage({
 		} catch (error) {
 			if (!(error instanceof URIError)) throw error;
 			setError({
-				message: 'Invalid puzzle URL: the shared grid could not be decoded. Paste the puzzle text or ask for a new link.',
+				message:
+					'Invalid puzzle URL: the shared grid could not be decoded. Paste the puzzle text or ask for a new link.',
 			});
 			return;
 		}
@@ -573,7 +576,9 @@ export function SolverPage({
 						onChange={(event) => changeInput(event.target.value)}
 						aria-invalid={error?.invalidInput || undefined}
 						aria-describedby={
-							error?.invalidInput ? 'input-help solver-error' : 'input-help'
+							error?.invalidInput
+								? 'input-help solver-error'
+								: 'input-help'
 						}
 						spellCheck={false}
 						rows={12}
@@ -688,7 +693,9 @@ export function SolverPage({
 					{message && <p>{message}</p>}
 				</div>
 				{error && (
-					<ErrorMessage id="solver-error">{error.message}</ErrorMessage>
+					<ErrorMessage id="solver-error">
+						{error.message}
+					</ErrorMessage>
 				)}
 			</section>
 		</>

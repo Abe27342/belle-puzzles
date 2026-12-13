@@ -64,7 +64,9 @@ export function EmptyGridGenerator() {
 				</label>
 				<button
 					type="button"
-					aria-describedby={copyStatus === 'failed' ? statusId : undefined}
+					aria-describedby={
+						copyStatus === 'failed' ? statusId : undefined
+					}
 					onClick={async () => {
 						try {
 							await navigator.clipboard.writeText(
@@ -82,7 +84,9 @@ export function EmptyGridGenerator() {
 			<p
 				id={statusId}
 				role="status"
-				className={copyStatus === 'failed' ? 'site-feedback-error' : undefined}
+				className={
+					copyStatus === 'failed' ? 'site-feedback-error' : undefined
+				}
 			>
 				{copyStatus === 'failed'
 					? 'Unable to copy empty grid. Allow clipboard access in your browser and choose Copy again.'

@@ -9,7 +9,12 @@ import {
 	treeItemStyles,
 } from '@microsoft/fast-components';
 import { Constructable, css } from '@microsoft/fast-element';
-import { actionHover, focusStroke, rowHover, selection } from '../surfaceTokens';
+import {
+	actionHover,
+	focusStroke,
+	rowHover,
+	selection,
+} from '../surfaceTokens';
 
 const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 	{
@@ -46,12 +51,15 @@ const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 					--neutral-fill-hover: ${selection};
 					--neutral-fill-active: ${actionHover};
 				}
-				:host(:not([disabled])) .positioning-region .expand-collapse-button:hover {
+				:host(:not([disabled]))
+					.positioning-region
+					.expand-collapse-button:hover {
 					background: ${actionHover};
 				}
 				:host(:focus-visible) > .positioning-region {
 					border-color: transparent;
-					outline: calc(${focusStrokeWidth} * 1px) solid ${focusStroke};
+					outline: calc(${focusStrokeWidth} * 1px) solid
+						${focusStroke};
 					outline-offset: calc(${focusStrokeWidth} * -1px);
 				}
 			}

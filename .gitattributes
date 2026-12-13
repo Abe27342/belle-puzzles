@@ -1,2 +1,5 @@
+# Keep checkouts consistent with Prettier on Windows and Linux.
+* text=auto eol=lf
+
 # Match the line endings Vitest writes when updating external snapshots.
 *.snap text eol=lf

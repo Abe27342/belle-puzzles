@@ -107,7 +107,9 @@ function ServerList({ guilds }: { guilds: MutualGuild[] }) {
 function GuildIcon({ id, name, icon }: MutualGuild) {
 	const [failedSrc, setFailedSrc] = React.useState<string>();
 	const src = icon
-		? `https://cdn.discordapp.com/icons/${encodeURIComponent(id)}/${encodeURIComponent(icon)}.png?size=64`
+		? `https://cdn.discordapp.com/icons/${encodeURIComponent(
+				id
+		  )}/${encodeURIComponent(icon)}.png?size=64`
 		: undefined;
 	return (
 		<span className="server-picker-icon" aria-hidden="true">

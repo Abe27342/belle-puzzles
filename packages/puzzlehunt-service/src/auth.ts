@@ -49,8 +49,8 @@ export function createDiscordHuntAuthorizer(
 				header && /^\d+(\.\d+)?$/.test(header)
 					? String(Math.ceil(Number(header)))
 					: header && Number.isFinite(Date.parse(header))
-							? header
-							: '30';
+					? header
+					: '30';
 			throw new DiscordRateLimitError(delay);
 		}
 		return response;

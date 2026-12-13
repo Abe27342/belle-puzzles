@@ -51,7 +51,8 @@
 
 .workspace-action:focus-visible,
 .workspace-overlay summary:focus-visible {
-	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline: calc(var(--focus-stroke-width) * 1px) solid
+		var(--site-focus-stroke);
 	outline-offset: -2px;
 }
 

@@ -17,7 +17,9 @@ export interface PreparedSolverWorker {
 	dispose(): void;
 }
 
-export function prepareSolverWorker(onClose?: () => void): PreparedSolverWorker {
+export function prepareSolverWorker(
+	onClose?: () => void
+): PreparedSolverWorker {
 	if (
 		!window.crossOriginIsolated ||
 		typeof SharedArrayBuffer === 'undefined'

@@ -39,10 +39,7 @@ it('tracks the current query and unsubscribes on query changes and unmount', () 
 			expect.any(Function)
 		);
 		unmount();
-		expect(removeDark).toHaveBeenCalledWith(
-			'change',
-			expect.any(Function)
-		);
+		expect(removeDark).toHaveBeenCalledWith('change', expect.any(Function));
 	} finally {
 		matchMedia.mockRestore();
 	}

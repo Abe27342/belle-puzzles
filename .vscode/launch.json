@@ -41,10 +41,7 @@
 			"request": "launch",
 			"name": "Debug Current Test File (puzzlehunt-model)",
 			"autoAttachChildProcesses": true,
-			"skipFiles": [
-				"<node_internals>/**",
-				"**/node_modules/**"
-			],
+			"skipFiles": ["<node_internals>/**", "**/node_modules/**"],
 			"program": "${workspaceRoot}/packages/puzzlehunt-model/node_modules/vitest/vitest.mjs",
 			"cwd": "${workspaceRoot}/packages/puzzlehunt-model",
 			// The relative file path is adjusted to account for the cwd; there may be a cleaner way to specify this.
@@ -112,7 +109,10 @@
 	"compounds": [
 		{
 			"name": "Launch Discord Bot + Puzzlehunt Service (PostgreSQL)",
-			"configurations": ["Local puzzlehunt-service", "Launch Discord Bot"],
+			"configurations": [
+				"Local puzzlehunt-service",
+				"Launch Discord Bot"
+			],
 			"stopAll": true
 		}
 	]
