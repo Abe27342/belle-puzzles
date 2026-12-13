@@ -2341,7 +2341,7 @@ describe('Live website and settlement', () => {
 		const view = showSite(store);
 		await waitFor(() => expect(service.fetch).toHaveBeenCalledTimes(2));
 		view.unmount();
-		store.dispatch(logout());
+		await store.dispatch(logout());
 		await act(async () => {
 			pending.resolve(json(service.state));
 		});

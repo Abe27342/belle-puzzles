@@ -185,7 +185,7 @@ export class PostgresHuntChangeFeed implements HuntChangeFeed {
 		if (!this.stopped) {
 			this.retry = setTimeout(() => {
 				this.retry = undefined;
-				this.start();
+				void this.start().catch(this.onError);
 			}, this.retryMs);
 			this.retry.unref();
 			this.retryMs = Math.min(30000, this.retryMs * 2);

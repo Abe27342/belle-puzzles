@@ -29,7 +29,7 @@ beforeAll(async () => {
 	changes = new PostgresHuntChangeFeed(
 		() => new Client(database.pool.options)
 	);
-	changes.start();
+	await changes.start();
 	const app = createPuzzlehuntApp({
 		store: database.store,
 		changes,

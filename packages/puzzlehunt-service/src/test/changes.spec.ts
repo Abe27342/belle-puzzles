@@ -48,10 +48,8 @@ describe('Dedicated PostgreSQL LISTEN lifecycle', () => {
 		expect(() => feed.subscribe(huntId, vi.fn(), vi.fn())).toThrow(
 			HuntChangesUnavailableError
 		);
-		feed.start();
-		await vi.waitFor(() =>
-			expect(connection.query).toHaveBeenCalledWith('LISTEN hunt_changed')
-		);
+		await feed.start();
+		expect(connection.query).toHaveBeenCalledWith('LISTEN hunt_changed');
 		const revision = vi.fn();
 		const other = vi.fn();
 		const unsubscribe = feed.subscribe(huntId, revision, vi.fn());
@@ -79,8 +77,7 @@ describe('Dedicated PostgreSQL LISTEN lifecycle', () => {
 		const onError = vi.fn();
 		const feed = new PostgresHuntChangeFeed(factory, onError);
 		feeds.push(feed);
-		feed.start();
-		await vi.advanceTimersByTimeAsync(0);
+		await feed.start();
 		const disconnected = vi.fn();
 		feed.subscribe(huntId, vi.fn(), disconnected);
 		first.emit('error', new Error('Connection lost.'));
@@ -104,7 +101,7 @@ describe('Dedicated PostgreSQL LISTEN lifecycle', () => {
 		const onError = vi.fn();
 		const feed = new PostgresHuntChangeFeed(factory, onError);
 		feeds.push(feed);
-		feed.start();
+		await feed.start();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(onError).toHaveBeenCalledOnce();
 		const disconnected = vi.fn();
