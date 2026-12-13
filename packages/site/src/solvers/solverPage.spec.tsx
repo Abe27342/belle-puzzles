@@ -7,6 +7,7 @@ import {
 	waitFor,
 	within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createSolverClient, prepareSolverWorker } from './client';
@@ -181,6 +182,7 @@ describe('solver page', () => {
 	});
 
 	it('offers a manual share URL when clipboard access fails', async () => {
+		const user = userEvent.setup();
 		const writeText = vi.fn().mockRejectedValue(new Error('Denied'));
 		vi.stubGlobal(
 			'navigator',
@@ -200,7 +202,18 @@ describe('solver page', () => {
 		);
 		fireEvent.click(manualUrl);
 		expect(manualUrl).toBeVisible();
-		fireEvent.click(manualUrl.closest('.solver-share-overlay')!);
+		const overlay = manualUrl.closest('.solver-share-overlay');
+		await user.pointer([
+			{ keys: '[MouseLeft>]', target: manualUrl },
+			{ keys: '[/MouseLeft]', target: overlay },
+		]);
+		expect(manualUrl).toBeVisible();
+		await user.pointer([
+			{ keys: '[MouseLeft>]', target: overlay },
+			{ keys: '[/MouseLeft]', target: manualUrl },
+		]);
+		expect(manualUrl).toBeVisible();
+		await user.click(overlay);
 		expect(manualUrl).not.toBeInTheDocument();
 	});
 	const scene = { faceWidth: 1, faceHeight: 1, marks: [] };

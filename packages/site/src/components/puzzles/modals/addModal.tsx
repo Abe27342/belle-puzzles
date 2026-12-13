@@ -134,13 +134,11 @@ export const AddModal: React.FC<AddModalProps> = ({
 	return (
 		<Dialog
 			modal
+			onCancel={close}
 			className="modal batch-add-modal"
 			aria-label={`Add ${createType}s`}
 		>
-			<div
-				className="batch-add"
-				onClick={(event) => event.stopPropagation()}
-			>
+			<div className="batch-add">
 				<header>
 					<h1>Add {createType}s</h1>
 					{destinationName !== undefined ? (

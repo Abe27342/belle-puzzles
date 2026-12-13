@@ -10,6 +10,7 @@ import {
 	waitFor,
 	within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { persistReducer } from 'redux-persist';
@@ -39,6 +40,7 @@ import type { AppStore } from '../../store/store';
 import { Puzzles } from './puzzles';
 import { HuntRoute } from './huntRoute';
 import { WorkspaceRoute } from './workspace';
+import { Dialog } from '../../fast/reactComponents';
 
 vi.mock('../../loaders', () => ({
 	finishAuthReturn: async () => null,
@@ -53,7 +55,10 @@ vi.mock('../../fast', async (original) => ({
 	Option: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
 		<button {...props} />
 	),
-	Dialog: ({ modal, ...props }) => <div role="dialog" {...props} />,
+	// Expose the role to jsdom queries while keeping FAST's real overlay and cancel event.
+	Dialog: (props: React.ComponentProps<typeof Dialog>) => (
+		<Dialog role="dialog" {...props} />
+	),
 	Menu: (await original<typeof import('../../fast')>()).Menu,
 	MenuItem: (await original<typeof import('../../fast')>()).MenuItem,
 	TextField: ({ autofocus, value = '', ...props }) => (
@@ -1599,6 +1604,25 @@ describe('Changing parents and checking round capacity', () => {
 		expect(service.commands).toHaveLength(0);
 	});
 
+	it('keeps the Add Puzzle draft when a selection ends on the backdrop', async () => {
+		const service = await start();
+		manage('Root', 'round', 'Add a puzzle');
+		const dialog = screen.getByRole('dialog');
+		const name = within(dialog).getByPlaceholderText('name');
+		fireEvent.change(name, { target: { value: 'Unsubmitted puzzle' } });
+		const overlay = dialog.shadowRoot.querySelector('[part="overlay"]');
+		fireEvent.mouseDown(name);
+		fireEvent.mouseUp(overlay);
+		// The click targets the common ancestor of the dialog control and overlay.
+		fireEvent.click(overlay.parentElement, { composed: true });
+		expect(name).toBeVisible();
+		expect(name).toHaveValue('Unsubmitted puzzle');
+
+		fireEvent.click(overlay, { composed: true });
+		expect(dialog).not.toBeInTheDocument();
+		expect(service.commands).toHaveLength(0);
+	});
+
 	it.each(['empty', 'populated'] as const)(
 		'adds top-level rounds in one batch (initial hunt: %s)',
 		async (initial) => {
@@ -1619,7 +1643,7 @@ describe('Changing parents and checking round capacity', () => {
 			expect(
 				within(screen.getByRole('dialog')).getByText('Top level')
 			).toBeVisible();
-			fireEvent.keyUp(document, { key: 'Escape' });
+			fireEvent.keyDown(document, { key: 'Escape' });
 			expect(open).toHaveFocus();
 			expect(service.commands).toHaveLength(0);
 
@@ -2098,6 +2122,19 @@ describe('Live website and settlement', () => {
 		expect(handle.closest('details').open).toBe(true);
 		expect(service.fetch).toHaveBeenCalledTimes(reads);
 		expect(service.streams()[0][1].signal.aborted).toBe(false);
+
+		nextDialog.close = () => {
+			nextDialog.open = false;
+			fireEvent(nextDialog, new Event('close'));
+		};
+		const user = userEvent.setup();
+		await user.pointer([
+			{ keys: '[MouseLeft>]', target: screen.getByRole('searchbox') },
+			{ keys: '[/MouseLeft]', target: nextDialog },
+		]);
+		expect(nextDialog.open).toBe(true);
+		await user.click(nextDialog);
+		expect(nextDialog.open).toBe(false);
 	});
 
 	it('opens from a recent metadata response without fetching metadata again', async () => {
@@ -2257,7 +2294,7 @@ describe('Live website and settlement', () => {
 			expect(
 				screen.getByText('Enter a new name for "Puzzle"')
 			).toBeInTheDocument();
-			fireEvent.keyUp(document, { key: 'Escape' });
+			fireEvent.keyDown(document, { key: 'Escape' });
 			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 			expect(service.commands).toHaveLength(0);
 		}

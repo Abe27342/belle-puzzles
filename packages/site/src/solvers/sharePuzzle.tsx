@@ -2,6 +2,7 @@ import * as React from 'react';
 import { puzzleRouteName } from './routes';
 import { solverHomePath } from './solverPaths';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
+import { useBackdropDismissHandlers } from '../components/useBackdropDismissHandlers';
 import '../components/feedback.css';
 
 export const gridPrefix = '#grid=v1.text.';
@@ -19,6 +20,9 @@ export function SharePuzzle({
 		manualUrl?: string;
 		sequence?: number;
 	}>();
+	const backdropDismissHandlers = useBackdropDismissHandlers(() =>
+		setNotice(undefined)
+	);
 	const share = React.useCallback(async () => {
 		const url = new URL(
 			`${solverHomePath}/${puzzleRouteName(puzzleType)}`,
@@ -127,11 +131,7 @@ export function SharePuzzle({
 							notice.sequence ? ' solver-copy-confirmation' : ''
 						}`}
 						style={copyConfirmationStyle}
-						onClick={(event) => {
-							if (event.target === event.currentTarget) {
-								setNotice(undefined);
-							}
-						}}
+						{...backdropDismissHandlers}
 					>
 						<span className="solver-share-notice">
 							<span

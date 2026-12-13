@@ -59,6 +59,7 @@ export function useHuntEditing(
 			(candidate) => candidate.id === target.id
 		);
 	const isRootRound = editor?.kind === 'rootRound';
+	const isMenu = editor?.kind === 'actions' || editor?.kind === 'manage';
 	const trigger = editor?.anchor.trigger;
 	const focusAfterClose = React.useRef<HTMLElement>();
 	const close = React.useCallback(() => {
@@ -80,6 +81,10 @@ export function useHuntEditing(
 			setEditor(undefined);
 			return;
 		}
+		// FAST dialogs handle Escape and clicks on their own backdrop.
+		if (!isMenu) {
+			return;
+		}
 		const dismiss = () => setEditor(undefined);
 		const onKeyUp = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
@@ -92,7 +97,7 @@ export function useHuntEditing(
 			document.removeEventListener('click', dismiss);
 			document.removeEventListener('keyup', onKeyUp);
 		};
-	}, [trigger, node, isRootRound, close]);
+	}, [trigger, node, isRootRound, isMenu, close]);
 
 	function openMenu(node: HuntNode, anchor: RowMenuAnchor) {
 		setEditor((current) =>
