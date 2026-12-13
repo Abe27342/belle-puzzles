@@ -1071,7 +1071,7 @@ describe('Backend loading and lifecycle', () => {
 		fireEvent(window, new Event('online'));
 		await waitFor(() => expect(service.streams()).toHaveLength(2));
 		act(() => service.notify());
-		expect(screen.getByText(/Reconnecting to live updates/)).toBeVisible();
+		expect(await screen.findByText(/Reconnecting to live updates/)).toBeVisible();
 		expect(screen.getByText('Puzzle')).toBeVisible();
 		read.resolve(json({}, 503));
 		expect(

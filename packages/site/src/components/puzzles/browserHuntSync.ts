@@ -13,7 +13,7 @@ export type HuntSyncStatus =
 /** Owns observation only. The open model and its command queue outlive a pause. */
 export function observeBrowserHunt(
 	start: (options: HuntModelSyncOptions) => HuntChangeSubscription,
-	setStatus: (status: HuntSyncStatus) => void
+	setStatus: (status: HuntSyncStatus | undefined) => void
 ) {
 	let active: AbortController | undefined;
 	let hideTimer: number | undefined;
@@ -27,9 +27,15 @@ export function observeBrowserHunt(
 
 	function resume(status: 'connecting' | 'reconnecting') {
 		const { signal } = (active = new AbortController());
-		setStatus(status);
+		// Start the stream immediately. Delay only the notice so a quick catch-up
+		// doesn't flash a banner or announce a transient status to screen readers.
+		setStatus(undefined);
+		const notice = window.setTimeout(() => setStatus(status), 500);
+		const cancelNotice = () => window.clearTimeout(notice);
+		signal.addEventListener('abort', cancelNotice, { once: true });
 		const onError = (error: unknown) => {
 			if (signal.aborted) return;
+			cancelNotice();
 			console.warn('Could not synchronize live hunt changes.', error);
 			setStatus(navigator.onLine === false ? 'offline' : 'unavailable');
 		};
@@ -37,7 +43,9 @@ export function observeBrowserHunt(
 			signal,
 			onError,
 			onSynced: () => {
-				if (!signal.aborted) setStatus('live');
+				if (signal.aborted) return;
+				cancelNotice();
+				setStatus('live');
 			},
 		});
 		void stream.done.catch(onError);
