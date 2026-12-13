@@ -1,38 +1,24 @@
 import * as React from 'react';
+import { createLocalStorageSetting } from '../../useLocalStorage';
 
-const storageKey = 'belle.workspace.tabPosition';
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
-function readPosition() {
-	try {
-		const saved = window.localStorage.getItem(storageKey);
-		if (saved === null) {
+const { useValue: useSavedPosition, set: savePosition } =
+	createLocalStorageSetting(
+		'belle.workspace.tabPosition',
+		(saved) => {
+			if (saved === null) {
+				return 0.5;
+			}
+			const value = Number(saved);
+			if (saved.trim() && Number.isFinite(value)) {
+				return clamp(value);
+			}
+			console.warn('Ignoring an invalid workspace tab position.');
 			return 0.5;
-		}
-		const value = Number(saved);
-		if (saved.trim() && Number.isFinite(value)) {
-			return clamp(value);
-		}
-		console.warn('Ignoring an invalid workspace tab position.');
-	} catch (error) {
-		if (!(error instanceof DOMException)) {
-			throw error;
-		}
-		console.warn('Cannot read the workspace tab position.', error);
-	}
-	return 0.5;
-}
-
-function savePosition(value: number) {
-	try {
-		window.localStorage.setItem(storageKey, String(value));
-	} catch (error) {
-		if (!(error instanceof DOMException)) {
-			throw error;
-		}
-		console.warn('Cannot save the workspace tab position.', error);
-	}
-}
+		},
+		String
+	);
 
 export function WorkspacePullDown({
 	toolbar,
@@ -41,7 +27,9 @@ export function WorkspacePullDown({
 	toolbar: React.RefObject<HTMLDetailsElement>;
 	children: React.ReactNode;
 }) {
-	const [position, setPosition] = React.useState(readPosition);
+	const savedPosition = useSavedPosition();
+	const [dragPosition, setDragPosition] = React.useState<number>();
+	const position = dragPosition ?? savedPosition;
 	const rail = React.useRef<HTMLElement>(null);
 	const handle = React.useRef<HTMLElement>(null);
 	const drag = React.useRef<{
@@ -64,7 +52,7 @@ export function WorkspacePullDown({
 		}
 		d.moved = true;
 		const next = clamp(d.startPosition + dx / d.travel);
-		setPosition(next);
+		setDragPosition(next);
 		return next;
 	}
 	function cancel(event: React.PointerEvent<HTMLElement>) {
@@ -72,9 +60,7 @@ export function WorkspacePullDown({
 		if (!d || d.id !== event.pointerId) {
 			return;
 		}
-		if (d.moved) {
-			setPosition(d.startPosition);
-		}
+		setDragPosition(undefined);
 		drag.current = undefined;
 	}
 
@@ -137,6 +123,7 @@ export function WorkspacePullDown({
 						if (next !== undefined) {
 							savePosition(next);
 						}
+						setDragPosition(undefined);
 						drag.current = undefined;
 					}}
 					onPointerCancel={cancel}
@@ -169,7 +156,6 @@ export function WorkspacePullDown({
 							position +
 								(event.key === 'ArrowLeft' ? -0.05 : 0.05)
 						);
-						setPosition(next);
 						savePosition(next);
 					}}
 				>
