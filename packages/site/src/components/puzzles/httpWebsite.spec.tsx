@@ -1219,7 +1219,7 @@ describe('Solve notifications', () => {
 		);
 		expect(group.getAllByRole('radio')).toHaveLength(3);
 		expect(
-			group.getByLabelText('Enabled for the active puzzle')
+			group.getByLabelText('Enabled for the currently open puzzle')
 		).toBeChecked();
 		fireEvent.click(group.getByLabelText('Enabled on all puzzles'));
 		expect(localStorage.getItem('belle.solveNotifications')).toBe('all');

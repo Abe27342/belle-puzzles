@@ -37,11 +37,6 @@ export function Settings() {
 			</fieldset>
 			<fieldset className="site-panel">
 				<legend>Solve notifications</legend>
-				<p>
-					The active puzzle is the one open in this tab. Choose
-					“Enabled on all puzzles” to also see solves on the hunt
-					overview.
-				</p>
 				{solveNotificationOptions.map(([value, label]) => (
 					<label key={value}>
 						<input
