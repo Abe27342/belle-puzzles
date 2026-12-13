@@ -10,6 +10,16 @@
 	pointer-events: none;
 }
 
+/* Keep every close button reachable during a burst of solves. */
+.notification-stack:has(.notification-card ~ .notification-card) {
+	max-block-size: calc(100dvh - 2 * var(--space-6));
+	max-inline-size: 22rem;
+	margin-inline-start: auto;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	pointer-events: auto;
+}
+
 .notification-card {
 	box-sizing: border-box;
 	display: flex;

@@ -1,4 +1,5 @@
 import { NotificationCard, NotificationStack } from '../notificationCard';
+import type { ReactNode } from 'react';
 import type { HuntSyncStatus } from './browserHuntSync';
 
 const notices: Record<
@@ -17,7 +18,13 @@ const notices: Record<
 	},
 };
 
-export function HuntNotifications({ status }: { status?: HuntSyncStatus }) {
+export function HuntNotifications({
+	status,
+	children,
+}: {
+	status?: HuntSyncStatus;
+	children?: ReactNode;
+}) {
 	const notice = status && status !== 'live' && notices[status];
 	return (
 		<NotificationStack>
@@ -26,6 +33,7 @@ export function HuntNotifications({ status }: { status?: HuntSyncStatus }) {
 					{notice.detail}
 				</NotificationCard>
 			)}
+			{children}
 		</NotificationStack>
 	);
 }

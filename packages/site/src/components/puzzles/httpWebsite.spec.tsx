@@ -32,6 +32,7 @@ import { belleBotApi } from '../../services/belleBotApi';
 import { rootReducer } from '../../store/reducer';
 import { login } from '../../store/auth';
 import { logout } from '../../store/logout';
+import { setSolveNotificationPreference } from '../../store/solveNotifications';
 import type { AppStore } from '../../store/store';
 import { Puzzles } from './puzzles';
 import { HuntRoute } from './huntRoute';
@@ -199,13 +200,13 @@ function backend(
 		| ((request: HuntCommandRequest) => Promise<Response>)
 		| undefined;
 	let readOverride: (() => Promise<Response>) | undefined;
-	let stream: ReadableStreamDefaultController<Uint8Array>;
+	const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
 	const openStream = vi.fn(
 		() =>
 			new Response(
 				new ReadableStream<Uint8Array>({
 					start(controller) {
-						stream = controller;
+						streams.push(controller);
 					},
 				}),
 				{ headers: { 'Content-Type': 'text/event-stream' } }
@@ -280,12 +281,12 @@ function backend(
 			),
 		commands,
 		commit,
-		notify() {
+		notify(index = streams.length - 1) {
 			const data = JSON.stringify({
 				huntId: state.huntId,
 				revision: state.revision,
 			});
-			stream.enqueue(
+			streams[index].enqueue(
 				new TextEncoder().encode(`event: revision\ndata: ${data}\n\n`)
 			);
 		},
@@ -1170,6 +1171,229 @@ describe('Backend loading and lifecycle', () => {
 		await act(async () => service.notify());
 		expect(screen.queryByText(/may be out of date/)).toBeNull();
 		expect(screen.getByText('Puzzle')).toBeVisible();
+	});
+});
+
+describe('Solve notifications', () => {
+	const dismissedKey = `belle.solveDismissed:${firstUserId}:${guildId}:${postgres.huntId}:${puzzleId}`;
+	const card = { name: 'Solved: Puzzle' };
+	const workspace = `/hunt/${guildId}/puzzle/${puzzleId}`;
+	function addPuzzle(service: ReturnType<typeof backend>, name: string) {
+		const node = {
+			id: crypto.randomUUID(),
+			type: 'puzzle',
+			name,
+			url: 'https://hunt.test/new',
+			parentId: rootId,
+		} as const;
+		service.commit({
+			commandId: crypto.randomUUID(),
+			command: { type: 'add', nodes: [node] },
+		});
+		return node.id;
+	}
+	function answer(
+		service: ReturnType<typeof backend>,
+		value: string | null,
+		nodeId = puzzleId
+	) {
+		service.commit({
+			commandId: crypto.randomUUID(),
+			command: {
+				type: 'set-property',
+				property: 'answer',
+				nodeId,
+				value,
+			},
+		});
+	}
+	afterEach(() => {
+		localStorage.removeItem(dismissedKey);
+		localStorage.removeItem('belle.solveNotifications');
+	});
+
+	it('saves the three settings and follows a preference change from another tab', async () => {
+		openPage(store, '/settings');
+		const group = within(
+			await screen.findByRole('group', { name: 'Solve notifications' })
+		);
+		expect(group.getAllByRole('radio')).toHaveLength(3);
+		expect(
+			group.getByLabelText('Enabled for the active puzzle')
+		).toBeChecked();
+		fireEvent.click(group.getByLabelText('Enabled on all puzzles'));
+		expect(localStorage.getItem('belle.solveNotifications')).toBe('all');
+		localStorage.setItem('belle.solveNotifications', 'disabled');
+		fireEvent(
+			window,
+			new StorageEvent('storage', {
+				key: 'belle.solveNotifications',
+				newValue: 'disabled',
+			})
+		);
+		expect(group.getByLabelText('Disabled')).toBeChecked();
+	});
+
+	it('does not announce an initial snapshot or initial catch-up, but announces later catch-up on the same tab', async () => {
+		const service = backend();
+		setSolveNotificationPreference('all');
+		answer(service, 'OLD');
+		showSite(store);
+		await screen.findByText('Answer: OLD');
+		expect(screen.queryByRole('group', card)).toBeNull();
+		// First stream baseline includes a puzzle added and solved after the initial read.
+		const next = addPuzzle(service, 'Second');
+		answer(service, 'CATCHUP', next);
+		await act(async () => service.notify());
+		await screen.findByText('Answer: CATCHUP');
+		expect(screen.queryByRole('group', { name: /Solved:/ })).toBeNull();
+
+		const online = vi
+			.spyOn(navigator, 'onLine', 'get')
+			.mockReturnValue(false);
+		fireEvent(window, new Event('offline'));
+		const third = addPuzzle(service, 'Third');
+		answer(service, 'NEW', third);
+		online.mockReturnValue(true);
+		fireEvent(window, new Event('online'));
+		await waitFor(() => expect(service.streams()).toHaveLength(2));
+		await act(async () => service.notify());
+		expect(
+			await screen.findByRole('group', { name: 'Solved: Third' })
+		).toHaveTextContent('NEW');
+	});
+
+	it('only shows new solves for the current route and preference, never a backlog when they change', async () => {
+		const service = backend();
+		const other = addPuzzle(service, 'Other');
+		const { router } = showSite(store);
+		await screen.findByText('HTTP Hunt');
+		await act(async () => service.notify());
+		const publish = async (value: string | null, node = puzzleId) => {
+			answer(service, value, node);
+			await act(async () => service.notify());
+		};
+		await publish('FIRST');
+		expect(screen.queryByRole('group', card)).toBeNull();
+		await act(async () => {
+			await router.navigate(workspace);
+		});
+		expect(screen.queryByRole('group', card)).toBeNull();
+		await publish('OTHER', other);
+		expect(
+			screen.queryByRole('group', { name: 'Solved: Other' })
+		).toBeNull();
+		await publish(null);
+		await publish('SECOND');
+		expect(await screen.findByRole('group', card)).toHaveTextContent(
+			'SECOND'
+		);
+		act(() => setSolveNotificationPreference('disabled'));
+		await publish(null);
+		await publish('THIRD');
+		expect(screen.queryByRole('group', card)).toBeNull();
+		act(() => setSolveNotificationPreference('all'));
+		expect(screen.queryByRole('group', card)).toBeNull();
+		await publish(null, other);
+		await publish('NEW', other);
+		expect(
+			await screen.findByRole('group', { name: 'Solved: Other' })
+		).toHaveTextContent('NEW');
+	});
+
+	it('shares manual and five-second dismissals across tabs, including late readers', async () => {
+		setSolveNotificationPreference('all');
+		const service = backend();
+		const a = within(showSite(store).container);
+		await a.findByText('HTTP Hunt');
+		const b = within(showSite(makeStore()).container);
+		await b.findByText('HTTP Hunt');
+		const both = async () =>
+			act(async () => {
+				service.notify(0);
+				service.notify(1);
+			});
+		await both();
+		answer(service, 'ONCE');
+		await act(async () => service.notify(0));
+		fireEvent.click(
+			within(await a.findByRole('group', card)).getByRole('button')
+		);
+		const first = localStorage.getItem(dismissedKey);
+		expect(first).toBe(String(service.state.revision));
+		service.commit({
+			commandId: id(5),
+			command: {
+				type: 'set-property',
+				nodeId: rootId,
+				property: 'name',
+				value: 'Renamed round',
+			},
+		});
+		await act(async () => service.notify(1));
+		await b.findByText('Answer: ONCE');
+		expect(b.queryByRole('group', card)).toBeNull();
+		answer(service, null);
+		await both();
+		vi.useFakeTimers();
+		const tick = (ms: number) =>
+			act(() => {
+				vi.advanceTimersByTime(ms);
+			});
+		answer(service, 'ONCE');
+		await act(async () => service.notify(0));
+		tick(2_000);
+		await act(async () => service.notify(1));
+		fireEvent(
+			window,
+			new StorageEvent('storage', { key: dismissedKey, newValue: first })
+		);
+		expect(b.getByRole('group', card)).toBeVisible();
+		// A connection change re-renders both cards, but doesn't reset the solve timer.
+		vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		fireEvent(window, new Event('offline'));
+		tick(2_999);
+		expect(a.getByRole('group', card)).toBeVisible();
+		expect(localStorage.getItem(dismissedKey)).toBe(first);
+		tick(1);
+		expect(a.queryByRole('group', card)).toBeNull();
+		expect(localStorage.getItem(dismissedKey)).toBe(
+			String(service.state.revision)
+		);
+		expect(b.getByRole('group', card)).toBeVisible();
+		fireEvent(
+			window,
+			new StorageEvent('storage', {
+				key: dismissedKey,
+				newValue: localStorage.getItem(dismissedKey),
+			})
+		);
+		expect(b.queryByRole('group', card)).toBeNull();
+		tick(5_000);
+		expect(
+			a.getByRole('group', { name: 'You are offline.' })
+		).toBeVisible();
+	});
+
+	it('does not notify for an optimistic solve that the server rejects', async () => {
+		setSolveNotificationPreference('all');
+		const service = backend();
+		const response = deferred<Response>();
+		service.onCommand(() => response.promise);
+		showSite(store);
+		await screen.findByText('HTTP Hunt');
+		await act(async () => service.notify());
+		edit('Solve', 'Answer', 'MAYBE');
+		fireEvent.click(screen.getByRole('button', { name: 'Solve puzzle' }));
+		await screen.findByText('Answer: MAYBE');
+		expect(screen.queryByRole('group', card)).toBeNull();
+		await act(async () =>
+			response.resolve(
+				json({ error: { code: 'conflict', message: 'Rejected' } }, 409)
+			)
+		);
+		await screen.findByRole('alert');
+		expect(screen.queryByRole('group', card)).toBeNull();
 	});
 });
 

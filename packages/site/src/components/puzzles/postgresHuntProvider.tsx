@@ -18,6 +18,8 @@ import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';
 import { HuntNotifications } from './huntNotifications';
+import { NotificationCard } from '../notificationCard';
+import { useSolveNotifications } from './useSolveNotifications';
 import { observeBrowserHunt, type HuntSyncStatus } from './browserHuntSync';
 
 export function PostgresHuntProvider({
@@ -90,6 +92,8 @@ export function PostgresHuntProvider({
 		};
 	}, [store, guildId, huntId, userId]);
 
+	const model = session?.model;
+	const { notices, dismiss, onLive } = useSolveNotifications(model, userId);
 	// Renew the authenticated stream without replacing the open document or its edits.
 	React.useEffect(() => {
 		if (!session || !token) {
@@ -97,11 +101,15 @@ export function PostgresHuntProvider({
 		}
 		return observeBrowserHunt(
 			(options) => session.client.syncModel(session.model, options),
-			setSyncStatus
+			(status) => {
+				if (status === 'live') {
+					onLive();
+				}
+				setSyncStatus(status);
+			}
 		);
-	}, [session, token]);
+	}, [session, token, onLive]);
 
-	const model = session?.model;
 	const blocker = useBlocker(() => !!model?.isPending);
 	React.useEffect(() => {
 		if (blocker.state === 'blocked' && !model?.isPending) {
@@ -132,7 +140,27 @@ export function PostgresHuntProvider({
 			}}
 		>
 			<Outlet />
-			<HuntNotifications status={syncStatus} />
+			<HuntNotifications status={syncStatus}>
+				{notices.map((notice) => {
+					const node =
+						model?.committedSnapshot.document.nodes[
+							notice.puzzleId
+						];
+					return (
+						node?.type === 'puzzle' &&
+						node.answer && (
+							<NotificationCard
+								key={`${notice.puzzleId}:${notice.through}`}
+								title={`Solved: ${node.name}`}
+								autoDismissMs={5_000}
+								onDismiss={() => dismiss(notice)}
+							>
+								{node.answer}
+							</NotificationCard>
+						)
+					);
+				})}
+			</HuntNotifications>
 		</HuntContext.Provider>
 	);
 }
