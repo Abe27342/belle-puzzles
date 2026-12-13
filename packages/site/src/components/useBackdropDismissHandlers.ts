@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 /** A drag between a backdrop and its child produces a click on the backdrop. */
-export function useBackdropClick(dismiss: () => void) {
+export function useBackdropDismissHandlers(dismiss: () => void) {
 	const backdropPointer = React.useRef<number>();
 	return {
 		onPointerDownCapture(event: React.PointerEvent) {

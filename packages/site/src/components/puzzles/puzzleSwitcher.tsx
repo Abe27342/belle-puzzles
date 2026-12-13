@@ -4,7 +4,7 @@ import type {
 	PuzzlehuntView,
 } from '@belle-puzzles/puzzlehunt-model';
 import { PuzzleFilter } from '../puzzleFilter';
-import { useBackdropClick } from '../useBackdropClick';
+import { useBackdropDismissHandlers } from '../useBackdropDismissHandlers';
 import { usePuzzleSearchShortcut } from '../usePuzzleSearchShortcut';
 import { HuntTree } from './huntTree';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
@@ -22,7 +22,9 @@ export function PuzzleSwitcher({
 	shortcutEnabled: boolean;
 }) {
 	const dialog = React.useRef<HTMLDialogElement>(null);
-	const backdropClick = useBackdropClick(() => dialog.current.close());
+	const backdropDismissHandlers = useBackdropDismissHandlers(() =>
+		dialog.current.close()
+	);
 	const trigger = React.useRef<HTMLButtonElement>(null);
 	const [open, setOpen] = React.useState(false);
 	const titleId = React.useId();
@@ -70,7 +72,7 @@ export function PuzzleSwitcher({
 					setOpen(false);
 					trigger.current?.focus();
 				}}
-				{...backdropClick}
+				{...backdropDismissHandlers}
 			>
 				{open && (
 					<div className="puzzle-switcher-body">
