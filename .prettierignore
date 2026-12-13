@@ -3,6 +3,12 @@
 **/.hg
 **/node_modules
 dist
+coverage
 *.tsbuildinfo
+*.snap
+vite.config.ts.timestamp*
 
 pnpm-lock.yaml
+vendor/
+/packages/site-api/
+*.local.md

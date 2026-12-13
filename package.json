@@ -18,6 +18,8 @@
 	"scripts": {
 		"build": "pnpm --stream --filter @belle-puzzles/* run build",
 		"build:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service... build",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
 		"init:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service run init",
 		"start:bot": "pnpm --filter @belle-puzzles/bot run start",
 		"start:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service run start",
@@ -25,6 +27,7 @@
 	},
 	"devDependencies": {
 		"pnpm": ">=10.26.1",
+		"prettier": "2.8.8",
 		"vite": "^7.2.7",
 		"vitest": "^4.0.16"
 	}

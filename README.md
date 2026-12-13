@@ -15,6 +15,9 @@ puzzle solving with Z3.
 4. (Optional: only required if you want to render logic puzzle diagrams) Fetch the pinned Penpa renderer for the site: `git submodule update --init`
 5. Build: `npm run build`
 
+Run `pnpm format` from the repository root to format the workspace, or
+`pnpm format:check` to run the same read-only check as CI.
+
 ## Bot Infrastructure
 
 The discord bot is hosted on Azure using a container app. Deployment details can be found in the github workflows folder.
