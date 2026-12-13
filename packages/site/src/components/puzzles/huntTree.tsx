@@ -38,7 +38,9 @@ export function HuntTree({
 	view,
 	...interaction
 }: HuntTreeProps) {
-	if (!entries.length) return <p role="status">{emptyMessage}</p>;
+	if (!entries.length) {
+		return <p role="status">{emptyMessage}</p>;
+	}
 	return (
 		<TreeView
 			id={treeId}
@@ -71,13 +73,17 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 	const active = props.activeId === id;
 	const row = React.useRef<HTMLDivElement>(null);
 	React.useLayoutEffect(() => {
-		if (type !== 'round') return;
+		if (type !== 'round') {
+			return;
+		}
 		const el = row.current.parentElement as FastTreeItem;
 		// FAST owns interactive expansion. Passing `expanded` as a React prop
 		// would write it again on every wrapper update, undoing arrow-key edits.
 		el.expanded = expanded;
 		const remember = (event: Event) => {
-			if (event.target === el) onExpand(id, el.expanded);
+			if (event.target === el) {
+				onExpand(id, el.expanded);
+			}
 		};
 		el.addEventListener('expanded-change', remember);
 		return () => el.removeEventListener('expanded-change', remember);
@@ -87,7 +93,9 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 		<TreeItem
 			id={`${type}-obj-${id}`}
 			onContextMenu={(event) => {
-				if (!menus?.canEdit) return;
+				if (!menus?.canEdit) {
+					return;
+				}
 				event.preventDefault();
 				event.stopPropagation();
 				const trigger = event.currentTarget;
@@ -117,7 +125,9 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 				ref={row}
 				onKeyDownCapture={(e) => {
 					// FAST handles Enter on tree items; links and buttons need native activation.
-					if (e.key === 'Enter') e.stopPropagation();
+					if (e.key === 'Enter') {
+						e.stopPropagation();
+					}
 				}}
 			>
 				{node.type === 'puzzle' ? (
@@ -131,8 +141,9 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 								!event.metaKey &&
 								!event.shiftKey &&
 								!event.altKey
-							)
+							) {
 								onNavigate?.();
+							}
 						}}
 						to={`/hunt/${encodeURIComponent(
 							props.guildId
@@ -183,7 +194,9 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 }
 
 function PuzzleStatus({ node }: { node: Puzzle }) {
-	if (node.answer) return <span>Answer: {node.answer}</span>;
+	if (node.answer) {
+		return <span>Answer: {node.answer}</span>;
+	}
 	return node.status && node.lastStatusUpdate != null ? (
 		<span>
 			Status: "{node.status}" <TimeAgo date={node.lastStatusUpdate} />

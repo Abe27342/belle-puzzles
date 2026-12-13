@@ -71,7 +71,9 @@ export function solverAssets(): Plugin {
 			}
 		},
 		buildStart() {
-			if (!building) return;
+			if (!building) {
+				return;
+			}
 			for (const { name, source } of assets) {
 				this.emitFile({
 					type: 'asset',

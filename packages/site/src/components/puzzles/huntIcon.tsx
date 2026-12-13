@@ -20,7 +20,7 @@ export type HuntIconName = keyof typeof paths | keyof typeof services | 'more';
 
 /** Icons accompany text or an already named button; they don't add to its accessible name. */
 export function HuntIcon({ name }: { name: HuntIconName }) {
-	if (name === 'discord' || name === 'drive' || name === 'sheets')
+	if (name === 'discord' || name === 'drive' || name === 'sheets') {
 		return (
 			<img
 				className="hunt-icon"
@@ -30,6 +30,7 @@ export function HuntIcon({ name }: { name: HuntIconName }) {
 				src={services[name]}
 			/>
 		);
+	}
 	return (
 		<svg
 			className="hunt-icon"

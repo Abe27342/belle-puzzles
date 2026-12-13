@@ -7,8 +7,9 @@ describeSuiteFromTestData(GokigenNanamePuzzle);
 
 it('draws clues at vertices and both solved diagonals from their top endpoints', async () => {
 	const result = await solve(GokigenNanamePuzzle.fromText('0..\n..1'));
-	if (result.status !== 'sat' || !result.scene)
+	if (result.status !== 'sat' || !result.scene) {
 		throw new Error('Expected diagram');
+	}
 	const { faceWidth, faceHeight, marks } = result.scene;
 	expect([faceWidth, faceHeight]).toEqual([2, 1]);
 	expect(marks).toHaveLength(4);

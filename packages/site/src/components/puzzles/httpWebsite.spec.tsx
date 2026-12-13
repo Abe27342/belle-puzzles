@@ -245,12 +245,16 @@ function backend(
 		if (
 			url.origin === botOrigin &&
 			/^\/guilds\/\d+\/puzzlehunt$/.test(url.pathname)
-		)
+		) {
 			return metadata();
-		if (url.href === `${botOrigin}/api/discord/userId/mutualGuilds`)
+		}
+		if (url.href === `${botOrigin}/api/discord/userId/mutualGuilds`) {
 			return mutualGuilds();
+		}
 		const huntUrl = `${documentBase}/guilds/${state.guildId}/hunts/${state.huntId}`;
-		if (url.href === `${huntUrl}/changes`) return openStream();
+		if (url.href === `${huntUrl}/changes`) {
+			return openStream();
+		}
 		if (url.origin + url.pathname === `${huntUrl}/commands`) {
 			const request: HuntCommandRequest = JSON.parse(String(init.body));
 			commands.push(request);
@@ -259,7 +263,9 @@ function backend(
 		if (url.origin + url.pathname !== huntUrl) {
 			throw new Error(`Unexpected request: ${url}`);
 		}
-		if (readOverride) return readOverride();
+		if (readOverride) {
+			return readOverride();
+		}
 		return json(url.search ? { type: 'snapshot', snapshot: state } : state);
 	});
 	vi.stubGlobal('fetch', fetch);
@@ -343,10 +349,11 @@ function openPage(store: AppStore, path: string) {
 function edit(menu: string, placeholder?: string, value?: string) {
 	fireEvent.contextMenu(document.getElementById(`puzzle-obj-${puzzleId}`));
 	fireEvent.click(screen.getByRole('menuitem', { name: menu }));
-	if (placeholder)
+	if (placeholder) {
 		fireEvent.change(screen.getByPlaceholderText(placeholder), {
 			target: { value },
 		});
+	}
 }
 
 let store: AppStore;
@@ -379,8 +386,9 @@ describe('Local website configuration and metadata', () => {
 		});
 		expect(service.fetch).toHaveBeenCalledTimes(1);
 		const [request] = service.fetch.mock.calls[0];
-		if (!(request instanceof Request))
+		if (!(request instanceof Request)) {
 			throw new Error('Expected a bot request');
+		}
 		expect(request.cache).toBe('no-store');
 		expect(request.url).toBe(
 			`${localEnv.VITE_BELLE_BOT_BASE_URL}/api/discord/userId/mutualGuilds`
@@ -628,7 +636,9 @@ describe('Persistent hunt snapshots', () => {
 	const huntUrl = `${partition.service}/guilds/${guildId}/hunts/${scope.huntId}`;
 	beforeEach(() => {
 		for (const [key, value] of Object.entries(fakeIDB)) {
-			if (key.startsWith('IDB')) vi.stubGlobal(key, value);
+			if (key.startsWith('IDB')) {
+				vi.stubGlobal(key, value);
+			}
 		}
 		vi.stubGlobal('indexedDB', new fakeIDB.IDBFactory());
 	});
@@ -981,14 +991,16 @@ describe('Backend loading and lifecycle', () => {
 		'does not open the hunt when the Discord session is %s',
 		async (session) => {
 			const service = backend();
-			if (session === 'signed out') await store.dispatch(logout());
-			else
+			if (session === 'signed out') {
+				await store.dispatch(logout());
+			} else {
 				setToken(
 					store,
 					'expired-token',
 					firstUserId,
 					'2000-01-01T00:00:00Z'
 				);
+			}
 			showSite(store);
 			expect(await screen.findByRole('alert')).toHaveTextContent(
 				'Sign in to open this hunt.'
@@ -1159,11 +1171,12 @@ describe('Changing parents and checking round capacity', () => {
 
 	async function start(...nodes: ReturnType<typeof node>[]) {
 		const service = backend();
-		if (nodes.length)
+		if (nodes.length) {
 			service.commit({
 				commandId: id(90),
 				command: { type: 'add', nodes },
 			});
+		}
 		showSite(store);
 		await screen.findByText('HTTP Hunt');
 		await waitFor(() => expect(service.streams()).toHaveLength(1));
@@ -1299,10 +1312,12 @@ describe('Changing parents and checking round capacity', () => {
 					{ type: 'round', name: 'Second new round' },
 				],
 			});
-			if (request.command.type !== 'add')
+			if (request.command.type !== 'add') {
 				throw new Error('Expected an add command');
-			for (const node of request.command.nodes)
+			}
+			for (const node of request.command.nodes) {
 				expect(node.parentId).toBeUndefined();
+			}
 			await act(async () => response.resolve(service.commit(request)));
 			expect(open).toBeEnabled();
 			expect(screen.getByText('Second new round')).toBeVisible();
@@ -1373,8 +1388,9 @@ describe('Changing parents and checking round capacity', () => {
 		expect(alert.tagName).toBe('P');
 		expect(alert).toHaveTextContent('45');
 		expect(alert).toHaveClass('site-feedback-error');
-		for (const field of screen.getAllByRole('textbox'))
+		for (const field of screen.getAllByRole('textbox')) {
 			expect(field).not.toHaveAttribute('aria-invalid', 'true');
+		}
 		expect(service.commands).toHaveLength(0);
 		fireEvent.click(
 			screen.getByRole('button', { name: 'Remove puzzle 2' })
@@ -2113,10 +2129,11 @@ describe('Live website and settlement', () => {
 			showSite(store);
 			await screen.findByText('HTTP Hunt');
 			edit(menu, placeholder, value);
-			if (submit === 'Add puzzle')
+			if (submit === 'Add puzzle') {
 				fireEvent.change(screen.getByPlaceholderText('url'), {
 					target: { value: 'https://new.test' },
 				});
+			}
 			const button = screen.getByRole('button', { name: submit });
 			fireEvent.click(button);
 			fireEvent.click(button);

@@ -75,10 +75,11 @@ describe('Puzzlehunt service configuration', () => {
 		for (const name of [
 			'PUZZLEHUNT_IP_REQUESTS_PER_MINUTE',
 			'PUZZLEHUNT_USER_REQUESTS_PER_MINUTE',
-		])
+		]) {
 			expect(() =>
 				readServiceConfiguration({ ...database, [name]: limit })
 			).toThrow(name);
+		}
 	});
 
 	it.each([

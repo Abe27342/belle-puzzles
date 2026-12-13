@@ -24,7 +24,9 @@ export class UnionFind<T> {
 	public union(a: T, b: T) {
 		const rootA = this.find(a);
 		const rootB = this.find(b);
-		if (rootA === rootB) return;
+		if (rootA === rootB) {
+			return;
+		}
 
 		const sizeA = this.#size.get(rootA)!;
 		const sizeB = this.#size.get(rootB)!;

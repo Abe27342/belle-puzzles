@@ -92,7 +92,9 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		afterHuntId?: string,
 		limit = 20
 	): Promise<HuntScope[]> {
-		if (!guildId) throw new Error('An authorized guild is required.');
+		if (!guildId) {
+			throw new Error('An authorized guild is required.');
+		}
 		return withConnection(this.pool, async (connection) => {
 			const { rows } = await connection.query<{ id: string }>(
 				`SELECT id FROM hunts WHERE guild_id = $1
@@ -274,7 +276,9 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		resource: string,
 		id: string
 	): Promise<void> {
-		if (!id) throw new Error('External operation returned no resource ID.');
+		if (!id) {
+			throw new Error('External operation returned no resource ID.');
+		}
 		const { rows } = await this.query(
 			scope,
 			`UPDATE integration_jobs SET
@@ -283,9 +287,10 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 			 AND (NOT (confirmed ? $4) OR confirmed->>$4 = $5) RETURNING id`,
 			[workId, resource, id]
 		);
-		if (rows.length !== 1)
+		if (rows.length !== 1) {
 			throw new Error(
 				`Cannot checkpoint ${resource} ${id}: job is missing or has a different result.`
 			);
+		}
 	}
 }

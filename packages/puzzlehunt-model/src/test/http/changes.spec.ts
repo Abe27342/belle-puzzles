@@ -31,7 +31,9 @@ const event = (revision: number) =>
 function body(...chunks: Uint8Array[]) {
 	return new ReadableStream<Uint8Array>({
 		start(controller) {
-			for (const chunk of chunks) controller.enqueue(chunk);
+			for (const chunk of chunks) {
+				controller.enqueue(chunk);
+			}
 			controller.close();
 		},
 	});
@@ -57,8 +59,9 @@ async function collect(stream: ReadableStream<Uint8Array>) {
 		scope.huntId,
 		new AbortController().signal,
 		() => {}
-	))
+	)) {
 		revisions.push(revision);
+	}
 	return revisions;
 }
 afterEach(() => {
@@ -543,8 +546,9 @@ describe('Hunt SSE client', () => {
 		});
 		model.addRound('Pending', '');
 		await expect(model.flush()).rejects.toThrow('Uncertain write.');
-		for (let revision = 1; revision <= 100; revision++)
+		for (let revision = 1; revision <= 100; revision++) {
 			callbacks.onRevision(revision);
+		}
 		expect(client.read).not.toHaveBeenCalled();
 		expect(client.submit).toHaveBeenCalledOnce();
 		await model.retryPending();

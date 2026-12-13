@@ -343,7 +343,9 @@ describe('database document commands', () => {
 		for (const [id, node] of Object.entries(nodes)) {
 			measured[id] = new Proxy(node, {
 				get(target, property, receiver) {
-					if (property === 'parentId') parentReads++;
+					if (property === 'parentId') {
+						parentReads++;
+					}
 					return Reflect.get(target, property, receiver);
 				},
 			});

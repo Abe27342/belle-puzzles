@@ -6,12 +6,18 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n));
 function readPosition() {
 	try {
 		const saved = window.localStorage.getItem(storageKey);
-		if (saved === null) return 0.5;
+		if (saved === null) {
+			return 0.5;
+		}
 		const value = Number(saved);
-		if (saved.trim() && Number.isFinite(value)) return clamp(value);
+		if (saved.trim() && Number.isFinite(value)) {
+			return clamp(value);
+		}
 		console.warn('Ignoring an invalid workspace tab position.');
 	} catch (error) {
-		if (!(error instanceof DOMException)) throw error;
+		if (!(error instanceof DOMException)) {
+			throw error;
+		}
 		console.warn('Cannot read the workspace tab position.', error);
 	}
 	return 0.5;
@@ -21,7 +27,9 @@ function savePosition(value: number) {
 	try {
 		window.localStorage.setItem(storageKey, String(value));
 	} catch (error) {
-		if (!(error instanceof DOMException)) throw error;
+		if (!(error instanceof DOMException)) {
+			throw error;
+		}
 		console.warn('Cannot save the workspace tab position.', error);
 	}
 }
@@ -47,9 +55,13 @@ export function WorkspacePullDown({
 
 	function track(event: React.PointerEvent<HTMLElement>) {
 		const d = drag.current;
-		if (!d || d.id !== event.pointerId) return;
+		if (!d || d.id !== event.pointerId) {
+			return;
+		}
 		const dx = event.clientX - d.startX;
-		if (!d.moved && Math.abs(dx) < 5) return;
+		if (!d.moved && Math.abs(dx) < 5) {
+			return;
+		}
 		d.moved = true;
 		const next = clamp(d.startPosition + dx / d.travel);
 		setPosition(next);
@@ -57,8 +69,12 @@ export function WorkspacePullDown({
 	}
 	function cancel(event: React.PointerEvent<HTMLElement>) {
 		const d = drag.current;
-		if (!d || d.id !== event.pointerId) return;
-		if (d.moved) setPosition(d.startPosition);
+		if (!d || d.id !== event.pointerId) {
+			return;
+		}
+		if (d.moved) {
+			setPosition(d.startPosition);
+		}
 		drag.current = undefined;
 	}
 
@@ -75,8 +91,9 @@ export function WorkspacePullDown({
 						event.key !== 'Escape' ||
 						!event.currentTarget.open ||
 						event.currentTarget.querySelector('dialog[open]')
-					)
+					) {
 						return;
+					}
 					event.preventDefault();
 					event.currentTarget.open = false;
 					handle.current.focus();
@@ -91,13 +108,16 @@ export function WorkspacePullDown({
 							event.button !== 0 ||
 							!event.isPrimary ||
 							drag.current
-						)
+						) {
 							return;
+						}
 						suppressClick.current = false;
 						const travel =
 							rail.current.getBoundingClientRect().width -
 							event.currentTarget.getBoundingClientRect().width;
-						if (travel <= 0) return;
+						if (travel <= 0) {
+							return;
+						}
 						drag.current = {
 							id: event.pointerId,
 							startX: event.clientX,
@@ -109,18 +129,23 @@ export function WorkspacePullDown({
 					}}
 					onPointerMove={track}
 					onPointerUp={(event) => {
-						if (drag.current?.id !== event.pointerId) return;
+						if (drag.current?.id !== event.pointerId) {
+							return;
+						}
 						const next = track(event);
 						suppressClick.current = next !== undefined;
-						if (next !== undefined) savePosition(next);
+						if (next !== undefined) {
+							savePosition(next);
+						}
 						drag.current = undefined;
 					}}
 					onPointerCancel={cancel}
 					onLostPointerCapture={cancel}
 					onClick={(event) => {
 						// The click synthesized after a drag must not toggle the disclosure.
-						if (suppressClick.current && event.detail !== 0)
+						if (suppressClick.current && event.detail !== 0) {
 							event.preventDefault();
+						}
 						suppressClick.current = false;
 					}}
 					onKeyDown={(event) => {
@@ -130,13 +155,15 @@ export function WorkspacePullDown({
 							event.metaKey ||
 							event.shiftKey ||
 							drag.current
-						)
+						) {
 							return;
+						}
 						if (
 							event.key !== 'ArrowLeft' &&
 							event.key !== 'ArrowRight'
-						)
+						) {
 							return;
+						}
 						event.preventDefault();
 						const next = clamp(
 							position +

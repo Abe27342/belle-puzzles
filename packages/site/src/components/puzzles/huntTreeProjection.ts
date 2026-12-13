@@ -26,11 +26,12 @@ export function projectHuntTree(
 	}
 	if (view === 'recent') {
 		const recent = hunt.puzzles.filter((p) => p.status !== undefined);
-		if (!recent.length)
+		if (!recent.length) {
 			return {
 				entries: [],
 				emptyMessage: 'No puzzles have status updates yet.',
 			};
+		}
 		const entries = recent
 			.filter(matches)
 			.sort(
@@ -47,7 +48,9 @@ export function projectHuntTree(
 
 	function visit(node: Round | Puzzle, showAll: boolean): HuntTreeEntry[] {
 		const include = showAll || matches(node);
-		if (node.type === 'puzzle') return include ? [{ node }] : [];
+		if (node.type === 'puzzle') {
+			return include ? [{ node }] : [];
+		}
 		const children = node.children.flatMap((child) =>
 			visit(child, include)
 		);

@@ -23,17 +23,23 @@ function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
 		async function render() {
 			try {
 				const { png, width, height } = await renderPenpaScene(scene);
-				if (cancelled) return;
+				if (cancelled) {
+					return;
+				}
 				objectUrl = URL.createObjectURL(png);
 				setImage({ src: objectUrl, width, height });
 			} catch {
-				if (!cancelled) setFailed(true);
+				if (!cancelled) {
+					setFailed(true);
+				}
 			}
 		}
 		void render();
 		return () => {
 			cancelled = true;
-			if (objectUrl) URL.revokeObjectURL(objectUrl);
+			if (objectUrl) {
+				URL.revokeObjectURL(objectUrl);
+			}
 		};
 	}, [scene, attempt]);
 	if (failed) {
@@ -75,13 +81,17 @@ export function SolutionView({
 	const diagram = !!scene && format === 'diagram';
 	const [requested, setRequested] = React.useState(diagram);
 	React.useEffect(() => {
-		if (diagram) setRequested(true);
+		if (diagram) {
+			setRequested(true);
+		}
 	}, [diagram]);
 	const [copyNotice, setCopyNotice] = React.useState<
 		'failed' | { sequence: number }
 	>();
 	React.useEffect(() => {
-		if (!copyNotice || copyNotice === 'failed') return;
+		if (!copyNotice || copyNotice === 'failed') {
+			return;
+		}
 		const timer = window.setTimeout(
 			() => setCopyNotice(undefined),
 			copyConfirmationMs

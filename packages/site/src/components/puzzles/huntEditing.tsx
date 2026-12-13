@@ -73,14 +73,18 @@ export function useHuntEditing(
 		}
 	}, [editor]);
 	React.useEffect(() => {
-		if (!trigger) return;
+		if (!trigger) {
+			return;
+		}
 		if ((!isRootRound && !node) || !trigger.isConnected) {
 			setEditor(undefined);
 			return;
 		}
 		const dismiss = () => setEditor(undefined);
 		const onKeyUp = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') close();
+			if (event.key === 'Escape') {
+				close();
+			}
 		};
 		document.addEventListener('click', dismiss);
 		document.addEventListener('keyup', onKeyUp);
@@ -101,21 +105,27 @@ export function useHuntEditing(
 		canSubmit: !model?.isPending,
 		close,
 		submitEdit(edit) {
-			if (model?.isPending) return 'This hunt is not currently editable.';
+			if (model?.isPending) {
+				return 'This hunt is not currently editable.';
+			}
 			try {
 				const result = edit();
-				if (result && result.type === 'error')
+				if (result && result.type === 'error') {
 					return result.displayMessage;
+				}
 			} catch (error) {
 				return error instanceof Error ? error.message : String(error);
 			}
-			if (model?.failures.length) model.clearFailures();
+			if (model?.failures.length) {
+				model.clearFailures();
+			}
 			dialog.close();
 		},
 	};
 	function choose(action: EditAction) {
-		if (editor && node && dialog.canSubmit)
+		if (editor && node && dialog.canSubmit) {
 			setEditor({ ...editor, kind: 'dialog', node, action });
+		}
 	}
 	const overlay = isRootRound ? (
 		<AddModal
@@ -181,17 +191,19 @@ export function useHuntEditing(
 	return {
 		openMenu,
 		openRootRound(trigger: HTMLElement) {
-			if (dialog.canSubmit)
+			if (dialog.canSubmit) {
 				setEditor({ kind: 'rootRound', anchor: { trigger } });
+			}
 		},
 		openSolve(node: Puzzle, trigger: HTMLElement) {
-			if (dialog.canSubmit)
+			if (dialog.canSubmit) {
 				setEditor({
 					kind: 'dialog',
 					action: 'solve',
 					node,
 					anchor: { trigger },
 				});
+			}
 		},
 		menuNodeId:
 			editor?.kind === 'actions' || editor?.kind === 'manage'

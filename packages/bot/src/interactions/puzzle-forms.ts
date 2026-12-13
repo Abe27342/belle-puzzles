@@ -56,7 +56,9 @@ function puzzleForm({ action, title, field, save }: PuzzleFormDefinition) {
 			const label = new LabelBuilder()
 				.setLabel(field.label)
 				.setTextInputComponent(input);
-			if (field.description) label.setDescription(field.description);
+			if (field.description) {
+				label.setDescription(field.description);
+			}
 			await interaction.showModal(
 				new ModalBuilder()
 					.setCustomId(`${submitName}:${huntId}:${puzzleId}`)

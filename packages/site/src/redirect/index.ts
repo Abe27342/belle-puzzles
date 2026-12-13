@@ -24,10 +24,15 @@ export function localReturnPath(value: string | null): string | undefined {
 		value.startsWith('//') ||
 		value.includes('\\') ||
 		/[\t\r\n]/.test(value)
-	)
+	) {
 		return;
+	}
 	const url = new URL(value, window.location.origin);
-	if (url.origin !== window.location.origin || url.pathname.startsWith('//'))
+	if (
+		url.origin !== window.location.origin ||
+		url.pathname.startsWith('//')
+	) {
 		return;
+	}
 	return url.pathname + url.search + url.hash;
 }

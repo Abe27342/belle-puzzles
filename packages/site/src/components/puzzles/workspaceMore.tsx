@@ -17,18 +17,23 @@ export function WorkspaceMore({
 	const [anchor, setAnchor] = React.useState<RowMenuAnchor>();
 	const container = React.useRef<HTMLDivElement>(null);
 	React.useEffect(() => {
-		if (!anchor) return;
+		if (!anchor) {
+			return;
+		}
 		const outside = (event: PointerEvent) => {
 			if (
 				event.target instanceof Node &&
 				!container.current?.contains(event.target)
-			)
+			) {
 				setAnchor(undefined);
+			}
 		};
 		// A click into the sheet collapses the disclosure without a host pointer event.
 		const toolbar = anchor.trigger.closest('details');
 		const onToggle = () => {
-			if (!toolbar.open) setAnchor(undefined);
+			if (!toolbar.open) {
+				setAnchor(undefined);
+			}
 		};
 		document.addEventListener('pointerdown', outside);
 		toolbar?.addEventListener('toggle', onToggle);

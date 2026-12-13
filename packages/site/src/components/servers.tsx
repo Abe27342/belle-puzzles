@@ -71,10 +71,11 @@ function ServerList({ guilds }: { guilds: MutualGuild[] }) {
 	const matches = guilds.filter(({ name }) =>
 		name.toLowerCase().includes(needle)
 	);
-	if (!guilds.length)
+	if (!guilds.length) {
 		return (
 			<p>No shared servers yet. Add Belle to a server to start a hunt.</p>
 		);
+	}
 	return (
 		<div className="site-panel server-picker">
 			<label>

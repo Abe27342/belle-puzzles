@@ -167,7 +167,9 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 		for (const vertex of grid.vertices()) {
 			let adjacentClues = 0;
 			for (const neighbor of vertex.neighbors()) {
-				if (givenVertices.has(neighbor)) adjacentClues++;
+				if (givenVertices.has(neighbor)) {
+					adjacentClues++;
+				}
 			}
 			if (adjacentClues > 1) {
 				simplyDeducedSea = vertex;

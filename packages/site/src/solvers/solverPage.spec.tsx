@@ -497,21 +497,28 @@ describe('solver page', () => {
 			const view = start();
 			try {
 				advanceTime(2000);
-				if (action === 'cancel')
+				if (action === 'cancel') {
 					fireEvent.click(
 						screen.getByRole('button', { name: 'Cancel' })
 					);
-				if (action === 'terminal')
+				}
+				if (action === 'terminal') {
 					send({ type: 'terminal', status: 'unsat' });
-				if (action === 'error')
+				}
+				if (action === 'error') {
 					send({ type: 'error', message: 'Search failed' });
-				if (action === 'edit')
+				}
+				if (action === 'edit') {
 					fireEvent.change(screen.getByLabelText('Puzzle text'), {
 						target: { value: '.' },
 					});
-				if (action === 'pagehide')
+				}
+				if (action === 'pagehide') {
 					fireEvent(window, new Event('pagehide'));
-				if (action === 'unmount') view.unmount();
+				}
+				if (action === 'unmount') {
+					view.unmount();
+				}
 				expect(vi.getTimerCount()).toBe(0);
 				expect(
 					screen.queryByText(/seconds? elapsed/)
@@ -654,7 +661,9 @@ describe('solver page', () => {
 		).not.toBe(0);
 
 		const selection = window.getSelection();
-		if (!selection) throw new Error('Text selection is unavailable');
+		if (!selection) {
+			throw new Error('Text selection is unavailable');
+		}
 		const range = document.createRange();
 		range.selectNodeContents(first);
 		selection.removeAllRanges();
@@ -778,8 +787,11 @@ describe('solver page', () => {
 
 	it.each(['unmount', 'pagehide'])('releases the runtime on %s', (action) => {
 		const view = start();
-		if (action === 'unmount') view.unmount();
-		else fireEvent(window, new Event('pagehide'));
+		if (action === 'unmount') {
+			view.unmount();
+		} else {
+			fireEvent(window, new Event('pagehide'));
+		}
 		expect(dispose).toHaveBeenCalledTimes(1);
 		if (action === 'pagehide') {
 			expect(screen.getByRole('button', { name: 'Solve' })).toBeEnabled();

@@ -8,8 +8,9 @@ describeSuiteFromTestData(LightUpPuzzle);
 it('assigns zero to walls and renders the zero clue on its wall', async () => {
 	const puzzle = LightUpPuzzle.fromText('..0#');
 	const result = await solve(puzzle);
-	if (result.status !== 'sat')
+	if (result.status !== 'sat') {
 		throw new Error('Expected a solution for ..0#');
+	}
 	expect(
 		[0, 1, 2, 3].map((x) =>
 			result.solution.get(puzzle.grid.getFace([x, 0]))

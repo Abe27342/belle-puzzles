@@ -48,7 +48,9 @@ export function penpaAssets(): Plugin {
 				const path = req.url?.split('?')[0] ?? '';
 				const source =
 					path === hostUrl ? renderHost() : files.get(path);
-				if (source === undefined) return next();
+				if (source === undefined) {
+					return next();
+				}
 				res.writeHead(200, {
 					...isolationHeaders,
 					'Content-Type':
@@ -71,12 +73,13 @@ export function penpaAssets(): Plugin {
 				fileName: hostUrl.slice(1),
 				source: renderHost(),
 			});
-			for (const [path, source] of files)
+			for (const [path, source] of files) {
 				this.emitFile({
 					type: 'asset',
 					fileName: path.slice(1),
 					source,
 				});
+			}
 		},
 	};
 }

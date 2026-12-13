@@ -398,10 +398,12 @@ export class MockDiscord {
 						(message) => message.id === messageId
 					);
 
-					if ((options.body as any).components !== undefined)
+					if ((options.body as any).components !== undefined) {
 						message.components = (options.body as any).components;
-					if ((options.body as any).flags !== undefined)
+					}
+					if ((options.body as any).flags !== undefined) {
 						message.flags = (options.body as any).flags;
+					}
 					if ((options.body as any).content) {
 						message.content = (options.body as any).content;
 					}

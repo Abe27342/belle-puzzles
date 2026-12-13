@@ -11,10 +11,15 @@ export function createEmptyDoubledResolutionGrid(
 	for (let y = 0; y <= normalizedHeight * 2; y++) {
 		let row = '';
 		for (let x = 0; x <= normalizedWidth * 2; x++) {
-			if (x % 2 === 0 && y % 2 === 0) row += '·';
-			else if (x % 2 === 1 && y % 2 === 0) row += '-';
-			else if (x % 2 === 0 && y % 2 === 1) row += '|';
-			else row += '#';
+			if (x % 2 === 0 && y % 2 === 0) {
+				row += '·';
+			} else if (x % 2 === 1 && y % 2 === 0) {
+				row += '-';
+			} else if (x % 2 === 0 && y % 2 === 1) {
+				row += '|';
+			} else {
+				row += '#';
+			}
 		}
 		rows.push(row);
 	}

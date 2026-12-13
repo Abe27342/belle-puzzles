@@ -65,8 +65,9 @@ export function HuntRowMenu({
 					event.relatedTarget instanceof Node &&
 					!event.currentTarget.contains(event.relatedTarget) &&
 					event.relatedTarget !== anchor.trigger
-				)
+				) {
 					onLeave();
+				}
 			}}
 		>
 			{/* FAST's initial keyboard index is its first child, so keep the leading caption outside the menu. */}

@@ -19,7 +19,9 @@ describe('admin-channel hunt collection', () => {
 			'belle-bot-admin'
 		);
 		const name = '*'.repeat(500);
-		for (let i = 0; i < 8; ++i) await documents.create(guild.id, { name });
+		for (let i = 0; i < 8; ++i) {
+			await documents.create(guild.id, { name });
+		}
 		// Hunts with the same creation timestamp are ordered by ID, not insertion.
 		const { hunts } = await documents.list(guild.id);
 		expect(hunts).toHaveLength(9);
@@ -31,8 +33,9 @@ describe('admin-channel hunt collection', () => {
 				admin
 			);
 			const reply = vi.mocked(interaction.editReply).mock.lastCall?.[0];
-			if (typeof reply !== 'string')
+			if (typeof reply !== 'string') {
 				throw new Error('Expected a text reply.');
+			}
 			return reply;
 		};
 		for (const n of [1, 2]) {
@@ -130,8 +133,9 @@ describe('admin-channel hunt collection', () => {
 		await expect(
 			runCommand('/hunts list', client, discord, admin)
 		).rejects.toThrow();
-		for (const spy of [reads, creates, switches, deletes])
+		for (const spy of [reads, creates, switches, deletes]) {
 			expect(spy).not.toHaveBeenCalled();
+		}
 	});
 
 	it('only deletes a confirmed inactive hunt, retaining its Discord resources and the active hunt', async () => {

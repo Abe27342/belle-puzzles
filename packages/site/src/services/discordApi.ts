@@ -16,10 +16,11 @@ export async function fetchDiscordUser(
 		redirect: 'error',
 		signal,
 	});
-	if (!response.ok)
+	if (!response.ok) {
 		throw new Error(
 			`Discord profile lookup returned HTTP ${response.status}.`
 		);
+	}
 	const { id, username, avatar, global_name } = await response.json();
 	if (
 		typeof id !== 'string' ||
@@ -27,7 +28,8 @@ export async function fetchDiscordUser(
 		typeof username !== 'string' ||
 		!(avatar === null || typeof avatar === 'string') ||
 		!(global_name == null || typeof global_name === 'string')
-	)
+	) {
 		throw new Error('Discord returned an invalid user profile.');
+	}
 	return { id, username, avatar, global_name: global_name ?? null };
 }

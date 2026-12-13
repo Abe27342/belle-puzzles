@@ -46,7 +46,9 @@ export function computeAssociatedRoundOrPuzzle(
 	puzzlehunt: IPuzzlehunt
 ): Round | Puzzle | undefined {
 	const round = findRoundByChannelId(channel.id, puzzlehunt);
-	if (round) return round;
+	if (round) {
+		return round;
+	}
 	for (const puzzle of puzzlehunt.puzzles) {
 		const { discord: discordInfo } = puzzle;
 		if (discordInfo?.channelId === channel.id) {

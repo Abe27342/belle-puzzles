@@ -114,7 +114,9 @@ function createLoopFaceClassifier(
 			let inside = false;
 			for (let x = 0; x < grid.faceWidth; x++) {
 				const face = grid.getFace([x, y]);
-				if (solution.get(face.namedEdges.left) === 1) inside = !inside;
+				if (solution.get(face.namedEdges.left) === 1) {
+					inside = !inside;
+				}
 				yield [face, inside] as const;
 			}
 		}

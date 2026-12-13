@@ -185,7 +185,9 @@ async function queueSheetBatch(count: number) {
 		copies,
 		releaseAll() {
 			holding = false;
-			for (const copy of copies.values()) copy.finish();
+			for (const copy of copies.values()) {
+				copy.finish();
+			}
 		},
 	};
 }
@@ -442,7 +444,9 @@ describe('Durable integration worker', () => {
 		const pass = instance.reconcile();
 		try {
 			await vi.waitFor(() => expect(due).toHaveBeenCalledOnce());
-			for (let i = 0; i < 5; i++) wake(scope);
+			for (let i = 0; i < 5; i++) {
+				wake(scope);
+			}
 		} finally {
 			release();
 			await pass;
@@ -467,16 +471,18 @@ describe('Durable integration worker', () => {
 		const oldIndex = nodes[roundId].discord!.indexChannelId!;
 		const newIndex = nodes[rootId].discord!.indexChannelId!;
 		await vi.waitFor(() => {
-			for (const channelId of [puzzle, oldIndex, newIndex])
+			for (const channelId of [puzzle, oldIndex, newIndex]) {
 				expect(
 					discord.serverState.messages
 						.get(channelId)
 						?.some((m) => m.pinned)
 				).toBe(true);
+			}
 		});
 		const rootChannel = discord.getGuild().channels.cache.get(newIndex);
-		if (rootChannel?.type !== ChannelType.GuildText)
+		if (rootChannel?.type !== ChannelType.GuildText) {
 			throw new Error('Expected round index.');
+		}
 		const fetchPinned = vi.spyOn(rootChannel.messages, 'fetchPinned');
 
 		const model = await instance.models.getHuntModel(scope);
@@ -515,8 +521,9 @@ describe('Durable integration worker', () => {
 		const { nodes } = (await database.store.read(scope)).document;
 		const id = nodes[puzzleId].discord!.channelId;
 		const channel = discord.getGuild().channels.cache.get(id);
-		if (channel?.type !== ChannelType.GuildText)
+		if (channel?.type !== ChannelType.GuildText) {
 			throw new Error('Expected puzzle channel');
+		}
 		await channel.setName('drift');
 		const getGuild = vi.fn(() => discord.getGuild());
 		const jobs = vi.spyOn(integrations, 'dueJobs');
@@ -564,8 +571,9 @@ describe('Durable integration worker', () => {
 			if (
 				!latestCompletion ||
 				snapshot.revision > latestCompletion.revision
-			)
+			) {
 				latestCompletion = snapshot;
+			}
 		};
 		const read = vi.spyOn(database.store, 'read');
 		const readRevision = vi.spyOn(database.store, 'readRevision');
@@ -864,8 +872,9 @@ describe('Durable integration worker', () => {
 		createSheet.mockImplementation(async () => {
 			const id = `sheet-${copied.length + 1}`;
 			copied.push(id);
-			if (copied.length === 1)
+			if (copied.length === 1) {
 				throw new Error('Response lost after copying');
+			}
 			return id;
 		});
 		await runOnce();
@@ -895,8 +904,9 @@ describe('Durable integration worker', () => {
 			integrations.markResourceProvisioned.bind(integrations);
 		vi.spyOn(integrations, 'markResourceProvisioned').mockImplementation(
 			async (...args) => {
-				if (args[2] === 'sheet')
+				if (args[2] === 'sheet') {
 					throw new Error('Checkpoint connection failed');
+				}
 				return checkpoint(...args);
 			}
 		);
@@ -1165,8 +1175,9 @@ describe('Durable integration worker', () => {
 				.channels.cache.get(
 					snapshot.document.configuration.loggingChannelIds!.puzzleAdd
 				)!;
-			if (!channel.isTextBased())
+			if (!channel.isTextBased()) {
 				throw new Error('Expected logging channel');
+			}
 			if (failure === 'send response') {
 				const send = channel.send.bind(channel);
 				vi.spyOn(channel, 'send').mockImplementationOnce(
@@ -1261,7 +1272,9 @@ describe('Durable integration worker', () => {
 			.channels.cache.get(
 				configuration.loggingChannelIds!.puzzleStatusUpdate
 			)!;
-		if (!channel.isTextBased()) throw new Error('Expected logging channel');
+		if (!channel.isTextBased()) {
+			throw new Error('Expected logging channel');
+		}
 		const send = vi.spyOn(channel, 'send');
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			send.mockRejectedValueOnce(new Error(`Failed send ${attempt}`));
@@ -1271,8 +1284,9 @@ describe('Durable integration worker', () => {
 				attempt,
 				'Status updated for Puzzle: "First".'
 			);
-			if (attempt < 3)
+			if (attempt < 3) {
 				expect(await integrations.dueEvents(scope)).toEqual([]);
+			}
 		}
 		const { rows } = await database.pool.query(
 			`SELECT attempts, last_error, payload, delivered_at, message_id

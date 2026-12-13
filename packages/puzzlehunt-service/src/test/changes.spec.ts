@@ -13,7 +13,9 @@ class Connection extends EventEmitter {
 const huntId = '00000000-0000-4000-8000-000000000001';
 const feeds: PostgresHuntChangeFeed[] = [];
 afterEach(async () => {
-	for (const feed of feeds.splice(0)) await feed.close();
+	for (const feed of feeds.splice(0)) {
+		await feed.close();
+	}
 	vi.useRealTimers();
 });
 

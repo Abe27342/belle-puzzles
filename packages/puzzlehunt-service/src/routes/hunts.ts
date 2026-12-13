@@ -32,15 +32,17 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 	router.param('guildId', function traceHuntRequest(req, res, next) {
 		// Start the request span before the guild check so it includes authorization.
 		// Use the Express route template to keep user input out of operation labels.
-		if (req.method === 'POST' && req.route?.path === commandPath)
+		if (req.method === 'POST' && req.route?.path === commandPath) {
 			telemetry.request('submit_command', res, next);
-		else if (req.method === 'GET' && req.route?.path === huntPath)
+		} else if (req.method === 'GET' && req.route?.path === huntPath) {
 			telemetry.request(
 				req.query.since === undefined ? 'read_snapshot' : 'read_delta',
 				res,
 				next
 			);
-		else next();
+		} else {
+			next();
+		}
 	});
 	router.param(
 		'guildId',
@@ -56,7 +58,9 @@ export function createHuntRouter(options: PuzzlehuntAppOptions): Router {
 	router.param(
 		'guildId',
 		function authorizeGuild(req, res, next, guildId: string) {
-			if (res.locals.huntPrincipal?.kind === 'service') return next();
+			if (res.locals.huntPrincipal?.kind === 'service') {
+				return next();
+			}
 			void telemetry
 				.phase('guild.authorize', () =>
 					options.authorize(req.headers.authorization, guildId)

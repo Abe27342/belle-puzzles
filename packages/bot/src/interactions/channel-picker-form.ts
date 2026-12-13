@@ -64,7 +64,7 @@ function fields(state: ChannelChoices) {
 			role: state.huntRole,
 		},
 	].filter((c) => c.role);
-	if (wide.length)
+	if (wide.length) {
 		groups.push({
 			id: 'broader',
 			label: 'Broader access',
@@ -72,6 +72,7 @@ function fields(state: ChannelChoices) {
 				'These add to your individual choices. Turning them off keeps those choices.',
 			choices: wide,
 		});
+	}
 	return groups;
 }
 
@@ -103,7 +104,9 @@ function buildForm(token: string, state: ChannelChoices) {
 								}))
 							)
 					);
-				if (description) field.setDescription(description);
+				if (description) {
+					field.setDescription(description);
+				}
 				return field;
 			})
 		);

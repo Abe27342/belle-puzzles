@@ -107,10 +107,11 @@ function HuntOverview({
 		};
 	}, []);
 	React.useEffect(() => {
-		if (initialRoundId)
+		if (initialRoundId) {
 			document
 				.getElementById(`round-obj-${initialRoundId}`)
 				?.scrollIntoView?.({ block: 'start' });
+		}
 	}, [initialRoundId]);
 
 	function closeOptions() {
@@ -126,7 +127,9 @@ function HuntOverview({
 					aria-pressed={view === choice}
 					onClick={() => {
 						setView(choice);
-						if (compact) closeOptions();
+						if (compact) {
+							closeOptions();
+						}
 					}}
 				>
 					{choice === 'tree' ? 'Round tree' : 'Recent status changes'}

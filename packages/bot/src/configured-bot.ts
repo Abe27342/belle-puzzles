@@ -13,8 +13,9 @@ export function createConfiguredBot(
 			if (
 				!client.isGuildAllowed(guildId) ||
 				!client.guilds.cache.has(guildId)
-			)
+			) {
 				throw new Error('Unauthorized worker guild.');
+			}
 			const guild = await client.guilds.fetch(guildId);
 			await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
 			return guild;

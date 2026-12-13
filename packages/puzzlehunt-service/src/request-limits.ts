@@ -10,10 +10,13 @@ export function readRequestLimitConfiguration(
 ): LimitConfiguration {
 	function read(name: string, fallback: number): number {
 		const text = environment[name];
-		if (text === undefined) return fallback;
+		if (text === undefined) {
+			return fallback;
+		}
 		const value = Number(text);
-		if (!/^\d+$/.test(text) || !Number.isSafeInteger(value) || value < 1)
+		if (!/^\d+$/.test(text) || !Number.isSafeInteger(value) || value < 1) {
 			throw new Error(`${name} must be a positive safe integer.`);
+		}
 		return value;
 	}
 	return {
@@ -68,8 +71,9 @@ export function createRequestLimits({
 					principal?.kind !== 'user' ||
 					typeof principal.userId !== 'string' ||
 					!principal.userId
-				)
+				) {
 					throw new Error('Expected an authenticated Discord user.');
+				}
 				return principal.userId;
 			},
 		}),

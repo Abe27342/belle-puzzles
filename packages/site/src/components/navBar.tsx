@@ -48,13 +48,16 @@ function useNavigationDisclosure<T extends HTMLElement>() {
 	React.useEffect(() => setOpen(false), [location.key]);
 	React.useEffect(
 		function useSoftDismiss() {
-			if (!open) return;
+			if (!open) {
+				return;
+			}
 			const dismissOutside = (event: PointerEvent) => {
 				if (
 					event.target instanceof Node &&
 					!container.current?.contains(event.target)
-				)
+				) {
 					setOpen(false);
+				}
 			};
 			const dismissOnEscape = (event: KeyboardEvent) => {
 				if (event.key === 'Escape') {

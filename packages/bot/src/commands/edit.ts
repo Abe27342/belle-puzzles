@@ -30,22 +30,28 @@ function changeParent(
 ): string | undefined {
 	const channel = options.getChannel(ROUND_ARG);
 	const topLevel = options.getBoolean(TOP_LEVEL_ARG);
-	if ((channel && topLevel !== null) || (!channel && topLevel !== true))
+	if ((channel && topLevel !== null) || (!channel && topLevel !== true)) {
 		return 'Specify either parent_round or top_level:true, but not both.';
+	}
 
 	const parent = channel
 		? findRoundByChannelId(channel.id, puzzlehunt)
 		: undefined;
-	if (channel && !parent)
+	if (channel && !parent) {
 		return 'parent_round must be a round category or index channel in the active hunt.';
-	if (node.parentId === parent?.id)
+	}
+	if (node.parentId === parent?.id) {
 		return parent ? 'Already in that round.' : 'Already at the top level.';
+	}
 
 	if (node.type === 'puzzle') {
-		if (!parent)
+		if (!parent) {
 			return 'Only rounds can move to the top level. Choose a parent_round for this puzzle.';
+		}
 		const capacityError = getPuzzleCapacityError(parent, 1);
-		if (capacityError) return capacityError;
+		if (capacityError) {
+			return capacityError;
+		}
 	} else if (
 		parent &&
 		getAncestorRounds(puzzlehunt, parent).some(

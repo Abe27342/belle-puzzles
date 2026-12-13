@@ -95,8 +95,9 @@ function committedHunt(
 		},
 		getRound(id) {
 			const round = snapshot.document.nodes[id];
-			if (round?.type !== 'round')
+			if (round?.type !== 'round') {
 				throw new HuntCommandError('not-found', 'Round not found.');
+			}
 			return round;
 		},
 	};
@@ -183,8 +184,9 @@ export class DurableIntegrationWorker {
 				if (
 					this.stopping ||
 					!this.options.authorizedGuildIds().includes(after.guildId)
-				)
+				) {
 					return;
+				}
 				const queued = this.renders.get(after.huntId);
 				if (queued) {
 					queued.after = after;
@@ -204,7 +206,9 @@ export class DurableIntegrationWorker {
 
 	/** Await the first bounded catch-up pass, then schedule non-overlapping passes. */
 	public async start(): Promise<void> {
-		if (this.running) return;
+		if (this.running) {
+			return;
+		}
 		this.running = true;
 		this.stopping = false;
 		this.observeModels();
@@ -214,7 +218,9 @@ export class DurableIntegrationWorker {
 			);
 			// Listen before scanning so a concurrent commit can't fall between the two.
 			await this.feed?.start();
-			if (this.stopping) return;
+			if (this.stopping) {
+				return;
+			}
 			await this.reconcile();
 		} catch (error) {
 			this.running = false;
@@ -225,7 +231,9 @@ export class DurableIntegrationWorker {
 	}
 
 	private schedule(): void {
-		if (!this.running) return;
+		if (!this.running) {
+			return;
+		}
 		this.timer = setTimeout(() => {
 			void this.reconcile()
 				.catch((error) => this.options.onError(asError(error)))
@@ -240,7 +248,9 @@ export class DurableIntegrationWorker {
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
 		this.renders.clear();
-		if (this.timer !== undefined) clearTimeout(this.timer);
+		if (this.timer !== undefined) {
+			clearTimeout(this.timer);
+		}
 		try {
 			await this.feed?.close();
 		} finally {
@@ -253,7 +263,9 @@ export class DurableIntegrationWorker {
 		const next = (this.tail ?? Promise.resolve())
 			.then(work, work)
 			.finally(() => {
-				if (this.tail === next) this.tail = undefined;
+				if (this.tail === next) {
+					this.tail = undefined;
+				}
 			});
 		this.tail = next;
 		return next;
@@ -264,30 +276,40 @@ export class DurableIntegrationWorker {
 			!this.running ||
 			!this.options.authorizedGuildIds().includes(scope.guildId) ||
 			this.queuedHunts.has(scope.huntId)
-		)
+		) {
 			return;
+		}
 		this.queuedHunts.add(scope.huntId);
 		void this.enqueue(async () => {
 			// A commit during this pass must be able to queue one follow-up.
 			this.queuedHunts.delete(scope.huntId);
-			if (!this.stopping) await this.processHunt(scope);
+			if (!this.stopping) {
+				await this.processHunt(scope);
+			}
 		}).catch((error) => {
 			// A pre-deletion NOTIFY may reach the queue after the hunt is gone.
-			if (error instanceof HuntCommandError && error.code === 'not-found')
+			if (
+				error instanceof HuntCommandError &&
+				error.code === 'not-found'
+			) {
 				return;
+			}
 			this.options.onError(asError(error), scope);
 		});
 	}
 
 	/** A bounded one-shot pass; overlapping calls join the same pass. No hints/cache are required. */
 	public reconcile(): Promise<void> {
-		if (this.current) return this.current;
-		if (this.stopping)
+		if (this.current) {
+			return this.current;
+		}
+		if (this.stopping) {
 			return Promise.reject(
 				new Error(
 					'Worker stopped; call start before reconciling again.'
 				)
 			);
+		}
 		this.current = this.enqueue(() => this.scan()).finally(() => {
 			this.current = undefined;
 		});
@@ -305,13 +327,15 @@ export class DurableIntegrationWorker {
 				this.stopping ||
 				guild.id !== scope.guildId ||
 				!this.options.authorizedGuildIds().includes(guild.id)
-			)
+			) {
 				throw new ResyncError('Resync is disabled for this guild.');
+			}
 			const snapshot = await this.options.documents.readActive(guild.id);
-			if (snapshot.huntId !== scope.huntId)
+			if (snapshot.huntId !== scope.huntId) {
 				throw new ResyncError(
 					'The active hunt changed; run /resync again.'
 				);
+			}
 			await resyncHunt(this.context(snapshot, guild), guild, channelId);
 		});
 	}
@@ -322,11 +346,12 @@ export class DurableIntegrationWorker {
 			if (
 				this.stopping ||
 				!this.options.authorizedGuildIds().includes(scope.guildId)
-			)
+			) {
 				throw new HuntCommandError(
 					'forbidden',
 					'Hunt deletion is disabled for this guild.'
 				);
+			}
 			await this.options.documents.deleteHunt(scope);
 			this.renders.delete(scope.huntId);
 		});
@@ -335,17 +360,22 @@ export class DurableIntegrationWorker {
 	/** Include inactive hunts in authorized guilds: selecting a new hunt does not cancel existing work. */
 	private async scan(): Promise<void> {
 		const guilds = new Set(this.options.authorizedGuildIds());
-		if (guilds.has(''))
+		if (guilds.has('')) {
 			throw new Error('Authorized guild IDs must not be empty.');
+		}
 		for (const guildId of guilds) {
-			if (this.stopping) break;
+			if (this.stopping) {
+				break;
+			}
 			const scopes = await this.options.integrations.discover(
 				guildId,
 				this.huntCursors.get(guildId),
 				this.hunts
 			);
 			for (const scope of scopes) {
-				if (this.stopping) break;
+				if (this.stopping) {
+					break;
+				}
 				try {
 					await this.processHunt(scope);
 				} catch (error) {
@@ -353,7 +383,9 @@ export class DurableIntegrationWorker {
 				}
 				this.huntCursors.set(guildId, scope.huntId);
 			}
-			if (scopes.length < this.hunts) this.huntCursors.delete(guildId);
+			if (scopes.length < this.hunts) {
+				this.huntCursors.delete(guildId);
+			}
 		}
 	}
 
@@ -401,7 +433,9 @@ export class DurableIntegrationWorker {
 		let parentId = node.parentId;
 		while (parentId !== undefined) {
 			const parent = snapshot.document.nodes[parentId];
-			if (!parent?.discord) return false;
+			if (!parent?.discord) {
+				return false;
+			}
 			parentId = parent.parentId;
 		}
 		return true;
@@ -409,27 +443,36 @@ export class DurableIntegrationWorker {
 
 	private async processHunt(scope: HuntScope): Promise<void> {
 		// Routing can change while a hint is queued or a scan is discovering hunts.
-		if (!this.options.authorizedGuildIds().includes(scope.guildId)) return;
+		if (!this.options.authorizedGuildIds().includes(scope.guildId)) {
+			return;
+		}
 		const jobs = await this.options.integrations.dueJobs(scope, this.jobs);
 		let events = await this.options.integrations.dueEvents(
 			scope,
 			this.events
 		);
-		if (!jobs.length && !events.length) return;
+		if (!jobs.length && !events.length) {
+			return;
+		}
 		const guild = await this.options.getGuild(scope.guildId);
-		if (guild.id !== scope.guildId)
+		if (guild.id !== scope.guildId) {
 			throw new Error(
 				'Discord guild does not match the authorized scope.'
 			);
+		}
 		await this.processJobs(scope, guild, jobs);
 		let processed = 0;
 		while (events.length && !this.stopping) {
 			for (const event of events) {
-				if (this.stopping) break;
+				if (this.stopping) {
+					break;
+				}
 				await this.processEvent(scope, guild, event);
 				processed++;
 			}
-			if (processed >= this.events || this.stopping) break;
+			if (processed >= this.events || this.stopping) {
+				break;
+			}
 			events = await this.options.integrations.dueEvents(
 				scope,
 				this.events - processed
@@ -446,7 +489,9 @@ export class DurableIntegrationWorker {
 		const batch: { latest?: HuntSnapshot } = {};
 		const run = async (pending: Iterable<IntegrationJob>) => {
 			for (const job of pending) {
-				if (this.stopping) break;
+				if (this.stopping) {
+					break;
+				}
 				await this.processJob(scope, guild, job, batch);
 			}
 		};
@@ -471,7 +516,9 @@ export class DurableIntegrationWorker {
 		batch: { latest?: HuntSnapshot }
 	): Promise<void> {
 		const attempt = await this.options.integrations.startJob(scope, job.id);
-		if (!attempt) return;
+		if (!attempt) {
+			return;
+		}
 		try {
 			if (!attempt.needsProvisioning || job.hadAssociation) {
 				await this.options.integrations.completeJob(scope, job.id);
@@ -484,18 +531,20 @@ export class DurableIntegrationWorker {
 					? batch.latest
 					: model.committedSnapshot;
 			const node = snapshot.document.nodes[job.nodeId];
-			if (!node || (job.target === 'google' && node.type !== 'puzzle'))
+			if (!node || (job.target === 'google' && node.type !== 'puzzle')) {
 				throw new Error(
 					'The live hunt has not observed the node to provision yet.'
 				);
+			}
 			if (
 				job.target === 'discord'
 					? node.discord
 					: node.type === 'puzzle' && node.sheetId
-			)
+			) {
 				throw new Error(
 					'The live hunt and provisioning job disagree about the current association.'
 				);
+			}
 			const result = await this.provisionJob(
 				scope,
 				guild,
@@ -511,8 +560,9 @@ export class DurableIntegrationWorker {
 			if (
 				!batch.latest ||
 				completed.snapshot.revision > batch.latest.revision
-			)
+			) {
 				batch.latest = completed.snapshot;
+			}
 		} catch (error) {
 			const message = `${job.target} job ${job.id} (node ${
 				job.nodeId
@@ -605,10 +655,11 @@ export class DurableIntegrationWorker {
 				const log = this.eventLog(item.payload);
 				if (log !== undefined) {
 					const channel = guild.channels.cache.get(log.channelId);
-					if (!channel?.isTextBased())
+					if (!channel?.isTextBased()) {
 						throw new Error(
 							`Logging channel ${log.channelId} is unavailable.`
 						);
+					}
 					messageId = (await channel.send(log.content)).id;
 				}
 			}
@@ -645,10 +696,14 @@ export class DurableIntegrationWorker {
 		| { channelId: string; content: string }
 		| undefined {
 		const channels = configuration.loggingChannelIds;
-		if (!channels) return undefined;
+		if (!channels) {
+			return undefined;
+		}
 		switch (event.type) {
 			case 'node-added': {
-				if (event.node.type !== 'puzzle') return undefined;
+				if (event.node.type !== 'puzzle') {
+					return undefined;
+				}
 				return {
 					channelId: channels.puzzleAdd,
 					content: puzzleAddedMessage(
@@ -684,10 +739,14 @@ export class DurableIntegrationWorker {
 	private async renderChanges(huntId: string): Promise<void> {
 		const queued = this.renders.get(huntId);
 		this.renders.delete(huntId);
-		if (!queued || this.stopping) return;
+		if (!queued || this.stopping) {
+			return;
+		}
 		const { before, after } = queued;
 		const scope = { huntId, guildId: after.guildId };
-		if (!this.options.authorizedGuildIds().includes(scope.guildId)) return;
+		if (!this.options.authorizedGuildIds().includes(scope.guildId)) {
+			return;
+		}
 		const view = projectPuzzlehuntView(after.document);
 		const work = calculateChangeWork(
 			diffPuzzlehuntViews(projectPuzzlehuntView(before.document), view)
@@ -699,22 +758,29 @@ export class DurableIntegrationWorker {
 			.filter(
 				(node) => node?.discord && this.ancestorsReady(after, node)
 			);
-		if (!nodes.length) return;
+		if (!nodes.length) {
+			return;
+		}
 		const guild = await this.options.getGuild(scope.guildId);
-		if (guild.id !== scope.guildId)
+		if (guild.id !== scope.guildId) {
 			throw new Error(
 				'Discord guild does not match the authorized scope.'
 			);
+		}
 		const current = this.context(after, guild, view);
 		for (const node of nodes) {
-			if (this.stopping) break;
+			if (this.stopping) {
+				break;
+			}
 			const id = node.id;
 			try {
-				if (channels.has(id) && roles.has(id))
+				if (channels.has(id) && roles.has(id)) {
 					await syncCurrentNode(current, guild, node);
-				else if (channels.has(id))
+				} else if (channels.has(id)) {
 					await syncChannel(current, guild, node);
-				else await syncRoles(current, guild, node);
+				} else {
+					await syncRoles(current, guild, node);
+				}
 			} catch (error) {
 				this.options.onError(
 					new Error(

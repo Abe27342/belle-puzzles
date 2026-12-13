@@ -25,7 +25,9 @@ export function PuzzleSwitcher({
 	const [open, setOpen] = React.useState(false);
 	const titleId = React.useId();
 	React.useEffect(() => {
-		if (dialog.current.open) dialog.current.close();
+		if (dialog.current.open) {
+			dialog.current.close();
+		}
 	}, [puzzleId]);
 	const show = React.useCallback(() => {
 		beforeOpen();
@@ -67,8 +69,9 @@ export function PuzzleSwitcher({
 					trigger.current?.focus();
 				}}
 				onClick={(event) => {
-					if (event.target === event.currentTarget)
+					if (event.target === event.currentTarget) {
 						dialog.current.close();
+					}
 				}}
 			>
 				{open && (

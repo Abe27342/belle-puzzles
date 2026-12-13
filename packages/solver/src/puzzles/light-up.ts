@@ -65,8 +65,9 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 			text,
 			([token], coord) => {
 				const count = token === '#' ? null : parseNumber(token, coord);
-				if (count !== null && count > 4)
+				if (count !== null && count > 4) {
 					throw new Error(`Light Up wall at ${coord} must be 0-4`);
+				}
 				walls.set(coord, count);
 			},
 			{ gridCount: 1 }
@@ -93,10 +94,11 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 		const clues: SceneMark[] = [];
 		for (const [face, count] of this.walls) {
 			clues.push(givenAt(face.center, { kind: 'shade' }));
-			if (count !== null)
+			if (count !== null) {
 				clues.push(
 					givenAt(face.center, { kind: 'number', value: count })
 				);
+			}
 		}
 		model.renderScene = createFaceSceneRenderer(this.grid, {
 			clues,
@@ -121,7 +123,9 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 		}
 
 		for (const face of this.grid.faces()) {
-			if (this.walls.has(face)) continue;
+			if (this.walls.has(face)) {
+				continue;
+			}
 
 			const illuminationSources = new Set<GridFace>();
 			for (const direction of Direction.cardinals) {

@@ -63,7 +63,9 @@ it('swaps both tab icons on a workspace and restores the original icons on exit'
 			'/workspace-favicon-16x16.png',
 		]);
 		links.forEach((link, index) => {
-			if (link.rel !== 'icon') expect(link.href).toBe(originals[index]);
+			if (link.rel !== 'icon') {
+				expect(link.href).toBe(originals[index]);
+			}
 		});
 		page.unmount();
 		expect(links.map((link) => link.href)).toEqual(originals);

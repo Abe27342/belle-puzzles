@@ -304,7 +304,9 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 		input: PointLike | GridVertex,
 		interpretation: GridInterpretation
 	): Point {
-		if (input instanceof GridVertexImpl) return input.center;
+		if (input instanceof GridVertexImpl) {
+			return input.center;
+		}
 		const point = Point.from(input as PointLike);
 		return interpretation === 'singleGrid'
 			? new Point(point.x * 2, point.y * 2)
@@ -324,10 +326,18 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 }
 
 const compareCoords = (start: Point, end: Point) => {
-	if (start[0] < end[0]) return -1;
-	if (start[0] > end[0]) return 1;
-	if (start[1] < end[1]) return -1;
-	if (start[1] > end[1]) return 1;
+	if (start[0] < end[0]) {
+		return -1;
+	}
+	if (start[0] > end[0]) {
+		return 1;
+	}
+	if (start[1] < end[1]) {
+		return -1;
+	}
+	if (start[1] > end[1]) {
+		return 1;
+	}
 	return 0;
 };
 
@@ -402,10 +412,18 @@ class GridVertexImpl
 	public *neighbors(): Iterable<GridVertex> {
 		const predicate = (v: GridVertex) => v.isInBounds();
 
-		if (predicate(this.up)) yield this.up;
-		if (predicate(this.down)) yield this.down;
-		if (predicate(this.left)) yield this.left;
-		if (predicate(this.right)) yield this.right;
+		if (predicate(this.up)) {
+			yield this.up;
+		}
+		if (predicate(this.down)) {
+			yield this.down;
+		}
+		if (predicate(this.left)) {
+			yield this.left;
+		}
+		if (predicate(this.right)) {
+			yield this.right;
+		}
 	}
 
 	public *incidentEdges() {
@@ -545,10 +563,18 @@ class GridFaceImpl extends CartesianTranslatable<GridFace> implements GridFace {
 	public *neighbors(): Iterable<GridFace> {
 		const predicate = (v: GridFace) => v.isInBounds();
 
-		if (predicate(this.up)) yield this.up;
-		if (predicate(this.down)) yield this.down;
-		if (predicate(this.left)) yield this.left;
-		if (predicate(this.right)) yield this.right;
+		if (predicate(this.up)) {
+			yield this.up;
+		}
+		if (predicate(this.down)) {
+			yield this.down;
+		}
+		if (predicate(this.left)) {
+			yield this.left;
+		}
+		if (predicate(this.right)) {
+			yield this.right;
+		}
 	}
 
 	public *incidentVertices(): Iterable<GridVertex> {
@@ -632,7 +658,9 @@ class GridEdgeImpl implements GridEdge {
 	}
 
 	public coord(interpretation: GridInterpretation = 'singleGrid'): Point {
-		if (interpretation === 'doubleGrid') return this.center;
+		if (interpretation === 'doubleGrid') {
+			return this.center;
+		}
 		if (this.isHorizontal) {
 			return new Point(this.center.x / 2, this.center.y / 2);
 		}
@@ -1005,7 +1033,9 @@ function orientations(
 	shape: GridPolyomino,
 	options: PlacementOptions = { allowRotations: true, allowReflections: true }
 ): Iterable<GridPolyomino> {
-	if (!shape.size) throw new Error('Cannot place an empty polyomino.');
+	if (!shape.size) {
+		throw new Error('Cannot place an empty polyomino.');
+	}
 	const normalizeToOrigin = (poly: GridPolyomino) => {
 		const shift = Point.origin.subtract(poly.topLeft);
 		return shift.equals(Vector.zero) ? poly : poly.translate(shift);
@@ -1033,12 +1063,16 @@ function orientations(
 	};
 
 	addShape(base);
-	if (options.allowRotations) addRotations(base);
+	if (options.allowRotations) {
+		addRotations(base);
+	}
 
 	if (options.allowReflections) {
 		const reflected = base.flip();
 		addShape(reflected);
-		if (options.allowRotations) addRotations(reflected);
+		if (options.allowRotations) {
+			addRotations(reflected);
+		}
 	}
 	return uniqueShapes.values();
 }

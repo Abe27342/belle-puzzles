@@ -408,8 +408,9 @@ describe('Resource provisioning', () => {
 		// Generated numeric IDs and explicit defaults in the API response are not edits.
 		Object.assign(pin.components[0], { id: 1, spoiler: false });
 		const container = pin.components[0];
-		if (container.type !== ComponentType.Container)
+		if (container.type !== ComponentType.Container) {
 			throw new Error('Expected card');
+		}
 		const header = container.components.find(
 			(c) => c.type === ComponentType.Section
 		);
@@ -417,8 +418,9 @@ describe('Resource provisioning', () => {
 			!header ||
 			!('emoji' in header.accessory) ||
 			!header.accessory.emoji
-		)
+		) {
 			throw new Error('Expected a button with the Belle emoji');
+		}
 		Object.assign(header.accessory.emoji, { id: null, animated: false });
 		patch.mockClear();
 		await resyncHunt(context, guild, channelId);

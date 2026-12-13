@@ -17,16 +17,22 @@ function destinations(rounds: readonly Round[], node: Puzzle | Round) {
 		options.push({ value: 'top-level', label: 'Top level' });
 	}
 	function visit(round: Round, path: string) {
-		if (round.id === node.id) return; // Exclude the whole moving subtree.
+		if (round.id === node.id) {
+			return;
+		} // Exclude the whole moving subtree.
 		if (round.id !== node.parentId) {
 			options.push({ value: round.id, label: path, parent: round });
 		}
 		for (const child of round.children) {
-			if (child.type === 'round') visit(child, `${path} / ${child.name}`);
+			if (child.type === 'round') {
+				visit(child, `${path} / ${child.name}`);
+			}
 		}
 	}
 	for (const round of rounds) {
-		if (round.parentId === undefined) visit(round, round.name);
+		if (round.parentId === undefined) {
+			visit(round, round.name);
+		}
 	}
 	return options;
 }

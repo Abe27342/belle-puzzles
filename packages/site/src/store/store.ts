@@ -19,7 +19,9 @@ const persistConfig = {
 	// Never restore account data across incompatible session schemas.
 	version: 3,
 	migrate: async (saved, version) => {
-		if (saved?._persist?.version === version) return saved;
+		if (saved?._persist?.version === version) {
+			return saved;
+		}
 		if (saved?._persist?.version === 2 && 'solutionFormat' in saved) {
 			// Keep the public solver preference, not the old two-account login or query data.
 			return {

@@ -46,9 +46,12 @@ const sudokuOutput: CreateOutput = (grid) => {
 		const [x, y] = face.coord('singleGrid');
 		const columnSeparator = x > 0 && x % 3 === 0;
 		const rowSeparator = y > 0 && y % 3 === 0;
-		if (columnSeparator)
+		if (columnSeparator) {
 			output.edges.set(face.namedEdges.left, constant('|'));
-		if (rowSeparator) output.edges.set(face.namedEdges.top, constant('-'));
+		}
+		if (rowSeparator) {
+			output.edges.set(face.namedEdges.top, constant('-'));
+		}
 		if (columnSeparator && rowSeparator) {
 			output.vertices.set(grid.getVertex([x, y]), constant('+'));
 		}

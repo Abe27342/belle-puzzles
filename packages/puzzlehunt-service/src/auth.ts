@@ -65,8 +65,9 @@ export function createDiscordHuntAuthorizer(
 			serviceDigest &&
 			guildIdPattern.test(guildId) &&
 			timingSafeEqual(digest(token), serviceDigest)
-		)
+		) {
 			return { kind: 'service' } as const;
+		}
 	}
 
 	const authorize: HuntAuthorizer = async (authorization, guildId) => {
@@ -86,7 +87,9 @@ export function createDiscordHuntAuthorizer(
 		}
 		if (scheme.toLowerCase() === 'service') {
 			const principal = authorizeService(authorization, guildId);
-			if (principal) return principal;
+			if (principal) {
+				return principal;
+			}
 			throw new HuntCommandError(
 				'unauthorized',
 				'Invalid service credential.'
@@ -101,9 +104,13 @@ export function createDiscordHuntAuthorizer(
 		}
 		const key = `${guildId}:${tokenDigest.toString('hex')}`;
 		const cached = grants.get(key);
-		if (cached) return cached;
+		if (cached) {
+			return cached;
+		}
 		const ongoing = pending.get(key);
-		if (ongoing) return ongoing;
+		if (ongoing) {
+			return ongoing;
+		}
 		const check = verifyBearer(token, guildId)
 			.then(({ userId, expires }) => {
 				const principal: HuntPrincipal = { kind: 'user', userId };

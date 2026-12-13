@@ -70,10 +70,11 @@ async function listen(server: Server): Promise<string> {
 	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 async function close(server: Server | undefined): Promise<void> {
-	if (server)
+	if (server) {
 		await new Promise<void>((resolve, reject) =>
 			server.close((error) => (error ? reject(error) : resolve()))
 		);
+	}
 }
 beforeAll(async () => {
 	database = await startLocalPostgres();
@@ -190,7 +191,9 @@ async function submit(scope: HuntScope, command: HuntCommand) {
 }
 async function model() {
 	const context = await getHuntContext(client, discord.getGuild());
-	if (!context) throw new Error('Expected PostgreSQL context.');
+	if (!context) {
+		throw new Error('Expected PostgreSQL context.');
+	}
 	return context.puzzlehunt;
 }
 async function rejectCommand(command: string) {
@@ -634,13 +637,14 @@ describe('HTTP-backed PostgreSQL bot', () => {
 		for (const [nodeId, value] of [
 			[round.id, 'New round'],
 			[puzzle.id, 'New puzzle'],
-		])
+		]) {
 			await submit(scope, {
 				type: 'set-property',
 				nodeId,
 				property: 'name',
 				value,
 			});
+		}
 		const channel = (id: string) =>
 			discord.getGuild().channels.cache.get(id) as TextChannel;
 		// Isolate explicit repair from automatic rendering: introduce Discord-only drift.
@@ -968,7 +972,9 @@ describe('HTTP-backed PostgreSQL bot', () => {
 			expect(solveMessages()).toHaveLength(1);
 			expect(onError).not.toHaveBeenCalled();
 		} finally {
-			for (const stream of streams) stream.close();
+			for (const stream of streams) {
+				stream.close();
+			}
 			await Promise.all(streams.map((stream) => stream.done));
 		}
 	}, 15000);
@@ -1061,7 +1067,9 @@ describe('Authorized public bot metadata', () => {
 		await expect
 			.poll(() => {
 				const puzzle = hunt.puzzles.find((p) => p.name === 'Warm');
-				if (!puzzle?.discord || !puzzle.sheetId) return false;
+				if (!puzzle?.discord || !puzzle.sheetId) {
+					return false;
+				}
 				const pinned = (channelId: string) =>
 					JSON.stringify(
 						discord.serverState.messages

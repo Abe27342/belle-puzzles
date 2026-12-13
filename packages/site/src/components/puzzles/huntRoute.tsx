@@ -25,8 +25,9 @@ export function HuntRoute() {
 			pollingInterval: 5 * 60 * 1000,
 		}
 	);
-	if (!userId || !authenticated)
+	if (!userId || !authenticated) {
 		return <ErrorMessage>Sign in to open this hunt.</ErrorMessage>;
+	}
 	if (!currentData) {
 		const loadError = isError
 			? error && 'status' in error && error.status === 404

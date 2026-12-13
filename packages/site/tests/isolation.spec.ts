@@ -104,8 +104,9 @@ it.each(['dev', 'preview'])(
 				),
 			});
 			const address = server.httpServer?.address();
-			if (!address || typeof address === 'string')
+			if (!address || typeof address === 'string') {
 				throw new Error('Expected TCP listener');
+			}
 			for (const [path, expected] of [
 				['/isolated/solvers?tab=all', isolationHeaders],
 				['/isolated/solvers/masyu?example=1', isolationHeaders],
@@ -118,7 +119,9 @@ it.each(['dev', 'preview'])(
 				const response = await getPage(address.port, path);
 				expect(response.statusCode, path).toBe(200);
 				let html = '';
-				for await (const chunk of response) html += chunk;
+				for await (const chunk of response) {
+					html += chunk;
+				}
 				expect(html, path).toContain(
 					expected === hostHeaders
 						? '/src/solvers/solverHost.ts'

@@ -71,8 +71,9 @@ export function usePostgresBotHunts() {
 			for (let pass = 0; pass < 10; pass++) {
 				await model.refresh(await documents.readRevision(scope));
 				await worker.reconcile();
-				if (errors.length)
+				if (errors.length) {
 					throw new AggregateError(errors, 'Hunt worker failed.');
+				}
 				if (
 					!(await integrations.dueJobs(scope, 1)).length &&
 					!(await integrations.dueEvents(scope, 1)).length
@@ -93,10 +94,11 @@ export function usePostgresBotHunts() {
 			reconcile,
 			async getContext() {
 				const context = await getHuntContext(client, guild);
-				if (!context)
+				if (!context) {
 					throw new Error(
 						'Expected /create to publish a PostgreSQL hunt.'
 					);
+				}
 				return context;
 			},
 			async run(command: string, source?: ChannelData) {

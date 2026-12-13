@@ -18,6 +18,8 @@ export const HuntContext = createContext<HuntData | undefined>(undefined);
 
 export function useHuntSession() {
 	const hunt = useContext(HuntContext);
-	if (!hunt) throw new Error('useHuntSession requires a hunt route.');
+	if (!hunt) {
+		throw new Error('useHuntSession requires a hunt route.');
+	}
 	return hunt;
 }

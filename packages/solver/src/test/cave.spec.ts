@@ -10,8 +10,9 @@ it.each(['Bag', 'Corral'])(
 	'%s draws the cave boundary instead of shading the exterior',
 	async (name) => {
 		const result = await solve(puzzleTypes[name].parser.fromText('.1.'));
-		if (result.status !== 'sat' || !result.scene)
+		if (result.status !== 'sat' || !result.scene) {
 			throw new Error('Expected diagram');
+		}
 		const { marks } = result.scene;
 		expect(marks).toHaveLength(5);
 		expect(marks).toContainEqual({

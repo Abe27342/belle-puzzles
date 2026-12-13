@@ -40,19 +40,25 @@ export function prepareSolverWorker(
 	let failure: unknown;
 	const send = (request: SolverRequest) => worker.postMessage(request);
 	const close = () => {
-		if (closed) return;
+		if (closed) {
+			return;
+		}
 		closed = true;
 		window.clearTimeout(cleanupTimeout);
 		worker.terminate();
 		onClose?.();
 	};
 	const dispose = () => {
-		if (disposed || closed) return;
+		if (disposed || closed) {
+			return;
+		}
 		disposed = true;
 		// Terminating only the parent worker can leave Emscripten threads alive.
 		// Prefer its acknowledgement, but don't retain a wedged worker forever.
 		cleanupTimeout = window.setTimeout(close, 5_000);
-		if (ready) send({ type: 'dispose' });
+		if (ready) {
+			send({ type: 'dispose' });
+		}
 	};
 	const failWhileIdle = (error: unknown) => {
 		failed = true;
@@ -62,8 +68,11 @@ export function prepareSolverWorker(
 	worker.onmessage = ({ data }: MessageEvent<SolverResponse>) => {
 		if (data.type === 'ready') {
 			ready = true;
-			if (disposed) send({ type: 'dispose' });
-			else if (startRequest) send(startRequest);
+			if (disposed) {
+				send({ type: 'dispose' });
+			} else if (startRequest) {
+				send(startRequest);
+			}
 		} else if (data.type === 'disposed') {
 			close();
 		} else if (disposed) {
@@ -101,8 +110,11 @@ export function prepareSolverWorker(
 						: 'The idle solver worker returned an unexpected response.'
 				)
 			);
-			if (ready) dispose();
-			else close();
+			if (ready) {
+				dispose();
+			} else {
+				close();
+			}
 		}
 	};
 	worker.onerror = (event) => {
@@ -144,14 +156,18 @@ export function prepareSolverWorker(
 	}
 	return {
 		start(type, text, callback) {
-			if (failed) throw failure;
+			if (failed) {
+				throw failure;
+			}
 			if (startRequest || disposed || closed) {
 				throw new Error('The solver worker is no longer available.');
 			}
 			puzzleType = type;
 			onResponse = callback;
 			startRequest = { type: 'start', puzzleType, text };
-			if (ready) send(startRequest);
+			if (ready) {
+				send(startRequest);
+			}
 			return {
 				next() {
 					if (disposed || closed || !ready) {

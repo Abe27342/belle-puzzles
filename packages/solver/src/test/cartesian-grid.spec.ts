@@ -273,11 +273,15 @@ it('partitions all connected four-face subsets among the five free tetrominoes e
 		}
 		for (const cell of cells) {
 			for (const neighbor of cell.neighbors()) {
-				if (!cells.includes(neighbor)) grow([...cells, neighbor]);
+				if (!cells.includes(neighbor)) {
+					grow([...cells, neighbor]);
+				}
 			}
 		}
 	}
-	for (const face of faces) grow([face]);
+	for (const face of faces) {
+		grow([face]);
+	}
 	const actual: string[] = [];
 	for (const [name, count] of [
 		['O', 6],
@@ -290,8 +294,9 @@ it('partitions all connected four-face subsets among the five free tetrominoes e
 			...grid.polyominos(TetronimoShapes[name], 'doubleGrid'),
 		];
 		expect(placements, name).toHaveLength(count);
-		for (const placement of placements)
+		for (const placement of placements) {
 			actual.push(placement.points.map(String).sort().join(';'));
+		}
 	}
 	expect(actual).toHaveLength(expected.size);
 	expect(new Set(actual)).toEqual(expected);

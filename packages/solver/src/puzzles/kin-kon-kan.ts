@@ -86,10 +86,11 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 			const [x, y] = coord;
 			const horizontalGutter = y === 0 || y === height + 1;
 			const match = /^([A-Za-z])(\d*)$/.exec(token);
-			if (!match)
+			if (!match) {
 				throw new Error(
 					`Invalid Kin-Kon-Kan clue at ${coord}: ${token}`
 				);
+			}
 			const label = match[1];
 			const inward = horizontalGutter
 				? y === 0
@@ -113,15 +114,17 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 			ends.set(label, endpoints);
 		}
 		for (const [label, endpoints] of ends) {
-			if (endpoints.length !== 2)
+			if (endpoints.length !== 2) {
 				throw new Error(`Expected exactly two endpoints for ${label}`);
+			}
 			const [a, b] = endpoints;
 			if (
 				a.reflections !== undefined &&
 				b.reflections !== undefined &&
 				a.reflections !== b.reflections
-			)
+			) {
 				throw new Error(`Conflicting reflection counts for ${label}`);
+			}
 			this.pairs.push({
 				label,
 				ends: [a, b],
@@ -145,10 +148,11 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		const bottom =
 			lines.length - (isFrame(lines[lines.length - 1]) ? 1 : 2);
 		const frame = lines[top];
-		if (bottom <= top + 1 || !isFrame(frame) || frame !== lines[bottom])
+		if (bottom <= top + 1 || !isFrame(frame) || frame !== lines[bottom]) {
 			throw new Error(
 				'Expected matching +---+ frame lines above and below the rooms'
 			);
+		}
 		const width = frame.length - 2;
 		const rows = lines.slice(top + 1, bottom);
 		const clues = new Map<Point, string>();
@@ -163,25 +167,35 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				([token], coord) => clues.set(new Point(x + coord.x, y), token),
 				{ gridCount: 1 }
 			);
-			if (size.width !== length)
+			if (size.width !== length) {
 				throw new Error(`Expected ${length} gutter cells at ${x},${y}`);
+			}
 		};
-		if (top > 0) readGutter(lines[0], 1, 0, width);
+		if (top > 0) {
+			readGutter(lines[0], 1, 0, width);
+		}
 		const rooms = rows.map((line, i) => {
 			const parts = line.split('|');
-			if (parts.length !== 3 || !parts[1])
+			if (parts.length !== 3 || !parts[1]) {
 				throw new Error(`Expected |room labels| in board row ${i + 1}`);
-			if (parts[0]) readGutter(parts[0], 0, i + 1, 1);
-			if (parts[2]) readGutter(parts[2], width + 1, i + 1, 1);
+			}
+			if (parts[0]) {
+				readGutter(parts[0], 0, i + 1, 1);
+			}
+			if (parts[2]) {
+				readGutter(parts[2], width + 1, i + 1, 1);
+			}
 			return parts[1];
 		});
-		if (bottom + 1 < lines.length)
+		if (bottom + 1 < lines.length) {
 			readGutter(lines[bottom + 1], 1, rows.length + 1, width);
+		}
 		const board = parsePolyominoBoard(rooms.join('\n'), {
 			clueGrid: false,
 		});
-		if (board.faceWidth !== width)
+		if (board.faceWidth !== width) {
 			throw new Error('Frame width must match the room grid');
+		}
 		return new KinKonKanPuzzle(board, clues);
 	}
 
@@ -221,7 +235,9 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				{ neighbor: GridEdge; when: Bool<string> }[]
 			>();
 			const link = (a: GridEdge, b: GridEdge, when: Bool<string>) => {
-				if (!edgeIndicators.has(a) || !edgeIndicators.has(b)) return;
+				if (!edgeIndicators.has(a) || !edgeIndicators.has(b)) {
+					return;
+				}
 				getOrCreate(links, a, () => []).push({ neighbor: b, when });
 				getOrCreate(links, b, () => []).push({ neighbor: a, when });
 			};
@@ -324,10 +340,11 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 	renderScene(solution: VertexValueSolution<Mirror>) {
 		const { vertexWidth: width, vertexHeight: height } = this.grid;
 		const marks: SceneMark[] = [];
-		for (const mark of cellRoomBorders(this.grid, this.partition))
+		for (const mark of cellRoomBorders(this.grid, this.partition)) {
 			marks.push({ ...mark, x: mark.x + 2, y: mark.y + 2 });
+		}
 		for (let x = 0; x < width; x++) {
-			for (const y of [1, 2 * height + 1])
+			for (const y of [1, 2 * height + 1]) {
 				marks.push({
 					kind: 'border',
 					layer: 'given',
@@ -335,9 +352,10 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 					x: 2 * x + 3,
 					y,
 				});
+			}
 		}
 		for (let y = 0; y < height; y++) {
-			for (const x of [1, 2 * width + 1])
+			for (const x of [1, 2 * width + 1]) {
 				marks.push({
 					kind: 'border',
 					layer: 'given',
@@ -345,6 +363,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 					x,
 					y: 2 * y + 3,
 				});
+			}
 		}
 		for (const { label, ends } of this.pairs) {
 			for (const { vertex, inward, reflections } of ends) {
@@ -357,7 +376,9 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 			}
 		}
 		for (const [vertex, mirror] of solution) {
-			if (mirror === Mirror.Empty) continue;
+			if (mirror === Mirror.Empty) {
+				continue;
+			}
 			const slash = mirror === Mirror.Slash;
 			const [x, y] = vertex.center.add([slash ? 4 : 2, 2]);
 			marks.push({

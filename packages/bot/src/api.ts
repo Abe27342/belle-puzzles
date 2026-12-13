@@ -23,8 +23,9 @@ async function authorizeMember(
 		const userInfo = (await rest.get(Routes.user(), {
 			authPrefix: 'Bearer',
 		})) as { id: string };
-		if (!userInfo?.id || typeof userInfo.id !== 'string')
+		if (!userInfo?.id || typeof userInfo.id !== 'string') {
 			throw new Error('Discord returned a user without an ID.');
+		}
 		await guild.members.fetch(userInfo.id);
 		return guild.members.cache.has(userInfo.id) ? userInfo.id : undefined;
 	} catch (error) {
@@ -32,8 +33,9 @@ async function authorizeMember(
 			error.status === 401 ||
 			error.status === 403 ||
 			error.status === 404
-		)
+		) {
 			return undefined;
+		}
 		throw new HuntContextError(
 			503,
 			'Discord membership verification is unavailable.',
@@ -85,8 +87,9 @@ function authorizeAndIdentify(
 
 function sendDiscoveryError(res: express.Response, error: unknown) {
 	if (error instanceof DiscordDiscoveryError) {
-		if (error.status === 429 && error.retryAfter)
+		if (error.status === 429 && error.retryAfter) {
 			res.set('Retry-After', error.retryAfter);
+		}
 		res.status(error.status).json({ body: error.message });
 		return;
 	}
@@ -210,9 +213,11 @@ export function createBelleBotApi(
 		res,
 		next
 	) => {
-		if (error instanceof RequestQuotaError)
+		if (error instanceof RequestQuotaError) {
 			res.status(429).json({ body: error.message });
-		else next(error);
+		} else {
+			next(error);
+		}
 	};
 	app.use(handleQuotaError);
 	return app;

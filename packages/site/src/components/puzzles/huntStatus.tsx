@@ -18,7 +18,9 @@ export function HuntStatus() {
 		syncStatus,
 	} = useHuntSession();
 	const uncertaintyId = useId();
-	if (!model) return null;
+	if (!model) {
+		return null;
+	}
 	const notice = syncStatus && notices[syncStatus];
 	const uncertain = model.pendingChanges.some(
 		(change) => change.status === 'uncertain'

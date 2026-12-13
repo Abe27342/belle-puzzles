@@ -41,7 +41,9 @@ export async function settleSync(
 ): Promise<void> {
 	const settled = await Promise.allSettled(tasks);
 	const failed = settled.find((result) => result.status === 'rejected');
-	if (failed?.status === 'rejected') throw failed.reason;
+	if (failed?.status === 'rejected') {
+		throw failed.reason;
+	}
 }
 
 type DiscordPuzzleIds = { channel: string; role: string };
@@ -482,8 +484,9 @@ export async function resyncHunt(
 	channelId?: string
 ): Promise<void> {
 	const { puzzlehunt } = context;
-	if (puzzlehunt.guildId !== guild.id)
+	if (puzzlehunt.guildId !== guild.id) {
 		throw new ResyncError('The active hunt belongs to another guild.');
+	}
 
 	const targets = [...puzzlehunt.rounds, ...puzzlehunt.puzzles].filter(
 		(node) =>
@@ -493,20 +496,24 @@ export async function resyncHunt(
 				(node.type === 'round' &&
 					node.discord.indexChannelId === channelId))
 	);
-	if (channelId !== undefined && !targets.length)
+	if (channelId !== undefined && !targets.length) {
 		throw new ResyncError(
 			'That channel is not associated with the active hunt in this guild.'
 		);
+	}
 
 	const results = await Promise.all(
 		targets.map(async (node) => {
 			const ids = [node.discord.channelId];
-			if (node.type === 'round') ids.push(node.discord.indexChannelId);
+			if (node.type === 'round') {
+				ids.push(node.discord.indexChannelId);
+			}
 			const missing = ids.find((id) => !guild.channels.cache.has(id));
-			if (missing)
+			if (missing) {
 				return new Error(
 					`Channel <#${missing}> is missing or unavailable in this guild.`
 				);
+			}
 			try {
 				await syncCurrentNode(context, guild, node);
 			} catch (cause) {
@@ -516,11 +523,12 @@ export async function resyncHunt(
 		})
 	);
 	const failures = results.filter((e): e is Error => e !== undefined);
-	if (failures.length)
+	if (failures.length) {
 		throw new ResyncError(
 			`${failures.length} of ${targets.length} resync targets failed. ${failures[0].message}`,
 			{ cause: new AggregateError(failures) }
 		);
+	}
 }
 
 /**

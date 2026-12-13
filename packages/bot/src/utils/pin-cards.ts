@@ -67,7 +67,9 @@ function singleLine(value: string, limit: number): string {
 	const line = value
 		.replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]+/g, ' ')
 		.trim();
-	if (line.length <= limit) return line;
+	if (line.length <= limit) {
+		return line;
+	}
 	// Don't split a surrogate pair, or cut a generated Markdown escape in half.
 	return line.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
 }
@@ -86,8 +88,9 @@ function huntUrl(guildId: string): string {
 		!['https:', 'http:'].includes(origin.protocol) ||
 		origin.username ||
 		origin.password
-	)
+	) {
 		throw new Error('BELLE_SITE_ORIGIN must be an HTTP(S) website origin.');
+	}
 	return `${origin.origin}/hunt/${encodeURIComponent(guildId)}`;
 }
 
@@ -109,14 +112,20 @@ const textRepresentations = {
 		let remaining = 400;
 		while (id !== undefined) {
 			const round = hunt.getRound(id);
-			if (!round) break;
+			if (!round) {
+				break;
+			}
 			const label = textRepresentations.name(round.name, 48);
 			remaining -= label.length + ' · '.length;
-			if (remaining < 0) break;
+			if (remaining < 0) {
+				break;
+			}
 			names.unshift(label);
 			id = round.parentId;
 		}
-		if (id !== undefined && names.length) names.unshift('…');
+		if (id !== undefined && names.length) {
+			names.unshift('…');
+		}
 		return names.join(' · ');
 	},
 
@@ -134,21 +143,26 @@ const textRepresentations = {
 	},
 
 	originalLink(value: string): string | undefined {
-		if (!value || value.length > 1400) return;
+		if (!value || value.length > 1400) {
+			return;
+		}
 		try {
 			const url = new URL(value);
 			if (
 				!['https:', 'http:'].includes(url.protocol) ||
 				url.username ||
 				url.password
-			)
+			) {
 				return;
+			}
 			// Parentheses and backslashes in a valid URL can escape the Markdown link.
 			const href = url.href.replace(
 				/[()\\<>]/g,
 				(c) => '%' + c.charCodeAt(0).toString(16)
 			);
-			if (href.length <= 1400) return `🧩 [puzzle](${href})`;
+			if (href.length <= 1400) {
+				return `🧩 [puzzle](${href})`;
+			}
 		} catch {
 			// Older hunts may have no usable original URL.
 		}
@@ -175,8 +189,9 @@ export function generatePuzzleCard(
 		),
 	];
 	const solved = puzzle.answer !== undefined;
-	if (solved)
+	if (solved) {
 		parts.push(text(`✅ **Solved** · ${answer(puzzle.answer, 240)}`));
+	}
 	const statusLine = status(puzzle.status, 400);
 	if (statusLine) {
 		const ms = puzzle.lastStatusUpdate;
@@ -193,7 +208,9 @@ export function generatePuzzleCard(
 			`📊 [sheet](https://docs.google.com/spreadsheets/d/${puzzle.sheetId})`
 		);
 	}
-	if (links.length) parts.push(text(links.join(' · ')));
+	if (links.length) {
+		parts.push(text(links.join(' · ')));
+	}
 	if (!solved) {
 		const target = `${huntId}:${puzzle.id}`;
 		parts.push(
@@ -225,7 +242,9 @@ function projectedChildren(
 	rounds: Iterable<Round>
 ): Round['children'] {
 	for (const projected of rounds) {
-		if (projected.id === id) return projected.children;
+		if (projected.id === id) {
+			return projected.children;
+		}
 	}
 	throw new Error(`Round ${id} is not in the hunt view.`);
 }
@@ -242,11 +261,17 @@ export function generateRoundCard(
 	let total = 0;
 	let solved = 0;
 	for (const puzzle of projectedChildren(round.id, hunt.rounds)) {
-		if (puzzle.type !== 'puzzle') continue;
+		if (puzzle.type !== 'puzzle') {
+			continue;
+		}
 		total++;
 		const isSolved = puzzle.answer !== undefined;
-		if (isSolved) solved++;
-		if (rows.length === previewRows) continue;
+		if (isSolved) {
+			solved++;
+		}
+		if (rows.length === previewRows) {
+			continue;
+		}
 		const link = `[${name(puzzle.name, 80)}](${workspaceUrl(url, puzzle)})`;
 		const detail = isSolved
 			? answer(puzzle.answer, 80)
@@ -274,7 +299,9 @@ export function generateRoundCard(
 	// Remove whole rows, never cut a link or the route to the complete list.
 	const directory = () =>
 		(rows.length < total ? [...rows, more] : rows).join('\n');
-	while (rows.length && title.length + directory().length > 4000) rows.pop();
+	while (rows.length && title.length + directory().length > 4000) {
+		rows.pop();
+	}
 	return card([
 		section(title, 'Open hunt', url),
 		text(directory() || 'No puzzles in this round yet.'),

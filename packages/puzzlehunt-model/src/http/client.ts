@@ -161,19 +161,26 @@ export class HttpHuntDocumentClient
 				?.load(scope)
 				.catch(reportSnapshotCacheError));
 		if (base) {
-			if (base.guildId !== scope.guildId || base.huntId !== scope.huntId)
+			if (
+				base.guildId !== scope.guildId ||
+				base.huntId !== scope.huntId
+			) {
 				throw new HuntProtocolError(
 					'Snapshot base belongs to a different hunt.'
 				);
+			}
 			const update = decodeHuntStateUpdate(
 				await this.request(`${path}?since=${base.revision}`),
 				scope
 			);
-			if (cached) return this.assemble(cached, update);
+			if (cached) {
+				return this.assemble(cached, update);
+			}
 
 			// A server restore may supersede even a higher revision on disk.
-			if (update.type === 'snapshot')
+			if (update.type === 'snapshot') {
 				return this.cache(update.snapshot, base.revision);
+			}
 			let assembled: HuntSnapshot;
 			try {
 				assembled = applyHuntStateUpdate(base, update);
@@ -283,10 +290,13 @@ export class HttpHuntDocumentClient
 		const previous = this.snapshots.get(key);
 		if (!previous || snapshot.revision >= previous.revision) {
 			this.snapshots.set(key, snapshot);
-			if (snapshot.revision !== (previous?.revision ?? restoredRevision))
+			if (
+				snapshot.revision !== (previous?.revision ?? restoredRevision)
+			) {
 				void this.options.snapshotCache
 					?.save(snapshot, restoredRevision)
 					.catch(reportSnapshotCacheError);
+			}
 		}
 		return snapshot;
 	}

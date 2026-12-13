@@ -16,13 +16,15 @@ function connectionUrl(
 		throw new Error(`${name} must be an explicit URL.`);
 	}
 	if (protocols.includes(url.protocol) && url.hostname && !url.hash) {
-		if (allowRemoteDatabase && url.search === '?sslmode=verify-full')
+		if (allowRemoteDatabase && url.search === '?sslmode=verify-full') {
 			return url;
+		}
 		if (
 			['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
 			!url.search
-		)
+		) {
 			return url;
+		}
 	}
 	throw new Error(
 		allowRemoteDatabase

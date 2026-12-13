@@ -56,15 +56,18 @@ export function SolverDivider({
 			aria-valuetext={`Input ${value}%; solutions ${100 - value}%`}
 			tabIndex={0}
 			onPointerDown={(event) => {
-				if (event.button !== 0) return;
+				if (event.button !== 0) {
+					return;
+				}
 				event.preventDefault();
 				event.currentTarget.focus();
 				event.currentTarget.setPointerCapture(event.pointerId);
 				resize(event);
 			}}
 			onPointerMove={(event) => {
-				if (event.currentTarget.hasPointerCapture(event.pointerId))
+				if (event.currentTarget.hasPointerCapture(event.pointerId)) {
 					resize(event);
+				}
 			}}
 			onPointerUp={release}
 			onPointerCancel={release}

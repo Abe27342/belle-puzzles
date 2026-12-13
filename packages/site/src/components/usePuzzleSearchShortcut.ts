@@ -6,7 +6,9 @@ export function usePuzzleSearchShortcut(
 	handle: (event: KeyboardEvent) => void
 ) {
 	useEffect(() => {
-		if (!enabled) return;
+		if (!enabled) {
+			return;
+		}
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (
 				!event.defaultPrevented &&
@@ -16,8 +18,9 @@ export function usePuzzleSearchShortcut(
 				!event.shiftKey &&
 				event.ctrlKey !== event.metaKey &&
 				event.key.toLowerCase() === 'k'
-			)
+			) {
 				handle(event);
+			}
 		};
 		document.addEventListener('keydown', onKeyDown);
 		return () => document.removeEventListener('keydown', onKeyDown);

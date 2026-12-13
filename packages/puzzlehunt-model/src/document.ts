@@ -534,7 +534,9 @@ class ChildrenIndex {
 				path.add(current);
 				current = this.parentOf(current.id);
 			}
-			for (const visited of path) complete.add(visited.id);
+			for (const visited of path) {
+				complete.add(visited.id);
+			}
 		}
 	}
 
@@ -543,7 +545,9 @@ class ChildrenIndex {
 		while (pending.length > 0) {
 			const node = pending.pop()!;
 			yield node;
-			for (const child of this.childrenOf(node.id)) pending.push(child);
+			for (const child of this.childrenOf(node.id)) {
+				pending.push(child);
+			}
 		}
 	}
 }

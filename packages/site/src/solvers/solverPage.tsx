@@ -61,10 +61,14 @@ export function SolverNavigation() {
 	const trigger = React.useRef<HTMLButtonElement>(null);
 	const searchInput = React.useRef<HTMLInputElement>(null);
 	React.useEffect(() => {
-		if (!mobile) setMobileOpen(false);
+		if (!mobile) {
+			setMobileOpen(false);
+		}
 	}, [mobile]);
 	React.useEffect(() => {
-		if (!mobile || !mobileOpen) return;
+		if (!mobile || !mobileOpen) {
+			return;
+		}
 		searchInput.current?.focus();
 		const onPointerDown = (event: PointerEvent) => {
 			if (
@@ -246,7 +250,9 @@ export function SolverRoute({
 	}, []);
 	React.useEffect(() => {
 		const warm = () => {
-			if (prepared.current) return;
+			if (prepared.current) {
+				return;
+			}
 			try {
 				prepared.current = prepareWorker();
 			} catch (error) {
@@ -447,12 +453,16 @@ export function SolverPage({
 		[stop, onTextChange]
 	);
 	React.useEffect(() => {
-		if (!hash.startsWith(gridPrefix)) return;
+		if (!hash.startsWith(gridPrefix)) {
+			return;
+		}
 		let sharedText: string;
 		try {
 			sharedText = decodeURIComponent(hash.slice(gridPrefix.length));
 		} catch (error) {
-			if (!(error instanceof URIError)) throw error;
+			if (!(error instanceof URIError)) {
+				throw error;
+			}
 			setError({
 				message:
 					'Invalid puzzle URL: the shared grid could not be decoded. Paste the puzzle text or ask for a new link.',
@@ -482,7 +492,9 @@ export function SolverPage({
 		let probing = false;
 		try {
 			client.current = createClient(puzzleType, text, (response) => {
-				if (generation.current !== id) return;
+				if (generation.current !== id) {
+					return;
+				}
 				if (response.type === 'solution') {
 					if (!receivedFirst) {
 						receivedFirst = true;
@@ -505,7 +517,9 @@ export function SolverPage({
 					stop();
 					setPhase('done');
 					if (response.status === 'unknown') {
-						if (probing) setUniqueness('unknown');
+						if (probing) {
+							setUniqueness('unknown');
+						}
 						setMessage(
 							'The solver returned unknown. This does not prove that no further solutions exist.'
 						);

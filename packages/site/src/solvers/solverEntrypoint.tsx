@@ -29,7 +29,9 @@ export function SolverEntrypoint() {
 	useDocumentTitle(
 		puzzleType ? `${puzzleTypes[puzzleType].name} solver` : 'Solvers'
 	);
-	if (!isIsolatedSolverPath(pathname)) return <FramedSolver />;
+	if (!isIsolatedSolverPath(pathname)) {
+		return <FramedSolver />;
+	}
 	if (
 		window.crossOriginIsolated &&
 		typeof SharedArrayBuffer !== 'undefined'
@@ -53,7 +55,9 @@ function FramedSolver() {
 	React.useEffect(() => {
 		const controller = new AbortController();
 		void connectSolverFrame(controller.signal).then((connected) => {
-			if (controller.signal.aborted) return;
+			if (controller.signal.aborted) {
+				return;
+			}
 			if (connected) {
 				setFrame(connected);
 			} else {
@@ -68,7 +72,9 @@ function FramedSolver() {
 			}
 		});
 		const onPageHide = (event: PageTransitionEvent) => {
-			if (!event.persisted) controller.abort();
+			if (!event.persisted) {
+				controller.abort();
+			}
 		};
 		window.addEventListener('pagehide', onPageHide);
 		return () => {

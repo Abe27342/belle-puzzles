@@ -122,8 +122,12 @@ it('omits whitespace-only vertex rows but keeps visible horizontal edges', () =>
 		edges: new Map<GridEdge, string>(),
 		faces: new Map<GridFace, string>(),
 	};
-	for (const vertex of grid.vertices()) display.vertices.set(vertex, '');
-	for (const edge of grid.edges()) display.edges.set(edge, '');
+	for (const vertex of grid.vertices()) {
+		display.vertices.set(vertex, '');
+	}
+	for (const edge of grid.edges()) {
+		display.edges.set(edge, '');
+	}
 	const top = grid.getVertex([0, 0]);
 	const middle = grid.getVertex([0, 1]);
 	display.edges.set(grid.getEdge(top, top.right), ' ');
@@ -162,10 +166,13 @@ it('enumerates a free Boolean edge as two numeric solutions', async () => {
 	const values = new Set<number>();
 	for (let i = 0; i < 2; i++) {
 		const result = await session.nextSolution();
-		if (result.status !== 'sat')
+		if (result.status !== 'sat') {
 			throw new Error('Expected an edge solution');
+		}
 		const value = result.solution.get(edge);
-		if (value === undefined) throw new Error('Expected a decoded edge');
+		if (value === undefined) {
+			throw new Error('Expected a decoded edge');
+		}
 		values.add(value);
 		expect(result.output.edges.get(edge)).toBe(value ? '-' : ' ');
 	}
@@ -191,8 +198,9 @@ it('classifies faces between nested edge loops, excluding the hole', () => {
 	]) {
 		const faces = new Map(model.classifyLoopFaces(solution));
 		expect(faces.size).toBe(9);
-		for (const face of grid.faces())
+		for (const face of grid.faces()) {
 			expect(faces.get(face)).toBe(face !== center);
+		}
 	}
 });
 

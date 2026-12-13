@@ -70,10 +70,11 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 			}
 			const sums = parts.map((part) => {
 				const sum = parseNumber(part, coord);
-				if (sum === 0)
+				if (sum === 0) {
 					throw new Error(
 						`Expected a positive Kakuro sum at ${coord}`
 					);
+				}
 				return sum;
 			});
 			const down = canGoDown ? sums[0] : undefined;
@@ -85,10 +86,13 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 				['down', down],
 				['right', across],
 			] as const) {
-				if (sum === undefined) continue;
+				if (sum === undefined) {
+					continue;
+				}
 				const faces: GridFace[] = [];
-				for (let next = face[step]; isOpen(next); next = next[step])
+				for (let next = face[step]; isOpen(next); next = next[step]) {
 					faces.push(next);
+				}
 				this.runs.push({ sum, faces });
 			}
 		}

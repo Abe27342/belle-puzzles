@@ -24,8 +24,9 @@ it('draws the complete given instead of the solved tile for that face', () => {
 
 it('draws Sudoku givens, answers and the shared edges separating its nine rooms', async () => {
 	const result = await solve(SudokuPuzzle.fromText(SudokuPuzzle.example));
-	if (result.status !== 'sat' || !result.scene)
+	if (result.status !== 'sat' || !result.scene) {
 		throw new Error('Expected Sudoku diagram');
+	}
 	const { faceWidth, faceHeight, marks } = structuredClone(result.scene);
 	expect([faceWidth, faceHeight]).toEqual([9, 9]);
 	expect(marks.filter((mark) => mark.kind === 'number')).toHaveLength(81);
@@ -54,8 +55,9 @@ it('preserves Shakashaka clue overlays and all four shaded triangle corners', as
 	const result = await solve(
 		ShakashakaPuzzle.fromText(ShakashakaPuzzle.example)
 	);
-	if (result.status !== 'sat' || !result.scene)
+	if (result.status !== 'sat' || !result.scene) {
 		throw new Error('Expected Shakashaka diagram');
+	}
 	const { marks } = result.scene;
 	expect(marks).toContainEqual({ kind: 'shade', x: 3, y: 5, layer: 'given' });
 	expect(marks).toContainEqual({

@@ -20,7 +20,9 @@ export const Login: React.FC = () => {
 		)
 			? requestedPath
 			: '/home';
-	if (signedIn) return <Navigate replace to={returnPath} />;
+	if (signedIn) {
+		return <Navigate replace to={returnPath} />;
+	}
 	return (
 		<main className="site-page">
 			<h1>Login</h1>

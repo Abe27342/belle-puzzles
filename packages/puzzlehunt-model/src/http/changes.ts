@@ -58,7 +58,9 @@ function abortable<Value>(
 				reject(error);
 			}
 		);
-		if (signal.aborted) abort();
+		if (signal.aborted) {
+			abort();
+		}
 	});
 }
 
@@ -90,7 +92,9 @@ export async function* readHuntRevisionStream(
 		while (true) {
 			const chunk = await abortable(reader.read(), signal);
 			signal.throwIfAborted();
-			if (chunk.done) break;
+			if (chunk.done) {
+				break;
+			}
 			activity();
 			let text: string;
 			try {
@@ -141,8 +145,12 @@ export async function* readHuntRevisionStream(
 						colon < 0
 							? ''
 							: line.slice(colon + 1).replace(/^ /, '');
-					if (field === 'event') event = value;
-					if (field === 'data') data += `${value}\n`;
+					if (field === 'event') {
+						event = value;
+					}
+					if (field === 'data') {
+						data += `${value}\n`;
+					}
 				}
 				line = '';
 			}
@@ -234,10 +242,11 @@ export function watchHuntChanges(
 				resetBackoff();
 				options.onRevision(revision);
 			}
-			if (!receivedBaseline)
+			if (!receivedBaseline) {
 				throw new Error(
 					'Hunt change stream closed before its baseline.'
 				);
+			}
 			return { type: 'retry', minimumDelayMs: 0 };
 		} catch (error) {
 			signal.throwIfAborted();
@@ -303,15 +312,19 @@ function runRetryLoop(
 	const reconnect = () => cycle.abort();
 	const waitForAbort = (signal: AbortSignal) =>
 		new Promise<void>((resolve) => {
-			if (signal.aborted) resolve();
-			else
+			if (signal.aborted) {
+				resolve();
+			} else {
 				signal.addEventListener('abort', () => resolve(), {
 					once: true,
 				});
+			}
 		});
 
 	signal?.addEventListener('abort', close, { once: true });
-	if (signal?.aborted) close();
+	if (signal?.aborted) {
+		close();
+	}
 	const done = (async () => {
 		try {
 			while (!closed) {
@@ -322,7 +335,9 @@ function runRetryLoop(
 						controller.signal,
 						resetBackoff
 					);
-					if (outcome.type === 'stop') break;
+					if (outcome.type === 'stop') {
+						break;
+					}
 					controller.signal.throwIfAborted();
 					if (outcome.type === 'retry') {
 						const delay = Math.max(
@@ -340,7 +355,9 @@ function runRetryLoop(
 					await waitForAbort(controller.signal);
 					retryMs = Math.min(30000, retryMs * 2);
 				} catch (error) {
-					if (!controller.signal.aborted) throw error;
+					if (!controller.signal.aborted) {
+						throw error;
+					}
 				} finally {
 					clearTimeout(retryTimer);
 					controller.abort();
@@ -387,8 +404,9 @@ export function syncPuzzlehuntModel(
 			refreshing ||
 			!authorized ||
 			model.pendingChanges[0]?.status === 'uncertain'
-		)
+		) {
 			return;
+		}
 		if (!force && target <= model.committedSnapshot.revision) {
 			if (confirmWhenCaughtUp) {
 				confirmWhenCaughtUp = false;
@@ -406,7 +424,9 @@ export function syncPuzzlehuntModel(
 			(error) => {
 				refreshing = false;
 				confirmWhenCaughtUp = false;
-				if (!closed) options.onError(error);
+				if (!closed) {
+					options.onError(error);
+				}
 			}
 		);
 	};
@@ -438,7 +458,9 @@ export function syncPuzzlehuntModel(
 		typeof document === 'undefined' ||
 		document.visibilityState !== 'hidden';
 	const recover = () => {
-		if (visible()) catchUp(true);
+		if (visible()) {
+			catchUp(true);
+		}
 	};
 	const safety = setInterval(recover, 60000);
 	if (typeof window !== 'undefined') {
@@ -447,7 +469,9 @@ export function syncPuzzlehuntModel(
 		document.addEventListener('visibilitychange', recover);
 	}
 	const close = () => {
-		if (closed) return;
+		if (closed) {
+			return;
+		}
 		closed = true;
 		clearInterval(safety);
 		unsubscribe();
@@ -460,7 +484,9 @@ export function syncPuzzlehuntModel(
 		}
 	};
 	options.signal?.addEventListener('abort', close, { once: true });
-	if (options.signal?.aborted) close();
+	if (options.signal?.aborted) {
+		close();
+	}
 	const done = stream.done.finally(close);
 	return { done, close, reconnect: stream.reconnect };
 }

@@ -10,7 +10,9 @@ import { solve } from '../runtime/index.js';
 
 it('draws numbered Hashi islands and only the occupied bridge segments', async () => {
 	const result = await solve(HashiPuzzle.fromText('2.3\n..1'));
-	if (result.status !== 'sat' || !result.scene) throw new Error('No scene');
+	if (result.status !== 'sat' || !result.scene) {
+		throw new Error('No scene');
+	}
 	const { faceWidth, faceHeight, marks } = result.scene;
 	expect([faceWidth, faceHeight]).toEqual([3, 2]);
 	const island = { kind: 'circle', fill: 'white', layer: 'given' };
@@ -30,7 +32,9 @@ it('draws numbered Hashi islands and only the occupied bridge segments', async (
 
 it('draws each Hotaru heading and distinguishes zero turns from an unknown count', async () => {
 	const result = await solve(HotaruBeamPuzzle.fromText('ES\nNW\n\n0.\n.0'));
-	if (result.status !== 'sat' || !result.scene) throw new Error('No scene');
+	if (result.status !== 'sat' || !result.scene) {
+		throw new Error('No scene');
+	}
 	const firefly = { kind: 'circle', fill: 'white', layer: 'given' };
 	expect(result.scene.marks.filter((mark) => mark.layer === 'given')).toEqual(
 		[
@@ -60,7 +64,9 @@ it.each([
 	],
 ] as const)('preserves the %s clue style', async (_, puzzle, clue) => {
 	const result = await solve(puzzle);
-	if (result.status !== 'sat' || !result.scene) throw new Error('No scene');
+	if (result.status !== 'sat' || !result.scene) {
+		throw new Error('No scene');
+	}
 	expect(result.scene.marks).toContainEqual({
 		...clue,
 		layer: 'given',

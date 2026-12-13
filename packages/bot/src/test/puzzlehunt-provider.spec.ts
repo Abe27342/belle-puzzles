@@ -249,8 +249,9 @@ describe('HTTP model ownership', () => {
 		const { provider, documents } = fixture();
 		const first = await provider.getActivePuzzlehunt('guild-0');
 		const second = await provider.getActivePuzzlehunt('guild-1');
-		for (let i = 2; i < 16; i++)
+		for (let i = 2; i < 16; i++) {
 			await provider.getActivePuzzlehunt(`guild-${i}`);
+		}
 		expect(await provider.getPuzzlehunt(first.committedSnapshot)).toBe(
 			first
 		);
@@ -294,11 +295,13 @@ describe('HTTP model ownership', () => {
 		expect(streams).toHaveLength(17);
 		expect(documents.forgetSnapshot).toHaveBeenCalledOnce();
 		expect(streams[0].close).toHaveBeenCalledOnce();
-		for (const stream of streams.slice(1))
+		for (const stream of streams.slice(1)) {
 			expect(stream.close).not.toHaveBeenCalled();
+		}
 		await provider.close();
-		for (const stream of streams)
+		for (const stream of streams) {
 			expect(stream.close).toHaveBeenCalledOnce();
+		}
 	});
 
 	it('refuses a new model while every slot has a write in flight', async () => {
@@ -324,8 +327,9 @@ describe('HTTP model ownership', () => {
 			const streams = documents.syncModel.mock.results.map(
 				({ value }) => value
 			);
-			for (const stream of streams.slice(0, 16))
+			for (const stream of streams.slice(0, 16)) {
 				expect(stream.close).not.toHaveBeenCalled();
+			}
 			expect(streams[16].close).toHaveBeenCalledOnce();
 			const first = await provider.getActivePuzzlehunt('guild-0');
 			expect(first.pendingChanges[0].status).toBe('pending');

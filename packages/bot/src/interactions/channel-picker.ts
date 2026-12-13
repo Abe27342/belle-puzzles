@@ -34,9 +34,13 @@ import { channelFormLimit, offerChannelForm } from './channel-picker-form.js';
 type Control = ButtonInteraction | StringSelectMenuInteraction;
 
 function pageOf(state: ChannelChoices | undefined, index: number) {
-	if (!state) return;
+	if (!state) {
+		return;
+	}
 	const count = Math.max(1, Math.ceil(state.choices.length / pageSize));
-	if (index < 0 || index >= count) return;
+	if (index < 0 || index >= count) {
+		return;
+	}
 	return {
 		...state,
 		index,
@@ -84,11 +88,12 @@ function controlsForPage(page: Page) {
 	}
 
 	const buttonRows: PageButton[][] = [];
-	if (page.count > 1)
+	if (page.count > 1) {
 		buttonRows.push([
 			navigation('previous', 'Previous page', page.index - 1),
 			navigation('next', 'Next page', page.index + 1),
 		]);
+	}
 	buttonRows.push([
 		toggle('round', 'View all puzzles in this round', page.roundRole),
 		toggle('hunt', 'View all puzzles in this hunt', page.huntRole),
@@ -169,19 +174,24 @@ export const chooseChannels = {
 	kind: 'button',
 	name: chooseChannelsAction,
 	async run(interaction) {
-		if (interaction.deferred || interaction.replied) return;
+		if (interaction.deferred || interaction.replied) {
+			return;
+		}
 		const prepare = async () => {
 			if (
 				!interaction.guild ||
 				!interaction.message.pinned ||
 				interaction.message.flags.has(MessageFlags.Ephemeral)
-			)
+			) {
 				return;
+			}
 			const context = await getHuntContext(
 				interaction.client as BelleBotClient,
 				interaction.guild
 			);
-			if (!context) return;
+			if (!context) {
+				return;
+			}
 			const member =
 				interaction.inCachedGuild() && interaction.member
 					? interaction.member
@@ -214,15 +224,18 @@ export const chooseChannels = {
 			await offerChannelForm(interaction, state);
 			return;
 		}
-		if (!interaction.deferred)
+		if (!interaction.deferred) {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-		if (!state)
+		}
+		if (!state) {
 			await interaction.editReply(
 				'Choose channels from the pinned directory in an active round index.'
 			);
-		else if (!state.choices.length)
+		} else if (!state.choices.length) {
 			await interaction.editReply('No channel roles are available here.');
-		else await show(interaction, pageOf(state, 0));
+		} else {
+			await show(interaction, pageOf(state, 0));
+		}
 	},
 } satisfies Registration;
 
@@ -231,9 +244,11 @@ async function privateNotice(
 	content: string
 ) {
 	const options = { content, flags: MessageFlags.Ephemeral as const };
-	if (interaction.deferred || interaction.replied)
+	if (interaction.deferred || interaction.replied) {
 		await interaction.followUp(options);
-	else await interaction.reply(options);
+	} else {
+		await interaction.reply(options);
+	}
 }
 
 /** Subactions can only update the private message produced by chooseChannels. */
@@ -251,7 +266,9 @@ async function updatePicker(
 	}
 	// deferUpdate leaves ephemeral null; deferReply sets it to a boolean.
 	// Never write roles or render a private picker into a separately deferred reply.
-	if (!interaction.deferred || interaction.ephemeral !== null) return;
+	if (!interaction.deferred || interaction.ephemeral !== null) {
+		return;
+	}
 
 	const key = interaction.message.id;
 	const session = sessions.get(key);
@@ -296,8 +313,11 @@ async function updatePicker(
 		),
 		index
 	);
-	if (updated) await show(interaction, updated);
-	else await privateNotice(interaction, stale);
+	if (updated) {
+		await show(interaction, updated);
+	} else {
+		await privateNotice(interaction, stale);
+	}
 }
 
 // Discord allows 25 options per select, so the form's two puzzle selects fit

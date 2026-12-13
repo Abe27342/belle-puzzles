@@ -122,7 +122,9 @@ g = green
 		if (key) {
 			for (const line of key) {
 				const match = /^([^\s=])\s*=\s*(\S+)$/u.exec(line);
-				if (!match) throw new Error(`Invalid palette entry: ${line}`);
+				if (!match) {
+					throw new Error(`Invalid palette entry: ${line}`);
+				}
 				const [, symbol, raw] = match;
 				if (symbol === '.' || symbol === '0' || ids.has(symbol)) {
 					throw new Error(
@@ -131,14 +133,17 @@ g = green
 				}
 				let color =
 					namedColors.get(raw.toLowerCase()) ?? raw.toLowerCase();
-				if (/^#[0-9a-f]{3}$/.test(color))
+				if (/^#[0-9a-f]{3}$/.test(color)) {
 					color = color.replace(/[0-9a-f]/g, '$&$&');
-				if (!/^#[0-9a-f]{6}$/.test(color))
+				}
+				if (!/^#[0-9a-f]{6}$/.test(color)) {
 					throw new Error(
 						`Invalid palette color for ${symbol}: ${raw}`
 					);
-				if (palette.some((entry) => entry.color === color))
+				}
+				if (palette.some((entry) => entry.color === color)) {
 					throw new Error(`Duplicate palette color: ${color}`);
+				}
 				ids.set(symbol, palette.push({ symbol, color }));
 			}
 		} else {
@@ -146,33 +151,37 @@ g = green
 		}
 
 		function parseLines(axis: string, lines: string[], colors?: string[]) {
-			if (colors && colors.length !== lines.length)
+			if (colors && colors.length !== lines.length) {
 				throw new Error(`Expected ${lines.length} ${axis} color lines`);
+			}
 			return lines.map((line, i) => {
 				const where = `${axis} ${i + 1}`;
 				const tokens = line === '0' ? [] : line.split(/\s+/);
 				const colorLine = colors?.[i];
 				const symbols =
 					colorLine === '0' ? [] : colorLine?.split(/\s+/);
-				if (symbols && tokens.length !== symbols.length)
+				if (symbols && tokens.length !== symbols.length) {
 					throw new Error(
 						`${where}: expected ${tokens.length} color symbols, got ${symbols.length}`
 					);
+				}
 				return tokens.map((token, j) => {
 					const length = Number(token);
 					if (
 						!/^\d+$/.test(token) ||
 						!Number.isSafeInteger(length) ||
 						length < 1
-					)
+					) {
 						throw new Error(
 							`${where}: invalid run length ${token}`
 						);
+					}
 					const colorId = symbols ? ids.get(symbols[j]) : 1;
-					if (colorId === undefined)
+					if (colorId === undefined) {
 						throw new Error(
 							`${where}: unknown color symbol ${symbols?.[j]}`
 						);
+					}
 					return { length, colorId };
 				});
 			});
@@ -328,7 +337,9 @@ function addGutterClues(
 	) => marks.push({ ...tile, layer: 'given', x: 2 * x + 1, y: 2 * y + 1 });
 
 	for (let y = 0; y < top; y++) {
-		for (let x = 0; x < left; x++) place(x, y, { kind: 'shade' });
+		for (let x = 0; x < left; x++) {
+			place(x, y, { kind: 'shade' });
+		}
 	}
 	rows.forEach((line, i) => {
 		line.forEach((tile, j) => place(left - line.length + j, top + i, tile));
