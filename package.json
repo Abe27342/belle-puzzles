@@ -2,7 +2,7 @@
 	"name": "root",
 	"version": "0.0.1",
 	"engines": {
-		"node": "^20.19.0 || >=22.12.0"
+		"node": "^20.19.0 || ^22.13.0 || >=24"
 	},
 	"packageManager": "pnpm@10.26.1",
 	"repository": {
@@ -20,14 +20,18 @@
 		"build:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service... build",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
+		"lint": "eslint .",
 		"init:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service run init",
 		"start:bot": "pnpm --filter @belle-puzzles/bot run start",
 		"start:puzzlehunt-service": "pnpm --filter @belle-puzzles/puzzlehunt-service run start",
 		"test": "pnpm --stream --filter @belle-puzzles/* run test"
 	},
 	"devDependencies": {
+		"eslint": "10.17.0",
 		"pnpm": ">=10.26.1",
 		"prettier": "2.8.8",
+		"typescript": "5.9.3",
+		"typescript-eslint": "8.75.0",
 		"vite": "^7.2.7",
 		"vitest": "^4.0.16"
 	}

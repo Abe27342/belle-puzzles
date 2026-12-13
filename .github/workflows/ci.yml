@@ -52,6 +52,9 @@ jobs:
                   VITE_COMBINED_HOST_ORIGIN: https://combined.invalid
               run: npm run build
 
+            - name: Check lint rules
+              run: pnpm run lint
+
             - name: Build bot container
               run: docker build --progress=plain --tag belle-bot:ci .
 
