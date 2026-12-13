@@ -5,5 +5,32 @@
 	"version": "1.0.0",
 	"incognito": "not_allowed",
 	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoIkJIrS1ZPOXIvU6A095bJrWaRFpbutQteFLfkU1CQfGhaLHnTavWy6ffwF6/R6ljG4z9E4C0eRcsAYsJqRd4+RV3uKRmuGMowYTyHd0ZjQpMOZR84UjpNAxr4Qf1UL4B0RZtwsIn6gMvSYDyOWSc1hKLD3B7bLgnqcRkHzx9LnlzQqyJ6wpUZDlQdLCUYToZgVC0duYpdlIvtWJrybX3+/AmqJbeIAe+Xuz6uvjJkUHxxhFd2mYMJDkemjllWgPOxKLzxbdlDRmDQlp+ERiZkVo23XhqxRErJX+tz0ZMwCjS9toxRKLSxdwz6PfB+IED53JsrepvnWB4Cz/23L9pwIDAQAB",
-	"background": { "service_worker": "worker.js", "type": "module" }
+	"minimum_chrome_version": "123",
+	"background": { "service_worker": "worker.js", "type": "module" },
+	"permissions": ["activeTab", "storage", "contextMenus"],
+	"optional_permissions": ["tabs"],
+	"host_permissions": ["https://belle-puzzles.com/*"],
+	"content_scripts": [
+		{
+			"matches": ["https://belle-puzzles.com/*"],
+			"include_globs": ["https://belle-puzzles.com/*"],
+			"run_at": "document_start",
+			"js": ["bridge.js"]
+		}
+	],
+	"action": {
+		"default_popup": "popup.html",
+		"default_title": "Belle Puzzles"
+	},
+	"commands": {
+		"counterpart": {
+			"description": "Switch between original and preferred solving view",
+			"suggested_key": { "default": "Alt+Shift+J" }
+		},
+		"workspace": { "description": "Go to Belle workspace" },
+		"original": { "description": "Go to original puzzle" },
+		"sheet": { "description": "Go to standalone sheet" },
+		"add-puzzle": { "description": "Add this page as a puzzle" },
+		"add-round": { "description": "Add this page as a round" }
+	}
 }

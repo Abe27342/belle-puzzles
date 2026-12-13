@@ -1,0 +1,150 @@
+import { createRoot } from 'react-dom/client';
+import { actions, type Command } from '../src/menu';
+import { usePopup } from './usePopup';
+import '../popup.css';
+
+function Popup() {
+	const {
+		view,
+		busy,
+		error,
+		shortcuts,
+		tabAccess,
+		retry,
+		run,
+		save,
+		changeAccess,
+		openShortcuts,
+	} = usePopup();
+	return (
+		<main>
+			<h1>Belle Puzzles</h1>
+			<p id="status" role="status">
+				{view && view.selected !== null && !view.enabled.length && (
+					<strong id="blocked">Commands unavailable. </strong>
+				)}
+				<span id="message">
+					{view?.status ??
+						(busy
+							? 'Checking this page…'
+							: 'Could not check this page.')}
+				</span>
+			</p>
+			{view && !view.hunts.length && (
+				<a
+					id="connect"
+					href="https://belle-puzzles.com/servers"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Choose a server on Belle to open your hunt
+				</a>
+			)}
+			<p id="error" role="alert">
+				{error}
+			</p>
+			{!view && !busy && (
+				<button type="button" onClick={retry}>
+					Check again
+				</button>
+			)}
+			<fieldset disabled={busy || !view}>
+				<legend>Commands</legend>
+				<ul id="action-list">
+					{(Object.keys(actions) as Command[]).map((command) => (
+						<li key={command}>
+							<button
+								type="button"
+								data-command={command}
+								disabled={!view?.enabled.includes(command)}
+								onClick={() => run(command)}
+							>
+								{actions[command]}
+								<kbd>
+									{
+										shortcuts.find(
+											(k) => k.name === command
+										)?.shortcut
+									}
+								</kbd>
+							</button>
+						</li>
+					))}
+				</ul>
+			</fieldset>
+			<fieldset disabled={busy || !view}>
+				<legend>Hunt settings</legend>
+				<label className="row">
+					Hunt
+					<select
+						id="hunt"
+						value={view?.selected ?? ''}
+						disabled={!view?.hunts.length}
+						onChange={(e) => save({ hunt: e.target.value })}
+					>
+						{!view?.selected && (
+							<option value="" disabled>
+								{view?.hunts.length
+									? 'Choose a hunt…'
+									: 'No hunts available'}
+							</option>
+						)}
+						{view?.hunts.map((h) => (
+							<option key={h.key} value={h.key}>
+								{h.name}
+							</option>
+						))}
+					</select>
+				</label>
+				<label className="row">
+					Preferred counterpart
+					<select
+						id="preferred"
+						value={view?.preferred ?? 'workspace'}
+						onChange={(e) =>
+							save({
+								preferred:
+									e.target.value === 'sheet'
+										? 'sheet'
+										: 'workspace',
+							})
+						}
+					>
+						<option value="workspace">Belle workspace</option>
+						<option value="sheet">Standalone sheet</option>
+					</select>
+				</label>
+				<label>
+					<input
+						type="checkbox"
+						checked={view?.otherWindows ?? false}
+						onChange={(e) =>
+							save({ otherWindows: e.target.checked })
+						}
+					/>{' '}
+					Reuse tabs in other windows
+				</label>
+			</fieldset>
+			<label>
+				<input
+					type="checkbox"
+					id="tabs"
+					aria-describedby="tabs-help"
+					disabled={busy}
+					checked={tabAccess}
+					onChange={(e) => changeAccess(e.target.checked)}
+				/>{' '}
+				Find independently opened tabs
+			</label>
+			<p id="tabs-help">
+				Optional: lets Belle read tab URLs and titles to find an
+				existing puzzle or sheet.
+			</p>
+			<button type="button" disabled={busy} onClick={openShortcuts}>
+				Manage keyboard shortcuts
+			</button>
+		</main>
+	);
+}
+
+createRoot(document.getElementById('root')!).render(<Popup />);

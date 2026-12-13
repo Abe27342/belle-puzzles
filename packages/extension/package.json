@@ -7,14 +7,23 @@
 		"./protocol": "./src/protocol.ts"
 	},
 	"scripts": {
-		"build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc && node -e \"require('node:fs').copyFileSync('manifest.json', 'dist/manifest.json')\"",
+		"build": "tsc -p popup && node assets.mjs && tsc",
+		"build:dev": "tsc -p popup && node assets.mjs --dev && tsc",
 		"test": "tsc -p tests && vitest run tests/commands.test.ts",
-		"format": "prettier --write src"
+		"test:chromium": "pnpm run build:dev && vitest run tests/chromium.test.mjs",
+		"format": "prettier --write src popup"
+	},
+	"dependencies": {
+		"react": "^18.0.0",
+		"react-dom": "^18.0.0"
 	},
 	"devDependencies": {
 		"@types/chrome": "^0.3.9",
+		"@types/react": "^18.0.0",
+		"@types/react-dom": "^18.0.0",
 		"prettier": "^2.7.1",
 		"typescript": "^5.2.2",
+		"vite": "^7.2.7",
 		"vitest": "^4.0.16"
 	}
 }
