@@ -1060,12 +1060,12 @@ describe('Backend loading and lifecycle', () => {
 		expect(service.metadata).toHaveBeenCalledTimes(1);
 	});
 
-	it('shows offline, reconnecting and failure notices until the missed edit is applied', async () => {
+	it('dismisses the offline card across hunt views, then shows new connection states until caught up', async () => {
 		const service = backend();
 		const online = vi
 			.spyOn(navigator, 'onLine', 'get')
 			.mockReturnValue(true);
-		showSite(store);
+		const { router } = showSite(store);
 		await screen.findByText('Puzzle');
 		await waitFor(() => expect(service.streams()).toHaveLength(1));
 		act(() => service.notify());
@@ -1078,6 +1078,19 @@ describe('Backend loading and lifecycle', () => {
 		expect(service.streams()[0][1].signal.aborted).toBe(true);
 		expect(screen.getByText(/^You are offline\./)).toBeVisible();
 		expect(screen.getByText('Puzzle')).toBeVisible();
+		const notifications = within(
+			screen.getByRole('complementary', { name: 'Notifications' })
+		);
+		fireEvent.click(
+			notifications.getByRole('button', { name: 'Dismiss notification' })
+		);
+		await act(async () => {
+			await router.navigate(`/hunt/${guildId}/puzzle/${puzzleId}`);
+		});
+		expect(
+			screen.getByRole('link', { name: 'Back to hunt' })
+		).toBeVisible();
+		expect(screen.queryByText(/^You are offline\./)).toBeNull();
 		service.state = {
 			...service.state,
 			revision: 1,
@@ -1099,7 +1112,7 @@ describe('Backend loading and lifecycle', () => {
 		await waitFor(() => expect(service.streams()).toHaveLength(2));
 		act(() => service.notify());
 		expect(
-			await screen.findByText(/Reconnecting to live updates/)
+			await notifications.findByText(/Reconnecting to live updates/)
 		).toBeVisible();
 		expect(screen.getByText('Puzzle')).toBeVisible();
 		read.resolve(json({}, 503));
@@ -1111,8 +1124,11 @@ describe('Backend loading and lifecycle', () => {
 		fireEvent.focus(window);
 		expect(await screen.findByText('Edited while offline')).toBeVisible();
 		await waitFor(() =>
-			expect(screen.queryByText(/may be out of date/)).toBeNull()
+			expect(notifications.queryByRole('button')).toBeNull()
 		);
+		online.mockReturnValue(false);
+		fireEvent(window, new Event('offline'));
+		expect(notifications.getByText(/^You are offline\./)).toBeVisible();
 		expect(service.streams()).toHaveLength(2);
 		expect(service.commands).toHaveLength(0);
 	});
@@ -2207,6 +2223,13 @@ describe('Live website and settlement', () => {
 			.mockReturnValue(false);
 		fireEvent(window, new Event('offline'));
 		expect(screen.getByText(/^You are offline\./)).toBeVisible();
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Dismiss notification' })
+		);
+		expect(screen.queryByText(/^You are offline\./)).toBeNull();
+		expect(
+			screen.getByRole('button', { name: 'Retry save' })
+		).toBeVisible();
 		online.mockReturnValue(true);
 		fireEvent(window, new Event('online'));
 		await waitFor(() => expect(service.streams()).toHaveLength(2));

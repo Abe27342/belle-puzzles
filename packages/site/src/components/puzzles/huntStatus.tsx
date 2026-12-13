@@ -2,26 +2,12 @@ import { useId } from 'react';
 import { ErrorMessage } from '../errorMessage';
 import { useHuntSession } from './huntSession';
 
-const notices = {
-	connecting: 'Connecting to live updates...',
-	reconnecting: 'Reconnecting to live updates...',
-	live: '',
-	unavailable: 'Live updates unavailable. This hunt may be out of date.',
-	offline:
-		'You are offline. Live updates unavailable. This hunt may be out of date.',
-};
-
 export function HuntStatus() {
-	const {
-		postgresModel: model,
-		navigationBlocked,
-		syncStatus,
-	} = useHuntSession();
+	const { postgresModel: model, navigationBlocked } = useHuntSession();
 	const uncertaintyId = useId();
 	if (!model) {
 		return null;
 	}
-	const notice = syncStatus && notices[syncStatus];
 	const uncertain = model.pendingChanges.some(
 		(change) => change.status === 'uncertain'
 	);
@@ -30,13 +16,10 @@ export function HuntStatus() {
 	return (
 		<div
 			className={
-				model.isPending || failure || notice
-					? 'hunt-save-feedback'
-					: undefined
+				model.isPending || failure ? 'hunt-save-feedback' : undefined
 			}
 		>
 			<span role="status">
-				{notice && <span>{notice} </span>}
 				{model.isPending &&
 					!uncertain &&
 					!navigationBlocked &&

@@ -1,0 +1,53 @@
+.notification-stack {
+	position: fixed;
+	right: max(var(--space-4), env(safe-area-inset-right));
+	bottom: max(var(--space-4), env(safe-area-inset-bottom));
+	left: max(var(--space-4), env(safe-area-inset-left));
+	z-index: 3;
+	display: grid;
+	justify-items: end;
+	gap: var(--space-2);
+	pointer-events: none;
+}
+
+.notification-card {
+	box-sizing: border-box;
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-3);
+	inline-size: min(100%, 22rem);
+	padding: var(--space-3);
+	border: 1px solid var(--site-divider, ButtonBorder);
+	border-inline-start: var(--space-1) solid var(--accent-fill-rest, Highlight);
+	border-radius: var(--site-control-radius);
+	background: var(--site-popup, Canvas);
+	color: var(--neutral-foreground-rest, CanvasText);
+	box-shadow: var(--site-popup-shadow);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+	pointer-events: auto;
+}
+
+.notification-card > button {
+	flex: none;
+	inline-size: 2rem;
+	block-size: 2rem;
+	border: none;
+	border-radius: var(--site-control-radius);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 1.4rem;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.notification-card > button:hover {
+	background: var(--site-popup-hover, ButtonFace);
+}
+
+.notification-card > button:focus-visible {
+	outline: 2px solid var(--site-focus-stroke, Highlight);
+	outline-offset: 2px;
+}
