@@ -27,6 +27,7 @@ import {
 	parsePuzzlehuntDescriptor,
 	type PuzzlehuntDescriptor,
 } from '@belle-puzzles/puzzlehunt-model/http';
+import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 import { Router } from '../../router';
 import { readHuntEndpoints } from '../../services/huntEndpoints';
 import { IndexedDbHuntSnapshotCache } from '../../services/huntSnapshots';
@@ -38,6 +39,7 @@ import { setSolveNotificationPreference } from '../../store/solveNotifications';
 import { dismissalRevision } from './solveDismissals';
 import type { AppStore } from '../../store/store';
 import { Puzzles } from './puzzles';
+import { AddModal } from './modals/addModal';
 import { HuntRoute } from './huntRoute';
 import { WorkspaceRoute } from './workspace';
 import { Dialog } from '../../fast/reactComponents';
@@ -1547,6 +1549,10 @@ describe('Changing parents and checking round capacity', () => {
 		});
 	}
 
+	function parentRound() {
+		return screen.getByRole('combobox', { name: 'Parent round' });
+	}
+
 	it('keeps search visible and puts secondary controls in Hunt options on narrow screens', async () => {
 		const media = window.matchMedia('(max-width: 48rem)');
 		vi.spyOn(window, 'matchMedia').mockReturnValue({
@@ -1640,9 +1646,7 @@ describe('Changing parents and checking round capacity', () => {
 				name: 'Add top-level round',
 			});
 			fireEvent.click(open);
-			expect(
-				within(screen.getByRole('dialog')).getByText('Top level')
-			).toBeVisible();
+			expect(parentRound()).toHaveDisplayValue('Top level');
 			fireEvent.keyDown(document, { key: 'Escape' });
 			expect(open).toHaveFocus();
 			expect(service.commands).toHaveLength(0);
@@ -1679,9 +1683,128 @@ describe('Changing parents and checking round capacity', () => {
 		}
 	);
 
-	it('reviews pasted rows in order and submits them as one batch', async () => {
-		const service = await start();
+	it('keeps the seed editable, requires an explicit puzzle parent, and checks it against the live hunt', async () => {
+		const service = backend();
+		service.commit({
+			commandId: id(90),
+			command: {
+				type: 'add',
+				nodes: [node(4, 'round', 'Nested', rootId)],
+			},
+		});
+		const model = new PuzzlehuntModel(
+			new HttpHuntDocumentClient({
+				baseUrl: localEnv.VITE_PUZZLEHUNT_SERVICE_BASE_URL,
+				getToken: () => 'first-token',
+			}),
+			service.state
+		);
+		const form = (parentId?: string) => (
+			<AddModal
+				puzzlehunt={model}
+				rounds={model.view.rounds}
+				destination={{ createType: 'puzzle', parentId }}
+				initialRow={{ name: 'Seed', url: 'https://hunt.test/seed' }}
+				close={vi.fn()}
+				canSubmit
+				submitEdit={(edit) => {
+					const result = edit();
+					return result && result.type === 'error'
+						? result.displayMessage
+						: undefined;
+				}}
+			/>
+		);
+		const { rerender } = render(form());
+		const select = parentRound();
+		const submit = screen.getByRole('button', { name: 'Add puzzle' });
+		expect(select).toBeRequired();
+		expect(select).toHaveDisplayValue('Select a parent round');
+		expect(
+			within(select).queryByRole('option', { name: 'Top level' })
+		).toBeNull();
+		expect(submit).toBeDisabled();
+		expect(
+			screen.getByRole('textbox', { name: 'puzzle 1 name' })
+		).toHaveValue('Seed');
+		expect(
+			screen.getByRole('textbox', { name: 'puzzle 1 URL' })
+		).toHaveValue('https://hunt.test/seed');
+		fillRow(0, 'Edited');
+		fireEvent.change(select, { target: { value: id(4) } });
+		rerender(form(rootId));
+		expect(select).toHaveDisplayValue('Root / Nested');
+		expect(service.commands).toHaveLength(0);
+
+		// The model advances before React receives the new snapshot.
+		service.commit({
+			commandId: id(91),
+			command: { type: 'delete', nodeId: id(4) },
+		});
+		await model.refresh();
+		fireEvent.click(submit);
+		expect(select).toHaveAccessibleDescription(/no longer exists/);
+		expect(service.commands).toHaveLength(0);
+		rerender(form(rootId));
+		expect(select).toHaveDisplayValue('Unavailable round');
+		expect(submit).toBeDisabled();
+
+		fireEvent.change(select, { target: { value: rootId } });
+		fireEvent.click(submit);
+		await model.flush();
+		expect(service.commands.map(({ command }) => command)).toMatchObject([
+			{
+				type: 'add',
+				nodes: [
+					{
+						type: 'puzzle',
+						parentId: rootId,
+						name: 'Edited',
+						url: 'https://hunt.test/new',
+					},
+				],
+			},
+		]);
+	});
+
+	it('never falls back to top level when a selected round is deleted', async () => {
+		const service = await start(node(4, 'round', 'Nested', rootId));
+		manage('Root', 'round', 'Add a round');
+		const select = parentRound();
+		expect(select).toHaveValue(rootId);
+		fireEvent.change(select, { target: { value: id(4) } });
+		fillRow(0, 'New round');
+		service.commit({
+			commandId: id(91),
+			command: { type: 'delete', nodeId: id(4) },
+		});
+		await act(async () => service.notify());
+		await waitFor(() =>
+			expect(select).toHaveDisplayValue('Unavailable round')
+		);
+		expect(select).toHaveAttribute('aria-invalid', 'true');
+		const submit = screen.getByRole('button', { name: 'Add round' });
+		expect(submit).toBeDisabled();
+		expect(service.commands).toHaveLength(0);
+
+		fireEvent.change(select, { target: { value: '' } });
+		expect(select).toHaveDisplayValue('Top level');
+		fireEvent.click(submit);
+		await waitFor(() => expect(service.commands).toHaveLength(1));
+		const { command } = service.commands[0];
+		expect(command).toMatchObject({
+			type: 'add',
+			nodes: [{ type: 'round', name: 'New round' }],
+		});
+		if (command.type === 'add') {
+			expect(command.nodes[0].parentId).toBeUndefined();
+		}
+	});
+
+	it('reviews pasted rows in order and submits them to the selected parent as one batch', async () => {
+		const service = await start(node(4, 'round', 'Nested', rootId));
 		manage('Root', 'round', 'Add a puzzle');
+		expect(parentRound()).toHaveValue(rootId);
 		fillRow(0, 'Manual');
 		fireEvent.click(
 			screen.getByRole('button', { name: 'Add another row' })
@@ -1704,14 +1827,15 @@ describe('Changing parents and checking round capacity', () => {
 			within(screen.getByRole('dialog')).getByRole('alert')
 		).toHaveTextContent('empty row');
 		expect(name).toHaveValue('Alpha');
+		fireEvent.change(parentRound(), { target: { value: id(4) } });
 		fireEvent.click(screen.getByRole('button', { name: 'Add 3 puzzles' }));
 		await waitFor(() => expect(service.commands).toHaveLength(1));
 		expect(service.commands[0].command).toMatchObject({
 			type: 'add',
 			nodes: [
-				{ name: 'Manual', parentId: rootId },
-				{ name: 'Alpha', url: 'https://hunt.test/a', parentId: rootId },
-				{ name: 'Beta', url: 'https://hunt.test/b', parentId: rootId },
+				{ name: 'Manual', parentId: id(4) },
+				{ name: 'Alpha', url: 'https://hunt.test/a', parentId: id(4) },
+				{ name: 'Beta', url: 'https://hunt.test/b', parentId: id(4) },
 			],
 		});
 	});
@@ -1723,6 +1847,7 @@ describe('Changing parents and checking round capacity', () => {
 			node(5, 'puzzle', 'Nested puzzle', id(4))
 		);
 		manage('Puzzle', 'puzzle', 'Add a sibling puzzle');
+		expect(parentRound()).toHaveValue(rootId);
 		fireEvent.click(
 			screen.getByRole('button', { name: 'Add another row' })
 		);

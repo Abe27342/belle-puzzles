@@ -32,6 +32,11 @@
 	margin: 0;
 }
 
+.batch-add-parent {
+	display: grid;
+	gap: var(--space-1);
+}
+
 .batch-add-list {
 	overflow-y: auto;
 	border-block: 1px solid var(--site-divider);
