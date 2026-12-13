@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useState, type RefObject } from 'react';
 import { useMatch } from 'react-router-dom';
 import type {
 	PuzzlehuntModel,
@@ -54,16 +54,24 @@ function dismissalRevision(raw: string | null) {
 	return 0;
 }
 
-export function useSolveNotifications(
-	model: PuzzlehuntModel | undefined,
-	userId: string | undefined,
-	firstCaughtUpRevision: RefObject<number>
-) {
+function usePuzzleNotificationFilter() {
 	const preference = useSolveNotificationPreference();
 	const workspace = useMatch('/hunt/:guildId/puzzle/:puzzleId');
 	const all = preference === 'all';
 	const activePuzzleId =
 		preference === 'active' ? workspace?.params.puzzleId : undefined;
+	return useCallback(
+		(puzzleId: string) => all || puzzleId === activePuzzleId,
+		[all, activePuzzleId]
+	);
+}
+
+export function useSolveNotifications(
+	model: PuzzlehuntModel | undefined,
+	userId: string | undefined,
+	firstCaughtUpRevision: RefObject<number>
+) {
+	const shouldShowNotificationForPuzzle = usePuzzleNotificationFilter();
 	const [notices, setNotices] = useState<SolveNotice[]>([]);
 
 	useLayoutEffect(() => {
@@ -74,8 +82,8 @@ export function useSolveNotifications(
 		let previousRevision = revision;
 		const prefix = `belle.solveDismissed:${userId}:${guildId}:${huntId}:`;
 		setNotices((current) =>
-			current.filter(
-				(notice) => all || notice.puzzleId === activePuzzleId
+			current.filter((notice) =>
+				shouldShowNotificationForPuzzle(notice.puzzleId)
 			)
 		);
 
@@ -83,14 +91,17 @@ export function useSolveNotifications(
 			const caughtUpRevision = firstCaughtUpRevision.current;
 			const before = Math.max(previousRevision, caughtUpRevision ?? 0);
 			previousRevision = model.committedSnapshot.revision;
-			if (caughtUpRevision === null || (!all && !activePuzzleId)) {
+			if (caughtUpRevision === null) {
 				return;
 			}
 			const added: SolveNotice[] = [];
 			const changedIds = new Set<string>();
 			for (const change of changes) {
 				const update = puzzleAnswerChange(change);
-				if (!update || (!all && update.puzzle.id !== activePuzzleId)) {
+				if (
+					!update ||
+					!shouldShowNotificationForPuzzle(update.puzzle.id)
+				) {
 					continue;
 				}
 				const { puzzle, answer } = update;
@@ -135,7 +146,7 @@ export function useSolveNotifications(
 			unsubscribe();
 			window.removeEventListener('storage', onStorage);
 		};
-	}, [model, userId, all, activePuzzleId, firstCaughtUpRevision]);
+	}, [model, userId, shouldShowNotificationForPuzzle, firstCaughtUpRevision]);
 
 	function dismiss(notice: SolveNotice) {
 		setNotices((current) => current.filter((n) => n !== notice));
