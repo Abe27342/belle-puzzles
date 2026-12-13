@@ -3,7 +3,7 @@ import {
 	huntOverviewUrl,
 	type HuntIdentity,
 } from './huntIdentity.js';
-import type { MenuPreferencesRequest } from './menu.js';
+import type { MenuPreferencesRequest, PopupView } from './menu.js';
 import { isCompanionDirectory, type CompanionDirectory } from './protocol.js';
 
 /**
@@ -27,15 +27,18 @@ export interface ConnectedHuntTab {
 export interface NavigationPreferences {
 	hunt?: HuntIdentity;
 	preferred: 'workspace' | 'sheet';
+	sheetSide: PopupView['sheetSide'];
 	otherWindows: boolean;
 }
 /** Apply defaults for settings the user has not saved yet. */
 export async function loadNavigationPreferences(): Promise<NavigationPreferences> {
 	return {
 		preferred: 'workspace',
+		sheetSide: 'right',
 		otherWindows: false,
 		...(await chrome.storage.local.get<Partial<NavigationPreferences>>([
 			'preferred',
+			'sheetSide',
 			'otherWindows',
 			'hunt',
 		])),
@@ -64,6 +67,9 @@ export async function saveNavigationPreferences(
 	}
 	if (typeof request.otherWindows === 'boolean') {
 		await chrome.storage.local.set({ otherWindows: request.otherWindows });
+	}
+	if (request.sheetSide === 'left' || request.sheetSide === 'right') {
+		await chrome.storage.local.set({ sheetSide: request.sheetSide });
 	}
 }
 /** Exclude incognito tabs and tab records without an addressable ID. */

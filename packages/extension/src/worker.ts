@@ -15,7 +15,9 @@ import {
 	saveNavigationPreferences,
 	type CompanionTab,
 } from './hunts.js';
+import { supportsSplitView } from './split.js';
 
+// Keep two rapid shortcuts, and a new tab's ready event, in gesture order.
 let tail = Promise.resolve();
 /** Serialize gestures and ready signals in arrival order, even after an earlier command fails. */
 function enqueueCommand<T>(action: () => Promise<T>) {
@@ -57,9 +59,17 @@ chrome.runtime.onInstalled.addListener(() => {
 	void chrome.contextMenus
 		.removeAll()
 		.then(() => {
+			// Chrome shows at most six top-level toolbar context-menu entries.
+			const parentId = chrome.contextMenus.create({
+				id: 'puzzle-commands',
+				title: 'Belle Puzzles commands',
+				contexts: ['page', 'action'],
+			});
 			for (const [id, title] of Object.entries(commandLabels)) {
 				chrome.contextMenus.create({
 					id,
+					parentId,
+					enabled: id !== 'split' || supportsSplitView(),
 					title,
 					contexts: ['page', 'action'],
 					documentUrlPatterns: ['https://*/*', 'http://*/*'],
@@ -106,10 +116,7 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
 			if (request.type === 'inspect') {
 				return { ok: true, view: await getPopupView(tab) };
 			}
-			if (
-				request.type !== 'run' ||
-				!isExtensionCommand(request.command)
-			) {
+			if (request.type !== 'run' || !isExtensionCommand(request.command)) {
 				throw new Error('Unknown command.');
 			}
 			await executeCommand(request.command, tab);
@@ -117,8 +124,6 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
 		}
 		return { ok: true };
 	};
-	enqueueCommand(run).then(reply, (e) =>
-		reply({ ok: false, error: message(e) })
-	);
+	enqueueCommand(run).then(reply, (e) => reply({ ok: false, error: message(e) }));
 	return true;
 });

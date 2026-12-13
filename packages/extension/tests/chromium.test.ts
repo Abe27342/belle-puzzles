@@ -70,6 +70,8 @@ const fixtures = new Map([
 	],
 	[source, '<!doctype html><title>Clues &lt;and&gt; answers</title>'],
 ]);
+const workspace = `${hunt}/puzzle/p`;
+fixtures.set(workspace, fixtures.get(hunt));
 
 async function until<T>(
 	description: string,
@@ -415,5 +417,104 @@ test(
 			);
 			await closePopup(changed);
 		}
+		await t.test(
+			'native split respects sheet side and reuses the same two tabs',
+			async (t) => {
+				const partner = await openFixture(workspace);
+				for (const target of [belle, partner]) {
+					await evaluate(
+						target.remote,
+						`Object.assign(directory,${JSON.stringify(
+							directory
+						)}); Object.assign(directory.puzzles[0],{url:${JSON.stringify(
+							source
+						)},sheetId:'sheet_1'});`
+					);
+				}
+				const worker = await attach(
+					(
+						await targets()
+					).find(
+						(info) =>
+							info.type === 'service_worker' &&
+							info.url === `chrome-extension://${id}/worker.js`
+					).targetId
+				);
+				const splitButton = `document.querySelector('[data-command="split"]')`;
+				async function layout() {
+					return evaluate(
+						worker,
+						`(async () => {
+					const tabs = await chrome.tabs.query({});
+					const page = tabs.find(t => t.url === ${JSON.stringify(source)});
+					const sheet = tabs.find(t => t.url === ${JSON.stringify(workspace)});
+					return page?.splitViewId >= 0 && sheet?.splitViewId === page.splitViewId ?
+						{left:page.index < sheet.index ? 'puzzle':'sheet', page:page.id, sheet:sheet.id} : null;
+				})()`
+					);
+				}
+				const menu = await openPopup();
+				await until('recognized puzzle', () =>
+					evaluate(
+						menu,
+						`document.querySelector('[data-command="workspace"]:enabled') !== null`
+					)
+				);
+				if (
+					!(await evaluate(
+						menu,
+						`typeof chrome.tabs.createSplit === 'function' && typeof chrome.tabs.unsplit === 'function'`
+					))
+				) {
+					assert.equal(
+						await evaluate(menu, `${splitButton}.disabled`),
+						true
+					);
+					await closePopup(menu);
+					t.skip('This browser does not expose native split view.');
+					return;
+				}
+				assert.equal(
+					await evaluate(
+						menu,
+						`document.querySelector('#sheet-side').value`
+					),
+					'right'
+				);
+				await evaluate(
+					menu,
+					`setTimeout(() => ${splitButton}.click(), 0)`
+				);
+				const first = await until('puzzle on the left', layout);
+				assert.equal(first.left, 'puzzle');
+				await until(
+					'split popup closing',
+					async () => !(await popupTarget())
+				);
+				const reversed = await openPopup();
+				await until('split command ready', () =>
+					evaluate(reversed, `${splitButton}?.matches(':enabled')`)
+				);
+				await evaluate(
+					reversed,
+					`const side=document.querySelector('#sheet-side');side.value='left';side.dispatchEvent(new Event('change',{bubbles:true}))`
+				);
+				await until('new side saved', () =>
+					evaluate(
+						reversed,
+						`${splitButton}.matches(':enabled') && side.value === 'left'`
+					)
+				);
+				await evaluate(
+					reversed,
+					`setTimeout(() => ${splitButton}.click(), 0)`
+				);
+				await until(
+					'sheet on the left',
+					async () => (await layout())?.left === 'sheet'
+				);
+				assert.deepEqual(await layout(), { ...first, left: 'sheet' });
+			}
+		);
 	}
 );

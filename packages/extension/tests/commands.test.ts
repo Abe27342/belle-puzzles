@@ -61,7 +61,7 @@ const runtime = {
 };
 // Hunt discovery reads the manifest when its module is loaded.
 vi.stubGlobal('chrome', { runtime });
-const { executeCommand, handleHuntTabReady, getPopupView } = await import(
+const { executeCommand, handleHuntTabReady, getPopupView, saveNavigationPreferences } = await import(
 	'../src/controller'
 );
 function tab(
@@ -200,16 +200,10 @@ test('repeated navigation reuses a workspace while it loads', async () => {
 });
 test('exact original including fragment, known round and ambiguity', () => {
 	expect(
-		describePageCommands(original + 'x', hunt, directory, 'workspace')
-			.enabled
+		describePageCommands(original + 'x', hunt, directory, 'workspace').enabled
 	).toEqual(['add-puzzle', 'add-round']);
 	expect(
-		describePageCommands(
-			directory.rounds[0].url,
-			hunt,
-			directory,
-			'workspace'
-		).enabled
+		describePageCommands(directory.rounds[0].url, hunt, directory, 'workspace').enabled
 	).toEqual([]);
 	const ambiguous = {
 		...directory,
@@ -229,9 +223,9 @@ test('no original command or counterpart for a puzzle with an unsafe URL', () =>
 			{ ...directory.puzzles[0], url: 'https://user:pass@bad.example' },
 		],
 	};
-	expect(
-		describePageCommands(workspace, hunt, unsafe, 'sheet').enabled
-	).toEqual(['sheet']);
+	expect(describePageCommands(workspace, hunt, unsafe, 'sheet').enabled).toEqual([
+		'sheet',
+	]);
 });
 test('draft handoff uses existing hunt tab across windows and reports a busy editor', async () => {
 	tabs[0].url = 'https://hunt.example/new';
@@ -277,17 +271,13 @@ test('cold handoff rejects a different signed-in user and expires without delive
 	tabs[0].url = 'https://hunt.example/new';
 	await executeCommand('add-puzzle', tabs[0]);
 	creations[0].directory = { ...directory, owner: 'someone else' };
-	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(
-		/account changed/
-	);
+	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(/account changed/);
 	expect(deliveries).toEqual([]);
 	delete creations[0].directory;
 	await executeCommand('add-puzzle', tabs[0]);
 	creations[0].directory = directory;
 	Object.values(session)[0].expires = 0;
-	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(
-		/expired/
-	);
+	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(/expired/);
 	expect(deliveries).toEqual([]);
 });
 test('hunt rotation is not silently selected', async () => {
@@ -296,4 +286,111 @@ test('hunt rotation is not silently selected', async () => {
 		/active hunt or signed-in account has changed/
 	);
 	expect((await getPopupView(tabs[0])).hunts.length).toBe(2);
+});
+
+function nativeSplit() {
+	const calls = [];
+	tabs.forEach((tab, index) =>
+		Object.assign(tab, {
+			index,
+			splitViewId: -1,
+			pinned: false,
+			groupId: -1,
+		})
+	);
+	chrome.tabs.move = async (id, { index }) => {
+		calls.push(['move', id, index]);
+	};
+	chrome.tabs.createSplit = async (pair) => {
+		calls.push(['split', ...pair]);
+		return 0;
+	};
+	chrome.tabs.unsplit = async (id) => {
+		calls.push(['unsplit', id]);
+	};
+	return calls;
+}
+
+void test('splits the original and its preferred workspace, with the puzzle on the left by default', async () => {
+	const calls = nativeSplit();
+	assert.equal((await getPopupView(tabs[0])).sheetSide, 'right');
+	assert.ok((await getPopupView(tabs[0])).enabled.includes('split'));
+	await executeCommand('split', tabs[0]);
+	assert.deepEqual(calls, [['split', 1, 2]]);
+	assert.deepEqual(creations, []);
+});
+void test('the left-hand preference persists and reuses a nonadjacent sheet without reloading it', async () => {
+	const calls = nativeSplit();
+	tabs[2].windowId = 1;
+	await saveNavigationPreferences({ sheetSide: 'left', preferred: 'sheet' });
+	assert.equal((await getPopupView(tabs[0])).sheetSide, 'left');
+	await executeCommand('split', tabs[0]);
+	assert.deepEqual(calls, [
+		['move', 3, 0],
+		['split', 3, 1],
+	]);
+	assert.equal(tabs[2].url, sheet);
+});
+void test('from the sheet, creates the original on its left without moving a tab across windows', async () => {
+	nativeSplit();
+	local.otherWindows = true;
+	let params;
+	chrome.tabs.create = async (p) => {
+		params = p;
+		return tab(200, 2, p.url);
+	};
+	await executeCommand('split', tabs[2]);
+	assert.deepEqual(params, {
+		url: original,
+		windowId: 2,
+		index: tabs[2].index,
+		active: false,
+		splitWithTabId: 3,
+	});
+});
+void test('keeps an existing split or reverses just that pair after changing sides', async () => {
+	const calls = nativeSplit();
+	tabs[0].splitViewId = tabs[1].splitViewId = 0;
+	await executeCommand('split', tabs[1]);
+	assert.deepEqual(calls, []);
+	await saveNavigationPreferences({ sheetSide: 'left' });
+	await executeCommand('split', tabs[1]);
+	assert.deepEqual(calls, [
+		['unsplit', 0],
+		['move', 1, 1],
+		['split', 2, 1],
+	]);
+});
+void test('does not disturb a different split or change group or pin state', async () => {
+	const calls = nativeSplit();
+	for (const change of [
+		{ splitViewId: 12 },
+		{ groupId: 2 },
+		{ pinned: true },
+	]) {
+		Object.assign(
+			tabs[1],
+			{ splitViewId: -1, groupId: -1, pinned: false },
+			change
+		);
+		await assert.rejects(executeCommand('split', tabs[0]), /group and pin state/);
+	}
+	assert.deepEqual(calls, []);
+	assert.deepEqual(creations, []);
+});
+void test('requires both URLs and browser support; unsupported cold commands never open a hunt', async () => {
+	assert.ok(!(await getPopupView(tabs[0])).enabled.includes('split'));
+	tabs.splice(1);
+	await assert.rejects(executeCommand('split', tabs[0]), /Chrome 155/);
+	assert.deepEqual(creations, []);
+	nativeSplit();
+	tabs.push(
+		tab(2, 1, workspace, {
+			directory: {
+				...directory,
+				puzzles: [{ ...directory.puzzles[0], sheetId: undefined }],
+			},
+		})
+	);
+	assert.ok(!(await getPopupView(tabs[0])).enabled.includes('split'));
 });

@@ -1,8 +1,4 @@
-import {
-	commandLabels,
-	type ExtensionCommand,
-	type PopupView,
-} from './menu.js';
+import { commandLabels, type ExtensionCommand, type PopupView } from './menu.js';
 import {
 	huntIdentityKey,
 	huntOverviewUrl,
@@ -14,7 +10,10 @@ import {
 	getAssociatedUrl,
 	normalizeHttpsUrl,
 	matchesAssociatedUrl,
+	type AssociationType,
 } from './puzzleAssociations.js';
+import type { CompanionDirectory } from './protocol.js';
+import { createPuzzleSplit, canPairTabsInSplit, supportsSplitView } from './split.js';
 import {
 	parseBelleHuntUrl,
 	selectHunt,
@@ -31,17 +30,8 @@ import {
 	type NavigationPreferences,
 } from './hunts.js';
 
-type CommandSourceTab = {
-	id: number;
-	windowId: number;
-	url: string;
-	title: string;
-};
-type HuntCommandRequest = {
-	source: CommandSourceTab;
-	command: ExtensionCommand;
-	hunt: HuntIdentity;
-};
+type CommandSourceTab = { id: number; windowId: number; url: string; title: string };
+type HuntCommandRequest = { source: CommandSourceTab; command: ExtensionCommand; hunt: HuntIdentity };
 type PendingHuntCommand = HuntCommandRequest & { expires: number };
 const pendingCommandKey = (id: number) => `pending:${id}`;
 const noHuntMessage =
@@ -81,17 +71,11 @@ async function loadNavigationContext(tab: CompanionTab) {
 
 /** Describe the current tab without opening a hunt; a cold selection is checked when a command runs. */
 export async function getPopupView(tab: CompanionTab): Promise<PopupView> {
-	const { selected, prefs, choices, directory, open } =
-		await loadNavigationContext(tab);
+	const { selected, prefs, choices, directory, open } = await loadNavigationContext(tab);
 	const page = !selected
 		? { status: noHuntMessage, enabled: [] }
 		: directory
-		? describePageCommands(
-				tab.url ?? '',
-				selected,
-				directory,
-				prefs.preferred
-		  )
+		? describePageCommands(tab.url ?? '', selected, directory, prefs.preferred)
 		: open.some(
 				(h) =>
 					h.hunt.guildId === selected.guildId &&
@@ -106,10 +90,11 @@ export async function getPopupView(tab: CompanionTab): Promise<PopupView> {
 		  };
 	return {
 		status: page.status,
-		enabled: page.enabled,
+		enabled: page.enabled.filter((c) => c !== 'split' || supportsSplitView()),
 		hunts: [...choices].map(([key, h]) => ({ key, name: h.name })),
 		selected: selected ? huntIdentityKey(selected) : null,
 		preferred: prefs.preferred,
+		sheetSide: prefs.sheetSide,
 		otherWindows: prefs.otherWindows,
 	};
 }
@@ -120,16 +105,9 @@ async function runCommandWithDirectory(
 	context: ConnectedHuntTab,
 	prefs: NavigationPreferences
 ) {
-	const page = describePageCommands(
-		source.url,
-		hunt,
-		context.directory,
-		prefs.preferred
-	);
+	const page = describePageCommands(source.url, hunt, context.directory, prefs.preferred);
 	if (!page.enabled.includes(command)) {
-		throw new Error(
-			`${commandLabels[command]} is unavailable. ${page.status}`
-		);
+		throw new Error(`${commandLabels[command]} is unavailable. ${page.status}`);
 	}
 	if (command === 'add-puzzle' || command === 'add-round') {
 		const reply = await chrome.tabs.sendMessage(
@@ -154,21 +132,81 @@ async function runCommandWithDirectory(
 		return;
 	}
 	const associationType =
-		command === 'counterpart' ? page.counterpart : command;
+		command === 'counterpart' || command === 'split'
+			? page.counterpart
+			: command;
 	if (!associationType || !page.match) {
 		throw new Error(page.status);
 	}
 	const puzzle = page.match.puzzle;
-	const associatedUrl = getAssociatedUrl(associationType, hunt, puzzle);
-	if (!associatedUrl) {
+	const url = getAssociatedUrl(associationType, hunt, puzzle);
+	if (!url) {
 		throw new Error('This puzzle has no such destination.');
 	}
+	const candidates = findMatchingTabs(
+		source.windowId,
+		command !== 'split' && prefs.otherWindows,
+		associationType,
+		hunt,
+		puzzle
+	);
+	if (command === 'split') {
+		const readExpectedSplitTab = async (id: number, expected: AssociationType) => {
+			const tab = await chrome.tabs.get(id);
+			if (
+				!isUsableTab(tab) ||
+				tab.windowId !== source.windowId ||
+				!matchesAssociatedUrl(
+					tab.pendingUrl ?? tab.url ?? '',
+					expected,
+					hunt,
+					puzzle
+				)
+			) {
+				throw new Error(
+					'A tab moved or navigated. Invoke Split again on the intended page.'
+				);
+			}
+			return tab;
+		};
+		let anchor = await readExpectedSplitTab(source.id, page.match.associationType);
+		let peer: CompanionTab | undefined;
+		for await (const candidate of candidates) {
+			if (candidate.id === anchor.id) {
+				continue;
+			}
+			peer = candidate;
+			if (canPairTabsInSplit(anchor, candidate)) {
+				break;
+			}
+		}
+		[anchor, peer] = await Promise.all([
+			readExpectedSplitTab(source.id, page.match.associationType),
+			peer && readExpectedSplitTab(peer.id, associationType),
+		]);
+		const sourceOnLeft =
+			(page.match.associationType === 'original') === (prefs.sheetSide === 'right');
+		await createPuzzleSplit(anchor, peer, url, sourceOnLeft);
+		return;
+	}
+	for await (const tab of candidates) {
+		await focusTab(tab);
+		return;
+	}
+	await chrome.tabs.create({ windowId: source.windowId, url, active: true });
+}
+
+async function* findMatchingTabs(
+	windowId: number,
+	otherWindows: boolean,
+	associationType: AssociationType,
+	hunt: HuntIdentity,
+	puzzle: CompanionDirectory['puzzles'][number]
+) {
 	const visible = (
-		await chrome.tabs.query(
-			prefs.otherWindows ? {} : { windowId: source.windowId }
-		)
+		await chrome.tabs.query(otherWindows ? {} : { windowId })
 	).filter(isUsableTab);
-	for (const candidate of prioritizeTabs(visible, source.windowId)) {
+	for (const candidate of prioritizeTabs(visible, windowId)) {
 		if (
 			!matchesAssociatedUrl(
 				candidate.pendingUrl ?? candidate.url ?? '',
@@ -193,13 +231,8 @@ async function runCommandWithDirectory(
 		}
 		if (
 			!isUsableTab(tab) ||
-			(!prefs.otherWindows && tab.windowId !== source.windowId) ||
-			!matchesAssociatedUrl(
-				tab.pendingUrl ?? tab.url ?? '',
-				associationType,
-				hunt,
-				puzzle
-			)
+			(!otherWindows && tab.windowId !== windowId) ||
+			!matchesAssociatedUrl(tab.pendingUrl ?? tab.url ?? '', associationType, hunt, puzzle)
 		) {
 			continue;
 		}
@@ -216,29 +249,19 @@ async function runCommandWithDirectory(
 				continue;
 			}
 		}
-		await focusTab(tab);
-		return;
+		yield tab;
 	}
-	await chrome.tabs.create({
-		windowId: source.windowId,
-		url: associatedUrl,
-		active: true,
-	});
 }
 
 /** Run a command from a browser gesture. If the hunt is not ready, queue it for the receiver tab for one minute. */
-export async function executeCommand(
-	command: ExtensionCommand,
-	tab: CompanionTab
-) {
+export async function executeCommand(command: ExtensionCommand, tab: CompanionTab) {
+	if (command === 'split' && !supportsSplitView()) {
+		throw new Error(
+			'Native split view requires Chrome 155 or a compatible browser.'
+		);
+	}
 	const source = captureCommandSource(tab);
-	const {
-		prefs,
-		selected: hunt,
-		candidates,
-		tabs,
-		open,
-	} = await loadNavigationContext(tab);
+	const { prefs, selected: hunt, candidates, tabs, open } = await loadNavigationContext(tab);
 	if (!hunt) {
 		throw new Error(noHuntMessage);
 	}
@@ -289,9 +312,7 @@ export async function executeCommand(
 	}
 	const key = pendingCommandKey(receiver.id);
 	const previous = (
-		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(
-			key
-		)
+		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(key)
 	)[key];
 	if (previous && previous.expires > Date.now()) {
 		throw new Error(
@@ -309,13 +330,13 @@ export async function executeCommand(
 	await focusTab(receiver);
 }
 
+// Only an isolated script in the target top-level Belle tab can resume a
+// request. Consume before delivery; a remount must never open the form twice.
 /** Handle the Belle bridge's ready signal. Consume a pending command once and verify the hunt before delivery. */
 export async function handleHuntTabReady(id: number) {
 	const key = pendingCommandKey(id);
 	const pending = (
-		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(
-			key
-		)
+		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(key)
 	)[key];
 	const prefs = await loadNavigationPreferences();
 	if (!pending && prefs.hunt) {

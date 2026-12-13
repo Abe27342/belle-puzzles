@@ -131,6 +131,12 @@ export function describePageCommands(
 		if (enabled.includes(counterpart)) {
 			enabled.push('counterpart');
 		}
+		if (
+			getAssociatedUrl('sheet', hunt, match.puzzle) &&
+			getAssociatedUrl('original', hunt, match.puzzle)
+		) {
+			enabled.push('split');
+		}
 		return {
 			status: `${match.puzzle.name} (${match.associationType})`,
 			enabled,
