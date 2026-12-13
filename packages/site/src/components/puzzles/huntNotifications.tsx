@@ -38,25 +38,16 @@ export function HuntNotifications({ status }: { status: HuntSyncStatus }) {
 					{notice.detail}
 				</NotificationCard>
 			)}
-			{solves.notices.map((solve) => {
-				const node =
-					postgresModel?.committedSnapshot.document.nodes[
-						solve.puzzleId
-					];
-				return (
-					node?.type === 'puzzle' &&
-					node.answer && (
-						<NotificationCard
-							key={`${solve.puzzleId}:${solve.through}`}
-							title={`Solved: ${node.name}`}
-							autoDismissMs={5_000}
-							onDismiss={() => solves.dismiss(solve)}
-						>
-							{node.answer}
-						</NotificationCard>
-					)
-				);
-			})}
+			{solves.notices.map((solve) => (
+				<NotificationCard
+					key={`${solve.puzzleId}:${solve.before}`}
+					title={`Solved: ${solve.name}`}
+					autoDismissMs={5_000}
+					onDismiss={() => solves.dismiss(solve)}
+				>
+					{solve.answer}
+				</NotificationCard>
+			))}
 		</NotificationStack>
 	);
 }

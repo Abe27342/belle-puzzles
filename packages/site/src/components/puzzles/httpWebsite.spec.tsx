@@ -1400,7 +1400,7 @@ describe('Solve notifications', () => {
 		).toBeVisible();
 	});
 
-	it('does not notify for an optimistic solve that the server rejects', async () => {
+	it('shows a local solve immediately and removes the card if the server rejects it', async () => {
 		setSolveNotificationPreference('all');
 		const service = backend();
 		const response = deferred<Response>();
@@ -1411,7 +1411,7 @@ describe('Solve notifications', () => {
 		edit('Solve', 'Answer', 'MAYBE');
 		fireEvent.click(screen.getByRole('button', { name: 'Solve puzzle' }));
 		await screen.findByText('Answer: MAYBE');
-		expect(screen.queryByRole('group', card)).toBeNull();
+		expect(screen.getByRole('group', card)).toHaveTextContent('MAYBE');
 		await act(async () =>
 			response.resolve(
 				json({ error: { code: 'conflict', message: 'Rejected' } }, 409)

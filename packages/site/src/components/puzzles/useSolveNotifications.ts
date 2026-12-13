@@ -9,11 +9,11 @@ import {
 
 interface SolveNotice {
 	puzzleId: string;
+	name: string;
+	answer: string;
 	storageKey: string;
-	// Tabs can first see the same solve at different revisions. The solve is
-	// somewhere in (before, through], not necessarily at `through` itself.
+	// A dismissal newer than the last observed unsolved revision covers this solve.
 	before: number;
-	through: number;
 }
 
 function dismissalRevision(raw: string | null) {
@@ -41,8 +41,8 @@ export function useSolveNotifications(
 		if (!model || !userId) {
 			return;
 		}
-		let previous = model.committedSnapshot;
-		const { guildId, huntId } = previous;
+		const { guildId, huntId, revision } = model.committedSnapshot;
+		let previousRevision = revision;
 		const prefix = `belle.solveDismissed:${userId}:${guildId}:${huntId}:`;
 		setNotices((current) =>
 			current.filter(
@@ -50,59 +50,56 @@ export function useSolveNotifications(
 			)
 		);
 
-		const unsubscribe = model.subscribe(() => {
-			const before = previous;
-			const after = model.committedSnapshot;
-			if (before.revision === after.revision) {
+		const unsubscribe = model.subscribeChanges(({ changes }) => {
+			const firstLive = firstLiveRevision.current;
+			const before = Math.max(previousRevision, firstLive ?? 0);
+			previousRevision = model.committedSnapshot.revision;
+			if (firstLive === null || (!all && !activePuzzleId)) {
 				return;
 			}
-			previous = after;
-			// Advance silently through initial catch-up. Later reconnects keep the same boundary.
-			if (
-				firstLiveRevision.current === null ||
-				before.revision < firstLiveRevision.current
-			) {
-				return;
-			}
-			if (!all && !activePuzzleId) {
-				return;
-			}
-			const nodes = after.document.nodes;
-			const candidates = all
-				? Object.values(nodes)
-				: [nodes[activePuzzleId]];
 			const added: SolveNotice[] = [];
-			for (const node of candidates) {
-				if (node?.type !== 'puzzle' || !node.answer) {
+			const removed = new Set<string>();
+			for (const change of changes) {
+				const node =
+					change.type === 'node-changed' ? change.after : change.node;
+				if (
+					node.type !== 'puzzle' ||
+					(!all && node.id !== activePuzzleId)
+				) {
 					continue;
 				}
-				const old = before.document.nodes[node.id];
-				if (old?.type === 'puzzle' && old.answer) {
+				if (change.type === 'node-removed' || !node.answer) {
+					removed.add(node.id);
+					continue;
+				}
+				if (
+					change.type === 'node-changed' &&
+					change.before.type === 'puzzle' &&
+					change.before.answer
+				) {
 					continue;
 				}
 				const storageKey = prefix + node.id;
 				if (
-					dismissalRevision(readLocalStorageItem(storageKey)) >
-					before.revision
+					dismissalRevision(readLocalStorageItem(storageKey)) > before
 				) {
 					continue;
 				}
 				added.push({
 					puzzleId: node.id,
+					name: node.name,
+					answer: node.answer,
 					storageKey,
-					before: before.revision,
-					through: after.revision,
+					before,
 				});
 			}
-			setNotices((current) => {
-				const remaining = current.filter(({ puzzleId }) => {
-					const node = nodes[puzzleId];
-					return node?.type === 'puzzle' && node.answer;
-				});
-				return !added.length && remaining.length === current.length
-					? current
-					: remaining.concat(added);
-			});
+			if (added.length || removed.size) {
+				setNotices((current) =>
+					current
+						.filter((n) => !removed.has(n.puzzleId))
+						.concat(added)
+				);
+			}
 		});
 		const onStorage = ({ key, newValue }: StorageEvent) => {
 			if (key?.startsWith(prefix) && newValue !== null) {
@@ -123,11 +120,17 @@ export function useSolveNotifications(
 
 	function dismiss(notice: SolveNotice) {
 		setNotices((current) => current.filter((n) => n !== notice));
+		// If closed before confirmation, the card is only dismissed in this tab.
+		const snapshot = model?.committedSnapshot;
+		const node = snapshot?.document.nodes[notice.puzzleId];
 		if (
+			snapshot &&
+			node?.type === 'puzzle' &&
+			node.answer &&
 			dismissalRevision(readLocalStorageItem(notice.storageKey)) <
-			notice.through
+				snapshot.revision
 		) {
-			writeLocalStorageItem(notice.storageKey, String(notice.through));
+			writeLocalStorageItem(notice.storageKey, String(snapshot.revision));
 		}
 	}
 	return { notices, dismiss };
