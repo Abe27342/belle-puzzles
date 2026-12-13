@@ -17,6 +17,7 @@ import {
 import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';
+import { HuntNotifications } from './huntNotifications';
 import { observeBrowserHunt, type HuntSyncStatus } from './browserHuntSync';
 
 export function PostgresHuntProvider({
@@ -126,12 +127,12 @@ export function PostgresHuntProvider({
 				postgresModel: model,
 				navigationBlocked: blocker.state === 'blocked',
 				loadError,
-				syncStatus,
 				name: descriptor.name,
 				googleFolderId: descriptor.configuration.googleFolderId,
 			}}
 		>
 			<Outlet />
+			<HuntNotifications status={syncStatus} />
 		</HuntContext.Provider>
 	);
 }
