@@ -20,6 +20,7 @@ export const DeleteModal: React.FC<DeleteModalProps> = ({
 	return (
 		<Dialog
 			modal
+			onCancel={close}
 			className="modal"
 			style={
 				{
@@ -28,11 +29,7 @@ export const DeleteModal: React.FC<DeleteModalProps> = ({
 				} as any /* these are custom properties on fast components */
 			}
 		>
-			<Card
-				style={{ overflow: 'auto' }}
-				/* prevent light-dismiss */
-				onClick={(event) => event.stopPropagation()}
-			>
+			<Card style={{ overflow: 'auto' }}>
 				<h1>Delete "{puzzleObj.name}"</h1>
 				<p>Are you sure you want to delete this {puzzleObj.type}?</p>
 				{error && <ErrorMessage>{error}</ErrorMessage>}

@@ -44,6 +44,7 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 	return (
 		<Dialog
 			modal
+			onCancel={close}
 			className="modal"
 			aria-label={title}
 			style={
@@ -53,11 +54,7 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 				} as any /* these are custom properties on fast components */
 			}
 		>
-			<Card
-				style={{ overflow: 'auto' }}
-				/* prevent light-dismiss */
-				onClick={(event) => event.stopPropagation()}
-			>
+			<Card style={{ overflow: 'auto' }}>
 				<h1>{title}</h1>
 				<p>{description}</p>
 				<input

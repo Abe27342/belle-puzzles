@@ -93,13 +93,11 @@ export function ChangeParentModal({
 	return (
 		<Dialog
 			modal
+			onCancel={close}
 			className="modal change-parent-modal"
 			aria-label="Change parent"
 		>
-			<Card
-				style={{ overflow: 'auto' }}
-				onClick={(event) => event.stopPropagation()}
-			>
+			<Card style={{ overflow: 'auto' }}>
 				<h1>Change parent</h1>
 				<p>Choose a new parent for “{puzzleObj.name}”.</p>
 				<label>
