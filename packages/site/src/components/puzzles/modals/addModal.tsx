@@ -13,9 +13,8 @@ import type { EditDialogActions, InputResult } from './singleInputModal';
 export interface AddModalProps extends EditDialogActions {
 	puzzlehunt: IPuzzlehunt;
 	rounds: readonly Round[];
-	destination:
-		| { createType: 'puzzle'; parentId: string }
-		| { createType: 'round'; parentId?: string };
+	destination: { createType: 'puzzle' | 'round'; parentId?: string };
+	initialRow?: { name: string; url: string };
 }
 
 type PuzzleFormData = {
@@ -24,23 +23,50 @@ type PuzzleFormData = {
 	key: string;
 };
 
+const unavailableParent =
+	'The selected parent round no longer exists. Choose another parent or cancel.';
+
+function parentOptions(rounds: readonly Round[]) {
+	const options: { id: string; label: string }[] = [];
+	function visit(round: Round, label: string) {
+		options.push({ id: round.id, label });
+		for (const child of round.children) {
+			if (child.type === 'round') {
+				visit(child, `${label} / ${child.name}`);
+			}
+		}
+	}
+	for (const round of rounds) {
+		if (round.parentId === undefined) {
+			visit(round, round.name);
+		}
+	}
+	return options;
+}
+
 export const AddModal: React.FC<AddModalProps> = ({
 	puzzlehunt,
 	rounds,
 	destination,
+	initialRow,
 	close,
 	canSubmit,
 	submitEdit,
 }) => {
 	// A sibling moving elsewhere must not silently retarget an open add form.
-	const [{ createType, parentId }] = React.useState(destination);
-	const destinationName =
-		parentId === undefined
-			? 'Top level'
-			: rounds.find((round) => round.id === parentId)?.name;
+	const [{ createType, parentId }, setDestination] =
+		React.useState(destination);
+	const options = React.useMemo(() => parentOptions(rounds), [rounds]);
+	const lostParent =
+		parentId !== undefined && !options.some(({ id }) => id === parentId);
+	const needsParent = createType === 'puzzle' && parentId === undefined;
 
 	const [puzzleData, setPuzzleData] = React.useState<PuzzleFormData[]>(() => [
-		{ key: uuid(), name: '', url: '' },
+		{
+			key: uuid(),
+			name: initialRow?.name ?? '',
+			url: initialRow?.url ?? '',
+		},
 	]);
 	const list = React.useRef<HTMLDivElement>(null);
 	const nextFocus = React.useRef<string>();
@@ -60,11 +86,13 @@ export const AddModal: React.FC<AddModalProps> = ({
 	const [submitted, setSubmitted] = React.useState(false);
 	const [submitError, setSubmitError] = React.useState<string>();
 	const missing = puzzleData.some(({ name, url }) => !name || !url);
-	const message =
-		submitError ??
-		(submitted && missing
-			? 'Enter a name and a URL for every row.'
-			: undefined);
+	const invalidParent = lostParent || submitError === unavailableParent;
+	const message = invalidParent
+		? unavailableParent
+		: submitError ??
+		  (submitted && missing
+				? 'Enter a name and a URL for every row.'
+				: undefined);
 
 	function appendRow() {
 		const key = uuid();
@@ -111,8 +139,23 @@ export const AddModal: React.FC<AddModalProps> = ({
 
 	function add(): InputResult | void {
 		const rows = puzzleData.map(({ name, url }) => ({ name, url }));
+		if (createType === 'round' && parentId === undefined) {
+			puzzlehunt.addRounds(rows);
+			return;
+		}
+		const currentParent = puzzlehunt.view.rounds.find(
+			({ id }) => id === parentId
+		);
+		if (!currentParent) {
+			return {
+				type: 'error',
+				displayMessage:
+					parentId === undefined
+						? 'Choose a parent round.'
+						: unavailableParent,
+			};
+		}
 		if (createType === 'puzzle') {
-			const currentParent = puzzlehunt.getRound(parentId);
 			const displayMessage = getPuzzleCapacityError(
 				currentParent,
 				rows.length
@@ -122,12 +165,7 @@ export const AddModal: React.FC<AddModalProps> = ({
 			}
 			puzzlehunt.addPuzzles(rows, currentParent);
 		} else {
-			puzzlehunt.addRounds(
-				rows,
-				parentId === undefined
-					? undefined
-					: puzzlehunt.getRound(parentId)
-			);
+			puzzlehunt.addRounds(rows, currentParent);
 		}
 	}
 
@@ -141,16 +179,45 @@ export const AddModal: React.FC<AddModalProps> = ({
 			<div className="batch-add">
 				<header>
 					<h1>Add {createType}s</h1>
-					{destinationName !== undefined ? (
-						<p>
-							Destination: <strong>{destinationName}</strong>
-						</p>
-					) : (
-						<ErrorMessage>
-							This destination round no longer exists. Cancel and
-							choose another round.
-						</ErrorMessage>
-					)}
+					<label className="batch-add-parent">
+						Parent round
+						<select
+							className="site-edit-field"
+							value={parentId ?? ''}
+							required={createType === 'puzzle'}
+							aria-invalid={invalidParent || undefined}
+							aria-describedby={
+								invalidParent ? errorId : undefined
+							}
+							onChange={(event) => {
+								setDestination({
+									createType,
+									parentId: event.target.value || undefined,
+								});
+								setSubmitError(undefined);
+							}}
+						>
+							{createType === 'round' ? (
+								<option value="">Top level</option>
+							) : (
+								<option value="" disabled>
+									{options.length
+										? 'Select a parent round'
+										: 'No rounds available'}
+								</option>
+							)}
+							{lostParent && (
+								<option value={parentId} disabled>
+									Unavailable round
+								</option>
+							)}
+							{options.map(({ id, label }) => (
+								<option key={id} value={id}>
+									{label}
+								</option>
+							))}
+						</select>
+					</label>
 				</header>
 				<div className="batch-add-list" ref={list}>
 					<p className="batch-add-hint">
@@ -274,7 +341,7 @@ export const AddModal: React.FC<AddModalProps> = ({
 								}
 							}}
 							disabled={
-								!canSubmit || destinationName === undefined
+								!canSubmit || needsParent || invalidParent
 							}
 						>
 							{puzzleData.length === 1
