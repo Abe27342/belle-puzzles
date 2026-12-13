@@ -28,7 +28,7 @@ function dismissalRevision(raw: string | null) {
 export function useSolveNotifications(
 	model: PuzzlehuntModel | undefined,
 	userId: string | undefined,
-	firstLiveRevision: RefObject<number>
+	firstCaughtUpRevision: RefObject<number>
 ) {
 	const preference = useSolveNotificationPreference();
 	const workspace = useMatch('/hunt/:guildId/puzzle/:puzzleId');
@@ -51,10 +51,10 @@ export function useSolveNotifications(
 		);
 
 		const unsubscribe = model.subscribeChanges(({ changes }) => {
-			const firstLive = firstLiveRevision.current;
-			const before = Math.max(previousRevision, firstLive ?? 0);
+			const caughtUpRevision = firstCaughtUpRevision.current;
+			const before = Math.max(previousRevision, caughtUpRevision ?? 0);
 			previousRevision = model.committedSnapshot.revision;
-			if (firstLive === null || (!all && !activePuzzleId)) {
+			if (caughtUpRevision === null || (!all && !activePuzzleId)) {
 				return;
 			}
 			const added: SolveNotice[] = [];
@@ -116,7 +116,7 @@ export function useSolveNotifications(
 			unsubscribe();
 			window.removeEventListener('storage', onStorage);
 		};
-	}, [model, userId, all, activePuzzleId, firstLiveRevision]);
+	}, [model, userId, all, activePuzzleId, firstCaughtUpRevision]);
 
 	function dismiss(notice: SolveNotice) {
 		setNotices((current) => current.filter((n) => n !== notice));

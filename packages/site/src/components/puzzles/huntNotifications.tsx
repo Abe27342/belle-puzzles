@@ -1,12 +1,13 @@
+import type { RefObject } from 'react';
 import { NotificationCard, NotificationStack } from '../notificationCard';
 import { getDiscordUserId } from '../../store/auth';
 import { useAppSelector } from '../../store/hooks';
 import { useHuntSession } from './huntSession';
 import { useSolveNotifications } from './useSolveNotifications';
-import type { HuntSyncPhase, HuntSyncStatus } from './browserHuntSync';
+import type { HuntSyncStatus } from './browserHuntSync';
 
 const notices: Record<
-	Exclude<HuntSyncPhase, 'live'>,
+	Exclude<HuntSyncStatus, 'live'>,
 	{ title: string; detail?: string }
 > = {
 	connecting: { title: 'Connecting to live updates...' },
@@ -21,20 +22,25 @@ const notices: Record<
 	},
 };
 
-export function HuntNotifications({ status }: { status: HuntSyncStatus }) {
-	const { phase, firstLiveRevision } = status;
-	const notice = phase && phase !== 'live' && notices[phase];
+export function HuntNotifications({
+	status,
+	firstCaughtUpRevision,
+}: {
+	status?: HuntSyncStatus;
+	firstCaughtUpRevision: RefObject<number>;
+}) {
+	const notice = status && status !== 'live' && notices[status];
 	const { postgresModel } = useHuntSession();
 	const userId = useAppSelector(getDiscordUserId);
 	const solves = useSolveNotifications(
 		postgresModel,
 		userId,
-		firstLiveRevision
+		firstCaughtUpRevision
 	);
 	return (
 		<NotificationStack>
 			{notice && (
-				<NotificationCard key={phase} title={notice.title}>
+				<NotificationCard key={status} title={notice.title}>
 					{notice.detail}
 				</NotificationCard>
 			)}

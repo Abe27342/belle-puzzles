@@ -1,26 +1,19 @@
-import type { RefObject } from 'react';
 import type {
 	HuntChangeSubscription,
 	HuntModelSyncOptions,
 } from '@belle-puzzles/puzzlehunt-model/http';
 
-export type HuntSyncPhase =
+export type HuntSyncStatus =
 	| 'connecting'
 	| 'reconnecting'
 	| 'live'
 	| 'unavailable'
 	| 'offline';
 
-export interface HuntSyncStatus {
-	readonly phase: HuntSyncPhase | undefined;
-	/** Read synchronously by model subscribers, even before React renders the live phase. */
-	readonly firstLiveRevision: RefObject<number>;
-}
-
 /** Owns observation only. The open model and its command queue outlive a pause. */
 export function observeBrowserHunt(
 	start: (options: HuntModelSyncOptions) => HuntChangeSubscription,
-	setStatus: (phase: HuntSyncPhase | undefined) => void
+	setStatus: (status: HuntSyncStatus | undefined) => void
 ) {
 	let active: AbortController | undefined;
 	let hideTimer: number | undefined;

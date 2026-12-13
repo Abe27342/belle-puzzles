@@ -18,7 +18,7 @@ import { useAppSelector } from '../../store/hooks';
 import type { AppStore } from '../../store/store';
 import { HuntContext } from './huntSession';
 import { HuntNotifications } from './huntNotifications';
-import { observeBrowserHunt, type HuntSyncPhase } from './browserHuntSync';
+import { observeBrowserHunt, type HuntSyncStatus } from './browserHuntSync';
 
 export function PostgresHuntProvider({
 	descriptor,
@@ -35,8 +35,9 @@ export function PostgresHuntProvider({
 		model: PuzzlehuntModel;
 	}>();
 	const [loadError, setLoadError] = React.useState<string>();
-	const [phase, setPhase] = React.useState<HuntSyncPhase>();
-	const firstLiveRevision = React.useRef<number | null>(null);
+	const [syncStatus, setSyncStatus] = React.useState<HuntSyncStatus>();
+	// Model subscribers need this boundary before React renders the live status.
+	const firstCaughtUpRevision = React.useRef<number | null>(null);
 	const [, notify] = React.useReducer((n: number) => n + 1, 0);
 
 	React.useEffect(() => {
@@ -99,12 +100,12 @@ export function PostgresHuntProvider({
 		}
 		return observeBrowserHunt(
 			(options) => session.client.syncModel(session.model, options),
-			(nextPhase) => {
-				if (nextPhase === 'live') {
-					firstLiveRevision.current ??=
+			(status) => {
+				if (status === 'live') {
+					firstCaughtUpRevision.current ??=
 						session.model.committedSnapshot.revision;
 				}
-				setPhase(nextPhase);
+				setSyncStatus(status);
 			}
 		);
 	}, [session, token]);
@@ -139,7 +140,10 @@ export function PostgresHuntProvider({
 			}}
 		>
 			<Outlet />
-			<HuntNotifications status={{ phase, firstLiveRevision }} />
+			<HuntNotifications
+				status={syncStatus}
+				firstCaughtUpRevision={firstCaughtUpRevision}
+			/>
 		</HuntContext.Provider>
 	);
 }
