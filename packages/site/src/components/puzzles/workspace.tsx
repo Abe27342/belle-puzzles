@@ -66,13 +66,8 @@ function Workspace({
 	huntPath: string;
 	guildId: string;
 }) {
-	const { postgresModel } = useHuntSession();
 	useDocumentTitle(puzzle.name);
-	const { openSolve, overlay, canEdit } = useHuntEditing(
-		hunt,
-		hunt.view,
-		postgresModel
-	);
+	const { openSolve, overlay, canEdit } = useHuntEditing(hunt, hunt.view);
 	const toolbar = React.useRef<HTMLDetailsElement>(null);
 	const frame = React.useRef<HTMLIFrameElement>(null);
 	const reveal = React.useCallback(() => {

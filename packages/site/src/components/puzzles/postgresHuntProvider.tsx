@@ -33,6 +33,7 @@ export function PostgresHuntProvider({
 	const [session, setSession] = React.useState<{
 		client: HttpHuntDocumentClient;
 		model: PuzzlehuntModel;
+		getAuthenticatedOwner: () => string | undefined;
 	}>();
 	const [loadError, setLoadError] = React.useState<string>();
 	const [syncStatus, setSyncStatus] = React.useState<HuntSyncStatus>();
@@ -77,7 +78,12 @@ export function PostgresHuntProvider({
 				return;
 			}
 			unsubscribe = model.subscribe(notify);
-			setSession({ client, model });
+			setSession({
+				client,
+				model,
+				getAuthenticatedOwner: () =>
+					sessionToken() ? userId : undefined,
+			});
 		}
 		open().catch((error: unknown) => {
 			if (!closed) {
@@ -133,6 +139,7 @@ export function PostgresHuntProvider({
 			value={{
 				puzzlehunt: model,
 				postgresModel: model,
+				getAuthenticatedOwner: session?.getAuthenticatedOwner,
 				navigationBlocked: blocker.state === 'blocked',
 				loadError,
 				name: descriptor.name,
