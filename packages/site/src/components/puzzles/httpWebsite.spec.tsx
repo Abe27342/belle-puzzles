@@ -34,6 +34,7 @@ import { rootReducer } from '../../store/reducer';
 import { login } from '../../store/auth';
 import { logout } from '../../store/logout';
 import { setSolveNotificationPreference } from '../../store/solveNotifications';
+import { dismissalRevision } from './solveDismissals';
 import type { AppStore } from '../../store/store';
 import { Puzzles } from './puzzles';
 import { HuntRoute } from './huntRoute';
@@ -1347,7 +1348,7 @@ describe('Solve notifications', () => {
 			within(await a.findByRole('group', card)).getByRole('button')
 		);
 		const first = localStorage.getItem(dismissedKey);
-		expect(first).toBe(String(service.state.revision));
+		expect(dismissalRevision(first)).toBe(service.state.revision);
 		service.commit({
 			commandId: id(5),
 			command: {
@@ -1384,8 +1385,8 @@ describe('Solve notifications', () => {
 		expect(localStorage.getItem(dismissedKey)).toBe(first);
 		tick(1);
 		expect(a.queryByRole('group', card)).toBeNull();
-		expect(localStorage.getItem(dismissedKey)).toBe(
-			String(service.state.revision)
+		expect(dismissalRevision(localStorage.getItem(dismissedKey))).toBe(
+			service.state.revision
 		);
 		expect(b.getByRole('group', card)).toBeVisible();
 		fireEvent(
@@ -1455,8 +1456,8 @@ describe('Solve notifications', () => {
 				localStorage.setItem(dismissedKey, String(revision + 1));
 			}
 			fireEvent.click(within(notice).getByRole('button'));
-			expect(localStorage.getItem(dismissedKey)).toBe(
-				String(hasNewerDismissal ? revision + 1 : revision)
+			expect(dismissalRevision(localStorage.getItem(dismissedKey))).toBe(
+				hasNewerDismissal ? revision + 1 : revision
 			);
 			await act(async () =>
 				response.resolve(service.commit(service.commands[0]))

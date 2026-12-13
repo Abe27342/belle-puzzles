@@ -1,14 +1,23 @@
-import { useCallback, useLayoutEffect, useState, type RefObject } from 'react';
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useState,
+	type RefObject,
+} from 'react';
 import { useMatch } from 'react-router-dom';
 import type {
 	PuzzlehuntModel,
 	PuzzlehuntNodeChange,
 } from '@belle-puzzles/puzzlehunt-model/model';
 import { useSolveNotificationPreference } from '../../store/solveNotifications';
+import { readLocalStorageItem } from '../../useLocalStorage';
 import {
-	readLocalStorageItem,
-	writeLocalStorageItem,
-} from '../../useLocalStorage';
+	dismissalRevision,
+	recordDismissal,
+	solveDismissalPrefix,
+	startDismissalCleanup,
+} from './solveDismissals';
 
 interface SolveNotice {
 	puzzleId: string;
@@ -17,8 +26,8 @@ interface SolveNotice {
 	/**
 	 * The local storage key used to track dismissals of this solve notification.
 	 *
-	 * The value at this key is treated as a revision, and is intended to signify that
-	 * notifications for this puzzle and answer have been dismissed through that revision.
+	 * For 24 hours, the stored revision suppresses notifications for this puzzle and
+	 * answer through that revision.
 	 *
 	 * (Note that puzzles can be solved multiple times, in practice in cases where someone made an error,
 	 * or for more exotic things like puzzles with multiple answers that were input separately as "answer1" and later "answer1, answer2").
@@ -45,15 +54,6 @@ function puzzleAnswerChange(change: PuzzlehuntNodeChange) {
 	}
 }
 
-function dismissalRevision(raw: string | null) {
-	const revision = Number(raw);
-	if (Number.isSafeInteger(revision) && revision >= 0) {
-		return revision;
-	}
-	console.warn('Ignoring an invalid solve dismissal revision.');
-	return 0;
-}
-
 function usePuzzleNotificationFilter() {
 	const preference = useSolveNotificationPreference();
 	const workspace = useMatch('/hunt/:guildId/puzzle/:puzzleId');
@@ -73,6 +73,7 @@ export function useSolveNotifications(
 ) {
 	const shouldShowNotificationForPuzzle = usePuzzleNotificationFilter();
 	const [notices, setNotices] = useState<SolveNotice[]>([]);
+	useEffect(startDismissalCleanup, []);
 
 	useLayoutEffect(() => {
 		if (!model || !userId) {
@@ -80,7 +81,7 @@ export function useSolveNotifications(
 		}
 		const { guildId, huntId, revision } = model.committedSnapshot;
 		let previousRevision = revision;
-		const prefix = `belle.solveDismissed:${userId}:${guildId}:${huntId}:`;
+		const prefix = `${solveDismissalPrefix}${userId}:${guildId}:${huntId}:`;
 		setNotices((current) =>
 			current.filter((notice) =>
 				shouldShowNotificationForPuzzle(notice.puzzleId)
@@ -151,12 +152,8 @@ export function useSolveNotifications(
 	function dismiss(notice: SolveNotice) {
 		setNotices((current) => current.filter((n) => n !== notice));
 		const revision = model?.committedSnapshot.revision;
-		if (
-			revision !== undefined &&
-			dismissalRevision(readLocalStorageItem(notice.storageKey)) <
-				revision
-		) {
-			writeLocalStorageItem(notice.storageKey, String(revision));
+		if (revision !== undefined) {
+			recordDismissal(notice.storageKey, revision);
 		}
 	}
 	return { notices, dismiss };
