@@ -40,9 +40,11 @@ describe('admin-channel hunt collection', () => {
 			expect(reply.length).toBeLessThanOrEqual(2000);
 			expect(reply.split('\n')).toEqual([
 				`Hunts for this server (page ${n}/2):`,
-				...hunts.slice((n - 1) * 8, n * 8).map(({ huntId }) =>
-					expect.stringContaining(`\`${huntId}\``)
-				),
+				...hunts
+					.slice((n - 1) * 8, n * 8)
+					.map(({ huntId }) =>
+						expect.stringContaining(`\`${huntId}\``)
+					),
 			]);
 		}
 		expect(await page(3)).toContain('page from 1 to 2');

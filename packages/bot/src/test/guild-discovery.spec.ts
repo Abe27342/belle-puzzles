@@ -31,7 +31,9 @@ it('expires identity and membership independently after lifetimeMs, not last acc
 	const principal = await discovery.identify('first');
 	expect(principal).toStrictEqual({ kind: 'user', userId: '1' });
 	expect(calls()).toEqual(['']);
-	expect(await discovery.getMutualGuilds('first', principal.userId)).toEqual([guild('2')]);
+	expect(await discovery.getMutualGuilds('first', principal.userId)).toEqual([
+		guild('2'),
+	]);
 	expect(calls()).toEqual(['', '/guilds?limit=200']);
 	discord.mockClear();
 	now.mockReturnValue(99);
@@ -84,8 +86,6 @@ it('retries a failed guild lookup instead of caching an empty or partial result'
 		status: 429,
 		retryAfter: '5',
 	});
-	await expect(list(discovery, 'token')).rejects.toThrow(
-		'without an ID'
-	);
+	await expect(list(discovery, 'token')).rejects.toThrow('without an ID');
 	expect(await list(discovery, 'token')).toEqual([guild('3')]);
 });

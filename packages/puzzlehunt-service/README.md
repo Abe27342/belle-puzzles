@@ -68,17 +68,17 @@ The example configuration listens on `http://127.0.0.1:3001`. An authenticated
 
 ### Configuration
 
-| Environment variable         | Purpose                                                                                                                                            |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | Required PostgreSQL connection URL. Configure verified TLS for remote databases through the connection settings.                                   |
-| `VITE_BELLE_BOT_CLIENT_ID`   | Expected Discord OAuth application ID, shared with the website's `packages/site/.env`. Host/root `.env` settings can override the shared default.  |
-| `HOST`                       | Listen address; defaults to `0.0.0.0` for container hosting. Use `127.0.0.1` for local-only access.                                                |
-| `PORT`                       | Listen port; defaults to `3001`. `0` allows a host-assigned local port.                                                                            |
-| `PUZZLEHUNT_ALLOWED_ORIGINS` | Comma-separated browser origins. Browser requests must match an allowed origin; authentication uses explicit headers.                              |
-| `PUZZLEHUNT_USER_REQUESTS_PER_MINUTE` | Requests per verified Discord user per host; defaults to `120`. Override with a positive decimal safe integer. |
-| `PUZZLEHUNT_IP_REQUESTS_PER_MINUTE` | Requests per source IP per host; defaults to `6000`. Override with a positive decimal safe integer. |
-| `PUZZLEHUNT_SERVICE_TOKEN`   | Optional separate trusted-bot credential, at least 32 non-whitespace characters. Keep this server-side; never include it in website configuration. |
-| `DISCORD_TOKEN`              | Discord bot token, required only when trusted-service access is enabled. Used to verify the bot belongs to the requested guild.                    |
+| Environment variable                  | Purpose                                                                                                                                            |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                        | Required PostgreSQL connection URL. Configure verified TLS for remote databases through the connection settings.                                   |
+| `VITE_BELLE_BOT_CLIENT_ID`            | Expected Discord OAuth application ID, shared with the website's `packages/site/.env`. Host/root `.env` settings can override the shared default.  |
+| `HOST`                                | Listen address; defaults to `0.0.0.0` for container hosting. Use `127.0.0.1` for local-only access.                                                |
+| `PORT`                                | Listen port; defaults to `3001`. `0` allows a host-assigned local port.                                                                            |
+| `PUZZLEHUNT_ALLOWED_ORIGINS`          | Comma-separated browser origins. Browser requests must match an allowed origin; authentication uses explicit headers.                              |
+| `PUZZLEHUNT_USER_REQUESTS_PER_MINUTE` | Requests per verified Discord user per host; defaults to `120`. Override with a positive decimal safe integer.                                     |
+| `PUZZLEHUNT_IP_REQUESTS_PER_MINUTE`   | Requests per source IP per host; defaults to `6000`. Override with a positive decimal safe integer.                                                |
+| `PUZZLEHUNT_SERVICE_TOKEN`            | Optional separate trusted-bot credential, at least 32 non-whitespace characters. Keep this server-side; never include it in website configuration. |
+| `DISCORD_TOKEN`                       | Discord bot token, required only when trusted-service access is enabled. Used to verify the bot belongs to the requested guild.                    |
 
 Keep local secrets in the root `.env` (ignored by Git); use the hosting environment
 for deployed secrets. Terminate public HTTPS at the container ingress/reverse

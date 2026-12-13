@@ -65,7 +65,9 @@ export class PendingPostgresWriteError extends Error {
 		super(
 			`Write settlement is uncertain for hunt ${huntId}, command ${commandId}. ` +
 				'Do not repeat the original mutation without checking the committed hunt state.' +
-				(unsent ? ` Later queued commands were not sent: ${unsent}.` : ''),
+				(unsent
+					? ` Later queued commands were not sent: ${unsent}.`
+					: ''),
 			{ cause }
 		);
 	}
@@ -345,9 +347,8 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 		guildId: string
 	): Promise<PuzzlehuntModel> {
 		this.ensureOpen();
-		const huntId = await (
-			this.active.get(guildId) ?? this.discoverActiveHunt(guildId)
-		);
+		const huntId = await (this.active.get(guildId) ??
+			this.discoverActiveHunt(guildId));
 		return this.open({ guildId: snowflake(guildId), huntId });
 	}
 
@@ -356,7 +357,9 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 		const selection: Promise<string> = this.openActiveHunt(guildId)
 			.then((model) => {
 				if (model.retired)
-					throw new Error('Active hunt model is no longer available.');
+					throw new Error(
+						'Active hunt model is no longer available.'
+					);
 				if (this.active.get(guildId) === selection)
 					model.activeSelection = selection;
 				return model.committedSnapshot.huntId;

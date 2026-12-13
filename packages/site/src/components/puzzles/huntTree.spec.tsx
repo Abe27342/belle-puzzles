@@ -296,7 +296,10 @@ it('tabs from search to the highlighted puzzle link, then to that row’s action
 	act(() => input.focus());
 	filterBy('Inner');
 	await user.keyboard('{ArrowDown}');
-	expect(input).toHaveAttribute('aria-activedescendant', `puzzle-obj-${solved.id}`);
+	expect(input).toHaveAttribute(
+		'aria-activedescendant',
+		`puzzle-obj-${solved.id}`
+	);
 	expect(fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })).toBe(true);
 
 	const link = screen.getByRole('link', { name: solved.name });
@@ -306,7 +309,9 @@ it('tabs from search to the highlighted puzzle link, then to that row’s action
 	expect(link).toHaveFocus();
 	expect(click).not.toHaveBeenCalled();
 	await user.tab();
-	expect(screen.getByRole('button', { name: `Actions for ${solved.name}` })).toHaveFocus();
+	expect(
+		screen.getByRole('button', { name: `Actions for ${solved.name}` })
+	).toHaveFocus();
 });
 
 it('keeps the highlighted puzzle across edits and does not resurrect a filtered-out selection', () => {
@@ -315,7 +320,10 @@ it('keeps the highlighted puzzle across edits and does not resurrect a filtered-
 	const input = screen.getByRole('searchbox');
 	act(() => input.focus());
 	const expectActive = (puzzle: DocumentPuzzle) =>
-		expect(input).toHaveAttribute('aria-activedescendant', `puzzle-obj-${puzzle.id}`);
+		expect(input).toHaveAttribute(
+			'aria-activedescendant',
+			`puzzle-obj-${puzzle.id}`
+		);
 
 	filterBy('a'); // Alpha includes Cipher, Anagram and Untouched.
 	fireEvent.keyDown(input, { key: 'ArrowDown' });

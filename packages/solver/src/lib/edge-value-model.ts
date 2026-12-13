@@ -29,7 +29,8 @@ export interface EdgeValueOptions<T extends number> {
 export type EdgeIndicatorSolution = EdgeValueSolution<0 | 1>;
 
 export interface BooleanEdgeModel
-	extends BuiltPuzzle<CartesianGraphTypes, EdgeIndicatorSolution>, LoopFaceClassifier {
+	extends BuiltPuzzle<CartesianGraphTypes, EdgeIndicatorSolution>,
+		LoopFaceClassifier {
 	variables: ForceGetMap<GridEdge, Bool<string>>;
 }
 

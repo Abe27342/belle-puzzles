@@ -96,7 +96,9 @@ export function SolutionView({
 					type="button"
 					className="solver-copy-icon"
 					aria-label="Copy text"
-					aria-describedby={copyNotice === 'failed' ? `${id}-copy` : undefined}
+					aria-describedby={
+						copyNotice === 'failed' ? `${id}-copy` : undefined
+					}
 					title={`Copy ${label.toLowerCase()} as text`}
 					onClick={async () => {
 						try {

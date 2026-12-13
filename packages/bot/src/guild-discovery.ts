@@ -72,16 +72,23 @@ export class GuildDiscovery {
 		private readonly getServedGuild: (
 			id: string
 		) => Pick<Guild, 'name' | 'icon'> | undefined,
-		{ capacity = 1000, lifetimeMs = 60 * 60 * 1000 }: GuildDiscoveryOptions = {}
+		{
+			capacity = 1000,
+			lifetimeMs = 60 * 60 * 1000,
+		}: GuildDiscoveryOptions = {}
 	) {
 		if (!Number.isFinite(lifetimeMs) || lifetimeMs < 0)
-			throw new RangeError('Cache lifetime must be finite and nonnegative.');
+			throw new RangeError(
+				'Cache lifetime must be finite and nonnegative.'
+			);
 		this.userByTokenDigest = new LruCache(capacity);
 		this.guildsByUser = new LruCache(capacity);
 		this.lifetimeMs = lifetimeMs;
 	}
 
-	async identify(token: string): Promise<Extract<HuntPrincipal, { kind: 'user' }>> {
+	async identify(
+		token: string
+	): Promise<Extract<HuntPrincipal, { kind: 'user' }>> {
 		const digest = createHash('sha256').update(token).digest('hex');
 		let discordUserId = this.userByTokenDigest.get(digest);
 		if (!discordUserId) {

@@ -214,28 +214,52 @@ function EditMenuItems({
 		<>
 			<MenuButton
 				icon="puzzle"
-				label={node.type === 'round' ? 'Add a puzzle' : 'Add a sibling puzzle'}
+				label={
+					node.type === 'round'
+						? 'Add a puzzle'
+						: 'Add a sibling puzzle'
+				}
 				onClick={open('addPuzzle')}
 			>
 				{node.type === 'round' ? 'Puzzle' : 'Sibling puzzle'}
 			</MenuButton>
 			{node.type === 'round' && (
-				<MenuButton icon="round" label="Add a round" onClick={open('addRound')}>
+				<MenuButton
+					icon="round"
+					label="Add a round"
+					onClick={open('addRound')}
+				>
 					Round
 				</MenuButton>
 			)}
 			<MenuSection>Change...</MenuSection>
-			<MenuButton icon="rename" label="Change name" onClick={open('editName')}>
+			<MenuButton
+				icon="rename"
+				label="Change name"
+				onClick={open('editName')}
+			>
 				Name
 			</MenuButton>
-			<MenuButton icon="parent" label="Change parent" onClick={open('changeParent')}>
+			<MenuButton
+				icon="parent"
+				label="Change parent"
+				onClick={open('changeParent')}
+			>
 				Parent
 			</MenuButton>
-			<MenuButton icon="link" label="Change URL" onClick={open('editUrl')}>
+			<MenuButton
+				icon="link"
+				label="Change URL"
+				onClick={open('editUrl')}
+			>
 				URL
 			</MenuButton>
 			{node.type === 'puzzle' && (
-				<MenuButton icon="sheets" label="Change sheet ID" onClick={open('editSheetId')}>
+				<MenuButton
+					icon="sheets"
+					label="Change sheet ID"
+					onClick={open('editSheetId')}
+				>
 					Sheet ID
 				</MenuButton>
 			)}

@@ -488,7 +488,11 @@ export class DurableIntegrationWorker {
 				throw new Error(
 					'The live hunt has not observed the node to provision yet.'
 				);
-			if (job.target === 'discord' ? node.discord : node.type === 'puzzle' && node.sheetId)
+			if (
+				job.target === 'discord'
+					? node.discord
+					: node.type === 'puzzle' && node.sheetId
+			)
 				throw new Error(
 					'The live hunt and provisioning job disagree about the current association.'
 				);

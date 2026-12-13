@@ -97,7 +97,9 @@ describe('solver page', () => {
 		const input = screen.getByLabelText('Puzzle text');
 		const prefix = `${window.location.origin}/solvers/sudoku#grid=v1.text.`;
 		fireEvent.click(screen.getByRole('button', { name: 'Share' }));
-		const confirmation = await screen.findByText('URL copied to clipboard.');
+		const confirmation = await screen.findByText(
+			'URL copied to clipboard.'
+		);
 		expect(confirmation).toBeVisible();
 		expect(confirmation.closest('.site-feedback-error')).toBeNull();
 		expect(writeText).toHaveBeenLastCalledWith(prefix);
@@ -193,7 +195,9 @@ describe('solver page', () => {
 			screen.queryByText('URL copied to clipboard.')
 		).not.toBeInTheDocument();
 		const manualUrl = screen.getByLabelText('Puzzle URL');
-		expect(manualUrl).toHaveAccessibleDescription('Unable to copy. Copy this URL manually:');
+		expect(manualUrl).toHaveAccessibleDescription(
+			'Unable to copy. Copy this URL manually:'
+		);
 		fireEvent.click(manualUrl);
 		expect(manualUrl).toBeVisible();
 		fireEvent.click(manualUrl.closest('.solver-share-overlay')!);
@@ -370,7 +374,9 @@ describe('solver page', () => {
 		const alert = await screen.findByRole('alert');
 		expect(alert).toHaveClass('site-feedback-error');
 		expect(alert).toHaveTextContent('Diagram unavailable');
-		expect(screen.getByRole('button', { name: 'Retry diagram' })).toHaveAccessibleDescription(alert.textContent);
+		expect(
+			screen.getByRole('button', { name: 'Retry diagram' })
+		).toHaveAccessibleDescription(alert.textContent);
 		fireEvent.click(screen.getByRole('radio', { name: 'Text' }));
 		expect(screen.getByLabelText('Solution 1 grid')).toHaveTextContent(
 			'first'
@@ -742,9 +748,15 @@ describe('solver page', () => {
 		const field = screen.getByLabelText('Puzzle text');
 		expect(screen.getByRole('status')).toHaveTextContent('Solving...');
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-		send({ type: 'error', stage: 'parse', message: 'Invalid Sudoku grid size: 1x1' });
+		send({
+			type: 'error',
+			stage: 'parse',
+			message: 'Invalid Sudoku grid size: 1x1',
+		});
 		expect(screen.getByRole('alert')).toHaveClass('site-feedback-error');
-		expect(field).toHaveAccessibleDescription(/Invalid Sudoku grid size: 1x1/);
+		expect(field).toHaveAccessibleDescription(
+			/Invalid Sudoku grid size: 1x1/
+		);
 		expect(field).toHaveAttribute('aria-invalid', 'true');
 		expect(dispose).toHaveBeenCalledTimes(1);
 		vi.mocked(createSolverClient).mockImplementation(() => {

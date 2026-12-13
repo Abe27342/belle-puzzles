@@ -29,7 +29,8 @@ export function SharePuzzle({
 		} catch (error) {
 			if (!(error instanceof URIError)) throw error;
 			setNotice({
-				message: 'Cannot encode this puzzle text as a URL. Copy and share the puzzle text instead.',
+				message:
+					'Cannot encode this puzzle text as a URL. Copy and share the puzzle text instead.',
 			});
 			return;
 		}
@@ -125,7 +126,11 @@ export function SharePuzzle({
 						<span className="solver-share-notice">
 							<span
 								id={messageId}
-								className={notice.sequence ? undefined : 'site-feedback-error'}
+								className={
+									notice.sequence
+										? undefined
+										: 'site-feedback-error'
+								}
 							>
 								{notice.message}
 							</span>
@@ -139,7 +144,10 @@ export function SharePuzzle({
 								/>
 							)}
 							{!notice.sequence && (
-								<button type="button" onClick={() => setNotice(undefined)}>
+								<button
+									type="button"
+									onClick={() => setNotice(undefined)}
+								>
 									Dismiss
 								</button>
 							)}

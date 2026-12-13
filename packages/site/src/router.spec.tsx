@@ -226,7 +226,11 @@ it.each([true, false])(
 				</Provider>
 			);
 			if (isolated) {
-				await screen.findByRole('heading', { name: 'Sudoku' }, { timeout: 5000 });
+				await screen.findByRole(
+					'heading',
+					{ name: 'Sudoku' },
+					{ timeout: 5000 }
+				);
 				expect(prepareSolverWorker).toHaveBeenCalledOnce();
 			} else {
 				expect(await screen.findByRole('alert')).toHaveTextContent(

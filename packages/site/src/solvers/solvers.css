@@ -105,7 +105,8 @@
 }
 
 .solver-menu a:focus-visible {
-	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline: calc(var(--focus-stroke-width) * 1px) solid
+		var(--site-focus-stroke);
 	outline-offset: -2px;
 }
 
@@ -157,7 +158,8 @@
 }
 
 .solver-divider:focus-visible {
-	outline: calc(var(--focus-stroke-width) * 1px) solid var(--site-focus-stroke);
+	outline: calc(var(--focus-stroke-width) * 1px) solid
+		var(--site-focus-stroke);
 	outline-offset: -2px;
 }
 

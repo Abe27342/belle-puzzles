@@ -57,15 +57,14 @@ export const belleBotApi = createApi({
 	baseQuery: fetchForUser,
 	endpoints: (builder) => ({
 		// The account ID partitions the UI cache; only the bearer token identifies the caller to the bot.
-		getMutualGuilds: builder.query<
-			{ mutualGuilds: MutualGuild[] },
-			string
-		>({
-			query: (userId) => ({
-				userId,
-				url: '/api/discord/userId/mutualGuilds',
-			}),
-		}),
+		getMutualGuilds: builder.query<{ mutualGuilds: MutualGuild[] }, string>(
+			{
+				query: (userId) => ({
+					userId,
+					url: '/api/discord/userId/mutualGuilds',
+				}),
+			}
+		),
 		getPuzzlehuntContext: builder.query<
 			PuzzlehuntContext,
 			{ userId: string; guildId: string }

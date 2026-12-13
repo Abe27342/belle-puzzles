@@ -45,11 +45,15 @@
 		},
 		{
 			"route": "/assets/*.{jpg,png}",
-			"headers": { "Cache-Control": "public, max-age=31536000, immutable" }
+			"headers": {
+				"Cache-Control": "public, max-age=31536000, immutable"
+			}
 		},
 		{
 			"route": "/solver-assets/penpa/vendor/*",
-			"headers": { "Cache-Control": "public, max-age=31536000, immutable" }
+			"headers": {
+				"Cache-Control": "public, max-age=31536000, immutable"
+			}
 		},
 		{
 			"route": "/solver-assets/penpa/host.html",

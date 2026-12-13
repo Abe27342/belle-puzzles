@@ -1,8 +1,4 @@
-import {
-	ChannelType,
-	MessageFlags,
-	SlashCommandBuilder,
-} from 'discord.js';
+import { ChannelType, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import type { Command } from './types.js';
 import type { BelleBotClient } from '../client.js';
 import { HuntContextError } from '../puzzlehunt-context.js';

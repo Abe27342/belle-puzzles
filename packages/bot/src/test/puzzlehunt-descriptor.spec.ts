@@ -19,7 +19,8 @@ describe('Public hunt descriptors', () => {
 				},
 			},
 		};
-		const { loggingChannelIds, ...configuration } = descriptor.configuration;
+		const { loggingChannelIds, ...configuration } =
+			descriptor.configuration;
 		const withoutLogs = { ...descriptor, configuration };
 		expect(parsePuzzlehuntDescriptor(withoutLogs)).toStrictEqual(
 			withoutLogs

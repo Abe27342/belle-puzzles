@@ -34,9 +34,7 @@ let integrations: PostgresHuntIntegrationStore;
 let failEventInsert = false;
 let failWorkCompletion = false;
 
-function instrumentedPool(
-	onQuery?: (text: string) => void
-): HuntDatabasePool {
+function instrumentedPool(onQuery?: (text: string) => void): HuntDatabasePool {
 	return singleConnectionPool((text, values) => {
 		onQuery?.(text);
 		if (
@@ -67,10 +65,7 @@ async function workId(
 	return rows[0].id;
 }
 
-async function complete(
-	result: HuntIntegrationCommand,
-	sourceCommandId = 100
-) {
+async function complete(result: HuntIntegrationCommand, sourceCommandId = 100) {
 	return integrations.completeJob(
 		scope,
 		await workId(
@@ -300,7 +295,9 @@ describe('PostgreSQL hunt store', () => {
 		await expect(store.deleteHunt(scope)).rejects.toMatchObject({
 			code: 'not-found',
 		});
-		await expect(store.read(scope)).rejects.toMatchObject({ code: 'not-found' });
+		await expect(store.read(scope)).rejects.toMatchObject({
+			code: 'not-found',
+		});
 		expect((await store.list(scope.guildId)).hunts).toEqual([
 			{ huntId: current.huntId, name: 'Current', active: true },
 		]);
@@ -659,9 +656,7 @@ describe('PostgreSQL hunt store', () => {
 		const { rows } = await database.query<{
 			node_id: string;
 			source_revision: number;
-		}>(
-			'SELECT * FROM integration_jobs ORDER BY source_revision'
-		);
+		}>('SELECT * FROM integration_jobs ORDER BY source_revision');
 		expect(rows).toHaveLength(11);
 		expect(rows.map((row) => row.source_revision)).toEqual([
 			1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5,

@@ -36,7 +36,8 @@
 	block-size: 100%;
 	object-fit: cover;
 	object-position: center 30%;
-	background: var(--site-placeholder) center 30% / cover no-repeat url('./assets/belle-preview.webp');
+	background: var(--site-placeholder) center 30% / cover no-repeat
+		url('./assets/belle-preview.webp');
 }
 
 @media (max-width: 1200px) {
