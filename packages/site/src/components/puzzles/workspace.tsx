@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../../useDocumentTitle';
 import { ErrorMessage } from '../errorMessage';
 import { useHuntEditing } from './huntEditing';
-import { HuntSaveStatus } from './huntSaveStatus';
+import { HuntStatus } from './huntStatus';
 import { useHuntSession } from './huntSession';
 import { httpsUrl } from './httpsUrl';
 import { useWorkspaceFavicon } from './useWorkspaceFavicon';
@@ -35,6 +35,7 @@ export function WorkspaceRoute() {
 	if (!puzzle)
 		return (
 			<main className="site-page">
+				<HuntStatus />
 				<ErrorMessage>
 					Puzzle not found in this hunt.{' '}
 					<Link to={huntPath}>Open hunt</Link>
@@ -63,7 +64,7 @@ function Workspace({
 	huntPath: string;
 	guildId: string;
 }) {
-	const { postgresModel, navigationBlocked } = useHuntSession();
+	const { postgresModel } = useHuntSession();
 	useDocumentTitle(puzzle.name);
 	const { openSolve, overlay, canEdit } = useHuntEditing(
 		hunt,
@@ -168,12 +169,7 @@ function Workspace({
 					<p>No spreadsheet associated with this puzzle yet.</p>
 				</>
 			)}
-			{postgresModel && (
-				<HuntSaveStatus
-					model={postgresModel}
-					navigationBlocked={navigationBlocked}
-				/>
-			)}
+			<HuntStatus />
 			{overlay}
 		</main>
 	);

@@ -4,6 +4,13 @@ The hunt viewer requires only a Discord account. The **Account** menu shows the
 connected Discord profile and lets you sign out of Belle. Public pages and
 logic puzzle solvers do not require sign-in.
 
+An open hunt pauses live updates when the browser goes offline or the tab has
+been hidden for one minute. When the tab is visible and online again, it keeps
+the current document and pending edits, and catches up on missed revisions.
+Reconnection starts immediately, but the site waits half a second before
+showing a progress notice so quick recoveries stay quiet. Offline and failure
+notices appear immediately.
+
 ## Public logic puzzle solvers
 
 The public `/solvers/:puzzle` route provides a client-side logic puzzle solver
