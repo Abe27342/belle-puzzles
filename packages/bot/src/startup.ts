@@ -33,7 +33,9 @@ export function bootBot(
 	const started = (async () => {
 		try {
 			await client.postgresStartup;
-			if (!shutdown) server = listen(client);
+			if (!shutdown) {
+				server = listen(client);
+			}
 		} catch (error) {
 			console.error('Bot startup failed.', error);
 			process.exitCode = 1;

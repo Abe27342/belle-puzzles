@@ -157,8 +157,11 @@ it.each(['error', 'abort'] as const)(
 	'resolves null on %s during load',
 	async (reason) => {
 		const { connection, frame } = probe();
-		if (reason === 'abort') controller.abort();
-		else frame.dispatchEvent(new Event('error'));
+		if (reason === 'abort') {
+			controller.abort();
+		} else {
+			frame.dispatchEvent(new Event('error'));
+		}
 		expect(await connection).toBeNull();
 		expect(frame.isConnected).toBe(false);
 	}

@@ -32,10 +32,11 @@ export function indexControls(registrations: readonly Registration[]) {
 				!action.name ||
 				action.name.includes(':') ||
 				map.has(action.name)
-			)
+			) {
 				throw new Error(
 					`Invalid or duplicate Discord action name: ${action.name}`
 				);
+			}
 			map.set(action.name, action);
 		}
 		return map;
@@ -63,8 +64,9 @@ export async function dispatchInteraction(
 			interaction.isRepliable() &&
 			!interaction.deferred &&
 			!interaction.replied
-		)
+		) {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+		}
 	};
 	async function enqueueWithHunt(
 		run: (context: PuzzlehuntContext) => Promise<void>
@@ -75,7 +77,9 @@ export async function dispatchInteraction(
 				interaction.guild,
 				interaction
 			);
-			if (context) await run(context);
+			if (context) {
+				await run(context);
+			}
 		});
 	}
 	async function dispatch<I extends Control>(
@@ -84,7 +88,9 @@ export async function dispatchInteraction(
 	) {
 		const [name, ...args] = control.customId.split(':');
 		const action = actions.get(name);
-		if (!action) return defer();
+		if (!action) {
+			return defer();
+		}
 		const expected = action.argCount ?? 0;
 		if (args.length !== expected) {
 			console.log('Discord control argument count mismatch', {
@@ -96,7 +102,9 @@ export async function dispatchInteraction(
 			await control.reply(controlFailureReply);
 			return;
 		}
-		if (action.run) return action.run(control, args);
+		if (action.run) {
+			return action.run(control, args);
+		}
 		if (
 			'acknowledgement' in action &&
 			action.acknowledgement === 'updatePrivateMessage'
@@ -113,7 +121,9 @@ export async function dispatchInteraction(
 				return;
 			}
 			await control.deferUpdate();
-		} else await defer();
+		} else {
+			await defer();
+		}
 		return enqueueWithHunt((context) =>
 			action.runWithHunt(context, control, args)
 		);
@@ -122,18 +132,20 @@ export async function dispatchInteraction(
 		const command = client.commands.get(interaction.commandName);
 		if (command) {
 			await defer();
-			if (command.requiresSerializedContext !== false)
+			if (command.requiresSerializedContext !== false) {
 				return enqueueWithHunt((context) =>
 					command.execute(context, interaction)
 				);
+			}
 			return enqueue(() => command.execute(undefined, interaction));
 		}
-	} else if (interaction.isButton())
+	} else if (interaction.isButton()) {
 		return dispatch(interaction, client.interactions.buttons);
-	else if (interaction.isStringSelectMenu())
+	} else if (interaction.isStringSelectMenu()) {
 		return dispatch(interaction, client.interactions.selects);
-	else if (interaction.isModalSubmit())
+	} else if (interaction.isModalSubmit()) {
 		return dispatch(interaction, client.interactions.modals);
+	}
 	// Keep the existing acknowledgement for unregistered interactions.
 	await defer();
 }

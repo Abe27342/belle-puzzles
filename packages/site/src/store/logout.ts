@@ -10,5 +10,7 @@ export const logout =
 		dispatch(loggedOut());
 		dispatch(belleBotApi.util.resetApiState());
 		resetDiscordLogin();
-		if (userId) await IndexedDbHuntSnapshotCache.clearOwner(userId);
+		if (userId) {
+			await IndexedDbHuntSnapshotCache.clearOwner(userId);
+		}
 	};

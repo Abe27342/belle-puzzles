@@ -36,7 +36,9 @@ export function createFetchFn(
 						response.headers.get('Retry-After') ??
 						''
 				);
-				if (!Number.isFinite(seconds) || seconds < 0) return response;
+				if (!Number.isFinite(seconds) || seconds < 0) {
+					return response;
+				}
 				currentRateLimitPromise = delay(seconds * 1000);
 			} else {
 				await delay(1000 * Math.pow(2, retryCount));

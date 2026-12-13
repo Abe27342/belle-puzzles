@@ -152,7 +152,9 @@ export function createClient({
 		const work = previous.then(run, run);
 		guildWork.set(guildId, work);
 		const release = () => {
-			if (guildWork.get(guildId) === work) guildWork.delete(guildId);
+			if (guildWork.get(guildId) === work) {
+				guildWork.delete(guildId);
+			}
 		};
 		void work.then(release, release);
 		return work;
@@ -202,11 +204,15 @@ export function createClient({
 				);
 			}
 			const results = await Promise.all(Array.from(remainingWork.keys()));
-			for (const result of results)
-				if (result !== undefined) failures.push(result.error);
+			for (const result of results) {
+				if (result !== undefined) {
+					failures.push(result.error);
+				}
+			}
 		}
-		if (failures.length)
+		if (failures.length) {
 			throw new AggregateError(failures, 'Bot work failed.');
+		}
 	};
 
 	client.shutdown = () =>
@@ -227,11 +233,12 @@ export function createClient({
 					errors.push(error);
 				}
 			}
-			if (errors.length)
+			if (errors.length) {
 				throw new AggregateError(
 					errors,
 					'Bot shutdown could not settle all work.'
 				);
+			}
 		})());
 
 	client.isGuildAllowed = shouldProcessInteraction;
@@ -268,7 +275,9 @@ export function createClient({
 	});
 
 	client.on('interactionCreate', (interaction) => {
-		if (stopping || !accepting || !interaction.guild) return;
+		if (stopping || !accepting || !interaction.guild) {
+			return;
+		}
 		if (shouldProcessInteraction(interaction.guild.id)) {
 			console.log(
 				`Processing interaction for guild: ${interaction.guild.id}`
@@ -303,7 +312,9 @@ export function createClient({
 		}
 
 		const context = await getHuntContext(client, newChannel.guild);
-		if (!context) return;
+		if (!context) {
+			return;
+		}
 		const { puzzlehunt } = context;
 		const puzzle = Array.from(puzzlehunt.puzzles).find(
 			(puzzle) => puzzle.discord?.channelId === oldChannel.id
@@ -334,8 +345,9 @@ export function createClient({
 		const ready = new Promise<void>((onReady) =>
 			client.once('clientReady', () => {
 				onReady();
-				if (!stopping)
+				if (!stopping) {
 					client.pushAsyncWork('startup', client.postgresStartup);
+				}
 			})
 		);
 		// Publish the barrier before login can synchronously emit clientReady.
@@ -345,11 +357,14 @@ export function createClient({
 		Promise.all([ready, login]).then(() => resolve(), reject);
 	});
 	client.postgresStartup = gateway.then(async () => {
-		if (stopping) return;
-		if (!client.user?.id || client.user.id !== process.env.CLIENT_ID)
+		if (stopping) {
+			return;
+		}
+		if (!client.user?.id || client.user.id !== process.env.CLIENT_ID) {
 			throw new Error(
 				'Logged-in Discord bot does not match CLIENT_ID; PostgreSQL worker startup refused.'
 			);
+		}
 		await postgresHunt.worker.start();
 		if (!stopping) {
 			accepting = true;
@@ -372,13 +387,14 @@ async function surfaceError(
 				error instanceof HuntContextError
 					? error.message
 					: `There was an error while executing a ${source}! No saved-success confirmation is available; inspect the bot logs before repeating the command.`;
-			if (interaction.deferred || interaction.replied)
+			if (interaction.deferred || interaction.replied) {
 				await interaction.editReply({ content });
-			else
+			} else {
 				await interaction.reply({
 					content,
 					flags: MessageFlags.Ephemeral,
 				});
+			}
 		}
 	} catch (err) {
 		console.log('Failed to notify user of above error:', err, source);

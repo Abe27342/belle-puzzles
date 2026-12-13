@@ -14,11 +14,15 @@ export function createDeltaReader(
 	return (scope: HuntScope, since: number): Promise<HuntStateUpdate> => {
 		const key = JSON.stringify([scope.guildId, scope.huntId, since]);
 		const pending = reads.get(key);
-		if (pending) return pending;
+		if (pending) {
+			return pending;
+		}
 
 		const read = store.readUpdates(scope, since).finally(() => {
 			// An evicted read can settle after a new read for the same key starts.
-			if (reads.get(key) === read) reads.delete(key);
+			if (reads.get(key) === read) {
+				reads.delete(key);
+			}
 		});
 		reads.set(key, read);
 		return read;

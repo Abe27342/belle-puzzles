@@ -66,8 +66,9 @@ DCCCCDDDDC
 		for (const { coord, value } of props.givens) {
 			const vertex = this.grid.getVertex(coord);
 			const room = this.partition.roomOf(vertex);
-			if (this.roomClues.has(room))
+			if (this.roomClues.has(room)) {
 				throw new Error(`Multiple clues for the room at ${coord}`);
+			}
 			this.roomClues.set(room, { vertex, value });
 			this.output.vertices.set(vertex, constant(value));
 		}

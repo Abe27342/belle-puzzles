@@ -9,7 +9,9 @@ export type SolverErrorStage =
 	| 'cleanup';
 
 export function errorMessage(error: unknown, depth = 0): string {
-	if (depth > 2) return '';
+	if (depth > 2) {
+		return '';
+	}
 	if (typeof error === 'string') {
 		const message = error.trim();
 		return /^(?:Uncaught\s+)?\[object .+\]$/.test(message) ? '' : message;
@@ -17,7 +19,9 @@ export function errorMessage(error: unknown, depth = 0): string {
 	if (typeof error === 'object' && error !== null) {
 		if ('message' in error && typeof error.message === 'string') {
 			const message = errorMessage(error.message, depth + 1);
-			if (message) return message;
+			if (message) {
+				return message;
+			}
 		}
 		if ('error' in error && error.error !== error) {
 			return errorMessage(error.error, depth + 1);

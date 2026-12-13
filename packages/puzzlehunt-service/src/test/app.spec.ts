@@ -45,8 +45,12 @@ const servers: Server[] = [];
 const controllers: AbortController[] = [];
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
-	for (const controller of controllers.splice(0)) controller.abort();
-	for (const cleanup of cleanups.splice(0)) cleanup();
+	for (const controller of controllers.splice(0)) {
+		controller.abort();
+	}
+	for (const cleanup of cleanups.splice(0)) {
+		cleanup();
+	}
 	await Promise.all(
 		servers
 			.splice(0)
@@ -79,7 +83,9 @@ async function fixture(
 		}),
 	};
 	const disconnect = () => {
-		for (const listener of [...listeners]) listener.disconnected();
+		for (const listener of [...listeners]) {
+			listener.disconnected();
+		}
 	};
 	cleanups.push(disconnect);
 	const store = {
@@ -131,8 +137,9 @@ async function fixture(
 		server.listen(0, '127.0.0.1', resolve)
 	);
 	const address = server.address();
-	if (!address || typeof address === 'string')
+	if (!address || typeof address === 'string') {
 		throw new Error('Expected local port.');
+	}
 	const url = `http://127.0.0.1:${address.port}${
 		mountPath ?? ''
 	}/guilds/guild/hunts/${huntId}`;
@@ -303,8 +310,9 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 		expect(f.changes.subscribe).toHaveBeenCalledOnce();
 		expect((await call(url, 'Service invalid')).status).toBe(401);
 		expect((await call(url, 'Bearer trusted')).status).toBe(401);
-		for (let i = 0; i < 2; i++)
+		for (let i = 0; i < 2; i++) {
 			expect((await call(url, 'Service trusted')).status).toBe(200);
+		}
 		expect(discord).toHaveBeenCalledTimes(6);
 		expect((await fetch(`${new URL(url).origin}/liveness`)).status).toBe(
 			200
@@ -474,8 +482,9 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 				commandId,
 				huntId,
 				nodeId,
-			])
+			]) {
 				expect(output).not.toContain(secret);
+			}
 		} finally {
 			warning.mockRestore();
 			await Promise.all([meter.shutdown(), tracer.shutdown()]);
@@ -887,7 +896,9 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 			revision <= 10000 && f.listeners.size > 0;
 			revision++
 		) {
-			for (const listener of f.listeners) listener.revision(revision);
+			for (const listener of f.listeners) {
+				listener.revision(revision);
+			}
 		}
 		expect(f.listeners.size).toBe(0);
 		expect(await response.text()).toContain('event: revision');
@@ -922,7 +933,9 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 				revision: 4,
 			})}\n\n`
 		);
-		for (const listener of f.listeners) listener.revision(5);
+		for (const listener of f.listeners) {
+			listener.revision(5);
+		}
 		expect(new TextDecoder().decode((await reader.read()).value)).toContain(
 			'"revision":5'
 		);

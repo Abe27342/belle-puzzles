@@ -27,7 +27,9 @@ export function SharePuzzle({
 		try {
 			url.hash = gridPrefix + encodeURIComponent(text);
 		} catch (error) {
-			if (!(error instanceof URIError)) throw error;
+			if (!(error instanceof URIError)) {
+				throw error;
+			}
 			setNotice({
 				message:
 					'Cannot encode this puzzle text as a URL. Copy and share the puzzle text instead.',
@@ -60,19 +62,26 @@ export function SharePuzzle({
 				event.shiftKey ||
 				!(event.ctrlKey || event.metaKey) ||
 				event.key.toLowerCase() !== 's'
-			)
+			) {
 				return;
+			}
 			event.preventDefault();
-			if (!event.repeat) void share();
+			if (!event.repeat) {
+				void share();
+			}
 		};
 		window.addEventListener('keydown', onKeyDown);
 		return () => window.removeEventListener('keydown', onKeyDown);
 	}, [share]);
 
 	React.useEffect(() => {
-		if (!notice) return;
+		if (!notice) {
+			return;
+		}
 		const dismissOnEscape = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') setNotice(undefined);
+			if (event.key === 'Escape') {
+				setNotice(undefined);
+			}
 		};
 		window.addEventListener('keydown', dismissOnEscape);
 		const timer = notice.sequence
@@ -119,8 +128,9 @@ export function SharePuzzle({
 						}`}
 						style={copyConfirmationStyle}
 						onClick={(event) => {
-							if (event.target === event.currentTarget)
+							if (event.target === event.currentTarget) {
 								setNotice(undefined);
+							}
 						}}
 					>
 						<span className="solver-share-notice">

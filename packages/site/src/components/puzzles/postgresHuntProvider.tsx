@@ -45,10 +45,11 @@ export function PostgresHuntProvider({
 				import.meta.env,
 				window.location
 			);
-			if (!documentBaseUrl)
+			if (!documentBaseUrl) {
 				throw new Error(
 					'No PostgreSQL document service configured for this website build.'
 				);
+			}
 			function sessionToken() {
 				const state = store.getState();
 				return !closed &&
@@ -69,15 +70,18 @@ export function PostgresHuntProvider({
 				guildId: snowflake(guildId),
 				huntId,
 			});
-			if (!sessionToken()) return;
+			if (!sessionToken()) {
+				return;
+			}
 			unsubscribe = model.subscribe(notify);
 			setSession({ client, model });
 		}
 		open().catch((error: unknown) => {
-			if (!closed)
+			if (!closed) {
 				setLoadError(
 					error instanceof Error ? error.message : String(error)
 				);
+			}
 		});
 		return () => {
 			closed = true;
@@ -87,7 +91,9 @@ export function PostgresHuntProvider({
 
 	// Renew the authenticated stream without replacing the open document or its edits.
 	React.useEffect(() => {
-		if (!session || !token) return;
+		if (!session || !token) {
+			return;
+		}
 		return observeBrowserHunt(
 			(options) => session.client.syncModel(session.model, options),
 			setSyncStatus
@@ -97,7 +103,9 @@ export function PostgresHuntProvider({
 	const model = session?.model;
 	const blocker = useBlocker(() => !!model?.isPending);
 	React.useEffect(() => {
-		if (blocker.state === 'blocked' && !model?.isPending) blocker.reset();
+		if (blocker.state === 'blocked' && !model?.isPending) {
+			blocker.reset();
+		}
 	}, [blocker, model?.isPending]);
 	useBeforeUnload(
 		React.useCallback(

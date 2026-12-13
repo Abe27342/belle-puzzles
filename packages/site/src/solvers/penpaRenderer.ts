@@ -30,8 +30,11 @@ function loadBridge(frame: HTMLIFrameElement): Promise<DrawScene> {
 		frame.onload = () => {
 			const draw = (frame.contentWindow as RendererWindow | null)
 				?.renderScene;
-			if (draw) resolve(draw);
-			else reject(new Error('Penpa renderer unavailable.'));
+			if (draw) {
+				resolve(draw);
+			} else {
+				reject(new Error('Penpa renderer unavailable.'));
+			}
 		};
 		frame.onerror = () => reject(new Error('Cannot load Penpa renderer.'));
 		frame.hidden = true;
@@ -61,7 +64,9 @@ class PenpaHost {
 	dispose(
 		reason: Error = new DOMException('Solver page closed', 'AbortError')
 	) {
-		if (this.disposed) return;
+		if (this.disposed) {
+			return;
+		}
 		this.#closed = reason;
 		this.#interrupt?.(reason);
 		this.#frame.onload = this.#frame.onerror = null;
@@ -85,7 +90,9 @@ class PenpaHost {
 	// Both loading and drawing can stall. Retire the entire iframe on timeout:
 	// a timed-out draw may still be using Penpa's global board.
 	async #runWithDeadline<T>(start: () => Promise<T>): Promise<T> {
-		if (this.#closed) throw this.#closed;
+		if (this.#closed) {
+			throw this.#closed;
+		}
 		const timer = window.setTimeout(
 			() => this.dispose(new Error('Penpa renderer timed out.')),
 			30_000
@@ -104,7 +111,9 @@ class PenpaHost {
 
 let host: PenpaHost | undefined;
 function getHost() {
-	if (!host || host.disposed) host = new PenpaHost();
+	if (!host || host.disposed) {
+		host = new PenpaHost();
+	}
 	return host;
 }
 
@@ -117,8 +126,9 @@ function getHost() {
 export function preparePenpaRenderer() {
 	const cancel = scheduleIdle(() => {
 		getHost().ready.catch((error) => {
-			if (error?.name !== 'AbortError')
+			if (error?.name !== 'AbortError') {
 				console.warn('Penpa prefetch failed:', error);
+			}
 		});
 	});
 	return () => {

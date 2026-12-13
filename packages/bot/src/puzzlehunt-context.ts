@@ -68,10 +68,12 @@ export function getHuntAdminBackend(
 	channelId: string
 ) {
 	const backend = client.getPostgresHuntForGuild(guild.id);
-	if (!backend)
+	if (!backend) {
 		throw new HuntContextError(403, 'The bot is disabled for this guild.');
-	if (uniqueHuntAdminChannel(guild).id !== channelId)
+	}
+	if (uniqueHuntAdminChannel(guild).id !== channelId) {
 		throw new HuntContextError(403, 'Run /hunts from the admin channel.');
+	}
 	return backend;
 }
 
@@ -91,8 +93,9 @@ async function activeModel(
 	client: BelleBotClient,
 	guild: Guild
 ): Promise<PuzzlehuntModel | undefined> {
-	if (!client.isGuildAllowed(guild.id))
+	if (!client.isGuildAllowed(guild.id)) {
 		throw new HuntContextError(403, 'The bot is disabled for this guild.');
+	}
 	try {
 		return await client.puzzlehuntProvider.getActivePuzzlehunt(guild.id);
 	} catch (error) {
@@ -102,8 +105,9 @@ async function activeModel(
 		) {
 			return undefined;
 		}
-		if (error instanceof HuntCommandError && error.code === 'conflict')
+		if (error instanceof HuntCommandError && error.code === 'conflict') {
 			throw new HuntContextError(409, error.message, { cause: error });
+		}
 		throw new HuntContextError(
 			503,
 			'The puzzlehunt service could not resolve the active hunt.',
@@ -150,14 +154,18 @@ export async function getHuntContext(
 		if (interaction?.isRepliable()) {
 			const content =
 				'No active PostgreSQL hunt exists for this guild. Check the active selection or use /create for a new server.';
-			if (interaction.deferred || interaction.replied)
+			if (interaction.deferred || interaction.replied) {
 				await interaction.editReply(content);
-			else await interaction.reply(content);
+			} else {
+				await interaction.reply(content);
+			}
 		}
 		return undefined;
 	}
 	const admin = uniqueHuntAdminChannel(guild);
-	if (puzzlehunt.isPending) await puzzlehunt.flush();
+	if (puzzlehunt.isPending) {
+		await puzzlehunt.flush();
+	}
 	const descriptor = descriptorOf(puzzlehunt);
 	const address: HuntScope = {
 		guildId: snowflake(descriptor.guildId),

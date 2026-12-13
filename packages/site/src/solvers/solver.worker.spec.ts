@@ -82,8 +82,9 @@ it.each(['solve', 'render'] as const)(
 		} = { postMessage: vi.fn() };
 		vi.stubGlobal('self', scope);
 		await import('./solver.worker');
-		if (!scope.onmessage)
+		if (!scope.onmessage) {
 			throw new Error('Worker handler was not installed');
+		}
 		await scope.onmessage(
 			new MessageEvent('message', {
 				data: { type: 'start', puzzleType: 'Sudoku', text: 'example' },

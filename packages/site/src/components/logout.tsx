@@ -9,7 +9,9 @@ export const Logout: React.FC = () => {
 	React.useEffect(() => {
 		let active = true;
 		void dispatch(logout()).then(() => {
-			if (active) navigate('/home', { replace: true });
+			if (active) {
+				navigate('/home', { replace: true });
+			}
 		});
 		return () => {
 			active = false;

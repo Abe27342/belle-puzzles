@@ -16,7 +16,9 @@ function fixture(login?: () => Promise<string>) {
 	const discord = new MockDiscord();
 	discord.getClient().user.id = '12345';
 	vi.stubEnv('CLIENT_ID', '12345');
-	if (login) discord.getClient().login = login;
+	if (login) {
+		discord.getClient().login = login;
+	}
 	const order: string[] = [];
 	const worker = {
 		start: vi.fn(async () => {
@@ -67,16 +69,21 @@ describe('Bot backend lifecycle', () => {
 			const { client, worker, order } = fixture(
 				failure === 'login' ? () => Promise.reject(error) : undefined
 			);
-			if (failure === 'identity') vi.stubEnv('CLIENT_ID', 'other');
-			if (failure === 'worker') worker.start.mockRejectedValueOnce(error);
+			if (failure === 'identity') {
+				vi.stubEnv('CLIENT_ID', 'other');
+			}
+			if (failure === 'worker') {
+				worker.start.mockRejectedValueOnce(error);
+			}
 			const destroy = vi.spyOn(client, 'destroy');
 			const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 			const listen = vi.fn(() => createServer());
 			const previousExitCode = process.exitCode;
 			try {
 				const boot = bootBot(client, listen);
-				if (failure !== 'login')
+				if (failure !== 'login') {
 					client.emit('clientReady', client as Client<true>);
+				}
 				await boot.started;
 				await boot.stop();
 				expect(log).toHaveBeenCalledWith(

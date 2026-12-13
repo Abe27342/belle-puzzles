@@ -111,7 +111,9 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 			const { faceWidth, faceHeight } = this.grid;
 			const marks = [...givens];
 			for (const [face, inside] of model.classifyLoopFaces(solution)) {
-				if (inside) continue;
+				if (inside) {
+					continue;
+				}
 				const [x, y] = face.center;
 				marks.push({ kind: 'shade', x, y, layer: 'answer' });
 			}

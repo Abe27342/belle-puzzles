@@ -43,8 +43,9 @@ const fetchForUser: BaseQueryFn<
 	// A stale poll/refetch must not fill the old account's cache using the new token.
 	const state = api.getState() as RootState;
 	const token = getDiscordToken(state);
-	if (!token || getDiscordUserId(state) !== userId)
+	if (!token || getDiscordUserId(state) !== userId) {
 		return { error: { status: 'CUSTOM_ERROR', error: 'Session changed.' } };
+	}
 	return fetchBot(
 		{ url, headers: { authorization: `Bearer ${token}` } },
 		api,

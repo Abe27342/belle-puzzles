@@ -19,12 +19,14 @@ export async function startCombinedHost() {
 		VITE_BELLE_BOT_CLIENT_ID:
 			process.env.VITE_BELLE_BOT_CLIENT_ID ?? process.env.CLIENT_ID,
 	});
-	if (!['0.0.0.0', '127.0.0.1'].includes(config.host))
+	if (!['0.0.0.0', '127.0.0.1'].includes(config.host)) {
 		throw new Error(
 			'The combined HOST must accept IPv4 loopback connections (0.0.0.0 or 127.0.0.1).'
 		);
-	if (config.port === 0)
+	}
+	if (config.port === 0) {
 		throw new Error('The combined host needs a fixed PORT.');
+	}
 	const postgres = readPostgresHuntConfiguration(process.env, config.port);
 
 	const app = express();

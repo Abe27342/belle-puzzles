@@ -28,7 +28,9 @@ type Store = IDBPTransaction<
 async function withStore<T>(
 	operation: (store: Store) => Promise<T>
 ): Promise<T | undefined> {
-	if (!globalThis.indexedDB) return;
+	if (!globalThis.indexedDB) {
+		return;
+	}
 	const db = await openDB<SnapshotDatabase>('belle-hunt-snapshots', 2, {
 		upgrade(db, oldVersion, _newVersion, tx) {
 			if (oldVersion === 1) {
@@ -81,13 +83,18 @@ export class IndexedDbHuntSnapshotCache implements HuntSnapshotCache {
 			const expired = await store
 				.index('expiresAt')
 				.getAllKeys(IDBKeyRange.upperBound(Date.now()));
-			for (const key of expired) await store.delete(key);
+			for (const key of expired) {
+				await store.delete(key);
+			}
 			const range = revisions(this.partition, scope);
 			const record = await store.get(range);
-			if (!record) return;
+			if (!record) {
+				return;
+			}
 			try {
-				if (!Number.isFinite(record.expiresAt))
+				if (!Number.isFinite(record.expiresAt)) {
 					throw new Error('Invalid snapshot expiry.');
+				}
 				return decodeHuntSnapshot(record.snapshot, scope);
 			} catch (error) {
 				console.warn(
@@ -103,14 +110,19 @@ export class IndexedDbHuntSnapshotCache implements HuntSnapshotCache {
 		return withStore(async (store) => {
 			const key = await store.getKey(revisions(this.partition, snapshot));
 			// The request or database open may have outlived the session.
-			if (!this.isSessionOpen()) return;
+			if (!this.isSessionOpen()) {
+				return;
+			}
 			if (
 				key &&
 				key[4] >= snapshot.revision &&
 				key[4] !== restoredRevision
-			)
+			) {
 				return;
-			if (key) await store.delete(key);
+			}
+			if (key) {
+				await store.delete(key);
+			}
 			await store.put({
 				...this.partition,
 				expiresAt: Date.now() + lifetime,
@@ -121,8 +133,9 @@ export class IndexedDbHuntSnapshotCache implements HuntSnapshotCache {
 
 	static clearOwner(owner: string): Promise<void> {
 		return withStore(async (store) => {
-			for (const key of await store.index('owner').getAllKeys(owner))
+			for (const key of await store.index('owner').getAllKeys(owner)) {
 				await store.delete(key);
+			}
 		}).catch((error) =>
 			console.warn('Could not clear saved hunts on logout.', error)
 		);

@@ -1,0 +1,19 @@
+{
+	"compilerOptions": {
+		"allowJs": true,
+		"jsx": "react-jsx",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"noEmit": true,
+		"strict": true,
+		"target": "ESNext"
+	},
+	"include": ["*.*", "packages/**/*"],
+	"exclude": [
+		"**/node_modules",
+		"**/dist",
+		"**/coverage",
+		"**/vite.config.ts.timestamp-*",
+		"packages/site-api"
+	]
+}

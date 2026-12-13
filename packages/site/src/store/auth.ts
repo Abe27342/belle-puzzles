@@ -101,9 +101,14 @@ export async function readDiscordLogin(
 	signal: AbortSignal
 ): Promise<DiscordSession | undefined> {
 	// Bot installation also redirects to the root, but isn't a user sign-in.
-	if (window.localStorage.getItem(REDIRECTING_FROM_SERVICE_KEY) !== 'discord')
+	if (
+		window.localStorage.getItem(REDIRECTING_FROM_SERVICE_KEY) !== 'discord'
+	) {
 		return;
-	if (!(await discordOAuth.isReturningFromAuthServer())) return;
+	}
+	if (!(await discordOAuth.isReturningFromAuthServer())) {
+		return;
+	}
 	window.localStorage.removeItem(REDIRECTING_FROM_SERVICE_KEY);
 	const context = await discordOAuth.getAccessToken();
 	const user = await fetchDiscordUser(context.token.value, signal);

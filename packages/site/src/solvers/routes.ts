@@ -24,7 +24,9 @@ export function puzzleRouteName(type: string): string {
 }
 
 export function puzzleTypeFromRouteParam(param?: string): string | undefined {
-	if (!param) return undefined;
+	if (!param) {
+		return undefined;
+	}
 	const normalized = kebabCasePuzzleRoute(param);
 	return Object.entries(puzzleTypes).find(
 		([, definition]) => kebabCasePuzzleRoute(definition.name) === normalized

@@ -56,10 +56,15 @@ export function useHuntTreeSearch(
 			const update = filtering ? setCollapsedMatches : setExpanded;
 			const include = filtering ? !open : open;
 			update((previous) => {
-				if (previous.has(id) === include) return previous;
+				if (previous.has(id) === include) {
+					return previous;
+				}
 				const next = new Set(previous);
-				if (include) next.add(id);
-				else next.delete(id);
+				if (include) {
+					next.add(id);
+				} else {
+					next.delete(id);
+				}
 				return next;
 			});
 		},
@@ -68,8 +73,11 @@ export function useHuntTreeSearch(
 	const puzzles = React.useMemo(() => {
 		const ids: string[] = [];
 		function visit(entry: HuntTreeEntry) {
-			if (entry.node.type === 'puzzle') ids.push(entry.node.id);
-			else if (isExpanded(entry.node.id)) entry.children?.forEach(visit);
+			if (entry.node.type === 'puzzle') {
+				ids.push(entry.node.id);
+			} else if (isExpanded(entry.node.id)) {
+				entry.children?.forEach(visit);
+			}
 		}
 		results.entries.forEach(visit);
 		return ids;
@@ -93,16 +101,20 @@ export function useHuntTreeSearch(
 			event.metaKey ||
 			event.shiftKey ||
 			!puzzles.length
-		)
+		) {
 			return;
+		}
 		if (event.key === 'Tab' && activeLink.current) {
 			const link = activeLink.current;
 			link.focus();
-			if (link.ownerDocument.activeElement === link)
+			if (link.ownerDocument.activeElement === link) {
 				event.preventDefault();
+			}
 		} else if (event.key === 'Enter' && activeLink.current) {
 			event.preventDefault();
-			if (!event.repeat) activeLink.current.click();
+			if (!event.repeat) {
+				activeLink.current.click();
+			}
 		} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
 			const next = index + (event.key === 'ArrowDown' ? 1 : -1);

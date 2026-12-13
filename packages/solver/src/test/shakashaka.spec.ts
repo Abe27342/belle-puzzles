@@ -35,7 +35,9 @@ it('allows only the filled white diamond inside the numbered border', async () =
 	const session = new SolverSession(puzzle);
 	const result = await session.nextSolution();
 	expect(result.status).toBe('sat');
-	if (result.status !== 'sat') return;
+	if (result.status !== 'sat') {
+		return;
+	}
 
 	// The faux solution adds a diamond of four triangles in the center,
 	// leaving the surrounding white region with a hole.

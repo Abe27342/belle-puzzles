@@ -21,7 +21,9 @@ afterEach(() => {
 
 function frame() {
 	const element = document.querySelector('iframe');
-	if (!element) throw new Error('Expected a Penpa host');
+	if (!element) {
+		throw new Error('Expected a Penpa host');
+	}
 	return element;
 }
 

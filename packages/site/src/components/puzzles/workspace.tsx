@@ -19,7 +19,7 @@ export function WorkspaceRoute() {
 	const { guildId, puzzleId } = useParams();
 	const { puzzlehunt, loadError } = useHuntSession();
 	const huntPath = `/hunt/${encodeURIComponent(guildId)}`;
-	if (!puzzlehunt || loadError)
+	if (!puzzlehunt || loadError) {
 		return (
 			<main className="site-page">
 				{loadError ? (
@@ -29,10 +29,11 @@ export function WorkspaceRoute() {
 				)}
 			</main>
 		);
+	}
 	const puzzle = Array.from(puzzlehunt.puzzles).find(
 		(p) => p.id === puzzleId
 	);
-	if (!puzzle)
+	if (!puzzle) {
 		return (
 			<main className="site-page">
 				<HuntStatus />
@@ -42,6 +43,7 @@ export function WorkspaceRoute() {
 				</ErrorMessage>
 			</main>
 		);
+	}
 	return (
 		<Workspace
 			key={puzzle.id}
@@ -74,7 +76,9 @@ function Workspace({
 	const toolbar = React.useRef<HTMLDetailsElement>(null);
 	const frame = React.useRef<HTMLIFrameElement>(null);
 	const reveal = React.useCallback(() => {
-		if (toolbar.current) toolbar.current.open = true;
+		if (toolbar.current) {
+			toolbar.current.open = true;
+		}
 	}, []);
 	const url = httpsUrl(puzzle.url);
 	const sheet =
@@ -83,15 +87,23 @@ function Workspace({
 			puzzle.sheetId
 		)}/edit`;
 	React.useEffect(() => {
-		if (!sheet) return;
+		if (!sheet) {
+			return;
+		}
 		// Clicks inside Sheets don't bubble out. Check where focus settled after
 		// the parent window blurs; never put a click-catching layer over the frame.
 		let timer: number;
 		const onBlur = () => {
-			if (!toolbar.current?.open) return;
+			if (!toolbar.current?.open) {
+				return;
+			}
 			timer = window.setTimeout(() => {
-				if (document.activeElement === frame.current && toolbar.current)
+				if (
+					document.activeElement === frame.current &&
+					toolbar.current
+				) {
 					toolbar.current.open = false;
+				}
 			}, 0);
 		};
 		window.addEventListener('blur', onBlur);
@@ -159,7 +171,9 @@ function Workspace({
 						title={`${puzzle.name} spreadsheet`}
 						src={sheet}
 						onFocus={() => {
-							if (toolbar.current) toolbar.current.open = false;
+							if (toolbar.current) {
+								toolbar.current.open = false;
+							}
 						}}
 					/>
 				</>

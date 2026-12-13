@@ -62,7 +62,8 @@ export function createFaceValueModel<const T extends number>(
 			glyphs: glyphs === undefined ? undefined : () => glyphs,
 		}
 	);
-	if (options.scene)
+	if (options.scene) {
 		model.renderScene = createFaceSceneRenderer(props.grid, options.scene);
+	}
 	return model;
 }

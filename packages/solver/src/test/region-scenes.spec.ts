@@ -15,8 +15,9 @@ import { solve } from '../runtime/index.js';
 
 async function scene(puzzle: Parameters<typeof solve>[0]) {
 	const result = await solve(puzzle);
-	if (result.status !== 'sat' || !result.scene)
+	if (result.status !== 'sat' || !result.scene) {
 		throw new Error('Expected diagram');
+	}
 	return result.scene;
 }
 

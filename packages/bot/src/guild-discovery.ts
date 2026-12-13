@@ -31,14 +31,17 @@ async function discordGet(path: string, token: string): Promise<unknown> {
 		redirect: 'error',
 		signal: AbortSignal.timeout(10000),
 	});
-	if (response.ok) return response.json();
+	if (response.ok) {
+		return response.json();
+	}
 	await response.body?.cancel();
 	const { status } = response;
-	if (status === 401 || status === 403 || status === 429)
+	if (status === 401 || status === 403 || status === 429) {
 		throw new DiscordDiscoveryError(
 			status,
 			response.headers.get('Retry-After')
 		);
+	}
 	throw new Error(`Discord guild discovery returned HTTP ${status}.`);
 }
 
@@ -49,8 +52,9 @@ function discordId(value: unknown): string {
 		!('id' in value) ||
 		typeof value.id !== 'string' ||
 		!value.id
-	)
+	) {
 		throw new Error('Discord returned a record without an ID.');
+	}
 	return value.id;
 }
 
@@ -77,10 +81,11 @@ export class GuildDiscovery {
 			lifetimeMs = 60 * 60 * 1000,
 		}: GuildDiscoveryOptions = {}
 	) {
-		if (!Number.isFinite(lifetimeMs) || lifetimeMs < 0)
+		if (!Number.isFinite(lifetimeMs) || lifetimeMs < 0) {
 			throw new RangeError(
 				'Cache lifetime must be finite and nonnegative.'
 			);
+		}
 		this.userByTokenDigest = new LruCache(capacity);
 		this.guildsByUser = new LruCache(capacity);
 		this.lifetimeMs = lifetimeMs;
@@ -117,12 +122,15 @@ export class GuildDiscovery {
 		userId: string
 	): Promise<readonly string[]> {
 		const cached = this.guildsByUser.get(userId);
-		if (cached) return cached;
+		if (cached) {
+			return cached;
+		}
 
 		// 200 covers Discord's maximum number of guilds for a user.
 		const guilds = await discordGet('/users/@me/guilds?limit=200', token);
-		if (!Array.isArray(guilds))
+		if (!Array.isArray(guilds)) {
 			throw new Error('Discord returned an invalid guild list.');
+		}
 		const ids = guilds.map(discordId);
 		this.guildsByUser.set(userId, ids, Date.now() + this.lifetimeMs);
 		return ids;

@@ -8,7 +8,9 @@ function initializationFailed(error) {
 	// Initialization may have spawned threads before rejecting its promise.
 	if (runtime && runtime.PThread) {
 		runtime.PThread.terminateAllThreads();
-		if (runtime.async_cancel) runtime.async_cancel(error);
+		if (runtime.async_cancel) {
+			runtime.async_cancel(error);
+		}
 	}
 	self.postMessage({
 		type: 'error',

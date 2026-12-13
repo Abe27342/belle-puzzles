@@ -64,7 +64,9 @@ it('gives each pair independent indicators but keys solutions only on mirrors', 
 		[b, true],
 	] as const) {
 		const indicators = model.beams.get(pair);
-		if (!indicators) throw new Error('Missing beam');
+		if (!indicators) {
+			throw new Error('Missing beam');
+		}
 		solver.add(indicators.forceGet(edge).eq(value));
 	}
 	expect(await solver.check()).toBe('sat');
@@ -76,10 +78,11 @@ it('counts a corner reflection between two gutter endpoints without an interior 
 	const puzzle = KinKonKanPuzzle.fromText('[A1]\n+-+\nA|L|\n+-+');
 	const result = await solve(puzzle);
 	expect(result.status).toBe('sat');
-	if (result.status === 'sat')
+	if (result.status === 'sat') {
 		expect(result.solution.get(puzzle.grid.getVertex([0, 0]))).toBe(
 			Mirror.Slash
 		);
+	}
 });
 
 it('distinguishes a five-bounce revisit from a disconnected four-bounce cycle touching the same mirror', async () => {

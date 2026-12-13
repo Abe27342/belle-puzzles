@@ -50,10 +50,11 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 		super({ faceWidth: size, faceHeight: size });
 		for (const [coord, token] of tokens) {
 			const edge = this.grid.getFromCenter(coord);
-			if (edge.type !== 'edge' || edge.isOnBoundary())
+			if (edge.type !== 'edge' || edge.isOnBoundary()) {
 				throw new Error(
 					`Mainarizumu clue at ${coord} must be on an internal edge`
 				);
+			}
 			let clue: EdgeClue;
 			if (
 				token === '<' ||
@@ -61,19 +62,21 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 				token === '^' ||
 				token === 'v'
 			) {
-				if (edge.isHorizontal !== (token === '^' || token === 'v'))
+				if (edge.isHorizontal !== (token === '^' || token === 'v')) {
 					throw new Error(
 						`Mainarizumu inequality at ${coord} must point toward an adjacent cell`
 					);
+				}
 				clue = token;
 			} else {
 				clue = parseNumber(token, coord);
-				if (clue === 0 || clue >= size)
+				if (clue === 0 || clue >= size) {
 					throw new Error(
 						`Mainarizumu difference at ${coord} must be between 1 and ${
 							size - 1
 						}`
 					);
+				}
 			}
 			this.clues.set(edge, clue);
 			this.output.edges.set(edge, constant(clue));
@@ -92,8 +95,9 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 			vertices: reject,
 			edges: ([token], coord) => tokens.set(coord, token),
 		});
-		if (!width || width !== height)
+		if (!width || width !== height) {
 			throw new Error('Mainarizumu requires a nonempty square grid');
+		}
 		return new MainarizumuPuzzle(width, tokens);
 	}
 

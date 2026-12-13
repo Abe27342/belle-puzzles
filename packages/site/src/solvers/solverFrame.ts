@@ -17,7 +17,9 @@ function prepareInFrame(host: Window, onClose: () => void): FrameWorker {
 	let timer: number | undefined;
 	const send = (request: SolverRequest) => port.postMessage(request);
 	const close = () => {
-		if (closed) return;
+		if (closed) {
+			return;
+		}
 		closed = true;
 		window.clearTimeout(timer);
 		callback = undefined;
@@ -26,7 +28,9 @@ function prepareInFrame(host: Window, onClose: () => void): FrameWorker {
 		onClose();
 	};
 	const dispose = () => {
-		if (disposing || closed) return;
+		if (disposing || closed) {
+			return;
+		}
 		disposing = true;
 		callback = undefined;
 		send({ type: 'dispose' });
@@ -74,7 +78,9 @@ function prepareInFrame(host: Window, onClose: () => void): FrameWorker {
 			send({ type: 'start', puzzleType, text });
 			return {
 				next() {
-					if (disposing || closed) throw new Error(unavailable);
+					if (disposing || closed) {
+						throw new Error(unavailable);
+					}
 					send({ type: 'next' });
 				},
 				dispose,
@@ -116,12 +122,16 @@ export function connectSolverFrame(
 			window.removeEventListener('message', onMessage);
 		};
 		const prepare = (): PreparedSolverWorker => {
-			if (stopped || !frame.contentWindow) throw new Error(unavailable);
+			if (stopped || !frame.contentWindow) {
+				throw new Error(unavailable);
+			}
 			const worker: FrameWorker = prepareInFrame(
 				frame.contentWindow,
 				() => {
 					workers.delete(worker);
-					if (stopped && workers.size === 0) frame.remove();
+					if (stopped && workers.size === 0) {
+						frame.remove();
+					}
 				}
 			);
 			workers.add(worker);
@@ -132,8 +142,9 @@ export function connectSolverFrame(
 				!probing ||
 				event.origin !== origin ||
 				event.source !== frame.contentWindow
-			)
+			) {
 				return;
+			}
 			if (event.data === handshake.unsupported) {
 				stop();
 			} else if (event.data === handshake.supported) {
@@ -143,23 +154,34 @@ export function connectSolverFrame(
 			}
 		};
 		const stop = (hostLost = false) => {
-			if (stopped) return;
+			if (stopped) {
+				return;
+			}
 			stopped = true;
 			endProbe();
 			frame.onload = frame.onerror = null;
 			signal.removeEventListener('abort', onAbort);
 			window.removeEventListener('pagehide', onHide);
 			for (const worker of workers) {
-				if (hostLost) worker.hostLost();
-				else worker.dispose();
+				if (hostLost) {
+					worker.hostLost();
+				} else {
+					worker.dispose();
+				}
 			}
-			if (!workers.size) frame.remove();
-			if (!connected) resolve(null);
+			if (!workers.size) {
+				frame.remove();
+			}
+			if (!connected) {
+				resolve(null);
+			}
 		};
 		const onAbort = () => stop();
 		const onHide = (event: PageTransitionEvent) => {
 			if (event.persisted) {
-				for (const worker of workers) worker.dispose();
+				for (const worker of workers) {
+					worker.dispose();
+				}
 			} else {
 				stop();
 			}
@@ -167,7 +189,9 @@ export function connectSolverFrame(
 		frame.onload = () => {
 			// A navigation after connecting invalidates existing ports; it isn't
 			// evidence that a different top-level isolation policy is needed.
-			if (connected || !frame.contentWindow) return stop(true);
+			if (connected || !frame.contentWindow) {
+				return stop(true);
+			}
 			try {
 				probing = true;
 				frame.contentWindow.postMessage(handshake.probe, origin);

@@ -67,7 +67,9 @@ export function createFaceSceneRenderer<T extends number>(
 			const given = givens?.get(face);
 			const layer = given === undefined ? 'answer' : 'given';
 			for (const mark of given ?? [tile(value)]) {
-				if (mark.kind !== 'blank') marks.push({ ...mark, x, y, layer });
+				if (mark.kind !== 'blank') {
+					marks.push({ ...mark, x, y, layer });
+				}
 			}
 		}
 		return {

@@ -7,8 +7,9 @@ describeSuiteFromTestData(SlitherlinkPuzzle);
 
 it('draws only the active loop edges, including edges on the frame', async () => {
 	const result = await solve(SlitherlinkPuzzle.fromText('.4'));
-	if (result.status !== 'sat' || !result.scene)
+	if (result.status !== 'sat' || !result.scene) {
 		throw new Error('Expected diagram');
+	}
 	const { faceWidth, faceHeight, marks } = result.scene;
 	expect([faceWidth, faceHeight]).toEqual([2, 1]);
 	expect(marks).toHaveLength(5);

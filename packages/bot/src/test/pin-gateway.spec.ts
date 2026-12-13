@@ -32,8 +32,9 @@ describe('pin interaction dispatch', () => {
 			.get(channelId)
 			.find((m) => m.pinned);
 		const container = message.components[0];
-		if (container.type !== ComponentType.Container)
+		if (container.type !== ComponentType.Container) {
 			throw new Error('Expected puzzle card');
+		}
 		const solve = container.components
 			.filter((c) => c.type === ComponentType.ActionRow)
 			.flatMap((c) => c.components)
@@ -41,8 +42,9 @@ describe('pin interaction dispatch', () => {
 				(c) =>
 					'custom_id' in c && c.custom_id.startsWith('puzzleSolve:')
 			);
-		if (!solve || !('custom_id' in solve))
+		if (!solve || !('custom_id' in solve)) {
 			throw new Error('Missing Solve button');
+		}
 		const fromPuzzleChannel = {
 			entitlements: [] as const,
 			guild_id: discord.getGuild().id,

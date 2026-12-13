@@ -149,8 +149,9 @@ window.renderScene = async function (
 		![faceWidth, faceHeight].every(
 			(n) => Number.isInteger(n) && n > 0 && n <= 100
 		)
-	)
+	) {
 		throw new Error('Penpa supports square grids up to 100 × 100.');
+	}
 	pu = new Puzzle_square(faceWidth, faceHeight, UserSettings.displaysize);
 	pu.canvasxy_update();
 	// Target at least one bitmap pixel per CSS pixel; cap the longer bitmap edge at 4096 pixels.
@@ -167,8 +168,9 @@ window.renderScene = async function (
 			y < 0 ||
 			x >= width ||
 			y >= height
-		)
+		) {
 			throw new Error('Mark outside Penpa grid.');
+		}
 	}
 	function penpaPoint(x, y) {
 		validatePoint(x, y, 2 * faceWidth + 1, 2 * faceHeight + 1);
@@ -177,9 +179,15 @@ window.renderScene = async function (
 		const cell = Math.floor(x / 2) + 2 + (Math.floor(y / 2) + 2) * pu.nx0;
 		const onColumnLine = x % 2 === 0;
 		const onRowLine = y % 2 === 0;
-		if (onColumnLine && onRowLine) return pu.point[cell].surround[0]; // NW vertex
-		if (onColumnLine) return pu.point[cell].neighbor[2]; // left edge
-		if (onRowLine) return pu.point[cell].neighbor[0]; // top edge
+		if (onColumnLine && onRowLine) {
+			return pu.point[cell].surround[0];
+		} // NW vertex
+		if (onColumnLine) {
+			return pu.point[cell].neighbor[2];
+		} // left edge
+		if (onRowLine) {
+			return pu.point[cell].neighbor[0];
+		} // top edge
 		return cell;
 	}
 	const shades = new Set(
@@ -197,10 +205,12 @@ window.renderScene = async function (
 		switch (mark.kind) {
 			case 'shade':
 				layer.surface[i] = SurfaceStyle.SolidBlack;
-				if (mark.color)
+				if (mark.color) {
 					(answer ? pu.pu_a_col : pu.pu_q_col).surface[i] =
 						mark.color;
-				else if (answer) pu.pu_a_col.surface[i] = Color.BLUE_LIGHT;
+				} else if (answer) {
+					pu.pu_a_col.surface[i] = Color.BLUE_LIGHT;
+				}
 				break;
 			case 'number':
 				if (mark.color) {
@@ -240,16 +250,18 @@ window.renderScene = async function (
 					SymbolPass.AboveGrid,
 				];
 				const [, ne, , sw] = pu.point[i].surround;
-				if (mark.down !== undefined)
+				if (mark.down !== undefined) {
 					layer.numberS[pu.corner_table[i][sw]] = [
 						String(mark.down),
 						NumberStyle.White,
 					];
-				if (mark.across !== undefined)
+				}
+				if (mark.across !== undefined) {
 					layer.numberS[pu.corner_table[i][ne]] = [
 						String(mark.across),
 						NumberStyle.White,
 					];
+				}
 				break;
 			}
 			case 'circle':
@@ -292,18 +304,24 @@ window.renderScene = async function (
 				layer.line[key] = mark.double
 					? EdgeStyle.Double
 					: EdgeStyle.Thick;
-				if (answer) pu.pu_a_col.line[key] = Color.BLUE_LIGHT;
+				if (answer) {
+					pu.pu_a_col.line[key] = Color.BLUE_LIGHT;
+				}
 				break;
 			}
 			case 'vertex-line': {
 				const [dx, dy] = vertexStep[mark.direction];
 				const key = `${i},${penpaPoint(x + 2 * dx, y + 2 * dy)}`;
 				layer.lineE[key] = EdgeStyle.Thick;
-				if (answer) pu.pu_a_col.lineE[key] = Color.BLUE_LIGHT;
+				if (answer) {
+					pu.pu_a_col.lineE[key] = Color.BLUE_LIGHT;
+				}
 				break;
 			}
 			case 'triangle':
-				if (answer) pu.pu_a_col.symbol[i] = Color.BLUE_LIGHT;
+				if (answer) {
+					pu.pu_a_col.symbol[i] = Color.BLUE_LIGHT;
+				}
 				layer.symbol[i] = [
 					TriangleSymbol[mark.corner],
 					'tri',
@@ -316,7 +334,9 @@ window.renderScene = async function (
 					','
 				);
 				layer.lineE[edge] = EdgeStyle.Thick;
-				if (answer) pu.pu_a_col.lineE[edge] = Color.BLUE_LIGHT;
+				if (answer) {
+					pu.pu_a_col.lineE[edge] = Color.BLUE_LIGHT;
+				}
 				break;
 			}
 			default:

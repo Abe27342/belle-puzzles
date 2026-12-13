@@ -85,8 +85,9 @@ it('serves one immutable Penpa bundle and keeps the host and bridge independentl
 	try {
 		await server.listen();
 		const address = server.httpServer?.address();
-		if (!address || typeof address === 'string')
+		if (!address || typeof address === 'string') {
 			throw new Error('Expected TCP listener');
+		}
 		const base = '/solver-assets/penpa/';
 		const host = await readAsset(address.port, `${base}host.html`);
 		expect(host.headers['cache-control']).toBe('no-cache');
@@ -138,15 +139,18 @@ it('serves isolated Z3 assets and resets registration on solver rebuilds', async
 	try {
 		await server.listen();
 		const address = server.httpServer?.address();
-		if (!address || typeof address === 'string')
+		if (!address || typeof address === 'string') {
 			throw new Error('Vite did not start a TCP listener');
+		}
 		const serializedBase =
 			server.config.define?.['import.meta.env.VITE_Z3_ASSET_BASE'];
-		if (typeof serializedBase !== 'string')
+		if (typeof serializedBase !== 'string') {
 			throw new Error('Vite did not define the Z3 asset base');
+		}
 		const assetBase: unknown = JSON.parse(serializedBase);
-		if (typeof assetBase !== 'string')
+		if (typeof assetBase !== 'string') {
 			throw new Error('Z3 asset base is not a URL string');
+		}
 		for (const [asset, mimeType] of [
 			['z3-built.js', 'text/javascript'],
 			['z3-built.wasm', 'application/wasm'],
@@ -171,10 +175,13 @@ it('serves isolated Z3 assets and resets registration on solver rebuilds', async
 		const urlMatch = bootstrapModule?.code.match(
 			/export default ("[^"]+")/
 		);
-		if (!urlMatch) throw new Error('Missing development bootstrap URL');
+		if (!urlMatch) {
+			throw new Error('Missing development bootstrap URL');
+		}
 		const bootstrapUrl: unknown = JSON.parse(urlMatch[1]);
-		if (typeof bootstrapUrl !== 'string')
+		if (typeof bootstrapUrl !== 'string') {
 			throw new Error('Development bootstrap URL is not a string');
+		}
 		const { headers: bootstrapHeaders, body: bootstrapSource } =
 			await readAsset(address.port, bootstrapUrl);
 		expect(bootstrapHeaders['cache-control']).toBe('no-cache');
@@ -220,8 +227,9 @@ it('emits the matching versioned Z3 pair and a separate hashed classic bootstrap
 			},
 		},
 	});
-	if (Array.isArray(result) || !('output' in result))
+	if (Array.isArray(result) || !('output' in result)) {
 		throw new Error('Expected one non-watch Vite build output');
+	}
 	const assets = result.output.filter((entry) => entry.type === 'asset');
 	const z3Assets = assets.filter((asset) =>
 		asset.fileName.startsWith('solver-assets/z3/')
@@ -248,7 +256,9 @@ it('emits the matching versioned Z3 pair and a separate hashed classic bootstrap
 	const bootstrap = assets.find((asset) =>
 		/^assets\/bootstrap-[\w-]+\.js$/.test(asset.fileName)
 	);
-	if (!bootstrap) throw new Error('Missing hashed bootstrap asset');
+	if (!bootstrap) {
+		throw new Error('Missing hashed bootstrap asset');
+	}
 	expect(
 		typeof bootstrap.source === 'string'
 			? bootstrap.source

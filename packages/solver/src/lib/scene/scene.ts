@@ -85,8 +85,9 @@ export function tileGlyph(tile: FaceTile): string {
 		case 'corner-number':
 			return String(tile.value);
 		case 'kakuro-clue': {
-			if (tile.down !== undefined && tile.across !== undefined)
+			if (tile.down !== undefined && tile.across !== undefined) {
 				return `[${tile.down}\\${tile.across}]`;
+			}
 			const sum = tile.down ?? tile.across;
 			return sum === undefined
 				? '#'

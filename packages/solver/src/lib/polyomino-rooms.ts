@@ -64,8 +64,9 @@ function partitionRooms<
 	for (const cell of cells) {
 		const current = label(cell);
 		for (const neighbor of [cell.right, cell.down]) {
-			if (neighbor.isInBounds() && label(neighbor) === current)
+			if (neighbor.isInBounds() && label(neighbor) === current) {
 				components.union(cell, neighbor);
+			}
 		}
 	}
 	const groups = new Map<T, T[]>();

@@ -5,7 +5,9 @@ export function httpsUrl(value: string) {
 			? url.href
 			: undefined;
 	} catch (error) {
-		if (error instanceof TypeError) return undefined;
+		if (error instanceof TypeError) {
+			return undefined;
+		}
 		throw error;
 	}
 }

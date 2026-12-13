@@ -82,10 +82,11 @@ export const SingleInputModal: React.FC<SingleInputModalProps> = ({
 						appearance="accent"
 						onClick={() => {
 							setSubmitted(true);
-							if (!validateInput(content))
+							if (!validateInput(content)) {
 								setSubmitError(
 									submitEdit(() => processInput(content))
 								);
+							}
 						}}
 						disabled={!canSubmit}
 					>

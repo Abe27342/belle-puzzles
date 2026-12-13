@@ -83,16 +83,19 @@ function fixture(count = 51) {
 	const huntRole = snowflake('4000');
 	roles.set(huntRole, { editable: true });
 	for (const { discord } of Object.values(nodes)) {
-		if (!discord) continue;
+		if (!discord) {
+			continue;
+		}
 		channels.set(discord.channelId, {
 			type: discord.indexChannelId
 				? ChannelType.GuildCategory
 				: ChannelType.GuildText,
 		});
-		if (discord.indexChannelId)
+		if (discord.indexChannelId) {
 			channels.set(discord.indexChannelId, {
 				type: ChannelType.GuildText,
 			});
+		}
 		roles.set(discord.roleId, { editable: true });
 	}
 	const memberRoles = new Set<string>();
@@ -125,7 +128,9 @@ function fixture(count = 51) {
 	const privateId = crypto.randomUUID();
 	let shown: Reply;
 	const editReply = vi.fn(async (reply: string | Reply) => {
-		if (typeof reply !== 'string') shown = reply;
+		if (typeof reply !== 'string') {
+			shown = reply;
+		}
 		return { id: privateId };
 	});
 	const edit = vi.fn();
@@ -210,8 +215,9 @@ function fixture(count = 51) {
 		const component = controls().find(
 			(c) => 'custom_id' in c && c.custom_id.endsWith(`:${action}`)
 		);
-		if (!component || !('custom_id' in component))
+		if (!component || !('custom_id' in component)) {
 			throw new Error(`Missing ${action}`);
+		}
 		return component.custom_id;
 	};
 	const use = (action: string, values?: string[]) =>
@@ -250,8 +256,9 @@ it('pages through every associated direct puzzle with selections local to each p
 	const f = fixture(53);
 	const role = (i: number) => f.direct[i].discord.roleId;
 	const broader = [f.round.discord.roleId, f.huntRole, 'unrelated'];
-	for (const id of [role(0), role(25), role(52), ...broader])
+	for (const id of [role(0), role(25), role(52), ...broader]) {
 		f.memberRoles.add(id);
+	}
 	await f.open();
 	const selections = (start: number, end: number) =>
 		expect(f.menu().options.map((o) => [o.value, o.default])).toEqual(
@@ -337,8 +344,9 @@ it.each([1, 25, 26, 32, 50])(
 
 it('submits both groups and broader access together, preserving unoffered roles; rejects replay', async () => {
 	const f = fixture(32);
-	for (const r of ['other', f.huntRole, f.direct[31].discord.roleId])
+	for (const r of ['other', f.huntRole, f.direct[31].discord.roleId]) {
 		f.memberRoles.add(r);
+	}
 	await f.open();
 	const selection: Record<string, string[]> = {
 		'puzzles:0': ['p1'],
@@ -384,8 +392,9 @@ it('can still open the form privately after a slow model lookup', async () => {
 		await work;
 		expect(f.showModal).not.toHaveBeenCalled();
 		const openButton = f.controls()[0];
-		if (!('custom_id' in openButton))
+		if (!('custom_id' in openButton)) {
 			throw new Error('Expected private form launcher.');
+		}
 		const button = f.event(openButton.custom_id);
 		await openPreparedChannelForm.run(
 			button as unknown as ButtonInteraction,
@@ -405,7 +414,9 @@ it('offers the hunt toggle on every page and preserves explicit round and puzzle
 		f.direct[0].discord.roleId,
 		f.direct[50].discord.roleId,
 	];
-	for (const role of explicit) f.memberRoles.add(role);
+	for (const role of explicit) {
+		f.memberRoles.add(role);
+	}
 	await f.open();
 	const huntButton = () =>
 		f
@@ -600,8 +611,9 @@ it('rejects previous renders, disabled navigation and incorrect component types 
 	await f.press(wrongType);
 	await f.use('next');
 	await f.press(replay);
-	for (const e of [previous, wrongType, replay])
+	for (const e of [previous, wrongType, replay]) {
 		expect(e.followUp).toHaveBeenCalledOnce();
+	}
 	await f.use('select', ['p25']);
 	expect(f.add.mock.calls).toEqual([[f.direct[25].discord.roleId]]);
 });

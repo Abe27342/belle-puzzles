@@ -20,7 +20,9 @@ export class LruCache<K, V> {
 
 	get(key: K): V | undefined {
 		const entry = this.entries.get(key);
-		if (!entry) return undefined;
+		if (!entry) {
+			return undefined;
+		}
 		if (entry.expiresAt <= Date.now()) {
 			this.delete(key);
 			return undefined;
@@ -43,8 +45,11 @@ export class LruCache<K, V> {
 		const previous = this.entries.get(key);
 		if (previous) {
 			// Updating the same value renews its entry without disposing it.
-			if (Object.is(previous.value, value)) this.entries.delete(key);
-			else this.delete(key);
+			if (Object.is(previous.value, value)) {
+				this.entries.delete(key);
+			} else {
+				this.delete(key);
+			}
 		} else if (this.entries.size === this.capacity && !this.evictOldest()) {
 			return false;
 		}
@@ -55,8 +60,9 @@ export class LruCache<K, V> {
 	/** Evict the least recently used eligible entry, if there is one. */
 	private evictOldest(): boolean {
 		for (const [key, { value }] of this.entries) {
-			if (!this.options.canEvict || this.options.canEvict(value))
+			if (!this.options.canEvict || this.options.canEvict(value)) {
 				return this.delete(key);
+			}
 		}
 		return false;
 	}
@@ -67,13 +73,17 @@ export class LruCache<K, V> {
 
 	delete(key: K): boolean {
 		const entry = this.entries.get(key);
-		if (!entry) return false;
+		if (!entry) {
+			return false;
+		}
 		this.entries.delete(key);
 		this.options.onEvict?.(entry.value);
 		return true;
 	}
 
 	*values(): IterableIterator<V> {
-		for (const { value } of this.entries.values()) yield value;
+		for (const { value } of this.entries.values()) {
+			yield value;
+		}
 	}
 }

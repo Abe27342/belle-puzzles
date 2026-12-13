@@ -34,7 +34,9 @@ export function observeBrowserHunt(
 		const cancelNotice = () => window.clearTimeout(notice);
 		signal.addEventListener('abort', cancelNotice, { once: true });
 		const onError = (error: unknown) => {
-			if (signal.aborted) return;
+			if (signal.aborted) {
+				return;
+			}
 			cancelNotice();
 			console.warn('Could not synchronize live hunt changes.', error);
 			setStatus(navigator.onLine === false ? 'offline' : 'unavailable');
@@ -43,7 +45,9 @@ export function observeBrowserHunt(
 			signal,
 			onError,
 			onSynced: () => {
-				if (signal.aborted) return;
+				if (signal.aborted) {
+					return;
+				}
 				cancelNotice();
 				setStatus('live');
 			},
@@ -56,12 +60,15 @@ export function observeBrowserHunt(
 			pause();
 			setStatus('offline');
 		} else if (document.visibilityState === 'hidden') {
-			if (active && hideTimer === undefined)
+			if (active && hideTimer === undefined) {
 				hideTimer = window.setTimeout(pause, 60_000);
+			}
 		} else {
 			window.clearTimeout(hideTimer);
 			hideTimer = undefined;
-			if (!active) resume(initial ? 'connecting' : 'reconnecting');
+			if (!active) {
+				resume(initial ? 'connecting' : 'reconnecting');
+			}
 		}
 	}
 

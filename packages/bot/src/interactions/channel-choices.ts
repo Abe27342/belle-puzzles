@@ -44,13 +44,16 @@ export function channelChoices(
 		message?.channelId !== channelId ||
 		message.author.id !== interaction.client.user.id ||
 		guild.channels.cache.get(channelId)?.type !== ChannelType.GuildText
-	)
+	) {
 		return;
+	}
 
 	const round = puzzlehunt.view.rounds.find(
 		(r) => r.discord?.indexChannelId === channelId
 	);
-	if (!round) return;
+	if (!round) {
+		return;
+	}
 
 	function role(id: string) {
 		const target = guild.roles.cache.get(id);
@@ -64,8 +67,9 @@ export function channelChoices(
 			!puzzle.discord ||
 			guild.channels.cache.get(puzzle.discord.channelId)?.type !==
 				ChannelType.GuildText
-		)
+		) {
 			return [];
+		}
 		const target = role(puzzle.discord.roleId);
 		return target
 			? [
@@ -106,8 +110,9 @@ export function selectionChanges(
 	if (
 		selected.size !== values.length ||
 		values.some((id) => !choices.some((c) => c.id === id))
-	)
+	) {
 		return undefined;
+	}
 	return choices
 		.filter((c) => selected.has(c.id) !== c.role.selected)
 		.map((c) => ({ id: c.role.id, add: selected.has(c.id) }));
@@ -123,6 +128,9 @@ export async function applyRoles(
 			add ? member.roles.add(id) : member.roles.remove(id)
 		)
 	);
-	for (const result of results)
-		if (result.status === 'rejected') throw result.reason;
+	for (const result of results) {
+		if (result.status === 'rejected') {
+			throw result.reason;
+		}
+	}
 }

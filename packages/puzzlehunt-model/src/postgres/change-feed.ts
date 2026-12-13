@@ -131,21 +131,25 @@ export class PostgresHuntChangeFeed implements HuntChangeFeed {
 					this.onActiveChanged
 				) {
 					const { guildId } = JSON.parse(notification.payload ?? '');
-					if (typeof guildId !== 'string' || !guildId)
+					if (typeof guildId !== 'string' || !guildId) {
 						throw new Error('Invalid active hunt notification.');
+					}
 					this.onActiveChanged(guildId);
 					return;
 				}
-				if (notification.channel !== 'hunt_changed') return;
+				if (notification.channel !== 'hunt_changed') {
+					return;
+				}
 				const hint = huntRevisionNotificationSchema.parse(
 					JSON.parse(notification.payload ?? '')
 				);
 				// Older writers send only huntId and revision, which still suffice for SSE.
-				if (hint.guildId)
+				if (hint.guildId) {
 					this.onHuntChanged?.({
 						guildId: hint.guildId,
 						huntId: hint.huntId,
 					});
+				}
 				for (const subscriber of this.subscribers.get(hint.huntId) ??
 					[]) {
 					subscriber.revision(hint.revision);
@@ -157,8 +161,9 @@ export class PostgresHuntChangeFeed implements HuntChangeFeed {
 		try {
 			await connection.connect();
 			await connection.query('LISTEN hunt_changed');
-			if (this.onActiveChanged)
+			if (this.onActiveChanged) {
 				await connection.query('LISTEN active_hunt_changed');
+			}
 			if (this.connection === connection && !this.stopped) {
 				this.ready = true;
 				this.retryMs = 1000;
@@ -185,7 +190,7 @@ export class PostgresHuntChangeFeed implements HuntChangeFeed {
 		if (!this.stopped) {
 			this.retry = setTimeout(() => {
 				this.retry = undefined;
-				this.start();
+				void this.start().catch(this.onError);
 			}, this.retryMs);
 			this.retry.unref();
 			this.retryMs = Math.min(30000, this.retryMs * 2);

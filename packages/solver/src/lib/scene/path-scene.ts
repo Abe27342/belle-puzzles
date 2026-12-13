@@ -19,7 +19,9 @@ function renderActiveEdges<T extends 1 | 2>(
 	return (solution: ReadonlyMap<GridEdge, 0 | T>): PuzzleScene => {
 		const marks = [...givens];
 		for (const [edge, count] of solution) {
-			if (count !== 0) marks.push(segment(edge, count));
+			if (count !== 0) {
+				marks.push(segment(edge, count));
+			}
 		}
 		return { faceWidth, faceHeight, marks };
 	};
@@ -32,7 +34,9 @@ export function* cellRoomBorders(
 ): Iterable<SceneMark> {
 	for (const edge of grid.edges()) {
 		const [a, b] = edge.vertices;
-		if (rooms.sameRoom(a, b)) continue;
+		if (rooms.sameRoom(a, b)) {
+			continue;
+		}
 		const [x, y] = a.center.add([1, 1]);
 		yield {
 			kind: 'border',
@@ -59,7 +63,9 @@ export function createCellPathSceneRenderer(
 	const givens = clues.map(([vertex, tile]) =>
 		givenAt(vertex.center.add([1, 1]), tile)
 	);
-	if (rooms) givens.push(...cellRoomBorders(grid, rooms));
+	if (rooms) {
+		givens.push(...cellRoomBorders(grid, rooms));
+	}
 	return renderActiveEdges<1 | 2>(
 		{ faceWidth: grid.vertexWidth, faceHeight: grid.vertexHeight },
 		givens,

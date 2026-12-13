@@ -10,7 +10,9 @@ export function createObserveChangesHandler(
 	telemetry: HuntTelemetry
 ): RequestHandler {
 	return async function observeChanges(req, res) {
-		if (res.destroyed) return;
+		if (res.destroyed) {
+			return;
+		}
 		const scope: HuntScope = {
 			guildId: snowflake(req.params.guildId),
 			huntId: req.params.huntId,
@@ -23,7 +25,9 @@ export function createObserveChangesHandler(
 		let unsubscribe: (() => void) | undefined;
 		let endStream: ((reason: StreamEnd) => void) | undefined;
 		const cleanup = (reason: StreamEnd) => {
-			if (cleaned) return;
+			if (cleaned) {
+				return;
+			}
 			cleaned = true;
 			clearInterval(heartbeat);
 			clearTimeout(rotation);
@@ -31,7 +35,9 @@ export function createObserveChangesHandler(
 			endStream?.(reason);
 		};
 		const write = (revision: number) => {
-			if (cleaned || revision <= highest) return;
+			if (cleaned || revision <= highest) {
+				return;
+			}
 			highest = revision;
 			if (
 				!res.write(
@@ -50,20 +56,31 @@ export function createObserveChangesHandler(
 		unsubscribe = options.changes.subscribe(
 			scope.huntId,
 			(revision) => {
-				if (res.headersSent) write(revision);
-				else highest = Math.max(highest, revision);
+				if (res.headersSent) {
+					write(revision);
+				} else {
+					highest = Math.max(highest, revision);
+				}
 			},
 			() => {
 				disconnected = true;
 				cleanup('feed_closed');
-				if (res.headersSent) res.end();
+				if (res.headersSent) {
+					res.end();
+				}
 			}
 		);
-		if (cleaned) unsubscribe();
+		if (cleaned) {
+			unsubscribe();
+		}
 		try {
 			const baseline = await options.store.readRevision(scope);
-			if (disconnected) throw new HuntChangesUnavailableError();
-			if (cleaned) return;
+			if (disconnected) {
+				throw new HuntChangesUnavailableError();
+			}
+			if (cleaned) {
+				return;
+			}
 			const initial = Math.max(baseline, highest);
 			highest = -1;
 			res.status(200).set({
@@ -79,7 +96,9 @@ export function createObserveChangesHandler(
 			res.flushHeaders();
 			endStream = telemetry.openStream();
 			write(initial);
-			if (cleaned) return;
+			if (cleaned) {
+				return;
+			}
 			heartbeat = setInterval(() => {
 				if (!res.write(': keepalive\n\n')) {
 					cleanup('backpressure');

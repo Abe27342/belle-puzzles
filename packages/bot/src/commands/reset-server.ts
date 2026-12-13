@@ -48,12 +48,14 @@ export const resetServer: Command = {
 		}
 		if (interaction.channel.name !== 'general') {
 			const content = 'Please run this command from the general channel.';
-			if (interaction.deferred) await interaction.editReply(content);
-			else
+			if (interaction.deferred) {
+				await interaction.editReply(content);
+			} else {
 				await interaction.reply({
 					content,
 					flags: MessageFlags.Ephemeral,
 				});
+			}
 			return;
 		}
 		if (!interaction.deferred) {

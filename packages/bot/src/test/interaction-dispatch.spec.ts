@@ -55,7 +55,9 @@ describe('registered Discord controls', () => {
 				argCount: 1,
 				async runWithHunt(_, _interaction, [step]) {
 					order.push(step);
-					if (step === 'first') await blocked;
+					if (step === 'first') {
+						await blocked;
+					}
 				},
 			},
 			{
@@ -78,10 +80,11 @@ describe('registered Discord controls', () => {
 			await vi.waitFor(() => expect(order).toEqual(['first']));
 			const second = press('queued:second');
 			const fast = press('immediate');
-			for (const { defer } of [first, second])
+			for (const { defer } of [first, second]) {
 				expect(defer).toHaveBeenCalledExactlyOnceWith({
 					flags: MessageFlags.Ephemeral,
 				});
+			}
 			expect(fast.reply).toHaveBeenCalledOnce();
 			expect(fast.defer).not.toHaveBeenCalled();
 			expect(lookup).toHaveBeenCalledTimes(1);

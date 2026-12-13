@@ -13,7 +13,9 @@ export function useWorkspaceFavicon() {
 			}
 		}
 		return () => {
-			for (const [icon, href] of originals) icon.href = href;
+			for (const [icon, href] of originals) {
+				icon.href = href;
+			}
 		};
 	}, []);
 }

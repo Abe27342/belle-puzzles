@@ -53,15 +53,18 @@ export const optionType: any = {
 function getNestedOptions(options: any[]): any {
 	return options.reduce((allOptions, optionable) => {
 		const option = optionable.toJSON();
-		if (!option.options) return [...allOptions, option];
+		if (!option.options) {
+			return [...allOptions, option];
+		}
 		const nestedOptions = getNestedOptions(optionable.options);
 		return [option, ...allOptions, ...nestedOptions];
 	}, []);
 }
 
 function castToType(value: string, typeId: number) {
-	if (typeId === ApplicationCommandOptionType.Boolean)
+	if (typeId === ApplicationCommandOptionType.Boolean) {
 		return value.toLowerCase() === 'true';
+	}
 	const typeCaster = optionType[typeId];
 	return typeCaster ? typeCaster(value) : value;
 }
@@ -83,7 +86,9 @@ function getParsedCommand(
 	const requestedOptions = options.reduce(
 		(requestedOptions: any, option: any) => {
 			const identifier = `${option.name}:`;
-			if (!stringCommand.includes(identifier)) return requestedOptions;
+			if (!stringCommand.includes(identifier)) {
+				return requestedOptions;
+			}
 			const remainder = stringCommand.split(identifier)[1];
 
 			const nextOptionIdentifier = remainder

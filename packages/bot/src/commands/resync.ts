@@ -22,8 +22,9 @@ export const resync: Command = {
 				)
 		),
 	async execute(context, interaction) {
-		if (!interaction.deferred)
+		if (!interaction.deferred) {
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+		}
 		if (context.adminChannelId !== interaction.channelId) {
 			await interaction.editReply('Run /resync from the admin channel.');
 			return;
@@ -40,16 +41,18 @@ export const resync: Command = {
 			const backend = (
 				interaction.client as BelleBotClient
 			).getPostgresHuntForGuild(interaction.guildId);
-			if (!backend)
+			if (!backend) {
 				throw new ResyncError('Resync is disabled for this guild.');
+			}
 			await backend.worker.resync(
 				context.address,
 				interaction.guild,
 				channelId
 			);
 		} catch (cause) {
-			if (!(cause instanceof ResyncError) || cause.cause)
+			if (!(cause instanceof ResyncError) || cause.cause) {
 				console.error('Discord resync failed.', cause);
+			}
 			throw new HuntContextError(
 				409,
 				cause instanceof ResyncError

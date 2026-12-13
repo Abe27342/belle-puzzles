@@ -32,11 +32,14 @@ function formatHuntName(name: string) {
 }
 
 function formatHuntListPage(hunts: HuntListing['hunts'], page: number) {
-	if (!hunts.length) return 'No hunts are associated with this server.';
+	if (!hunts.length) {
+		return 'No hunts are associated with this server.';
+	}
 	const huntsPerPage = 8;
 	const pageCount = Math.ceil(hunts.length / huntsPerPage);
-	if (page > pageCount)
+	if (page > pageCount) {
 		return `There are only ${pageCount} page(s). Use /hunts list with a page from 1 to ${pageCount}.`;
+	}
 	const firstIndex = (page - 1) * huntsPerPage;
 	return [
 		`Hunts for this server (page ${page}/${pageCount}):`,
@@ -53,22 +56,24 @@ function formatHuntListPage(hunts: HuntListing['hunts'], page: number) {
 
 async function loadGuildHuntListing(interaction: ChatInputCommandInteraction) {
 	const { guild } = interaction;
-	if (!guild)
+	if (!guild) {
 		throw new HuntContextError(
 			403,
 			'Run /hunts in the server admin channel.'
 		);
+	}
 	const backend = getHuntAdminBackend(
 		interaction.client as BelleBotClient,
 		guild,
 		interaction.channelId
 	);
 	const listing = await backend.documents.list(guild.id);
-	if (listing.guildId !== guild.id)
+	if (listing.guildId !== guild.id) {
 		throw new HuntContextError(
 			409,
 			'The hunt listing belongs to another server.'
 		);
+	}
 	return { backend, listing };
 }
 
@@ -79,7 +84,9 @@ async function findRequestedHunt(interaction: ChatInputCommandInteraction) {
 	const { backend, listing } = await loadGuildHuntListing(interaction);
 	const requestedId = interaction.options.getString('hunt_id', true);
 	const hunt = listing.hunts.find(({ huntId }) => huntId === requestedId);
-	if (!hunt) return;
+	if (!hunt) {
+		return;
+	}
 	const scope = { guildId: listing.guildId, huntId: hunt.huntId };
 	const label = `${formatHuntName(hunt.name)} (\`${hunt.huntId}\`)`;
 	return { backend, scope, label, active: hunt.active };
@@ -111,11 +118,15 @@ async function setActiveHunt(interaction: ChatInputCommandInteraction) {
 		// Even a lost reply may have changed the selection.
 		provider.invalidateActive(scope.guildId);
 	});
-	if (selected.guildId !== scope.guildId || selected.huntId !== scope.huntId)
+	if (
+		selected.guildId !== scope.guildId ||
+		selected.huntId !== scope.huntId
+	) {
 		throw new HuntContextError(
 			409,
 			'Could not confirm the active selection. Check /hunts list.'
 		);
+	}
 	await interaction.editReply(`Active hunt: ${label}.`);
 }
 
@@ -141,7 +152,9 @@ async function deleteHunt(interaction: ChatInputCommandInteraction) {
 	try {
 		await backend.worker.deleteHunt(scope);
 	} catch (error) {
-		if (!(error instanceof HuntCommandError)) throw error;
+		if (!(error instanceof HuntCommandError)) {
+			throw error;
+		}
 		throw new HuntContextError(409, error.message, { cause: error });
 	}
 	await interaction.editReply(

@@ -43,7 +43,9 @@ export function PuzzleFilter({
 					return;
 				}
 				input.focus();
-				if (input.ownerDocument.activeElement !== input) return;
+				if (input.ownerDocument.activeElement !== input) {
+					return;
+				}
 				input.select();
 				event.preventDefault();
 			},

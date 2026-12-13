@@ -37,8 +37,9 @@ export function createErrorHandler(
 			error instanceof RequestQuotaError ||
 			error instanceof DiscordRateLimitError
 		) {
-			if (error instanceof DiscordRateLimitError)
+			if (error instanceof DiscordRateLimitError) {
 				res.set('Retry-After', error.retryAfter);
+			}
 			res.status(429).json({
 				error: { code: 'rate-limited', message: error.message },
 			});

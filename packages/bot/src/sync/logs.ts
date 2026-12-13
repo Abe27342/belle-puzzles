@@ -1,6 +1,8 @@
 function fitDiscordMessage(message: string): string {
 	const limit = 2000;
-	if (message.length <= limit) return message;
+	if (message.length <= limit) {
+		return message;
+	}
 	// Leave room for the omission marker without splitting a surrogate pair.
 	const prefix = message.slice(0, limit - 3).replace(/[\uD800-\uDBFF]$/, '');
 	return `${prefix}...`;

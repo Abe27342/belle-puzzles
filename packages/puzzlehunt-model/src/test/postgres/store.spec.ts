@@ -42,8 +42,9 @@ function instrumentedPool(onQuery?: (text: string) => void): HuntDatabasePool {
 				text.includes('INSERT INTO integration_events')) ||
 			(failWorkCompletion &&
 				text.includes('UPDATE integration_jobs SET completed_at'))
-		)
+		) {
 			return database.query('SELECT 1 / 0');
+		}
 		return database.query(text, values);
 	});
 }
@@ -276,7 +277,9 @@ describe('PostgreSQL hunt store', () => {
 		await expect(
 			database.query('DELETE FROM hunts WHERE id = $1', [current.huntId])
 		).rejects.toMatchObject({ code: '23503', table: 'active_hunts' });
-		for (const hunt of [scope, current, foreign]) await seed(hunt);
+		for (const hunt of [scope, current, foreign]) {
+			await seed(hunt);
+		}
 		const counts = await dependentCounts(scope);
 		expect(counts.every((count) => count > 0)).toBe(true);
 		const currentBefore = await store.read(current);
@@ -400,7 +403,9 @@ describe('PostgreSQL hunt store', () => {
 		});
 		const update = await store.readUpdates(scope, base.revision);
 		expect(update.type).toBe('delta');
-		if (update.type !== 'delta') throw new Error('Expected delta.');
+		if (update.type !== 'delta') {
+			throw new Error('Expected delta.');
+		}
 		expect(update.delta.upsertNodes).toHaveLength(1);
 		expect(update.delta.upsertNodes[0].name).toBe('Last');
 		expect(applyHuntStateUpdate(base, update)).toEqual(
@@ -408,7 +413,9 @@ describe('PostgreSQL hunt store', () => {
 		);
 		await submit(103, { type: 'delete', nodeId: rootId });
 		const deleted = await store.readUpdates(scope, base.revision);
-		if (deleted.type !== 'delta') throw new Error('Expected delta.');
+		if (deleted.type !== 'delta') {
+			throw new Error('Expected delta.');
+		}
 		expect(deleted.delta.upsertNodes).toEqual([]);
 		expect(deleted.delta.deletedNodeIds).toEqual([rootId, puzzleId]);
 		expect(applyHuntStateUpdate(base, deleted).document.nodes).toEqual({});
@@ -426,7 +433,9 @@ describe('PostgreSQL hunt store', () => {
 			[scope.huntId]
 		);
 		const update = await store.readUpdates(scope, 1);
-		if (update.type !== 'delta') throw new Error('Expected delta.');
+		if (update.type !== 'delta') {
+			throw new Error('Expected delta.');
+		}
 		expect(update.delta).toMatchObject({
 			baseRevision: 1,
 			revision: 2,
@@ -562,7 +571,9 @@ describe('PostgreSQL hunt store', () => {
 			receipt: { committedRevision: 2 },
 		});
 		const update = await store.readUpdates(scope, 2);
-		if (update.type !== 'delta') throw new Error('Expected delta.');
+		if (update.type !== 'delta') {
+			throw new Error('Expected delta.');
+		}
 		expect(update.delta.upsertNodes[0]).toMatchObject({
 			answer: 'LATER',
 		});

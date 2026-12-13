@@ -181,10 +181,14 @@ it.each([false, true])(
 	(ready) => {
 		const prepared = prepareSolverWorker();
 		const worker = FakeWorker.current;
-		if (ready) worker.respond({ type: 'ready' });
+		if (ready) {
+			worker.respond({ type: 'ready' });
+		}
 		prepared.dispose();
 		expect(worker.terminate).not.toHaveBeenCalled();
-		if (!ready) worker.respond({ type: 'ready' });
+		if (!ready) {
+			worker.respond({ type: 'ready' });
+		}
 		expect(worker.postMessage).toHaveBeenLastCalledWith({
 			type: 'dispose',
 		});

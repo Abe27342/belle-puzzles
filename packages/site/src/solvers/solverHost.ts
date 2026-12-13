@@ -19,7 +19,9 @@ function hostWorker(port: MessagePort, sessions: Set<() => void>) {
 		sessions.delete(dispose);
 	};
 	const dispose = () => {
-		if (disposed) return;
+		if (disposed) {
+			return;
+		}
 		disposed = true;
 		port.onmessage = port.onmessageerror = null;
 		if (worker && !workerClosed) {
@@ -29,7 +31,9 @@ function hostWorker(port: MessagePort, sessions: Set<() => void>) {
 		}
 	};
 	const fail = (error: unknown) => {
-		if (disposed) return;
+		if (disposed) {
+			return;
+		}
 		send({
 			type: 'error',
 			message:
@@ -46,7 +50,9 @@ function hostWorker(port: MessagePort, sessions: Set<() => void>) {
 			if (!disposed) {
 				worker = prepareSolverWorker(() => {
 					workerClosed = true;
-					if (disposed) close();
+					if (disposed) {
+						close();
+					}
 				});
 			}
 		})
@@ -58,7 +64,9 @@ function hostWorker(port: MessagePort, sessions: Set<() => void>) {
 			return;
 		}
 		await loading;
-		if (disposed) return;
+		if (disposed) {
+			return;
+		}
 		try {
 			if (
 				data?.type === 'start' &&
@@ -86,12 +94,16 @@ function hostWorker(port: MessagePort, sessions: Set<() => void>) {
  * for back/forward navigation, the host can accept new ports after restoration.
  */
 export function installSolverHost(host: Window & typeof globalThis) {
-	if (host === host.parent) return;
+	if (host === host.parent) {
+		return;
+	}
 	const sessions = new Set<() => void>();
 	const origin = host.location.origin;
 	let connected = false;
 	const onMessage = (event: MessageEvent) => {
-		if (event.origin !== origin || event.source !== host.parent) return;
+		if (event.origin !== origin || event.source !== host.parent) {
+			return;
+		}
 		if (event.data === handshake.probe) {
 			connected =
 				host.crossOriginIsolated === true &&
@@ -111,7 +123,9 @@ export function installSolverHost(host: Window & typeof globalThis) {
 		}
 	};
 	const onHide = (event: PageTransitionEvent) => {
-		for (const dispose of sessions) dispose();
+		for (const dispose of sessions) {
+			dispose();
+		}
 		if (!event.persisted) {
 			host.removeEventListener('message', onMessage);
 			host.removeEventListener('pagehide', onHide);

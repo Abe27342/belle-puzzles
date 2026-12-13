@@ -190,10 +190,14 @@ export function* connectedConstraints<
 			: new Set(minimalEnabledVariables);
 	const roots = Array.from(candidates ?? vertices, (v) => varFor(v).eq(0));
 	yield roots.length === 1 ? roots[0] : Or(...roots);
-	if (roots.length > 1) yield AtMost(ensureNonEmpty(roots), 1);
+	if (roots.length > 1) {
+		yield AtMost(ensureNonEmpty(roots), 1);
+	}
 	if (candidates) {
 		for (const v of vertices) {
-			if (!candidates.has(v)) yield varFor(v).neq(0);
+			if (!candidates.has(v)) {
+				yield varFor(v).neq(0);
+			}
 		}
 	}
 
@@ -330,7 +334,9 @@ function visibleCountConstraint(
 			visible = visible.and(step);
 			terms.push(context.If(visible, 1, 0));
 			// With the origin already counted, seeing this far would exceed the clue.
-			if (++steps >= count) break;
+			if (++steps >= count) {
+				break;
+			}
 		}
 	}
 	return context.SumArray(terms).eq(count);

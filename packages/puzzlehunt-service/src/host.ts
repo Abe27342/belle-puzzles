@@ -53,7 +53,12 @@ export async function startPuzzlehuntService(
 	try {
 		// Schema application is explicit; never create or migrate a database at service startup.
 		await pool.query('SELECT 1 FROM hunts, hunt_changes LIMIT 0');
-		changes.start();
+		// Listener retries run independently of HTTP startup.
+		void changes
+			.start()
+			.catch((error) =>
+				console.error('Could not start the hunt change feed.', error)
+			);
 		await new Promise<void>((resolve, reject) => {
 			server.once('error', reject);
 			server.listen(config.port, config.host, () => {

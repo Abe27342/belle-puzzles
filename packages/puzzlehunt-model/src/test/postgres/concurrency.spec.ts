@@ -257,8 +257,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		expect(
 			events.every((value) => value.payload.event.type === 'node-deleted')
 		).toBe(true);
-		for (const event of events)
+		for (const event of events) {
 			await integrations.completeEvent(scope, event);
+		}
 		expect(await integrations.dueEvents(scope)).toEqual([]);
 		const { rows } = await database.pool.query(
 			`SELECT attempts, last_error
@@ -385,7 +386,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			store.create(scope.guildId, { name: 'New hunt' }),
 			store.deleteHunt(scope),
 		]);
-		if (creation.status === 'rejected') throw creation.reason;
+		if (creation.status === 'rejected') {
+			throw creation.reason;
+		}
 		expect(await store.readActive(scope.guildId)).toEqual(creation.value);
 		if (deletion.status === 'fulfilled') {
 			await expect(store.read(scope)).rejects.toMatchObject({
@@ -407,8 +410,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 			channel: string;
 			payload?: string;
 		}) => {
-			if (notification.channel === 'hunt_changed')
+			if (notification.channel === 'hunt_changed') {
 				hints.push(notification.payload ?? '');
+			}
 		};
 		listener.on('notification', notified);
 		await listener.query('LISTEN hunt_changed');
@@ -443,7 +447,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 				revision: 2,
 			});
 			const update = await database.store.readUpdates(scope, 1);
-			if (update.type !== 'delta') throw new Error('Expected delta.');
+			if (update.type !== 'delta') {
+				throw new Error('Expected delta.');
+			}
 			expect(update.delta.upsertNodes).toHaveLength(1);
 			expect(update.delta).toMatchObject({
 				name: 'Changed hunt',
@@ -468,7 +474,9 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 				2, 2,
 			]);
 		} finally {
-			if (open) await writer.query('ROLLBACK');
+			if (open) {
+				await writer.query('ROLLBACK');
+			}
 			writer.release();
 			await listener.query('UNLISTEN hunt_changed');
 			listener.removeListener('notification', notified);

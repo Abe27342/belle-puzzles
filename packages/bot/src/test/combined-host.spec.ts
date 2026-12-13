@@ -40,8 +40,9 @@ async function fixture() {
 	const probe = createServer();
 	await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
 	const address = probe.address();
-	if (typeof address !== 'object' || !address)
+	if (typeof address !== 'object' || !address) {
 		throw new Error('Expected a TCP port.');
+	}
 	await new Promise<void>((resolve) => probe.close(() => resolve()));
 	const origin = `http://127.0.0.1:${address.port}`;
 	const browser = 'https://test.example';
@@ -57,8 +58,9 @@ async function fixture() {
 		GUILD_BLOCK_LIST: '',
 		PUZZLEHUNT_SERVICE_TOKEN: token,
 		PUZZLEHUNT_ALLOWED_ORIGINS: browser,
-	}))
+	})) {
 		vi.stubEnv(key, value);
+	}
 	const baseClient = new MockDiscord().getClient();
 	baseClient.user.id = process.env.CLIENT_ID;
 	let failLogin: (error: Error) => void;
@@ -99,10 +101,12 @@ it('serves metadata and authenticated SSE on one port, and keeps the service ava
 	const { origin, browser, token, bot, ready } = await fixture();
 	const localFetch = globalThis.fetch;
 	vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-		if (url === 'https://discord.com/api/v10/guilds/42')
+		if (url === 'https://discord.com/api/v10/guilds/42') {
 			return Promise.resolve(Response.json({ id: '42' }));
-		if (!url.startsWith(`${origin}/`))
+		}
+		if (!url.startsWith(`${origin}/`)) {
 			throw new Error('Unexpected network call');
+		}
 		return localFetch(url, init);
 	});
 	const starting = startCombinedHost();
@@ -161,19 +165,21 @@ it('shares the configured IP and user quotas across bot metadata and document ro
 	vi.stubEnv('PUZZLEHUNT_IP_REQUESTS_PER_MINUTE', '4');
 	const request = globalThis.fetch;
 	const discord = vi.fn(async (url: string, init?: RequestInit) => {
-		if (url === 'https://discord.com/api/v10/oauth2/@me')
+		if (url === 'https://discord.com/api/v10/oauth2/@me') {
 			return Response.json({
 				application: { id: '123' },
 				user: { id: '456' },
 			});
+		}
 		if (url === 'https://discord.com/api/v10/users/@me') {
 			const bearer = new Headers(init?.headers).get('Authorization');
 			return Response.json({
 				id: bearer === 'Bearer bob' ? '789' : '456',
 			});
 		}
-		if (url.startsWith('https://discord.com/api/v10/users/@me/guilds?'))
+		if (url.startsWith('https://discord.com/api/v10/users/@me/guilds?')) {
 			return Response.json([{ id: '42' }]);
+		}
 		throw new Error('Unexpected network call');
 	});
 	vi.stubGlobal('fetch', discord);

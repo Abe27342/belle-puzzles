@@ -443,15 +443,21 @@ describe('solver page', () => {
 		);
 	});
 
+	function advanceTime(ms: number) {
+		act(() => {
+			vi.advanceTimersByTime(ms);
+		});
+	}
+
 	it('updates elapsed time every second and resets it for each search phase', () => {
 		vi.useFakeTimers();
 		const view = start();
 		try {
-			act(() => vi.advanceTimersByTime(1000));
+			advanceTime(1000);
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'Solving... (1 second elapsed)'
 			);
-			act(() => vi.advanceTimersByTime(4000));
+			advanceTime(4000);
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'Solving... (5 seconds elapsed)'
 			);
@@ -459,7 +465,7 @@ describe('solver page', () => {
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'0 seconds elapsed'
 			);
-			act(() => vi.advanceTimersByTime(2000));
+			advanceTime(2000);
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'2 seconds elapsed'
 			);
@@ -474,7 +480,7 @@ describe('solver page', () => {
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'Finding the next solution... (0 seconds elapsed)'
 			);
-			act(() => vi.advanceTimersByTime(1000));
+			advanceTime(1000);
 			expect(screen.getByRole('status')).toHaveTextContent(
 				'1 second elapsed'
 			);
@@ -490,22 +496,29 @@ describe('solver page', () => {
 			vi.useFakeTimers();
 			const view = start();
 			try {
-				act(() => vi.advanceTimersByTime(2000));
-				if (action === 'cancel')
+				advanceTime(2000);
+				if (action === 'cancel') {
 					fireEvent.click(
 						screen.getByRole('button', { name: 'Cancel' })
 					);
-				if (action === 'terminal')
+				}
+				if (action === 'terminal') {
 					send({ type: 'terminal', status: 'unsat' });
-				if (action === 'error')
+				}
+				if (action === 'error') {
 					send({ type: 'error', message: 'Search failed' });
-				if (action === 'edit')
+				}
+				if (action === 'edit') {
 					fireEvent.change(screen.getByLabelText('Puzzle text'), {
 						target: { value: '.' },
 					});
-				if (action === 'pagehide')
-					act(() => window.dispatchEvent(new Event('pagehide')));
-				if (action === 'unmount') view.unmount();
+				}
+				if (action === 'pagehide') {
+					fireEvent(window, new Event('pagehide'));
+				}
+				if (action === 'unmount') {
+					view.unmount();
+				}
 				expect(vi.getTimerCount()).toBe(0);
 				expect(
 					screen.queryByText(/seconds? elapsed/)
@@ -648,7 +661,9 @@ describe('solver page', () => {
 		).not.toBe(0);
 
 		const selection = window.getSelection();
-		if (!selection) throw new Error('Text selection is unavailable');
+		if (!selection) {
+			throw new Error('Text selection is unavailable');
+		}
 		const range = document.createRange();
 		range.selectNodeContents(first);
 		selection.removeAllRanges();
@@ -772,8 +787,11 @@ describe('solver page', () => {
 
 	it.each(['unmount', 'pagehide'])('releases the runtime on %s', (action) => {
 		const view = start();
-		if (action === 'unmount') view.unmount();
-		else act(() => window.dispatchEvent(new Event('pagehide')));
+		if (action === 'unmount') {
+			view.unmount();
+		} else {
+			fireEvent(window, new Event('pagehide'));
+		}
 		expect(dispose).toHaveBeenCalledTimes(1);
 		if (action === 'pagehide') {
 			expect(screen.getByRole('button', { name: 'Solve' })).toBeEnabled();
@@ -981,7 +999,7 @@ describe('solver page', () => {
 				</Routes>
 			</MemoryRouter>
 		);
-		act(() => window.dispatchEvent(new Event('pagehide')));
+		fireEvent(window, new Event('pagehide'));
 		expect(idle.dispose).toHaveBeenCalledTimes(1);
 		view.unmount();
 		expect(idle.dispose).toHaveBeenCalledTimes(1);

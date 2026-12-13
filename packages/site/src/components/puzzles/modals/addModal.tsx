@@ -45,7 +45,9 @@ export const AddModal: React.FC<AddModalProps> = ({
 	const list = React.useRef<HTMLDivElement>(null);
 	const nextFocus = React.useRef<string>();
 	React.useLayoutEffect(() => {
-		if (!nextFocus.current) return;
+		if (!nextFocus.current) {
+			return;
+		}
 		list.current
 			?.querySelector<HTMLInputElement>(
 				`[data-row="${nextFocus.current}"] input`
@@ -76,7 +78,9 @@ export const AddModal: React.FC<AddModalProps> = ({
 		index: number
 	) {
 		const text = event.clipboardData.getData('text/plain');
-		if (!text.includes('\t')) return; // Ordinary text uses the native paste behavior.
+		if (!text.includes('\t')) {
+			return;
+		} // Ordinary text uses the native paste behavior.
 		event.preventDefault();
 		if (puzzleData[index].name || puzzleData[index].url) {
 			setSubmitError(
@@ -113,7 +117,9 @@ export const AddModal: React.FC<AddModalProps> = ({
 				currentParent,
 				rows.length
 			);
-			if (displayMessage) return { type: 'error', displayMessage };
+			if (displayMessage) {
+				return { type: 'error', displayMessage };
+			}
 			puzzlehunt.addPuzzles(rows, currentParent);
 		} else {
 			puzzlehunt.addRounds(
@@ -265,7 +271,9 @@ export const AddModal: React.FC<AddModalProps> = ({
 									)
 										.find((input) => !input.value)
 										?.focus();
-								} else setSubmitError(submitEdit(add));
+								} else {
+									setSubmitError(submitEdit(add));
+								}
 							}}
 							disabled={
 								!canSubmit || destinationName === undefined

@@ -85,7 +85,9 @@ export function createHuntTelemetry(
 
 	async function phase<T>(name: Phase, work: () => Promise<T>): Promise<T> {
 		const parent = current.getStore();
-		if (!parent) return work();
+		if (!parent) {
+			return work();
+		}
 		const span = tracer.startSpan(name, {}, parent.context);
 		try {
 			return await current.run(
@@ -120,8 +122,9 @@ export function createHuntTelemetry(
 				const duration = performance.now() - start;
 				requests.record(duration, { operation, status });
 				span.setAttribute('belle.response.status', status);
-				if (status === 'aborted' || status >= 500)
+				if (status === 'aborted' || status >= 500) {
 					span.setStatus({ code: SpanStatusCode.ERROR });
+				}
 				// The warning includes a trace ID even if the sampler skips the trace.
 				if (status === 'aborted' || status >= 400 || duration >= 500) {
 					console.warn(

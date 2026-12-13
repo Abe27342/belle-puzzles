@@ -64,8 +64,9 @@ it.each([
 			);
 			expect(fetch).toHaveBeenCalledTimes(1);
 			const [request] = fetch.mock.calls[0];
-			if (!(request instanceof Request))
+			if (!(request instanceof Request)) {
 				throw new Error('Expected a metadata request');
+			}
 			expect(request.url).toBe(`${origin}/guilds/${guildId}/puzzlehunt`);
 			expect(request.credentials).toBe('omit');
 			expect(request.redirect).toBe('error');

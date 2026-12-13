@@ -94,8 +94,9 @@ it.each([true, false])(
 		});
 		expect(solvers).toHaveAttribute('href', '/isolated/solvers');
 		expect(clickWouldReload(solvers)).toBe(false);
-		if (signedIn)
+		if (signedIn) {
 			fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+		}
 		for (const name of [
 			'Belle Puzzles',
 			'Home',

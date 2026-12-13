@@ -237,7 +237,9 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 		const givens = new Map<GridFace, FaceTile[]>();
 		for (const { face, value } of this.#givens) {
 			const tiles: FaceTile[] = [{ kind: 'shade' }];
-			if (value !== undefined) tiles.push(numericTile(value));
+			if (value !== undefined) {
+				tiles.push(numericTile(value));
+			}
 			givens.set(face, tiles);
 		}
 		const model = createFaceValueModel(context, solver, this, {
