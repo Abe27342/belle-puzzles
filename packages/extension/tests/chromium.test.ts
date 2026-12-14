@@ -35,10 +35,7 @@ const directory: CompanionDirectory = {
 
 // Only the two websites are fixtures. The isolated-world script, toolbar
 // gesture/activeTab grant, popup module and service worker come from Chromium.
-const fixtures = new Map([
-	[
-		hunt,
-		`<!doctype html><title>Belle | Winter Hunt</title>
+const huntPage = `<!doctype html><title>Belle | Winter Hunt</title>
 		<form hidden><input name="name"><input name="url"></form>
 		<script>
 		const directory = ${JSON.stringify(directory)};
@@ -66,12 +63,13 @@ const fixtures = new Map([
 			}));
 		});
 		document.dispatchEvent(new CustomEvent('belle-companion-ready-v1'));
-		</script>`,
-	],
+		</script>`;
+const workspace = `${hunt}/puzzle/p`;
+const fixtures = new Map([
+	[hunt, huntPage],
+	[workspace, huntPage],
 	[source, '<!doctype html><title>Clues &lt;and&gt; answers</title>'],
 ]);
-const workspace = `${hunt}/puzzle/p`;
-fixtures.set(workspace, fixtures.get(hunt));
 
 async function until<T>(
 	description: string,
@@ -268,10 +266,10 @@ async function setupBrowser(t: TestContext) {
 		});
 		return sender(sessionId);
 	}
-	async function evaluate(
+	async function evaluate<T = unknown>(
 		remote: SendCommand,
 		expression: string
-	): Promise<unknown> {
+	): Promise<T> {
 		const r = await remote('Runtime.evaluate', {
 			expression,
 			awaitPromise: true,
@@ -459,18 +457,23 @@ test(
 			);
 		}
 		const menu = await openPopup();
-		const worker = await attach(
-			(
-				await targets()
-			).find(
-				(info) =>
-					info.type === 'service_worker' &&
-					info.url === `chrome-extension://${id}/worker.js`
-			).targetId
+		const workerTarget = (await targets()).find(
+			(info) =>
+				info.type === 'service_worker' &&
+				info.url === `chrome-extension://${id}/worker.js`
 		);
+		expect.assert(
+			workerTarget,
+			'could not find the extension service worker'
+		);
+		const worker = await attach(workerTarget.targetId);
 		const splitButton = `document.querySelector('[data-command="split"]')`;
 		async function layout() {
-			return evaluate(
+			return evaluate<{
+				left: 'puzzle' | 'sheet';
+				page: number;
+				sheet: number;
+			} | null>(
 				worker,
 				`(async () => {
 					const tabs = await chrome.tabs.query({});

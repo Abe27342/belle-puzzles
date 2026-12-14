@@ -61,9 +61,12 @@ const runtime = {
 };
 // Hunt discovery reads the manifest when its module is loaded.
 vi.stubGlobal('chrome', { runtime });
-const { executeCommand, handleHuntTabReady, getPopupView, saveNavigationPreferences } = await import(
-	'../src/controller'
-);
+const {
+	executeCommand,
+	handleHuntTabReady,
+	getPopupView,
+	saveNavigationPreferences,
+} = await import('../src/controller');
 function tab(
 	id: number,
 	windowId: number,
@@ -299,7 +302,7 @@ test('hunt rotation is not silently selected', async () => {
 });
 
 function nativeSplit() {
-	const calls = [];
+	const calls: ['move' | 'split' | 'unsplit', ...number[]][] = [];
 	tabs.forEach((tab, index) =>
 		Object.assign(tab, {
 			index,
@@ -308,9 +311,12 @@ function nativeSplit() {
 			groupId: -1,
 		})
 	);
-	chrome.tabs.move = async (id, { index }) => {
-		calls.push(['move', id, index]);
-	};
+	Object.assign(chrome.tabs, {
+		async move(id: number, { index }: chrome.tabs.MoveProperties) {
+			calls.push(['move', id, index]);
+			return chrome.tabs.get(id);
+		},
+	});
 	chrome.tabs.createSplit = async (pair) => {
 		calls.push(['split', ...pair]);
 		for (const id of pair) {
@@ -352,7 +358,7 @@ test('the left-hand preference persists and reuses a nonadjacent sheet without r
 test('from the sheet, creates the original on its left without moving a tab across windows', async () => {
 	nativeSplit();
 	local.otherWindows = true;
-	let params;
+	let params: chrome.tabs.CreateProperties | undefined;
 	chrome.tabs.create = async (p) => {
 		params = p;
 		return tab(200, 2, p.url);
@@ -368,15 +374,15 @@ test('from the sheet, creates the original on its left without moving a tab acro
 });
 test('repeated gestures toggle the live split and apply side changes on the next split', async () => {
 	const calls = nativeSplit();
-	const handleCommandGesture = { ...tabs[1] };
-	await executeCommand('split', handleCommandGesture);
+	const invokingTab = { ...tabs[1] };
+	await executeCommand('split', invokingTab);
 	await saveNavigationPreferences({ sheetSide: 'left' });
-	await executeCommand('split', handleCommandGesture);
+	await executeCommand('split', invokingTab);
 	expect(calls).toEqual([
 		['split', 1, 2],
 		['unsplit', 0],
 	]);
-	await executeCommand('split', handleCommandGesture);
+	await executeCommand('split', invokingTab);
 	expect(calls).toEqual([
 		['split', 1, 2],
 		['unsplit', 0],
