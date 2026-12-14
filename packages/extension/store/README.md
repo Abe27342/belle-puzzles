@@ -1,17 +1,13 @@
-# Belle Puzzles on the Chrome Web Store
+# Maintainer guide: publishing the Chrome extension
 
-These are release materials, not extension runtime files. Build **production**; do not upload this folder, the development build, or a browser test fixture.
+Use this guide to prepare the production package and fill in the Chrome Web Store dashboard. The [listing description](listing.md) is for prospective users. The [reviewer walkthrough](reviewer-instructions.md) goes in the dashboard's private **Test instructions** field.
 
-## Listing
+## Store listing fields
 
-- **Name:** Belle Puzzles
-- **Summary:** Switch between puzzle pages, Belle workspaces, and Sheets, or add the current page to your hunt.
+- **Name and summary:** Check `name` and `description` in the [production manifest](../manifest.json); the store reads them from the uploaded package.
+- **Detailed description:** Paste the [listing text](listing.md).
 - **Language:** English
-- **Screenshot:** [Navigation in a demo hunt](navigation.png)
-
-Open a signed-in Belle hunt, then use the toolbar, a keyboard shortcut, or the right-click menu to switch between an original puzzle, its Belle workspace and its standalone Google Sheet. A matching open tab keeps your place. On browsers with native split view (Chrome 155+), you can put two views side by side and separate them again without closing either tab.
-
-Found a new puzzle or round? Open the extension on that HTTPS page and choose Add. Belle fills in the title and link; you choose the parent, review the details and decide whether to save. Most commands require a Discord account with access to a Belle hunt. Finding independently opened tabs is optional.
+- **Screenshot:** Upload [the production popup on a demo puzzle](navigation.png).
 
 To refresh the screenshot, set `BELLE_REFRESH_SCREENSHOT=1` for one run of `pnpm --filter @belle-puzzles/extension test:chromium` with `BELLE_CHROMIUM` pointing to Chrome for Testing. It captures the production popup over the [synthetic puzzle page](lantern-room.html). Normal test runs leave the image unchanged.
 
@@ -31,14 +27,11 @@ To refresh the screenshot, set `BELLE_REFRESH_SCREENSHOT=1` for one run of `pnpm
 
 Use the [privacy policy](../../site/public/extension-privacy.html) when completing the data-use disclosures. Account identifiers, browsing activity (tab URLs and titles), and website content (hunt directory and form data) are handled for the features above, including local-only use. Add passes a title and full URL to Belle; the user must submit to save it. The extension does not receive authentication tokens, sell data, or use it for advertising. Recheck the dashboard's current categories and Limited Use statements against the version being submitted.
 
-## Reviewer walkthrough
+## Prepare reviewer access
 
-Before submitting, prepare a **dedicated demo Discord server and Belle hunt** with no access to real team data. Add a round and a puzzle whose original URL is `https://example.org/` and whose workspace and Sheet the reviewer can open. Leave `https://example.com/` unassociated. Verify the setup in a fresh profile with the reviewer's access, not an administrator's. Put the demo hunt URL, access instructions and any necessary test credentials in the dashboard's **Test instructions**, never in this repository or the public listing.
-
-1. Sign in to Belle with the provided demo access and open the demo hunt. In the extension popup, select **Find independently opened tabs**, then decline the browser's permission prompt. The option should remain off; run the rest of the walkthrough without granting it.
-2. Visit `https://example.org/`, open the toolbar popup, and choose **Go to Belle workspace**. **Go to original puzzle** takes you back. **Go to standalone sheet** opens the linked demo sheet.
-3. On a browser with native split view, choose **Toggle split view** on the original. Invoke it again to separate the two tabs; neither should close.
-4. Visit `https://example.com/` and choose **Add this page as a puzzle**. Confirm that the demo hunt's form contains the title and full URL. Cancel; no hunt edit should have been submitted.
+1. Prepare a dedicated demo Discord server and Belle hunt, isolated from real team data.
+2. Add a round and a puzzle whose original URL is `https://example.org/`. Give the reviewer access to its workspace and Sheet. Leave `https://example.com/` unassociated so the reviewer can try Add.
+3. Run the [reviewer walkthrough](reviewer-instructions.md) in a fresh profile using the reviewer's access level. In **Test instructions**, provide that walkthrough along with the demo hunt URL, sign-in instructions and any necessary test credentials. Keep credentials out of the repository and public listing.
 
 ## Release checklist
 

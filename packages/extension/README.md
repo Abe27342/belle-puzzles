@@ -76,8 +76,8 @@ profile with both variants loaded from `tests/dist`, leaving your unpacked build
 Use `test:unit` for just the controller suite without a browser, or `test:chromium`
 for just the browser suite.
 
-For store listing copy, a screenshot, reviewer instructions, and the production
-packaging and release checklist, see [Chrome Web Store release](store/README.md).
+Maintainers: see the [Chrome Web Store release guide](store/README.md) for
+packaging instructions, listing materials and the reviewer walkthrough.
 
 ## Architecture
 

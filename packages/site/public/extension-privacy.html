@@ -12,22 +12,23 @@
 	<body>
 		<main>
 			<h1>Belle Puzzles extension privacy policy</h1>
-			<p>The extension helps you move between puzzle pages, Belle workspaces and Google Sheets, or start an Add form in your hunt. It does not run analytics, sell data, use it for advertising, or send browsing activity to a reporting service.</p>
+			<p>Belle Puzzles uses information about your open tabs and your hunt to help you switch between a puzzle, its Belle workspace and its Google Sheet. You can also use it to start an Add form in your hunt. We do not sell extension data, use it for advertising, or collect browsing analytics.</p>
 
 			<h2>What it reads and why</h2>
-			<p>When you use the extension, it can read the invoking tab's title and full URL (including query and fragment). It uses URLs and browser tab information to recognize, focus or split matching pages. If you turn on <strong>Find independently opened tabs</strong>, Chrome also lets it see other open tabs' URLs and titles so it can find a match. It does not request browsing history, read the contents of third-party puzzle pages or Sheets, or run in incognito.</p>
-			<p>To identify available hunts and match their pages, the extension asks open, signed-in Belle hunt tabs for a directory: the Discord user and server IDs, hunt ID and name, revision, puzzle and round IDs, names and URLs, and linked Sheet IDs. The directory does not include puzzle answers or solve status. The extension does not receive passwords, Discord tokens or Google credentials.</p>
+			<p>When you use Belle on a tab, Chrome gives the extension access to that tab's title and full URL, including any query string or fragment. Belle compares URLs in your browser to find the puzzle and bring the matching tab into view. Turning on <strong>Find independently opened tabs</strong> lets Belle see the URLs and titles of other open tabs, too. You can turn this off in the extension menu.</p>
+			<p>The extension works in regular browsing windows. It does not read browsing history, incognito tabs, the contents of third-party puzzle pages or spreadsheet cells.</p>
+			<p>Each open, signed-in Belle hunt page supplies a directory with your Discord user and server IDs; the hunt ID, name and revision; puzzle and round IDs, names and URLs; and linked Sheet IDs. Puzzle answers and solve status stay on the hunt page. You sign in through Belle; the extension never receives your passwords, Discord tokens or Google credentials.</p>
 
-			<h2>Where the data goes</h2>
-			<p>Matching happens in your browser. The extension opens destinations you choose. When you select <strong>Add this page as a puzzle</strong> or <strong>Add this page as a round</strong>, it passes the page title and full URL to the selected Belle hunt tab. Review them there, especially if a link contains private query parameters. The extension does not submit the form. If you submit, Belle saves the reviewed details in your hunt where other authorized members can see them.</p>
+			<h2>When you add a page to a hunt</h2>
+			<p>Choosing <strong>Add this page as a puzzle</strong> or <strong>Add this page as a round</strong> copies the page title and full URL into a form in your selected Belle hunt. You can edit both fields or cancel. Check the URL for private information before submitting. Once you submit, Belle saves the details in the hunt and other authorized members can see them.</p>
 
 			<h2>What is kept and how to clear it</h2>
-			<p>The extension stores the selected hunt (Belle origin, Discord user and server IDs, hunt ID and name) and navigation preferences in this browser profile, not in Chrome sync. It does not save a directory or a history of tabs.</p>
-			<p>If a hunt must open first, the command, source URL and title, browser tab/window IDs and hunt selection are held in browser session storage. The command cannot run after one minute. Its entry is cleared when consumed, when its receiving tab closes, or when the browser session ends; expiry alone does not immediately erase it.</p>
-			<p>You can revoke optional tab access in the extension menu. Removing the extension clears its local settings. Neither action removes edits you have already submitted to Belle; manage those in the hunt itself.</p>
+			<p>Your navigation preferences and selected hunt stay in this browser profile. The saved selection includes the Belle site address, Discord user and server IDs, and hunt ID and name. The extension matches tabs and reads hunt directories in memory.</p>
+			<p>If Belle needs to open a hunt before running a command, the extension keeps the command, page title and full URL, tab and window IDs, and selected hunt in browser session storage. The command expires after one minute. Its entry can remain in storage until the extension handles it, the receiving tab closes, or the browser session ends.</p>
+			<p>Uninstalling the extension clears its local settings. You can manage edits you have already submitted to a hunt in Belle itself.</p>
 
 			<h2>Contact</h2>
-			<p>For questions, contact the maintainer through the <a href="https://github.com/Abe27342/belle-puzzles/issues">Belle Puzzles project</a>. Do not post private hunt links, credentials or other personal data in a public issue.</p>
+			<p>You can ask questions on the <a href="https://github.com/Abe27342/belle-puzzles/issues">Belle Puzzles issue tracker</a>. Issues are public, so leave private hunt links, credentials and personal information out of your post.</p>
 		</main>
 	</body>
 </html>
