@@ -1,29 +1,38 @@
-import { huntKey, huntPath, type Hunt } from './destinations.js';
+import {
+	huntIdentityKey,
+	huntOverviewUrl,
+	type HuntIdentity,
+} from './puzzleAssociations.js';
 import { isCompanionDirectory, type CompanionDirectory } from './protocol.js';
 
-export type LiveTab = chrome.tabs.Tab & { id: number };
-export interface OpenHunt {
-	tab: LiveTab;
-	hunt: Hunt;
+/** A non-incognito tab with an ID the extension can address. Its URL may still be hidden. */
+export type CompanionTab = chrome.tabs.Tab & { id: number };
+/** A Belle tab whose top-level bridge returned a directory for the guild in its URL. */
+export interface ConnectedHuntTab {
+	tab: CompanionTab;
+	hunt: HuntIdentity;
 	directory: CompanionDirectory;
 }
-export interface Preferences {
-	hunt?: Hunt;
+/** Local hunt selection and tab-reuse preferences; a saved hunt need not still be open. */
+export interface NavigationPreferences {
+	hunt?: HuntIdentity;
 	preferred: 'workspace' | 'sheet';
 	otherWindows: boolean;
 }
-export async function preferences(): Promise<Preferences> {
+/** Apply defaults for settings the user has not saved yet. */
+export async function loadNavigationPreferences(): Promise<NavigationPreferences> {
 	return {
 		preferred: 'workspace',
 		otherWindows: false,
-		...(await chrome.storage.local.get<Partial<Preferences>>([
+		...(await chrome.storage.local.get<Partial<NavigationPreferences>>([
 			'preferred',
 			'otherWindows',
 			'hunt',
 		])),
 	};
 }
-export function live(tab: chrome.tabs.Tab): tab is LiveTab {
+/** Exclude incognito tabs and tab records without an addressable ID. */
+export function isUsableTab(tab: chrome.tabs.Tab): tab is CompanionTab {
 	return tab.id !== undefined && !tab.incognito;
 }
 const origins = new Set(
@@ -33,7 +42,8 @@ const origins = new Set(
 			(pattern) => new URL(pattern).origin
 		)
 );
-export function belleRoute(address?: string) {
+/** Recognize overview and puzzle routes only on Belle origins enabled for this build. */
+export function parseBelleHuntUrl(address?: string) {
 	if (!address || !URL.canParse(address)) {
 		return undefined;
 	}
@@ -43,15 +53,20 @@ export function belleRoute(address?: string) {
 		? url
 		: undefined;
 }
-export function within(address: string | undefined, hunt: Hunt) {
-	const url = belleRoute(address);
+/** Match the origin and guild route, not the signed-in account or active hunt ID. */
+export function isHuntRouteForGuild(
+	address: string | undefined,
+	hunt: HuntIdentity
+) {
+	const url = parseBelleHuntUrl(address);
 	return (
 		!!url &&
 		(url.origin + url.pathname).replace(/\/$/, '').split('/puzzle/')[0] ===
-			huntPath(hunt)
+			huntOverviewUrl(hunt)
 	);
 }
-function isUnavailable(error: unknown) {
+/** Navigation or extension reload can remove the content-script receiver between query and send. */
+function isTabOrBridgeUnavailable(error: unknown) {
 	return (
 		error instanceof Error &&
 		/Receiving end does not exist|No tab with id|message port closed|tab was closed/i.test(
@@ -59,8 +74,11 @@ function isUnavailable(error: unknown) {
 		)
 	);
 }
-export async function openHunt(tab: LiveTab): Promise<OpenHunt | undefined> {
-	const route = belleRoute(tab.url);
+/** Ask the top frame for its directory. Unready pages are skipped; incompatible replies are errors. */
+export async function readHuntFromTab(
+	tab: CompanionTab
+): Promise<ConnectedHuntTab | undefined> {
+	const route = parseBelleHuntUrl(tab.url);
 	if (!route || (tab.pendingUrl && tab.pendingUrl !== tab.url)) {
 		return;
 	}
@@ -72,7 +90,7 @@ export async function openHunt(tab: LiveTab): Promise<OpenHunt | undefined> {
 			{ frameId: 0 }
 		);
 	} catch (error) {
-		if (!isUnavailable(error)) {
+		if (!isTabOrBridgeUnavailable(error)) {
 			throw error;
 		}
 		return;
@@ -88,39 +106,42 @@ export async function openHunt(tab: LiveTab): Promise<OpenHunt | undefined> {
 	const directory = reply.directory;
 	const { guildId, huntId, owner, name } = directory;
 	const hunt = { origin: route.origin, guildId, huntId, owner, name };
-	if (within(tab.url, hunt)) {
+	if (isHuntRouteForGuild(tab.url, hunt)) {
 		return { tab, directory, hunt };
 	}
 }
-export async function openHunts() {
+/** Keep both candidate Belle tabs (including loading ones) and the subset with verified directories. */
+export async function discoverHuntTabs() {
 	const tabs = (
 		await chrome.tabs.query({
 			url: chrome.runtime.getManifest().host_permissions,
 		})
-	).filter(live);
+	).filter(isUsableTab);
 	const results = await Promise.all(
-		tabs.filter((t) => belleRoute(t.url)).map(openHunt)
+		tabs.filter((t) => parseBelleHuntUrl(t.url)).map(readHuntFromTab)
 	);
 	return {
 		tabs,
-		open: results.filter((h): h is OpenHunt => h !== undefined),
+		open: results.filter((h): h is ConnectedHuntTab => h !== undefined),
 	};
 }
-export function choose(
-	source: LiveTab,
-	saved: Hunt | undefined,
-	open: OpenHunt[]
+/** Prefer the invoking tab's hunt, then the saved selection, then a single unambiguous open hunt. */
+export function selectHunt(
+	source: CompanionTab,
+	saved: HuntIdentity | undefined,
+	open: ConnectedHuntTab[]
 ) {
-	const choices = new Map(open.map((h) => [huntKey(h.hunt), h.hunt]));
+	const choices = new Map(open.map((h) => [huntIdentityKey(h.hunt), h.hunt]));
 	const local = open.find((h) => h.tab.id === source.id);
 	const selected =
 		local?.hunt ?? saved ?? (choices.size === 1 ? open[0].hunt : undefined);
 	if (selected) {
-		choices.set(huntKey(selected), selected);
+		choices.set(huntIdentityKey(selected), selected);
 	}
 	return { choices, selected };
 }
-export function nearest<T extends chrome.tabs.Tab>(
+/** Search the source window first; within each set of candidates prefer the most recently used tab. */
+export function prioritizeTabs<T extends chrome.tabs.Tab>(
 	tabs: T[],
 	windowId: number
 ) {
@@ -130,7 +151,8 @@ export function nearest<T extends chrome.tabs.Tab>(
 			(b.lastAccessed ?? 0) - (a.lastAccessed ?? 0)
 	);
 }
-export async function focus(tab: LiveTab) {
+/** Activate the tab and bring its window forward without navigating or reloading it. */
+export async function focusTab(tab: CompanionTab) {
 	await chrome.tabs.update(tab.id, { active: true });
 	await chrome.windows.update(tab.windowId, { focused: true });
 }

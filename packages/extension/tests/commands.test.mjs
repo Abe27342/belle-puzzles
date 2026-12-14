@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { describe } from '../src/destinations.ts';
+import { describePageCommands } from '../src/puzzleAssociations.ts';
 
 const origin = 'https://belle-puzzles.com';
 const workspace = `${origin}/hunt/g/puzzle/p`;
@@ -48,7 +48,9 @@ globalThis.chrome = {
 		}),
 	},
 };
-const { execute, onReady, inspect } = await import('../src/controller.ts');
+const { executeCommand, handleHuntTabReady, getPopupView } = await import(
+	'../src/controller.ts'
+);
 function tab(id, windowId, url, extra = {}) {
 	return { id, windowId, url, ...extra };
 }
@@ -111,7 +113,7 @@ beforeEach(() => {
 });
 
 test('focuses an existing workspace, without opening its companions', async () => {
-	await execute('counterpart', tabs[0]);
+	await executeCommand('counterpart', tabs[0]);
 	expect(focused).toEqual([
 		['tab', 2],
 		['window', 1],
@@ -120,35 +122,35 @@ test('focuses an existing workspace, without opening its companions', async () =
 });
 test('uses document ID for a standalone sheet; retains the cell and focuses the other window only on opt-in', async () => {
 	local.otherWindows = true;
-	await execute('sheet', tabs[0]);
+	await executeCommand('sheet', tabs[0]);
 	expect(focused).toEqual([
 		['tab', 3],
 		['window', 2],
 	]);
 	expect(tabs[2].url).toBe(sheet);
 	local.otherWindows = false;
-	await execute('sheet', tabs[0]);
+	await executeCommand('sheet', tabs[0]);
 	expect(creations.length).toBe(1);
 	expect(creations[0].windowId).toBe(1);
 });
 test('does not focus a tab that has begun navigating elsewhere', async () => {
 	tabs[2].windowId = 1;
 	tabs[2].pendingUrl = 'https://unrelated.example/';
-	await execute('sheet', tabs[0]);
+	await executeCommand('sheet', tabs[0]);
 	expect(creations.length).toBe(1);
 	expect(focused).toEqual([]);
 });
 test('unreadable tabs are not guessed from tab ID or title', async () => {
 	tabs[2].windowId = 1;
 	delete tabs[2].url;
-	await execute('sheet', tabs[0]);
+	await executeCommand('sheet', tabs[0]);
 	expect(creations.length).toBe(1);
 });
 
 test('repeated navigation reuses a workspace while it loads', async () => {
 	tabs[1].url = `${origin}/hunt/g`;
 	tabs.push(tab(4, 1, workspace, { status: 'loading' }));
-	await execute('workspace', tabs[0]);
+	await executeCommand('workspace', tabs[0]);
 	expect(creations).toEqual([]);
 	expect(focused).toEqual([
 		['tab', 4],
@@ -157,10 +159,16 @@ test('repeated navigation reuses a workspace while it loads', async () => {
 });
 test('exact original including fragment, known round and ambiguity', () => {
 	expect(
-		describe(original + 'x', hunt, directory, 'workspace').enabled
+		describePageCommands(original + 'x', hunt, directory, 'workspace')
+			.enabled
 	).toEqual(['add-puzzle', 'add-round']);
 	expect(
-		describe(directory.rounds[0].url, hunt, directory, 'workspace').enabled
+		describePageCommands(
+			directory.rounds[0].url,
+			hunt,
+			directory,
+			'workspace'
+		).enabled
 	).toEqual([]);
 	const ambiguous = {
 		...directory,
@@ -169,7 +177,7 @@ test('exact original including fragment, known round and ambiguity', () => {
 			{ ...directory.puzzles[0], id: 'p2', name: 'Another' },
 		],
 	};
-	const result = describe(original, hunt, ambiguous, 'workspace');
+	const result = describePageCommands(original, hunt, ambiguous, 'workspace');
 	expect(result.status).toMatch(/Crossword, Another/);
 	expect(result.enabled).toEqual([]);
 });
@@ -180,14 +188,14 @@ test('no original command or counterpart for a puzzle with an unsafe URL', () =>
 			{ ...directory.puzzles[0], url: 'https://user:pass@bad.example' },
 		],
 	};
-	expect(describe(workspace, hunt, unsafe, 'sheet').enabled).toEqual([
-		'sheet',
-	]);
+	expect(
+		describePageCommands(workspace, hunt, unsafe, 'sheet').enabled
+	).toEqual(['sheet']);
 });
 test('draft handoff uses existing hunt tab across windows and reports a busy editor', async () => {
 	tabs[0].url = 'https://hunt.example/new';
 	tabs[1].windowId = 2;
-	await execute('add-round', tabs[0]);
+	await executeCommand('add-round', tabs[0]);
 	expect(deliveries).toEqual([
 		[
 			2,
@@ -205,7 +213,7 @@ test('draft handoff uses existing hunt tab across windows and reports a busy edi
 		],
 	]);
 	tabs[1].busy = true;
-	await expect(execute('add-puzzle', tabs[0])).rejects.toThrow(
+	await expect(executeCommand('add-puzzle', tabs[0])).rejects.toThrow(
 		/Finish the open editor/
 	);
 	expect(creations).toEqual([]);
@@ -213,12 +221,12 @@ test('draft handoff uses existing hunt tab across windows and reports a busy edi
 test('cold handoff opens hunt, consumes draft once and never includes it in the URL', async () => {
 	tabs.splice(1);
 	tabs[0].url = 'https://hunt.example/new?part=2';
-	await execute('add-puzzle', tabs[0]);
+	await executeCommand('add-puzzle', tabs[0]);
 	expect(creations[0].url).toBe(`${origin}/hunt/g`);
 	expect(deliveries).toEqual([]);
 	creations[0].directory = directory;
-	await onReady(creations[0].id);
-	await onReady(creations[0].id);
+	await handleHuntTabReady(creations[0].id);
+	await handleHuntTabReady(creations[0].id);
 	expect(deliveries.length).toBe(1);
 	expect(deliveries[0][1].draft.url).toBe(tabs[0].url);
 	expect(session).toEqual({});
@@ -226,21 +234,25 @@ test('cold handoff opens hunt, consumes draft once and never includes it in the 
 test('cold handoff rejects a different signed-in user and expires without delivery', async () => {
 	tabs.splice(1);
 	tabs[0].url = 'https://hunt.example/new';
-	await execute('add-puzzle', tabs[0]);
+	await executeCommand('add-puzzle', tabs[0]);
 	creations[0].directory = { ...directory, owner: 'someone else' };
-	await expect(onReady(creations[0].id)).rejects.toThrow(/account changed/);
+	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(
+		/account changed/
+	);
 	expect(deliveries).toEqual([]);
 	delete creations[0].directory;
-	await execute('add-puzzle', tabs[0]);
+	await executeCommand('add-puzzle', tabs[0]);
 	creations[0].directory = directory;
 	Object.values(session)[0].expires = 0;
-	await expect(onReady(creations[0].id)).rejects.toThrow(/expired/);
+	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(
+		/expired/
+	);
 	expect(deliveries).toEqual([]);
 });
 test('hunt rotation is not silently selected', async () => {
 	tabs[1].directory = { ...directory, huntId: 'new' };
-	await expect(execute('workspace', tabs[0])).rejects.toThrow(
+	await expect(executeCommand('workspace', tabs[0])).rejects.toThrow(
 		/active hunt or signed-in account has changed/
 	);
-	expect((await inspect(tabs[0])).hunts.length).toBe(2);
+	expect((await getPopupView(tabs[0])).hunts.length).toBe(2);
 });

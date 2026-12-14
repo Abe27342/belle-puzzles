@@ -1,45 +1,60 @@
-import { actions, type Command, type View } from './menu.js';
 import {
-	describe,
-	destination,
-	httpsAddress,
-	huntKey,
-	huntPath,
-	isDestination,
-	type Hunt,
-} from './destinations.js';
+	commandLabels,
+	type ExtensionCommand,
+	type PopupView,
+} from './menu.js';
 import {
-	belleRoute,
-	choose,
-	focus,
-	live,
-	nearest,
-	openHunt,
-	openHunts,
-	preferences,
-	within,
-	type LiveTab,
-	type OpenHunt,
-	type Preferences,
+	describePageCommands,
+	getAssociatedUrl,
+	normalizeHttpsUrl,
+	huntIdentityKey,
+	huntOverviewUrl,
+	matchesAssociatedUrl,
+	type HuntIdentity,
+} from './puzzleAssociations.js';
+import {
+	parseBelleHuntUrl,
+	selectHunt,
+	focusTab,
+	isUsableTab,
+	prioritizeTabs,
+	readHuntFromTab,
+	discoverHuntTabs,
+	loadNavigationPreferences,
+	isHuntRouteForGuild,
+	type CompanionTab,
+	type ConnectedHuntTab,
+	type NavigationPreferences,
 } from './hunts.js';
 
-type Source = { id: number; windowId: number; url: string; title: string };
-type Request = { source: Source; command: Command; hunt: Hunt };
-type Pending = Request & { expires: number };
-const pendingKey = (id: number) => `pending:${id}`;
-const noHunt =
+type CommandSourceTab = {
+	id: number;
+	windowId: number;
+	url: string;
+	title: string;
+};
+type HuntCommandRequest = {
+	source: CommandSourceTab;
+	command: ExtensionCommand;
+	hunt: HuntIdentity;
+};
+type PendingHuntCommand = HuntCommandRequest & { expires: number };
+const pendingCommandKey = (id: number) => `pending:${id}`;
+const noHuntMessage =
 	'Open a signed-in hunt on Belle, or choose a hunt in the extension menu.';
-const cold =
+const huntNotReadyMessage =
 	'The selected hunt is closed or still loading. A command will open it to check this page.';
-const changedHunt =
+const huntChangedMessage =
 	'The active hunt or signed-in account has changed. Choose the new hunt in the menu.';
-function sameHunt(a: Hunt, b: Hunt) {
-	return huntKey(a) === huntKey(b);
+function sameHunt(a: HuntIdentity, b: HuntIdentity) {
+	return huntIdentityKey(a) === huntIdentityKey(b);
 }
-export function isCommand(value: unknown): value is Command {
-	return typeof value === 'string' && Object.hasOwn(actions, value);
+/** Narrow an incoming menu or shortcut ID to a command the worker supports. */
+export function isExtensionCommand(value: unknown): value is ExtensionCommand {
+	return typeof value === 'string' && Object.hasOwn(commandLabels, value);
 }
-function capture(tab: LiveTab): Source {
+/** Freeze the invoking page's URL and title before opening or focusing another tab. */
+function captureCommandSource(tab: CompanionTab): CommandSourceTab {
 	if (!tab.url || (tab.pendingUrl && tab.pendingUrl !== tab.url)) {
 		throw new Error(
 			'Wait for the page to finish loading, then invoke the command on it.'
@@ -53,10 +68,11 @@ function capture(tab: LiveTab): Source {
 	};
 }
 
-async function state(tab: LiveTab) {
-	const prefs = await preferences();
-	const { tabs, open } = await openHunts();
-	const { choices, selected } = choose(tab, prefs.hunt, open);
+/** Resolve the selected hunt and its newest available committed directory across connected tabs. */
+async function loadNavigationContext(tab: CompanionTab) {
+	const prefs = await loadNavigationPreferences();
+	const { tabs, open } = await discoverHuntTabs();
+	const { choices, selected } = selectHunt(tab, prefs.hunt, open);
 	const candidates = selected
 		? open.filter((h) => sameHunt(h.hunt, selected))
 		: [];
@@ -66,42 +82,52 @@ async function state(tab: LiveTab) {
 	return { prefs, tabs, open, choices, selected, candidates, directory };
 }
 
-export async function inspect(tab: LiveTab): Promise<View> {
-	const { selected, prefs, choices, directory, open } = await state(tab);
+/** Describe the current tab without opening a hunt; a cold selection is checked when a command runs. */
+export async function getPopupView(tab: CompanionTab): Promise<PopupView> {
+	const { selected, prefs, choices, directory, open } =
+		await loadNavigationContext(tab);
 	const page = !selected
-		? { status: noHunt, enabled: [] }
+		? { status: noHuntMessage, enabled: [] }
 		: directory
-		? describe(tab.url ?? '', selected, directory, prefs.preferred)
+		? describePageCommands(
+				tab.url ?? '',
+				selected,
+				directory,
+				prefs.preferred
+		  )
 		: open.some(
 				(h) =>
 					h.hunt.guildId === selected.guildId &&
 					h.hunt.origin === selected.origin
 		  )
-		? { status: changedHunt, enabled: [] }
+		? { status: huntChangedMessage, enabled: [] }
 		: {
-				status: cold,
-				enabled: httpsAddress(tab.url ?? '')
-					? Object.keys(actions)
+				status: huntNotReadyMessage,
+				enabled: normalizeHttpsUrl(tab.url ?? '')
+					? Object.keys(commandLabels)
 					: [],
 		  };
 	return {
 		status: page.status,
 		enabled: page.enabled,
 		hunts: [...choices].map(([key, h]) => ({ key, name: h.name })),
-		selected: selected ? huntKey(selected) : null,
+		selected: selected ? huntIdentityKey(selected) : null,
 		preferred: prefs.preferred,
 		otherWindows: prefs.otherWindows,
 	};
 }
 
-export async function setPreferences(request: {
+/** Persist supplied settings; a newly selected hunt must still be connected. */
+export async function saveNavigationPreferences(request: {
 	hunt?: string;
 	preferred?: 'sheet' | 'workspace';
 	otherWindows?: boolean;
 }) {
 	if (request.hunt !== undefined) {
-		const { open } = await openHunts();
-		const hunt = open.find((h) => huntKey(h.hunt) === request.hunt)?.hunt;
+		const { open } = await discoverHuntTabs();
+		const hunt = open.find(
+			(h) => huntIdentityKey(h.hunt) === request.hunt
+		)?.hunt;
 		if (!hunt) {
 			throw new Error('That hunt is no longer open.');
 		}
@@ -115,14 +141,22 @@ export async function setPreferences(request: {
 	}
 }
 
-async function perform(
-	{ source, command, hunt }: Request,
-	context: OpenHunt,
-	prefs: Preferences
+/** Recheck the command against the directory, then hand off a draft or navigate to the puzzle's associated URL. */
+async function runCommandWithDirectory(
+	{ source, command, hunt }: HuntCommandRequest,
+	context: ConnectedHuntTab,
+	prefs: NavigationPreferences
 ) {
-	const page = describe(source.url, hunt, context.directory, prefs.preferred);
+	const page = describePageCommands(
+		source.url,
+		hunt,
+		context.directory,
+		prefs.preferred
+	);
 	if (!page.enabled.includes(command)) {
-		throw new Error(`${actions[command]} is unavailable. ${page.status}`);
+		throw new Error(
+			`${commandLabels[command]} is unavailable. ${page.status}`
+		);
 	}
 	if (command === 'add-puzzle' || command === 'add-round') {
 		const reply = await chrome.tabs.sendMessage(
@@ -143,28 +177,29 @@ async function perform(
 		if (reply?.ok !== true) {
 			throw new Error(reply?.error ?? 'Belle did not accept the draft.');
 		}
-		await focus(context.tab);
+		await focusTab(context.tab);
 		return;
 	}
-	const role = command === 'counterpart' ? page.counterpart : command;
-	if (!role || !page.match) {
+	const associationType =
+		command === 'counterpart' ? page.counterpart : command;
+	if (!associationType || !page.match) {
 		throw new Error(page.status);
 	}
 	const puzzle = page.match.puzzle;
-	const url = destination(role, hunt, puzzle);
-	if (!url) {
+	const associatedUrl = getAssociatedUrl(associationType, hunt, puzzle);
+	if (!associatedUrl) {
 		throw new Error('This puzzle has no such destination.');
 	}
 	const visible = (
 		await chrome.tabs.query(
 			prefs.otherWindows ? {} : { windowId: source.windowId }
 		)
-	).filter(live);
-	for (const candidate of nearest(visible, source.windowId)) {
+	).filter(isUsableTab);
+	for (const candidate of prioritizeTabs(visible, source.windowId)) {
 		if (
-			!isDestination(
+			!matchesAssociatedUrl(
 				candidate.pendingUrl ?? candidate.url ?? '',
-				role,
+				associationType,
 				hunt,
 				puzzle
 			)
@@ -184,14 +219,19 @@ async function perform(
 			throw error;
 		}
 		if (
-			!live(tab) ||
+			!isUsableTab(tab) ||
 			(!prefs.otherWindows && tab.windowId !== source.windowId) ||
-			!isDestination(tab.pendingUrl ?? tab.url ?? '', role, hunt, puzzle)
+			!matchesAssociatedUrl(
+				tab.pendingUrl ?? tab.url ?? '',
+				associationType,
+				hunt,
+				puzzle
+			)
 		) {
 			continue;
 		}
-		if (role === 'workspace') {
-			const current = await openHunt(tab);
+		if (associationType === 'workspace') {
+			const current = await readHuntFromTab(tab);
 			// A repeated shortcut can arrive before the first workspace
 			// finishes mounting. Its verified in-flight URL is sufficient to
 			// focus it; never send it a draft before checking its scope.
@@ -203,30 +243,44 @@ async function perform(
 				continue;
 			}
 		}
-		await focus(tab);
+		await focusTab(tab);
 		return;
 	}
-	await chrome.tabs.create({ windowId: source.windowId, url, active: true });
+	await chrome.tabs.create({
+		windowId: source.windowId,
+		url: associatedUrl,
+		active: true,
+	});
 }
 
-export async function execute(command: Command, tab: LiveTab) {
-	const source = capture(tab);
-	const { prefs, selected: hunt, candidates, tabs, open } = await state(tab);
+/** Run a command from a browser gesture. If the hunt is not ready, queue it for the receiver tab for one minute. */
+export async function executeCommand(
+	command: ExtensionCommand,
+	tab: CompanionTab
+) {
+	const source = captureCommandSource(tab);
+	const {
+		prefs,
+		selected: hunt,
+		candidates,
+		tabs,
+		open,
+	} = await loadNavigationContext(tab);
 	if (!hunt) {
-		throw new Error(noHunt);
+		throw new Error(noHuntMessage);
 	}
-	const ordered = nearest(
+	const prioritizedTabs = prioritizeTabs(
 		candidates.map((h) => h.tab),
 		tab.windowId
 	);
-	const target = candidates.find((h) => h.tab.id === ordered[0]?.id);
+	const target = candidates.find((h) => h.tab.id === prioritizedTabs[0]?.id);
 	if (target) {
 		// Prefer the most recent committed directory for recognition. The form
 		// still validates scope and editability in the actual receiving tab.
 		const freshest = candidates.reduce((a, b) =>
 			a.directory.revision >= b.directory.revision ? a : b
 		);
-		await perform(
+		await runCommandWithDirectory(
 			{ source, command, hunt },
 			{ ...target, directory: freshest.directory },
 			prefs
@@ -239,30 +293,32 @@ export async function execute(command: Command, tab: LiveTab) {
 				h.hunt.guildId === hunt.guildId && h.hunt.origin === hunt.origin
 		)
 	) {
-		throw new Error(changedHunt);
+		throw new Error(huntChangedMessage);
 	}
-	if (!httpsAddress(source.url) || belleRoute(source.url)) {
+	if (!normalizeHttpsUrl(source.url) || parseBelleHuntUrl(source.url)) {
 		throw new Error(
 			'Open a signed-in hunt or invoke this command from an HTTPS puzzle page.'
 		);
 	}
-	const existing = nearest(
-		tabs.filter((t) => within(t.pendingUrl ?? t.url, hunt)),
+	const existing = prioritizeTabs(
+		tabs.filter((t) => isHuntRouteForGuild(t.pendingUrl ?? t.url, hunt)),
 		tab.windowId
 	)[0];
 	const receiver =
 		existing ??
 		(await chrome.tabs.create({
 			windowId: tab.windowId,
-			url: huntPath(hunt),
+			url: huntOverviewUrl(hunt),
 			active: true,
 		}));
-	if (!live(receiver)) {
+	if (!isUsableTab(receiver)) {
 		throw new Error('Could not open a Belle tab.');
 	}
-	const key = pendingKey(receiver.id);
+	const key = pendingCommandKey(receiver.id);
 	const previous = (
-		await chrome.storage.session.get<Record<string, Pending>>(key)
+		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(
+			key
+		)
 	)[key];
 	if (previous && previous.expires > Date.now()) {
 		throw new Error(
@@ -275,27 +331,28 @@ export async function execute(command: Command, tab: LiveTab) {
 			command,
 			hunt,
 			expires: Date.now() + 60_000,
-		} satisfies Pending,
+		} satisfies PendingHuntCommand,
 	});
-	await focus(receiver);
+	await focusTab(receiver);
 }
 
-// Only an isolated script in the target top-level Belle tab can resume a
-// request. Consume before delivery; a remount must never open the form twice.
-export async function onReady(id: number) {
-	const key = pendingKey(id);
+/** Handle the Belle bridge's ready signal. Consume a pending command once and verify the hunt before delivery. */
+export async function handleHuntTabReady(id: number) {
+	const key = pendingCommandKey(id);
 	const pending = (
-		await chrome.storage.session.get<Record<string, Pending>>(key)
+		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(
+			key
+		)
 	)[key];
-	const prefs = await preferences();
+	const prefs = await loadNavigationPreferences();
 	if (!pending && prefs.hunt) {
 		return;
 	}
 	const tab = await chrome.tabs.get(id);
-	if (!live(tab)) {
+	if (!isUsableTab(tab)) {
 		return;
 	}
-	const current = await openHunt(tab);
+	const current = await readHuntFromTab(tab);
 	if (!current) {
 		return;
 	}
@@ -316,9 +373,10 @@ export async function onReady(id: number) {
 			'The hunt or account changed. The command was canceled.'
 		);
 	}
-	await perform(pending, current, prefs);
+	await runCommandWithDirectory(pending, current, prefs);
 }
 
-export async function forgetTab(id: number) {
-	await chrome.storage.session.remove(pendingKey(id));
+/** Drop the waiting command when its receiver tab closes. */
+export async function discardPendingCommand(id: number) {
+	await chrome.storage.session.remove(pendingCommandKey(id));
 }

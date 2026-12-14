@@ -1,4 +1,5 @@
-export const actions = {
+/** User-facing labels keyed by the stable Chrome command and context-menu IDs. */
+export const commandLabels = {
 	counterpart: 'Switch to counterpart',
 	workspace: 'Go to Belle workspace',
 	sheet: 'Go to standalone sheet',
@@ -7,9 +8,11 @@ export const actions = {
 	'add-round': 'Add this page as a round',
 } as const;
 
-export type Command = keyof typeof actions;
+/** Command ID shared by the toolbar, keyboard shortcuts, and context menu. */
+export type ExtensionCommand = keyof typeof commandLabels;
 
-export interface View {
+/** Worker-computed commands, hunt choices, and settings for the tab that opened the popup. */
+export interface PopupView {
 	status: string;
 	enabled: string[];
 	hunts: Array<{ key: string; name: string }>;
@@ -18,16 +21,20 @@ export interface View {
 	otherWindows: boolean;
 }
 
+/** Messages from the extension popup to its worker, not messages sent over the Belle page bridge. */
 export type MenuRequest =
 	| { type: 'inspect'; tabId: number }
-	| { type: 'run'; command: Command; tabId: number }
+	| { type: 'run'; command: ExtensionCommand; tabId: number }
 	| {
 			type: 'preferences';
 			hunt?: string;
-			preferred?: View['preferred'];
+			preferred?: PopupView['preferred'];
 			otherWindows?: boolean;
 	  };
 
+/** Only inspection returns a view; command and preference changes return an acknowledgement or error. */
 export type MenuReply<T extends MenuRequest> =
 	| { ok: false; error: string }
-	| (T extends { type: 'inspect' } ? { ok: true; view: View } : { ok: true });
+	| (T extends { type: 'inspect' }
+			? { ok: true; view: PopupView }
+			: { ok: true });
