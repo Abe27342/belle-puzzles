@@ -8,7 +8,7 @@
 	},
 	"scripts": {
 		"build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc && node -e \"require('node:fs').copyFileSync('manifest.json', 'dist/manifest.json')\"",
-		"test": "vitest run tests/commands.test.mjs",
+		"test": "tsc -p tests && vitest run tests/commands.test.ts",
 		"format": "prettier --write src"
 	},
 	"devDependencies": {
