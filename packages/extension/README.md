@@ -50,14 +50,28 @@ or receive your sign-in token.
 
 ## Local development
 
-1. From the repository root, run `pnpm install`, then `pnpm --filter @belle-puzzles/extension build`. For a localhost site use `build:dev` instead; it enables ports 5173, 5174, and 9000 on localhost and 127.0.0.1. The production build does not enable localhost.
-2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select this package's `dist` directory.
-3. After editing the extension, rebuild, click **Reload** on its extension card, and refresh already-open Belle pages.
+From the repository root, run `pnpm install`, then build either or both variants:
+
+| Variant             | Command                                            | Folder to load under `packages/extension/` | Extension ID                       |
+| ------------------- | -------------------------------------------------- | ------------------------------------------ | ---------------------------------- |
+| Belle Puzzles       | `pnpm --filter @belle-puzzles/extension build`     | `dist/`                                    | `jmlophbgjmfbhimachlkkmlimjdeihdo` |
+| Belle Puzzles (DEV) | `pnpm --filter @belle-puzzles/extension build:dev` | `dev/dist/`                                | `hajldobljdmjcohgdkenjmjkobmlcfdf` |
+
+Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**
+once per folder. Both copies can stay installed and pinned. The **DEV** icon marks
+the copy that also supports ports 5173, 5174, and 9000 on localhost and 127.0.0.1.
+Each copy has its own settings and permissions; assign distinct shortcuts at
+`chrome://extensions/shortcuts` if you want to use both from the keyboard.
+
+If you previously loaded a dev build from `dist/`, rebuild production and reload
+that extension card to keep your existing settings with the production ID.
+Load `dev/dist/` as a new extension. After edits, rebuild and reload just the
+variant you changed, then refresh already-open Belle pages.
 
 Set `BELLE_CHROMIUM` to a Chromium or Edge executable that permits unpacked
 extensions, then run `pnpm --filter @belle-puzzles/extension test`. This runs
 the controller and real-browser tests, as in CI. The browser tests use a fresh
-profile and build into `tests/dist`, leaving your unpacked extension untouched.
+profile with both variants loaded from `tests/dist`, leaving your unpacked builds untouched.
 Use `test:unit` for just the controller suite without a browser, or `test:chromium`
 for just the browser suite.
 
@@ -66,8 +80,8 @@ for just the browser suite.
 The [toolbar popup](popup/index.tsx) renders the worker's typed menu view
 with React. [Vite](vite.config.ts) bundles the popup and service worker as
 separate entries. Only the popup loads React. The content script ships as
-a plain script from `public/`. Vite packages the [site's favicon PNGs](../site/public/)
-with the extension so the toolbar uses the same artwork offline.
+a plain script from `public/`. Production uses the [site's favicon PNGs](../site/public/);
+development uses the same artwork with a **DEV** overlay from [dev-icons/](dev-icons/).
 
 The [service worker](src/worker.ts) serializes toolbar, context-menu, and
 keyboard commands. It asks a top-level [Belle-only content script](public/bridge.js)
@@ -77,4 +91,5 @@ and fragment). The site owns all edits. The selected hunt is scoped to the
 Belle origin, account, guild, and active hunt ID. A pending launch is held in
 `storage.session` for the receiver tab, expires, and is consumed before
 delivery. No persistent index of browser tabs or hunt contents is needed.
-The manifest key keeps the unpacked extension ID stable across checkouts.
+The [production](manifest.json) and [development](manifest.dev.json) manifest
+keys keep both unpacked IDs stable across rebuilds and checkouts.

@@ -10,8 +10,11 @@ import type { CompanionDirectory } from '../src/protocol';
 // From the repo root, with Node 22+ and BELLE_CHROMIUM pointing to an
 // Edge/Chromium executable supporting the CDP Extensions.triggerAction command:
 // pnpm --filter @belle-puzzles/extension test:chromium
-const dist = fileURLToPath(new URL('./dist/', import.meta.url));
-const id = 'jmlophbgjmfbhimachlkkmlimjdeihdo';
+const testDist = fileURLToPath(new URL('./dist/', import.meta.url));
+const prodDist = path.join(testDist, 'prod');
+const devDist = path.join(testDist, 'dev');
+const prodId = 'jmlophbgjmfbhimachlkkmlimjdeihdo';
+const devId = 'hajldobljdmjcohgdkenjmjkobmlcfdf';
 const hunt = 'http://localhost:5174/hunt/g';
 const source = 'https://hunt.example/new-puzzle?part=2#clues';
 const title = 'Clues <and> answers';
@@ -168,7 +171,7 @@ async function browser({ onTestFinished }: TestContext) {
 		throw new Error('Set BELLE_CHROMIUM to the browser executable.');
 	}
 	const profile = path.join(
-		path.dirname(dist),
+		testDist,
 		`.smoke-profile-${crypto.randomUUID()}`
 	);
 	await mkdir(profile);
@@ -184,8 +187,8 @@ async function browser({ onTestFinished }: TestContext) {
 			'--remote-debugging-port=0',
 			'--enable-unsafe-extension-debugging',
 			`--user-data-dir=${profile}`,
-			`--load-extension=${dist}`,
-			`--disable-extensions-except=${dist}`,
+			`--load-extension=${prodDist},${devDist}`,
+			`--disable-extensions-except=${prodDist},${devDist}`,
 			'about:blank',
 		],
 		{ stdio: ['ignore', 'ignore', 'pipe'] }
@@ -250,7 +253,7 @@ async function browser({ onTestFinished }: TestContext) {
 
 async function setupBrowser(t: TestContext) {
 	const manifest: chrome.runtime.ManifestV3 = JSON.parse(
-		await readFile(path.join(dist, 'manifest.json'), 'utf8')
+		await readFile(path.join(devDist, 'manifest.json'), 'utf8')
 	);
 	expect(
 		manifest.content_scripts?.some((s) =>
@@ -301,11 +304,12 @@ async function setupBrowser(t: TestContext) {
 		return { remote, targetId };
 	}
 	const puzzle = await openFixture(source);
-	const popupUrl = `chrome-extension://${id}/popup.html`;
 	const targets = async () => (await send('Target.getTargets')).targetInfos;
-	const popupTarget = async () =>
-		(await targets()).find((info) => info.url === popupUrl);
-	async function openPopup() {
+	const popupTarget = async (id = devId) =>
+		(await targets()).find(
+			(info) => info.url === `chrome-extension://${id}/popup.html`
+		);
+	async function openPopup(id = devId) {
 		await send('Target.activateTarget', { targetId: puzzle.targetId });
 		const { targetInfos } = await send('Target.getTargets', {
 			filter: [{ type: 'tab' }],
@@ -316,13 +320,23 @@ async function setupBrowser(t: TestContext) {
 			id,
 			targetId: sourceTab.targetId,
 		});
-		return attach(
-			(await until('the real action popup', popupTarget)).targetId
+		const remote = await attach(
+			(
+				await until('the real action popup', () => popupTarget(id))
+			).targetId
 		);
+		// Chromium can expose the popup target before its extension document has committed.
+		await until('the popup extension context', () =>
+			evaluate(
+				remote,
+				`globalThis.chrome?.runtime?.id === ${JSON.stringify(id)}`
+			)
+		);
+		return remote;
 	}
-	async function closePopup(remote: SendCommand) {
+	async function closePopup(remote: SendCommand, id = devId) {
 		await evaluate(remote, 'setTimeout(() => window.close(), 0)');
-		await until('popup closing', async () => !(await popupTarget()));
+		await until('popup closing', async () => !(await popupTarget(id)));
 	}
 	return {
 		attach,
@@ -335,23 +349,26 @@ async function setupBrowser(t: TestContext) {
 	};
 }
 
-test('packages the site favicons as the toolbar icons', async () => {
-	const manifest: chrome.runtime.ManifestV3 = JSON.parse(
-		await readFile(path.join(dist, 'manifest.json'), 'utf8')
-	);
-	const icons = manifest.action?.default_icon;
-	expect.assert(
-		icons && typeof icons === 'object',
-		'expected per-size toolbar icons'
-	);
-	for (const size of [16, 32]) {
-		const favicon = new URL(
-			`../../site/public/favicon-${size}x${size}.png`,
-			import.meta.url
+test('packages the site icons in production and the DEV artwork in development', async () => {
+	for (const [dir, iconSource] of [
+		[prodDist, '../../site/public/'],
+		[devDist, '../dev-icons/'],
+	]) {
+		const manifest: chrome.runtime.ManifestV3 = JSON.parse(
+			await readFile(path.join(dir, 'manifest.json'), 'utf8')
 		);
-		expect(await readFile(path.join(dist, icons[size]))).toEqual(
-			await readFile(favicon)
-		);
+		const toolbar = manifest.action?.default_icon;
+		expect.assert(toolbar && typeof toolbar === 'object');
+		expect.assert(manifest.icons);
+		for (const size of [16, 32]) {
+			expect(toolbar[size]).toBe(`favicon-${size}x${size}.png`);
+			expect(toolbar[size]).toBe(manifest.icons[size]);
+		}
+		for (const file of Object.values(manifest.icons)) {
+			expect(await readFile(path.join(dir, file))).toEqual(
+				await readFile(new URL(iconSource + file, import.meta.url))
+			);
+		}
 	}
 });
 
@@ -361,7 +378,18 @@ test(
 	async (t) => {
 		const { evaluate, openFixture, openPopup, closePopup, popupTarget } =
 			await setupBrowser(t);
+		const production = await openPopup(prodId);
+		expect(
+			await evaluate(
+				production,
+				'chrome.runtime.getManifest().host_permissions'
+			)
+		).toEqual(['https://belle-puzzles.com/*']);
+		await closePopup(production, prodId);
 		const fresh = await openPopup();
+		expect(await evaluate(fresh, 'chrome.runtime.getManifest().name')).toBe(
+			'Belle Puzzles (DEV)'
+		);
 		await until('fresh install guidance', () =>
 			evaluate(
 				fresh,
@@ -480,7 +508,7 @@ test(
 		const workerTarget = (await targets()).find(
 			(info) =>
 				info.type === 'service_worker' &&
-				info.url === `chrome-extension://${id}/worker.js`
+				info.url === `chrome-extension://${devId}/worker.js`
 		);
 		expect.assert(
 			workerTarget,
