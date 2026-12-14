@@ -1,13 +1,15 @@
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'vite';
 
+const testBuild = process.argv.includes('--test');
+const outDir = testBuild ? 'tests/dist' : 'dist';
 await build({
 	base: './',
-	build: { rollupOptions: { input: 'popup.html' } },
+	build: { outDir, rollupOptions: { input: 'popup.html' } },
 });
 
 const manifest = JSON.parse(await readFile('manifest.json', 'utf8'));
-if (process.argv.includes('--dev')) {
+if (testBuild || process.argv.includes('--dev')) {
 	for (const host of ['127.0.0.1', 'localhost']) {
 		const pattern = `http://${host}/*`;
 		manifest.host_permissions.push(pattern);
@@ -19,5 +21,5 @@ if (process.argv.includes('--dev')) {
 		}
 	}
 }
-await writeFile('dist/manifest.json', JSON.stringify(manifest, null, 2));
-await copyFile('bridge.js', 'dist/bridge.js');
+await writeFile(`${outDir}/manifest.json`, JSON.stringify(manifest, null, 2));
+await copyFile('bridge.js', `${outDir}/bridge.js`);

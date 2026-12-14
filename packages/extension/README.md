@@ -41,11 +41,12 @@ or receive your sign-in token.
 2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select this package's `dist` directory.
 3. After editing the extension, rebuild, click **Reload** on its extension card, and refresh already-open Belle pages.
 
-Run `pnpm --filter @belle-puzzles/extension test` for the Vitest controller
-suite. It runs against the TypeScript sources without building the extension.
-For a real browser smoke test, set `BELLE_CHROMIUM` to a Chromium executable
-that permits unpacked extensions, then run `pnpm --filter @belle-puzzles/extension test:chromium`.
-The smoke test uses a fresh browser profile, not your signed-in session.
+Set `BELLE_CHROMIUM` to a Chromium or Edge executable that permits unpacked
+extensions, then run `pnpm --filter @belle-puzzles/extension test`. This runs
+the controller and real-browser tests, as in CI. The browser tests use a fresh
+profile and build into `tests/dist`, leaving your unpacked extension untouched.
+Use `test:unit` for just the controller suite without a browser, or `test:chromium`
+for just the browser suite.
 
 ## Architecture
 

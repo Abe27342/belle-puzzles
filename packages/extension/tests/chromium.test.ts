@@ -9,8 +9,8 @@ import type { CompanionDirectory } from '../src/protocol';
 
 // From the repo root, with Node 22+ and BELLE_CHROMIUM pointing to an
 // Edge/Chromium executable supporting the CDP Extensions.triggerAction command:
-// pnpm --filter @belle-puzzles/extension test:chromium  (includes build:dev)
-const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+// pnpm --filter @belle-puzzles/extension test:chromium
+const dist = fileURLToPath(new URL('./dist/', import.meta.url));
 const id = 'jmlophbgjmfbhimachlkkmlimjdeihdo';
 const hunt = 'http://localhost:5174/hunt/g';
 const source = 'https://hunt.example/new-puzzle?part=2#clues';
@@ -227,7 +227,7 @@ async function browser({ onTestFinished }: TestContext) {
 	return connection;
 }
 
-test.skipIf(!process.env.BELLE_CHROMIUM)(
+test(
 	'toolbar Add hands off the active HTTPS page to the selected Belle hunt',
 	{ timeout: 60_000 },
 	async (t) => {
@@ -238,7 +238,7 @@ test.skipIf(!process.env.BELLE_CHROMIUM)(
 			manifest.content_scripts?.some((s) =>
 				s.include_globs?.includes('http://localhost:5174/*')
 			),
-			'Run pnpm --filter @belle-puzzles/extension build:dev first'
+			'The browser test build must enable the local Belle fixture.'
 		).toBeTruthy();
 		const { send, sender } = await browser(t);
 		async function attach(targetId: string) {
