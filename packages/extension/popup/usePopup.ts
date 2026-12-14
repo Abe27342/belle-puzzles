@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
 	ExtensionCommand,
+	MenuPreferencesRequest,
 	MenuReply,
 	MenuRequest,
 	PopupView,
@@ -96,12 +97,8 @@ export function usePopup() {
 				}
 				return send({ type: 'run', command, tabId: source.current });
 			}, true),
-		save: (
-			settings: Omit<
-				Extract<MenuRequest, { type: 'preferences' }>,
-				'type'
-			>
-		) => act(() => send({ type: 'preferences', ...settings })),
+		save: (settings: Omit<MenuPreferencesRequest, 'type'>) =>
+			act(() => send({ type: 'preferences', ...settings })),
 		changeAccess: (grant: boolean) =>
 			act(async () => {
 				// Chrome requires request() to happen inside the user's gesture.

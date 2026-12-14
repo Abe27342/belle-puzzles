@@ -1,13 +1,20 @@
-import { commandLabels, type ExtensionCommand } from './menu.js';
+import {
+	commandLabels,
+	isExtensionCommand,
+	type ExtensionCommand,
+} from './menu.js';
 import {
 	executeCommand,
 	discardPendingCommand,
 	getPopupView,
-	isExtensionCommand,
 	handleHuntTabReady,
-	saveNavigationPreferences,
 } from './controller.js';
-import { parseBelleHuntUrl, isUsableTab, type CompanionTab } from './hunts.js';
+import {
+	parseBelleHuntUrl,
+	isUsableTab,
+	saveNavigationPreferences,
+	type CompanionTab,
+} from './hunts.js';
 
 let tail = Promise.resolve();
 /** Serialize gestures and ready signals in arrival order, even after an earlier command fails. */
