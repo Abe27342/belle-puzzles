@@ -184,12 +184,18 @@ async function browser({ onTestFinished }: TestContext) {
 			`--disable-extensions-except=${dist}`,
 			'about:blank',
 		],
-		{ stdio: 'ignore' }
+		{ stdio: ['ignore', 'ignore', 'pipe'] }
 	);
+	let stderr = '';
+	child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+		stderr = (stderr + chunk).slice(-8192);
+	});
 	const exited = new Promise<Error>((resolve) => {
 		child.once('error', resolve);
-		child.once('exit', (code) =>
-			resolve(Error(`Browser exited (${code})`))
+		child.once('close', (code, signal) =>
+			resolve(
+				Error(`Browser exited (${signal ?? code}): ${stderr.trim()}`)
+			)
 		);
 	});
 	let connection: Awaited<ReturnType<typeof connect>> | undefined;
