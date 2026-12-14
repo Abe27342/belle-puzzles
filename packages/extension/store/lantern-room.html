@@ -1,41 +1,155 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<meta charset="utf-8">
-<title>The Lantern Room | North Coast Hunt</title>
-<style>
-	* { box-sizing: border-box }
-	body { margin: 0; min-height: 100vh; color: #233e42; background: #f9f6ec; font: 18px/1.5 Georgia, serif }
-	header { background: #18464b; color: #fff9e6; padding: 14px 5vw; font: bold 18px/1.5 system-ui, sans-serif }
-	header span { color: #cfdfd8; margin-left: 1.5em; font-weight: normal }
-	main { margin: 36px 5vw; max-width: 540px }
-	.label, figcaption, footer { font: bold 14px/1.5 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase }
-	.label, footer { color: #506d69 }
-	h1 { margin: 6px 0 14px; font-size: 52px; line-height: 1.15; font-weight: normal }
-	p { margin: 0 }
-	figure { margin: 22px 0 16px; width: 440px; padding: 16px 24px; border: 1px solid #aeb9af; background: #fffdf6 }
-	figcaption { border-bottom: 1px solid #d5dacd; padding-bottom: 10px }
-	table { width: 100%; margin-top: 10px; text-align: center; border-collapse: collapse }
-	th { color: #526e69; font: 600 14px/2 system-ui, sans-serif }
-	td { color: #ad680c; line-height: 1.25; font-size: 24px }
-</style>
-<header>North Coast Hunt <span>Demo puzzle</span></header>
-<main>
-	<div class="label">Round one &nbsp; / &nbsp; Keeper’s log</div>
-	<h1>The Lantern Room</h1>
-	<p>The keeper recorded five signals before dawn. Add the values of the lit panes in each watch, then read the letters (A = 1).</p>
-	<figure>
-		<figcaption>Plate 01 &nbsp; · &nbsp; Signals from the pier</figcaption>
-		<table aria-label="Signal log; filled circles are lit panes">
-			<thead><tr><th>Watch<th>16<th>8<th>4<th>2<th>1</thead>
-			<tbody>
-				<tr><th>I<td>○<td>●<td>●<td>●<td>○
-				<tr><th>II<td>○<td>●<td>●<td>●<td>●
-				<tr><th>III<td>●<td>○<td>○<td>●<td>○
-				<tr><th>IV<td>●<td>○<td>●<td>○<td>○
-				<tr><th>V<td>○<td>●<td>○<td>○<td>○
-			</tbody>
-		</table>
-	</figure>
-	<footer>North Coast field notes &nbsp; / &nbsp; 01</footer>
-</main>
+	<meta charset="utf-8" />
+	<title>The Lantern Room | North Coast Hunt</title>
+	<style>
+		* {
+			box-sizing: border-box;
+		}
+		body {
+			margin: 0;
+			min-height: 100vh;
+			color: #233e42;
+			background: #f9f6ec;
+			font: 18px/1.5 Georgia, serif;
+		}
+		header {
+			background: #18464b;
+			color: #fff9e6;
+			padding: 14px 5vw;
+			font: bold 18px/1.5 system-ui, sans-serif;
+		}
+		header span {
+			color: #cfdfd8;
+			margin-left: 1.5em;
+			font-weight: normal;
+		}
+		main {
+			margin: 36px 5vw;
+			max-width: 540px;
+		}
+		.label,
+		figcaption,
+		footer {
+			font: bold 14px/1.5 system-ui, sans-serif;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+		}
+		.label,
+		footer {
+			color: #506d69;
+		}
+		h1 {
+			margin: 6px 0 14px;
+			font-size: 52px;
+			line-height: 1.15;
+			font-weight: normal;
+		}
+		p {
+			margin: 0;
+		}
+		figure {
+			margin: 22px 0 16px;
+			width: 440px;
+			padding: 16px 24px;
+			border: 1px solid #aeb9af;
+			background: #fffdf6;
+		}
+		figcaption {
+			border-bottom: 1px solid #d5dacd;
+			padding-bottom: 10px;
+		}
+		table {
+			width: 100%;
+			margin-top: 10px;
+			text-align: center;
+			border-collapse: collapse;
+		}
+		th {
+			color: #526e69;
+			font: 600 14px/2 system-ui, sans-serif;
+		}
+		td {
+			color: #ad680c;
+			line-height: 1.25;
+			font-size: 24px;
+		}
+	</style>
+	<header>North Coast Hunt <span>Demo puzzle</span></header>
+	<main>
+		<div class="label">Round one &nbsp; / &nbsp; Keeper’s log</div>
+		<h1>The Lantern Room</h1>
+		<p>
+			The keeper recorded five signals before dawn. Add the values of the
+			lit panes in each watch, then read the letters (A = 1).
+		</p>
+		<figure>
+			<figcaption>
+				Plate 01 &nbsp; · &nbsp; Signals from the pier
+			</figcaption>
+			<table aria-label="Signal log; filled circles are lit panes">
+				<thead>
+					<tr>
+						<th>Watch</th>
+						<th>16</th>
+						<th>8</th>
+						<th>4</th>
+						<th>2</th>
+						<th>1</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<th>I</th>
+						<td>○</td>
+						<td>●</td>
+						<td>●</td>
+						<td>●</td>
+						<td>
+							○
+							<tr>
+								<th>II</th>
+								<td>○</td>
+								<td>●</td>
+								<td>●</td>
+								<td>●</td>
+								<td>
+									●
+									<tr>
+										<th>III</th>
+										<td>●</td>
+										<td>○</td>
+										<td>○</td>
+										<td>●</td>
+										<td>
+											○
+											<tr>
+												<th>IV</th>
+												<td>●</td>
+												<td>○</td>
+												<td>●</td>
+												<td>○</td>
+												<td>
+													○
+													<tr>
+														<th>V</th>
+														<td>○</td>
+														<td>●</td>
+														<td>○</td>
+														<td>○</td>
+														<td>○</td>
+													</tr>
+												</td>
+											</tr>
+										</td>
+									</tr>
+								</td>
+							</tr>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</figure>
+		<footer>North Coast field notes &nbsp; / &nbsp; 01</footer>
+	</main>
 </html>
