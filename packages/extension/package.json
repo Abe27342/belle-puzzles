@@ -11,7 +11,7 @@
 		"build:dev": "pnpm run build --mode development",
 		"test": "pnpm run test:unit && pnpm run test:chromium",
 		"test:unit": "tsc -p tests && vitest run tests/commands.test.ts",
-		"test:chromium": "pnpm run build:dev --outDir tests/dist && vitest run tests/chromium.test.ts",
+		"test:chromium": "pnpm run build --outDir tests/dist/prod && pnpm run build:dev --outDir tests/dist/dev && vitest run tests/chromium.test.ts",
 		"format": "prettier --write src popup"
 	},
 	"dependencies": {

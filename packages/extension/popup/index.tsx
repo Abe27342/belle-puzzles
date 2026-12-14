@@ -18,7 +18,7 @@ function Popup() {
 	} = usePopup();
 	return (
 		<main>
-			<h1>Belle Puzzles</h1>
+			<h1>{chrome.runtime.getManifest().name}</h1>
 			<p id="status" role="status">
 				{view && view.selected !== null && !view.enabled.length && (
 					<strong id="blocked">Commands unavailable. </strong>

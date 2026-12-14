@@ -35,7 +35,7 @@ async function updateCommandBadge(tabId: number, error?: unknown) {
 	await chrome.action.setBadgeText({ tabId, text: error ? '!' : '' });
 	await chrome.action.setTitle({
 		tabId,
-		title: error ? message(error) : 'Belle Puzzles',
+		title: error ? message(error) : chrome.runtime.getManifest().name,
 	});
 }
 /** Queue a context-menu or keyboard command against the tab supplied with the browser gesture. */
@@ -61,7 +61,7 @@ chrome.runtime.onInstalled.addListener(() => {
 			// Chrome shows at most six top-level toolbar context-menu entries.
 			const parentId = chrome.contextMenus.create({
 				id: 'puzzle-commands',
-				title: 'Belle Puzzles commands',
+				title: `${chrome.runtime.getManifest().name} commands`,
 				contexts: ['page', 'action'],
 			});
 			for (const [id, title] of Object.entries(commandLabels)) {
