@@ -78,7 +78,7 @@ const directory = {
 	huntId,
 	name: snapshot.document.name,
 	revision: 3,
-	puzzles: [{ ...puzzle, solved: true }],
+	puzzles: [puzzle],
 	rounds: [round],
 };
 
@@ -245,25 +245,13 @@ it('serves committed data and submits back-to-back puzzle drafts only after revi
 			revision: 4,
 			puzzles: [
 				directory.puzzles[0],
-				{ name: 'Reviewed', url: draft.url, solved: false },
-				{ name: second.name, url: second.url, solved: false },
+				{ name: 'Reviewed', url: draft.url },
+				{ name: second.name, url: second.url },
 			],
 		},
 	});
 	page.unmount();
 	expect(send('{"type":"directory"}')).toBeUndefined();
-});
-
-it('omits solve status for navigation but keeps unversioned directory replies compatible', async () => {
-	const page = open();
-	await waitFor(() => expect(page.ready).toHaveBeenCalledOnce());
-	expect(send('{"type":"directory","format":"navigation"}')).toEqual({
-		ok: true,
-		directory: { ...directory, puzzles: [puzzle] },
-	});
-	// Older sites return solve status even when a new companion requests navigation metadata.
-	expect(isCompanionDirectory(directory)).toBe(true);
-	expect(send('{"type":"directory"}')).toEqual({ ok: true, directory });
 });
 
 it('reuses the workspace editor, respecting scope, malformed inputs, cancellation, and session loss', async () => {

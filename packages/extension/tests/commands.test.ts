@@ -139,7 +139,7 @@ beforeEach(() => {
 			async sendMessage(id: number, req: CompanionRequest) {
 				const target = await this.get(id);
 				if (req.type === 'directory') {
-					expect(req.format).toBe('navigation');
+					expect(req).toEqual({ type: 'directory' });
 					return target.directory
 						? { ok: true, directory: target.directory }
 						: { ok: false };

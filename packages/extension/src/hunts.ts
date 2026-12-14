@@ -127,7 +127,7 @@ export async function readHuntFromTab(
 	try {
 		reply = await chrome.tabs.sendMessage(
 			tab.id,
-			{ type: 'directory', format: 'navigation' },
+			{ type: 'directory' },
 			{ frameId: 0 }
 		);
 	} catch (error) {

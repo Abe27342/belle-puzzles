@@ -11,11 +11,7 @@ import {
 import type { HuntSnapshot } from '@belle-puzzles/puzzlehunt-model/document';
 import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 
-function directory(
-	owner: string,
-	snapshot: HuntSnapshot,
-	includeLegacySolveStatus: boolean
-): CompanionDirectory {
+function directory(owner: string, snapshot: HuntSnapshot): CompanionDirectory {
 	const { guildId, huntId, revision, document } = snapshot;
 	const puzzles: CompanionDirectory['puzzles'] = [];
 	const rounds: CompanionDirectory['rounds'] = [];
@@ -24,16 +20,7 @@ function directory(
 		if (node.type === 'round') {
 			rounds.push({ id, name, url });
 		} else {
-			puzzles.push({
-				id,
-				name,
-				url,
-				sheetId: node.sheetId,
-				// Old companions require this field to validate an unversioned directory.
-				...(includeLegacySolveStatus && {
-					solved: Boolean(node.answer),
-				}),
-			});
+			puzzles.push({ id, name, url, sheetId: node.sheetId });
 		}
 	}
 	return {
@@ -80,14 +67,7 @@ export function useCompanionBridge(
 			}
 			const snapshot = model.committedSnapshot;
 			if (request.type === 'directory') {
-				return {
-					ok: true,
-					directory: directory(
-						owner,
-						snapshot,
-						request.format === undefined
-					),
-				};
+				return { ok: true, directory: directory(owner, snapshot) };
 			}
 			if (
 				owner !== request.owner ||

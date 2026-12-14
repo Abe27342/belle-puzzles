@@ -52,7 +52,7 @@ const huntPage = `<!doctype html><title>Belle | ${directory.name}</title>
 		document.addEventListener('belle-companion-request-v1', event => {
 			const req = JSON.parse(event.detail);
 			let result = {ok: false, error: 'Unexpected request'};
-			if (req.type === 'directory' && req.format === 'navigation') {
+			if (req.type === 'directory') {
 				result = {ok: true, directory};
 			} else if (req.type === 'draft' && req.owner === directory.owner &&
 				req.guildId === directory.guildId && req.huntId === directory.huntId) {
