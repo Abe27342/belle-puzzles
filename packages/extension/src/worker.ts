@@ -15,6 +15,7 @@ import {
 	saveNavigationPreferences,
 	type CompanionTab,
 } from './hunts.js';
+import { supportsSplitView } from './split.js';
 
 let tail = Promise.resolve();
 /** Serialize gestures and ready signals in arrival order, even after an earlier command fails. */
@@ -57,9 +58,17 @@ chrome.runtime.onInstalled.addListener(() => {
 	void chrome.contextMenus
 		.removeAll()
 		.then(() => {
+			// Chrome shows at most six top-level toolbar context-menu entries.
+			const parentId = chrome.contextMenus.create({
+				id: 'puzzle-commands',
+				title: 'Belle Puzzles commands',
+				contexts: ['page', 'action'],
+			});
 			for (const [id, title] of Object.entries(commandLabels)) {
 				chrome.contextMenus.create({
 					id,
+					parentId,
+					enabled: id !== 'split' || supportsSplitView(),
 					title,
 					contexts: ['page', 'action'],
 					documentUrlPatterns: ['https://*/*', 'http://*/*'],

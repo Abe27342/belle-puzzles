@@ -16,6 +16,19 @@ the original. Right-click a page for commands, or assign your own keys at
 `chrome://extensions/shortcuts`. If a shortcut cannot run, hover over the
 toolbar icon marked `!` for the reason.
 
+**Toggle split view** (suggested shortcut: **Alt+Shift+L**) separates the
+active split into two tabs, keeping both open and the current pane focused.
+This works even for splits you created yourself, without a hunt or tab discovery.
+If the current tab isn't split, Belle opens a native puzzle split in the
+current window on Chrome 155+ or compatible browsers.
+By default the original puzzle is on the **left** and the sheet on the
+**right**. Change **Sheet side in split view** in the extension menu to
+reverse them. From a workspace or standalone sheet, Split keeps that view;
+from the original puzzle, it uses your **Preferred counterpart**.
+It reuses a matching tab in the same window or opens the missing side.
+Side preferences apply the next time you open a split. Belle never moves
+tabs between windows or takes a counterpart out of a different split.
+
 On an unrecognized HTTPS page, **Add as puzzle** and **Add as round** open
 Belle's existing form with the page title and URL. Choose the parent and
 review the fields in Belle; nothing is submitted automatically. An existing

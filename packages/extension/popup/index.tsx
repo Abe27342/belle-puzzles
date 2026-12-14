@@ -116,6 +116,24 @@ function Popup() {
 						<option value="sheet">Standalone sheet</option>
 					</select>
 				</label>
+				<label className="row">
+					Sheet side in split view
+					<select
+						id="sheet-side"
+						value={view?.sheetSide ?? 'right'}
+						onChange={(e) =>
+							save({
+								sheetSide:
+									e.target.value === 'left'
+										? 'left'
+										: 'right',
+							})
+						}
+					>
+						<option value="right">Right</option>
+						<option value="left">Left</option>
+					</select>
+				</label>
 				<label>
 					<input
 						type="checkbox"

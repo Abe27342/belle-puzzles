@@ -27,6 +27,10 @@
 			"description": "Switch between original and preferred solving view",
 			"suggested_key": { "default": "Alt+Shift+J" }
 		},
+		"split": {
+			"description": "Toggle split view",
+			"suggested_key": { "default": "Alt+Shift+L" }
+		},
 		"workspace": { "description": "Go to Belle workspace" },
 		"original": { "description": "Go to original puzzle" },
 		"sheet": { "description": "Go to standalone sheet" },

@@ -64,6 +64,7 @@ vi.stubGlobal('chrome', { runtime });
 const { executeCommand, handleHuntTabReady, getPopupView } = await import(
 	'../src/controller'
 );
+const { saveNavigationPreferences } = await import('../src/hunts');
 function tab(
 	id: number,
 	windowId: number,
@@ -296,4 +297,152 @@ test('hunt rotation is not silently selected', async () => {
 		/active hunt or signed-in account has changed/
 	);
 	expect((await getPopupView(tabs[0])).hunts.length).toBe(2);
+});
+
+function nativeSplit() {
+	const calls: ['move' | 'split' | 'unsplit', ...number[]][] = [];
+	tabs.forEach((tab, index) =>
+		Object.assign(tab, {
+			index,
+			splitViewId: -1,
+			pinned: false,
+			groupId: -1,
+		})
+	);
+	Object.assign(chrome.tabs, {
+		async move(id: number, { index }: chrome.tabs.MoveProperties) {
+			calls.push(['move', id, index]);
+			return chrome.tabs.get(id);
+		},
+	});
+	chrome.tabs.createSplit = async (pair) => {
+		calls.push(['split', ...pair]);
+		for (const id of pair) {
+			(await chrome.tabs.get(id)).splitViewId = 0;
+		}
+		return 0;
+	};
+	chrome.tabs.unsplit = async (id) => {
+		calls.push(['unsplit', id]);
+		for (const tab of tabs.filter((tab) => tab.splitViewId === id)) {
+			tab.splitViewId = -1;
+		}
+	};
+	return calls;
+}
+
+test('splits the original and its preferred workspace, with the puzzle on the left by default', async () => {
+	const calls = nativeSplit();
+	expect((await getPopupView(tabs[0])).sheetSide).toBe('right');
+	expect(
+		(await getPopupView(tabs[0])).enabled.includes('split')
+	).toBeTruthy();
+	await executeCommand('split', tabs[0]);
+	expect(calls).toEqual([['split', 1, 2]]);
+	expect(creations).toEqual([]);
+});
+test('the left-hand preference persists and reuses a nonadjacent sheet without reloading it', async () => {
+	const calls = nativeSplit();
+	tabs[2].windowId = 1;
+	await saveNavigationPreferences({ sheetSide: 'left', preferred: 'sheet' });
+	expect((await getPopupView(tabs[0])).sheetSide).toBe('left');
+	await executeCommand('split', tabs[0]);
+	expect(calls).toEqual([
+		['move', 3, 0],
+		['split', 3, 1],
+	]);
+	expect(tabs[2].url).toBe(sheet);
+});
+test('from the sheet, creates the original on its left without moving a tab across windows', async () => {
+	nativeSplit();
+	local.otherWindows = true;
+	let params: chrome.tabs.CreateProperties | undefined;
+	chrome.tabs.create = async (p) => {
+		params = p;
+		return tab(200, 2, p.url);
+	};
+	await executeCommand('split', tabs[2]);
+	expect(params).toEqual({
+		url: original,
+		windowId: 2,
+		index: tabs[2].index,
+		active: false,
+		splitWithTabId: 3,
+	});
+});
+test('repeated gestures toggle the live split and apply side changes on the next split', async () => {
+	const calls = nativeSplit();
+	const invokingTab = { ...tabs[1] };
+	await executeCommand('split', invokingTab);
+	await saveNavigationPreferences({ sheetSide: 'left' });
+	await executeCommand('split', invokingTab);
+	expect(calls).toEqual([
+		['split', 1, 2],
+		['unsplit', 0],
+	]);
+	await executeCommand('split', invokingTab);
+	expect(calls).toEqual([
+		['split', 1, 2],
+		['unsplit', 0],
+		['move', 1, 1],
+		['split', 2, 1],
+	]);
+	expect(creations).toEqual([]);
+});
+test('can separate an unrelated split without readable URLs, a hunt, or tab discovery', async () => {
+	const calls = nativeSplit();
+	delete local.hunt;
+	tabs[0].url = tabs[1].url = undefined;
+	tabs[0].splitViewId = tabs[1].splitViewId = 7;
+	expect((await getPopupView(tabs[0])).enabled).toEqual(['split']);
+	await executeCommand('split', tabs[0]);
+	expect(calls).toEqual([['unsplit', 7]]);
+	expect(focused).toEqual([
+		['tab', 1],
+		['window', 1],
+	]);
+	expect(creations).toEqual([]);
+	expect(session).toEqual({});
+	expect((await getPopupView(tabs[0])).enabled).toEqual([]);
+});
+test('does not disturb a different split or change group or pin state', async () => {
+	const calls = nativeSplit();
+	for (const change of [
+		{ splitViewId: 12 },
+		{ groupId: 2 },
+		{ pinned: true },
+	]) {
+		Object.assign(
+			tabs[1],
+			{ splitViewId: -1, groupId: -1, pinned: false },
+			change
+		);
+		await expect(executeCommand('split', tabs[0])).rejects.toThrow(
+			/group and pin state/
+		);
+	}
+	expect(calls).toEqual([]);
+	expect(creations).toEqual([]);
+});
+test('requires both URLs and browser support; unsupported cold commands never open a hunt', async () => {
+	expect(
+		!(await getPopupView(tabs[0])).enabled.includes('split')
+	).toBeTruthy();
+	tabs.splice(1);
+	await expect(executeCommand('split', tabs[0])).rejects.toThrow(
+		/Chrome 155/
+	);
+	expect(creations).toEqual([]);
+	nativeSplit();
+	tabs.push(
+		tab(2, 1, workspace, {
+			directory: {
+				...directory,
+				puzzles: [{ ...directory.puzzles[0], sheetId: undefined }],
+			},
+		})
+	);
+	expect(
+		!(await getPopupView(tabs[0])).enabled.includes('split')
+	).toBeTruthy();
 });

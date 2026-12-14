@@ -1,6 +1,7 @@
 /** User-facing labels keyed by the stable Chrome command and context-menu IDs. */
 export const commandLabels = {
 	counterpart: 'Switch to counterpart',
+	split: 'Toggle split view',
 	workspace: 'Go to Belle workspace',
 	sheet: 'Go to standalone sheet',
 	original: 'Go to original puzzle',
@@ -23,6 +24,7 @@ export interface PopupView {
 	hunts: Array<{ key: string; name: string }>;
 	selected: string | null;
 	preferred: 'workspace' | 'sheet';
+	sheetSide: 'left' | 'right';
 	otherWindows: boolean;
 }
 
@@ -52,6 +54,7 @@ export interface MenuPreferencesRequest {
 	type: 'preferences';
 	hunt?: string;
 	preferred?: PopupView['preferred'];
+	sheetSide?: PopupView['sheetSide'];
 	otherWindows?: boolean;
 }
 

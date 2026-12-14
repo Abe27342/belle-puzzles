@@ -14,7 +14,15 @@ import {
 	getAssociatedUrl,
 	normalizeHttpsUrl,
 	matchesAssociatedUrl,
+	type AssociationType,
 } from './puzzleAssociations.js';
+import type { CompanionDirectory } from './protocol.js';
+import {
+	createPuzzleSplit,
+	canPairTabsInSplit,
+	getSplitViewId,
+	supportsSplitView,
+} from './split.js';
 import {
 	parseBelleHuntUrl,
 	selectHunt,
@@ -104,12 +112,20 @@ export async function getPopupView(tab: CompanionTab): Promise<PopupView> {
 					? Object.keys(commandLabels)
 					: [],
 		  };
+	const enabled = page.enabled.filter((c) => c !== 'split');
+	if (
+		supportsSplitView() &&
+		(getSplitViewId(tab) !== undefined || page.enabled.includes('split'))
+	) {
+		enabled.push('split');
+	}
 	return {
 		status: page.status,
-		enabled: page.enabled,
+		enabled,
 		hunts: [...choices].map(([key, h]) => ({ key, name: h.name })),
 		selected: selected ? huntIdentityKey(selected) : null,
 		preferred: prefs.preferred,
+		sheetSide: prefs.sheetSide,
 		otherWindows: prefs.otherWindows,
 	};
 }
@@ -154,7 +170,9 @@ async function runCommandWithDirectory(
 		return;
 	}
 	const associationType =
-		command === 'counterpart' ? page.counterpart : command;
+		command === 'counterpart' || command === 'split'
+			? page.counterpart
+			: command;
 	if (!associationType || !page.match) {
 		throw new Error(page.status);
 	}
@@ -163,12 +181,83 @@ async function runCommandWithDirectory(
 	if (!associatedUrl) {
 		throw new Error('This puzzle has no such destination.');
 	}
+	const candidates = findMatchingTabs(
+		source.windowId,
+		command !== 'split' && prefs.otherWindows,
+		associationType,
+		hunt,
+		puzzle
+	);
+	if (command === 'split') {
+		/** A tab may move or navigate while we look for its counterpart. Recheck before pairing it. */
+		const readExpectedSplitTab = async (
+			id: number,
+			expectedType: AssociationType
+		) => {
+			const tab = await chrome.tabs.get(id);
+			if (
+				!isUsableTab(tab) ||
+				tab.windowId !== source.windowId ||
+				!matchesAssociatedUrl(
+					tab.pendingUrl ?? tab.url ?? '',
+					expectedType,
+					hunt,
+					puzzle
+				)
+			) {
+				throw new Error(
+					'A tab moved or navigated. Invoke Split again on the intended page.'
+				);
+			}
+			return tab;
+		};
+		let anchor = await readExpectedSplitTab(
+			source.id,
+			page.match.associationType
+		);
+		let peer: CompanionTab | undefined;
+		for await (const candidate of candidates) {
+			if (candidate.id === anchor.id) {
+				continue;
+			}
+			peer = candidate;
+			if (canPairTabsInSplit(anchor, candidate)) {
+				break;
+			}
+		}
+		[anchor, peer] = await Promise.all([
+			readExpectedSplitTab(source.id, page.match.associationType),
+			peer && readExpectedSplitTab(peer.id, associationType),
+		]);
+		const sourceOnLeft =
+			(page.match.associationType === 'original') ===
+			(prefs.sheetSide === 'right');
+		await createPuzzleSplit(anchor, peer, associatedUrl, sourceOnLeft);
+		return;
+	}
+	for await (const tab of candidates) {
+		await focusTab(tab);
+		return;
+	}
+	await chrome.tabs.create({
+		windowId: source.windowId,
+		url: associatedUrl,
+		active: true,
+	});
+}
+
+/** Yield matching tabs in reuse order, skipping stale candidates and workspaces connected to another hunt. */
+async function* findMatchingTabs(
+	windowId: number,
+	otherWindows: boolean,
+	associationType: AssociationType,
+	hunt: HuntIdentity,
+	puzzle: CompanionDirectory['puzzles'][number]
+) {
 	const visible = (
-		await chrome.tabs.query(
-			prefs.otherWindows ? {} : { windowId: source.windowId }
-		)
+		await chrome.tabs.query(otherWindows ? {} : { windowId })
 	).filter(isUsableTab);
-	for (const candidate of prioritizeTabs(visible, source.windowId)) {
+	for (const candidate of prioritizeTabs(visible, windowId)) {
 		if (
 			!matchesAssociatedUrl(
 				candidate.pendingUrl ?? candidate.url ?? '',
@@ -193,7 +282,7 @@ async function runCommandWithDirectory(
 		}
 		if (
 			!isUsableTab(tab) ||
-			(!prefs.otherWindows && tab.windowId !== source.windowId) ||
+			(!otherWindows && tab.windowId !== windowId) ||
 			!matchesAssociatedUrl(
 				tab.pendingUrl ?? tab.url ?? '',
 				associationType,
@@ -216,21 +305,36 @@ async function runCommandWithDirectory(
 				continue;
 			}
 		}
-		await focusTab(tab);
-		return;
+		yield tab;
 	}
-	await chrome.tabs.create({
-		windowId: source.windowId,
-		url: associatedUrl,
-		active: true,
-	});
 }
 
-/** Run a command from a browser gesture. If the hunt is not ready, queue it for the receiver tab for one minute. */
+/**
+ * Run a command against the invoking tab, queuing it for up to a minute if the hunt is not ready.
+ * Separating the invoking tab's current split needs no hunt or puzzle association.
+ */
 export async function executeCommand(
 	command: ExtensionCommand,
 	tab: CompanionTab
 ) {
+	if (command === 'split') {
+		if (!supportsSplitView()) {
+			throw new Error(
+				'Native split view requires Chrome 155 or a compatible browser.'
+			);
+		}
+		// A queued gesture may have changed the split. Only separate one the invoking tab still belongs to.
+		const current = await chrome.tabs.get(tab.id);
+		if (!isUsableTab(current) || current.windowId !== tab.windowId) {
+			throw new Error('The tab moved. Invoke Toggle split view again.');
+		}
+		const existing = getSplitViewId(current);
+		if (existing !== undefined) {
+			await chrome.tabs.unsplit(existing);
+			await focusTab(current);
+			return;
+		}
+	}
 	const source = captureCommandSource(tab);
 	const {
 		prefs,
