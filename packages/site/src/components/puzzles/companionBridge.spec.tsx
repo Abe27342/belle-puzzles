@@ -254,6 +254,18 @@ it('serves committed data and submits back-to-back puzzle drafts only after revi
 	expect(send('{"type":"directory"}')).toBeUndefined();
 });
 
+it('omits solve status for navigation but keeps unversioned directory replies compatible', async () => {
+	const page = open();
+	await waitFor(() => expect(page.ready).toHaveBeenCalledOnce());
+	expect(send('{"type":"directory","format":"navigation"}')).toEqual({
+		ok: true,
+		directory: { ...directory, puzzles: [puzzle] },
+	});
+	// Older sites return solve status even when a new companion requests navigation metadata.
+	expect(isCompanionDirectory(directory)).toBe(true);
+	expect(send('{"type":"directory"}')).toEqual({ ok: true, directory });
+});
+
 it('reuses the workspace editor, respecting scope, malformed inputs, cancellation, and session loss', async () => {
 	const page = open(true);
 	await waitFor(() => expect(page.ready).toHaveBeenCalledOnce());
@@ -358,7 +370,7 @@ it('rejects invalid directory entries, revisions, and result envelopes', () => {
 	expect(isCompanionDirectory(directory)).toBe(true);
 	for (const value of [
 		{ ...directory, rounds: [{}] },
-		{ ...directory, puzzles: [puzzle] },
+		{ ...directory, puzzles: [{ ...puzzle, sheetId: 123 }] },
 		{ ...directory, revision: -1 },
 		{ ...directory, owner: '' },
 	]) {

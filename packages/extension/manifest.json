@@ -1,16 +1,19 @@
 {
 	"manifest_version": 3,
 	"name": "Belle Puzzles",
-	"description": "A companion extension for Belle Puzzles.",
+	"description": "Switch between puzzle pages, Belle workspaces, and Sheets, or add the current page to your hunt.",
 	"version": "1.0.0",
 	"icons": {
 		"16": "favicon-16x16.png",
 		"32": "favicon-32x32.png",
+		"48": "favicon-48x48.png",
+		"128": "favicon-128x128.png",
 		"192": "android-chrome-192x192.png"
 	},
 	"incognito": "not_allowed",
 	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoIkJIrS1ZPOXIvU6A095bJrWaRFpbutQteFLfkU1CQfGhaLHnTavWy6ffwF6/R6ljG4z9E4C0eRcsAYsJqRd4+RV3uKRmuGMowYTyHd0ZjQpMOZR84UjpNAxr4Qf1UL4B0RZtwsIn6gMvSYDyOWSc1hKLD3B7bLgnqcRkHzx9LnlzQqyJ6wpUZDlQdLCUYToZgVC0duYpdlIvtWJrybX3+/AmqJbeIAe+Xuz6uvjJkUHxxhFd2mYMJDkemjllWgPOxKLzxbdlDRmDQlp+ERiZkVo23XhqxRErJX+tz0ZMwCjS9toxRKLSxdwz6PfB+IED53JsrepvnWB4Cz/23L9pwIDAQAB",
 	"minimum_chrome_version": "123",
+	"content_security_policy": { "extension_pages": "default-src 'self'" },
 	"background": { "service_worker": "worker.js", "type": "module" },
 	"permissions": ["activeTab", "storage", "contextMenus"],
 	"optional_permissions": ["tabs"],

@@ -46,13 +46,14 @@ hunt pages opened independently (for example, from Discord). Without that
 permission, opening another copy is preferable to focusing an unverifiable
 tab. No script runs on hunt sites or Google Sheets; the extension doesn't
 request browsing history, read sheet contents, sync preferences to a server,
-or receive your sign-in token.
+or receive your sign-in token. See the [extension privacy policy](../site/public/extension-privacy.html)
+for the data used locally and what is passed to Belle when you choose Add.
 
 ## Local development
 
 From the repository root, run `pnpm install`, then build either or both variants:
 
-| Variant             | Command                                            | Folder to load under `packages/extension/` | Extension ID                       |
+| Variant             | Command                                            | Folder to load under `packages/extension/` | Unpacked extension ID              |
 | ------------------- | -------------------------------------------------- | ------------------------------------------ | ---------------------------------- |
 | Belle Puzzles       | `pnpm --filter @belle-puzzles/extension build`     | `dist/`                                    | `jmlophbgjmfbhimachlkkmlimjdeihdo` |
 | Belle Puzzles (DEV) | `pnpm --filter @belle-puzzles/extension build:dev` | `dev/dist/`                                | `hajldobljdmjcohgdkenjmjkobmlcfdf` |
@@ -74,6 +75,9 @@ the controller and real-browser tests, as in CI. The browser tests use a fresh
 profile with both variants loaded from `tests/dist`, leaving your unpacked builds untouched.
 Use `test:unit` for just the controller suite without a browser, or `test:chromium`
 for just the browser suite.
+
+For store listing copy, a screenshot, reviewer instructions, and the production
+packaging and release checklist, see [Chrome Web Store release](store/README.md).
 
 ## Architecture
 

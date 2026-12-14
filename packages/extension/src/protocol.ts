@@ -5,7 +5,9 @@
  * worker to the page and relays the page's result back to the worker.
  *
  * A `directory` request reads the committed puzzle and round metadata used to
- * match tabs. A `draft` request adds a row to the open Add form for the same
+ * match tabs. New companions request the `navigation` format; unversioned
+ * requests retain the solve flag required by older companions.
+ * A `draft` request adds a row to the open Add form for the same
  * type (puzzle or round), filling its initial blank row if possible. Otherwise
  * it opens a fresh form in place of the previous editor. A draft never submits an edit.
  *
@@ -41,7 +43,7 @@ interface Scope {
 export interface CompanionDirectory extends Scope {
 	name: string;
 	revision: number;
-	puzzles: (DirectoryNode & { sheetId?: string; solved: boolean })[];
+	puzzles: (DirectoryNode & { sheetId?: string })[];
 	rounds: DirectoryNode[];
 }
 
@@ -52,7 +54,7 @@ export interface CompanionDraft {
 }
 
 export type CompanionRequest =
-	| { type: 'directory' }
+	| { type: 'directory'; format?: 'navigation' }
 	| ({ type: 'draft'; draft: CompanionDraft } & Scope);
 
 export type CompanionResult =
@@ -97,7 +99,6 @@ export function isCompanionDirectory(
 			(puzzle: unknown) =>
 				isRecord(puzzle) &&
 				isNode(puzzle) &&
-				typeof puzzle.solved === 'boolean' &&
 				(puzzle.sheetId === undefined ||
 					typeof puzzle.sheetId === 'string')
 		)
@@ -128,7 +129,8 @@ export function isCompanionDraft(value: unknown): value is CompanionDraft {
 export function isCompanionRequest(value: unknown): value is CompanionRequest {
 	return (
 		isRecord(value) &&
-		(value.type === 'directory' ||
+		((value.type === 'directory' &&
+			(value.format === undefined || value.format === 'navigation')) ||
 			(value.type === 'draft' &&
 				hasScope(value) &&
 				isCompanionDraft(value.draft)))

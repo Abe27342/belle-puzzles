@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type TestContext } from 'vitest';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -7,15 +7,21 @@ import { fileURLToPath } from 'node:url';
 import type { ProtocolMapping } from 'devtools-protocol/types/protocol-mapping';
 import type { CompanionDirectory } from '../src/protocol';
 
-// From the repo root, with Node 22+ and BELLE_CHROMIUM pointing to an
-// Edge/Chromium executable supporting the CDP Extensions.triggerAction command:
+// From the repo root, with Node 22+ and BELLE_CHROMIUM pointing to a
+// Chrome for Testing/Edge executable supporting CDP Extensions.triggerAction:
 // pnpm --filter @belle-puzzles/extension test:chromium
+// Set BELLE_REFRESH_SCREENSHOT=1 for that run to replace store/navigation.png.
+const refreshScreenshot = process.env.BELLE_REFRESH_SCREENSHOT === '1';
 const testDist = fileURLToPath(new URL('./dist/', import.meta.url));
 const prodDist = path.join(testDist, 'prod');
 const devDist = path.join(testDist, 'dev');
 const prodId = 'jmlophbgjmfbhimachlkkmlimjdeihdo';
 const devId = 'hajldobljdmjcohgdkenjmjkobmlcfdf';
-const hunt = 'http://localhost:5174/hunt/g';
+const localHunt = 'http://localhost:5174/hunt/g';
+const hunt = 'https://belle-puzzles.com/hunt/g';
+const workspace = `${hunt}/puzzle/p`;
+const original = 'https://hunt.example/lantern-room';
+const sheet = 'https://docs.google.com/spreadsheets/d/demo_lantern/edit';
 const source = 'https://hunt.example/new-puzzle?part=2#clues';
 const title = 'Clues <and> answers';
 const busyError = 'Finish the open editor first.';
@@ -23,22 +29,22 @@ const directory: CompanionDirectory = {
 	owner: 'alice',
 	guildId: 'g',
 	huntId: 'winter',
-	name: 'Winter Hunt',
+	name: 'North Coast Hunt',
 	revision: 7,
 	puzzles: [
 		{
 			id: 'p',
-			name: 'Intro',
-			url: 'https://hunt.example/intro',
-			solved: true,
+			name: 'The Lantern Room',
+			url: original,
+			sheetId: 'demo_lantern',
 		},
 	],
 	rounds: [{ id: 'r', name: 'Opening', url: 'https://hunt.example/opening' }],
 };
 
-// Only the two websites are fixtures. The isolated-world script, toolbar
+// Only the web documents are fixtures. The isolated-world script, toolbar
 // gesture/activeTab grant, popup module and service worker come from Chromium.
-const huntPage = `<!doctype html><title>Belle | Winter Hunt</title>
+const huntPage = `<!doctype html><title>Belle | ${directory.name}</title>
 		<form hidden><input name="name"><input name="url"></form>
 		<script>
 		const directory = ${JSON.stringify(directory)};
@@ -46,7 +52,7 @@ const huntPage = `<!doctype html><title>Belle | Winter Hunt</title>
 		document.addEventListener('belle-companion-request-v1', event => {
 			const req = JSON.parse(event.detail);
 			let result = {ok: false, error: 'Unexpected request'};
-			if (req.type === 'directory') {
+			if (req.type === 'directory' && req.format === 'navigation') {
 				result = {ok: true, directory};
 			} else if (req.type === 'draft' && req.owner === directory.owner &&
 				req.guildId === directory.guildId && req.huntId === directory.huntId) {
@@ -67,11 +73,22 @@ const huntPage = `<!doctype html><title>Belle | Winter Hunt</title>
 		});
 		document.dispatchEvent(new CustomEvent('belle-companion-ready-v1'));
 		</script>`;
-const workspace = `${hunt}/puzzle/p`;
 const fixtures = new Map([
+	[localHunt, huntPage],
 	[hunt, huntPage],
 	[workspace, huntPage],
-	[source, '<!doctype html><title>Clues &lt;and&gt; answers</title>'],
+	[
+		original,
+		await readFile(
+			new URL('../store/lantern-room.html', import.meta.url),
+			'utf8'
+		),
+	],
+	[sheet, '<!doctype html><title>Demo solving sheet</title>'],
+	[
+		source.split('#')[0],
+		'<!doctype html><title>Clues &lt;and&gt; answers</title>',
+	],
 ]);
 
 async function until<T>(
@@ -146,9 +163,7 @@ async function connect(url: string) {
 			}
 		} else if (method === 'Fetch.requestPaused') {
 			// Network requests exclude the URL fragment.
-			const page = [...fixtures].find(
-				([url]) => url.split('#')[0] === params.request.url
-			);
+			const page = fixtures.get(params.request.url);
 			void sender(sessionId)('Fetch.fulfillRequest', {
 				requestId: params.requestId,
 				responseCode: page ? 200 : 404,
@@ -158,14 +173,14 @@ async function connect(url: string) {
 						value: 'text/html; charset=utf-8',
 					},
 				],
-				body: Buffer.from(page?.[1] ?? '').toString('base64'),
+				body: Buffer.from(page ?? '').toString('base64'),
 			}).catch(() => {}); // The target may have closed.
 		}
 	};
 	return { send: sender(), sender };
 }
 
-async function browser({ onTestFinished }: TestContext) {
+async function browser({ onTestFinished }: TestContext, coexist: boolean) {
 	const executable = process.env.BELLE_CHROMIUM;
 	if (!executable) {
 		throw new Error('Set BELLE_CHROMIUM to the browser executable.');
@@ -175,20 +190,29 @@ async function browser({ onTestFinished }: TestContext) {
 		`.smoke-profile-${crypto.randomUUID()}`
 	);
 	await mkdir(profile);
+	const extensions = coexist ? `${prodDist},${devDist}` : prodDist;
 	const child = spawn(
 		executable,
 		[
 			'--headless=new',
+			...(refreshScreenshot
+				? [
+						'--screen-info={1600x1200}',
+						'--window-size=1280,900',
+						'--force-device-scale-factor=1.25',
+				  ]
+				: []),
 			'--disable-gpu',
 			'--no-first-run',
 			'--disable-background-networking',
-			'--no-proxy-server',
+			'--proxy-server=http://127.0.0.1:0',
+			'--proxy-bypass-list=<-loopback>',
 			'--host-resolver-rules=MAP * ~NOTFOUND',
 			'--remote-debugging-port=0',
 			'--enable-unsafe-extension-debugging',
 			`--user-data-dir=${profile}`,
-			`--load-extension=${prodDist},${devDist}`,
-			`--disable-extensions-except=${prodDist},${devDist}`,
+			`--load-extension=${extensions}`,
+			`--disable-extensions-except=${extensions}`,
 			'about:blank',
 		],
 		{ stdio: ['ignore', 'ignore', 'pipe'] }
@@ -199,7 +223,7 @@ async function browser({ onTestFinished }: TestContext) {
 	});
 	const exited = new Promise<Error>((resolve) => {
 		child.once('error', resolve);
-		child.once('close', (code, signal) =>
+		child.once('exit', (code, signal) =>
 			resolve(
 				Error(`Browser exited (${signal ?? code}): ${stderr.trim()}`)
 			)
@@ -211,7 +235,7 @@ async function browser({ onTestFinished }: TestContext) {
 			void connection.send('Browser.close').catch(() => {});
 		}
 		if (
-			!(await Promise.race([exited, sleep(1500, null, { ref: false })]))
+			!(await Promise.race([exited, sleep(5000, null, { ref: false })]))
 		) {
 			child.kill();
 		}
@@ -222,7 +246,7 @@ async function browser({ onTestFinished }: TestContext) {
 			maxRetries: 10,
 			retryDelay: 200,
 		});
-	});
+	}, 30_000);
 	// A cold browser launch on a hosted runner can take longer than a UI interaction.
 	const endpoint = await until(
 		'browser debugging endpoint',
@@ -251,17 +275,12 @@ async function browser({ onTestFinished }: TestContext) {
 	return connection;
 }
 
-async function setupBrowser(t: TestContext) {
-	const manifest: chrome.runtime.ManifestV3 = JSON.parse(
-		await readFile(path.join(devDist, 'manifest.json'), 'utf8')
-	);
-	expect(
-		manifest.content_scripts?.some((s) =>
-			s.include_globs?.includes('http://localhost:5174/*')
-		),
-		'The browser test build must enable the local Belle fixture.'
-	).toBeTruthy();
-	const { send, sender } = await browser(t);
+async function setupBrowser(t: TestContext, coexist = false) {
+	const { send, sender } = await browser(t, coexist);
+	// Browser-wide: also intercept tabs opened by the worker (including Sheets).
+	await send('Fetch.enable', {
+		patterns: [{ urlPattern: 'https://*' }, { urlPattern: 'http://*' }],
+	});
 	async function attach(targetId: string) {
 		const { sessionId } = await send('Target.attachToTarget', {
 			targetId,
@@ -289,9 +308,6 @@ async function setupBrowser(t: TestContext) {
 			url: 'about:blank',
 		});
 		const remote = await attach(targetId);
-		await remote('Fetch.enable', {
-			patterns: [{ resourceType: 'Document' }],
-		});
 		await remote('Page.navigate', { url });
 		await until(url, () =>
 			evaluate(
@@ -303,18 +319,21 @@ async function setupBrowser(t: TestContext) {
 		);
 		return { remote, targetId };
 	}
-	const puzzle = await openFixture(source);
 	const targets = async () => (await send('Target.getTargets')).targetInfos;
-	const popupTarget = async (id = devId) =>
+	const popupTarget = async (id = prodId) =>
 		(await targets()).find(
 			(info) => info.url === `chrome-extension://${id}/popup.html`
 		);
-	async function openPopup(id = devId) {
-		await send('Target.activateTarget', { targetId: puzzle.targetId });
+	async function openPopup(url: string, id = prodId) {
+		const page = (await targets()).find(
+			(info) => info.type === 'page' && info.url === url
+		);
+		expect.assert(page, `missing fixture page: ${url}`);
+		await send('Target.activateTarget', { targetId: page.targetId });
 		const { targetInfos } = await send('Target.getTargets', {
 			filter: [{ type: 'tab' }],
 		});
-		const sourceTab = targetInfos.find((info) => info.url === source);
+		const sourceTab = targetInfos.find((info) => info.url === url);
 		expect.assert(sourceTab, 'could not find the source tab target');
 		await send('Extensions.triggerAction', {
 			id,
@@ -332,9 +351,16 @@ async function setupBrowser(t: TestContext) {
 				`globalThis.chrome?.runtime?.id === ${JSON.stringify(id)}`
 			)
 		);
+		expect(
+			await evaluate(
+				remote,
+				`chrome.permissions.contains({permissions:['tabs']})`
+			),
+			'Workflows must not rely on the optional tabs grant'
+		).toBe(false);
 		return remote;
 	}
-	async function closePopup(remote: SendCommand, id = devId) {
+	async function closePopup(remote: SendCommand, id = prodId) {
 		await evaluate(remote, 'setTimeout(() => window.close(), 0)');
 		await until('popup closing', async () => !(await popupTarget(id)));
 	}
@@ -364,8 +390,21 @@ test('packages the site icons in production and the DEV artwork in development',
 			expect(toolbar[size]).toBe(`favicon-${size}x${size}.png`);
 			expect(toolbar[size]).toBe(manifest.icons[size]);
 		}
-		for (const file of Object.values(manifest.icons)) {
-			expect(await readFile(path.join(dir, file))).toEqual(
+		const sizes = [16, 32, 48, 128, 192];
+		expect(Object.keys(manifest.icons).map(Number)).toEqual(sizes);
+		for (const size of sizes) {
+			const file = manifest.icons[size];
+			if (size === 48 || size === 128) {
+				expect(file).toBe(`favicon-${size}x${size}.png`);
+			}
+			const png = await readFile(path.join(dir, file));
+			expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+			expect(png.toString('ascii', 12, 16)).toBe('IHDR');
+			expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual([
+				size,
+				size,
+			]);
+			expect(png).toEqual(
 				await readFile(new URL(iconSource + file, import.meta.url))
 			);
 		}
@@ -373,33 +412,53 @@ test('packages the site icons in production and the DEV artwork in development',
 });
 
 test(
-	'toolbar Add hands off the active HTTPS page to the selected Belle hunt',
+	'only the DEV extension discovers a localhost hunt with both builds installed',
 	{ timeout: 60_000 },
 	async (t) => {
-		const { evaluate, openFixture, openPopup, closePopup, popupTarget } =
-			await setupBrowser(t);
-		const production = await openPopup(prodId);
+		const { evaluate, openFixture, openPopup, closePopup } =
+			await setupBrowser(t, true);
+		await openFixture(localHunt);
+		await openFixture(source);
+		const production = await openPopup(source);
 		expect(
 			await evaluate(
 				production,
 				'chrome.runtime.getManifest().host_permissions'
 			)
 		).toEqual(['https://belle-puzzles.com/*']);
-		await closePopup(production, prodId);
-		const fresh = await openPopup();
-		expect(await evaluate(fresh, 'chrome.runtime.getManifest().name')).toBe(
-			'Belle Puzzles (DEV)'
-		);
-		await until('fresh install guidance', () =>
+		await until('production ignores the local hunt', () =>
 			evaluate(
-				fresh,
-				`document.querySelector('#connect:not([hidden])')?.href === 'https://belle-puzzles.com/servers'`
+				production,
+				`document.querySelector('#connect')?.href === 'https://belle-puzzles.com/servers' &&
+				 !document.querySelector('[data-command]:enabled')`
 			)
 		);
-		await closePopup(fresh);
+		await closePopup(production);
+		const dev = await openPopup(source, devId);
+		expect(await evaluate(dev, 'chrome.runtime.getManifest().name')).toBe(
+			'Belle Puzzles (DEV)'
+		);
+		await until('DEV connects to the local hunt', () =>
+			evaluate(
+				dev,
+				`document.querySelector('#hunt')?.selectedOptions[0]?.textContent === ${JSON.stringify(
+					directory.name
+				)} &&
+				document.querySelector('[data-command="add-puzzle"]').matches(':enabled')`
+			)
+		);
+	}
+);
 
+test(
+	'production Add hands off the active HTTPS page to the selected Belle hunt',
+	{ timeout: 60_000 },
+	async (t) => {
+		const { evaluate, openFixture, openPopup, closePopup, popupTarget } =
+			await setupBrowser(t);
+		await openFixture(source);
 		const belle = await openFixture(hunt);
-		const popup = await openPopup();
+		const popup = await openPopup(source);
 		const button = `document.querySelector('[data-command="add-puzzle"]')`;
 		await until('an enabled Add command', () =>
 			evaluate(popup, `${button}?.matches(':enabled')`)
@@ -463,7 +522,7 @@ test(
 					...change,
 				})})`
 			);
-			const changed = await openPopup();
+			const changed = await openPopup(source);
 			await until('scope change warning with commands blocked', () =>
 				evaluate(
 					changed,
@@ -480,7 +539,90 @@ test(
 );
 
 test(
-	'toggles native split and reapplies sheet side to the same two tabs',
+	'production navigates between an original puzzle, its workspace and its sheet',
+	{ timeout: 60_000 },
+	async (t) => {
+		const {
+			openFixture,
+			openPopup,
+			popupTarget,
+			targets,
+			attach,
+			evaluate,
+		} = await setupBrowser(t);
+		const puzzle = await openFixture(original);
+		const partner = await openFixture(workspace);
+		async function navigate(from: string, command: string) {
+			const menu = await openPopup(from);
+			const button = `document.querySelector('[data-command="${command}"]')`;
+			await until(`enabled ${command} command`, () =>
+				evaluate(menu, `${button}?.matches(':enabled')`)
+			);
+			if (command === 'workspace' && refreshScreenshot) {
+				await captureListing(menu, puzzle.remote);
+			}
+			await evaluate(menu, `setTimeout(() => ${button}.click(), 0)`);
+			await until(
+				`${command} popup closing`,
+				async () => !(await popupTarget())
+			);
+		}
+		await navigate(original, 'workspace');
+		await until('existing workspace focused', () =>
+			evaluate(partner.remote, 'document.visibilityState === "visible"')
+		);
+		await navigate(workspace, 'original');
+		await until('original puzzle focused again', () =>
+			evaluate(puzzle.remote, 'document.visibilityState === "visible"')
+		);
+		await navigate(original, 'sheet');
+		const opened = await until('standalone sheet opened', async () =>
+			(
+				await targets()
+			).find((info) => info.type === 'page' && info.url === sheet)
+		);
+		const remote = await attach(opened.targetId);
+		await until('synthetic sheet loaded in foreground', () =>
+			evaluate(
+				remote,
+				`document.title === 'Demo solving sheet' && document.visibilityState === 'visible'`
+			)
+		);
+	}
+);
+
+// CDP exposes the toolbar popup and its underlying tab as separate surfaces.
+// Capture the real popup pixels; overlay them on the demo document only.
+async function captureListing(menu: SendCommand, puzzle: SendCommand) {
+	const {
+		cssContentSize: { width },
+	} = await menu('Page.getLayoutMetrics');
+	const { data } = await menu('Page.captureScreenshot');
+	await puzzle('Emulation.setDeviceMetricsOverride', {
+		width: 1024,
+		height: 640,
+		deviceScaleFactor: 1.25,
+		mobile: false,
+	});
+	const result = await puzzle('Runtime.evaluate', {
+		expression: `(async () => {
+			const image = new Image();
+			image.src = 'data:image/png;base64,${data}';
+			await image.decode();
+			image.style.cssText = 'position:fixed;top:24px;right:24px;width:${width}px;box-shadow:0 6px 24px #172e3740;outline:1px solid #bec6c4;border-radius:6px;background:white';
+			document.body.append(image);
+		})()`,
+		awaitPromise: true,
+	});
+	expect(result.exceptionDetails).toBeUndefined();
+	const frame = await puzzle('Page.captureScreenshot');
+	const png = Buffer.from(frame.data, 'base64');
+	expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1280, 800]);
+	await writeFile(new URL('../store/navigation.png', import.meta.url), png);
+}
+
+test(
+	'production toggles native split and reapplies sheet side to the same two tabs',
 	{ timeout: 60_000 },
 	async (t) => {
 		const {
@@ -492,23 +634,13 @@ test(
 			closePopup,
 			popupTarget,
 		} = await setupBrowser(t);
-		const belle = await openFixture(hunt);
-		const partner = await openFixture(workspace);
-		for (const target of [belle, partner]) {
-			await evaluate(
-				target.remote,
-				`Object.assign(directory,${JSON.stringify(
-					directory
-				)}); Object.assign(directory.puzzles[0],{url:${JSON.stringify(
-					source
-				)},sheetId:'sheet_1'});`
-			);
-		}
-		const menu = await openPopup();
+		await openFixture(original);
+		await openFixture(workspace);
+		const menu = await openPopup(original);
 		const workerTarget = (await targets()).find(
 			(info) =>
 				info.type === 'service_worker' &&
-				info.url === `chrome-extension://${devId}/worker.js`
+				info.url === `chrome-extension://${prodId}/worker.js`
 		);
 		expect.assert(
 			workerTarget,
@@ -525,7 +657,7 @@ test(
 				worker,
 				`(async () => {
 					const tabs = await chrome.tabs.query({});
-					const page = tabs.find(t => t.url === ${JSON.stringify(source)});
+					const page = tabs.find(t => t.url === ${JSON.stringify(original)});
 					const sheet = tabs.find(t => t.url === ${JSON.stringify(workspace)});
 					return page?.splitViewId >= 0 && sheet?.splitViewId === page.splitViewId ?
 						{left:page.index < sheet.index ? 'puzzle':'sheet', page:page.id, sheet:sheet.id} : null;
@@ -559,7 +691,7 @@ test(
 		const first = await until('puzzle on the left', layout);
 		expect(first.left).toBe('puzzle');
 		await until('split popup closing', async () => !(await popupTarget()));
-		const reversed = await openPopup();
+		const reversed = await openPopup(original);
 		await until('split command ready', () =>
 			evaluate(reversed, `${splitButton}?.matches(':enabled')`)
 		);
@@ -584,7 +716,7 @@ test(
 			'unsplit popup closing',
 			async () => !(await popupTarget())
 		);
-		const reopen = await openPopup();
+		const reopen = await openPopup(original);
 		await until('split command ready again', () =>
 			evaluate(reopen, `${splitButton}?.matches(':enabled')`)
 		);
