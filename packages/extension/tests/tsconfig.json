@@ -1,9 +1,7 @@
 {
 	"extends": "../tsconfig.json",
 	"compilerOptions": {
-		"rootDir": "..",
-		"types": ["chrome", "node"],
-		"noEmit": true
+		"types": ["chrome", "node"]
 	},
 	"include": ["*.ts"]
 }

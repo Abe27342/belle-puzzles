@@ -51,11 +51,12 @@ for just the browser suite.
 ## Architecture
 
 The [toolbar popup](popup/index.tsx) renders the worker's typed menu view
-with React. Vite bundles React and the popup assets into the extension;
-the service worker and the isolated content script do not load React.
+with React. [Vite](vite.config.ts) bundles the popup and service worker as
+separate entries. Only the popup loads React. The content script ships as
+a plain script from `public/`.
 
 The [service worker](src/worker.ts) serializes toolbar, context-menu, and
-keyboard commands. It asks a top-level [Belle-only content script](bridge.js)
+keyboard commands. It asks a top-level [Belle-only content script](public/bridge.js)
 for the signed-in site's committed directory on demand; the [puzzle association matcher](src/puzzleAssociations.ts)
 uses workspace IDs, document IDs, and exact original URLs (including query
 and fragment). The site owns all edits. The selected hunt is scoped to the

@@ -7,11 +7,11 @@
 		"./protocol": "./src/protocol.ts"
 	},
 	"scripts": {
-		"build": "tsc -p popup && node assets.mjs && tsc",
-		"build:dev": "tsc -p popup && node assets.mjs --dev && tsc",
+		"build": "tsc && vite build",
+		"build:dev": "pnpm run build --mode development",
 		"test": "pnpm run test:unit && pnpm run test:chromium",
 		"test:unit": "tsc -p tests && vitest run tests/commands.test.ts",
-		"test:chromium": "tsc -p popup && node assets.mjs --test && tsc --outDir tests/dist && vitest run tests/chromium.test.ts",
+		"test:chromium": "pnpm run build:dev --outDir tests/dist && vitest run tests/chromium.test.ts",
 		"format": "prettier --write src popup"
 	},
 	"dependencies": {

@@ -5,11 +5,10 @@
 		"moduleResolution": "bundler",
 		"lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
 		"types": ["chrome"],
-		"rootDir": "src",
-		"outDir": "dist",
+		"jsx": "react-jsx",
 		"strict": true,
-		"noEmitOnError": true,
+		"noEmit": true,
 		"skipLibCheck": true
 	},
-	"include": ["src"]
+	"include": ["src", "popup", "vite.config.ts"]
 }
