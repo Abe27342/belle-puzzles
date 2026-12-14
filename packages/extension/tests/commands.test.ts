@@ -61,12 +61,10 @@ const runtime = {
 };
 // Hunt discovery reads the manifest when its module is loaded.
 vi.stubGlobal('chrome', { runtime });
-const {
-	executeCommand,
-	handleHuntTabReady,
-	getPopupView,
-	saveNavigationPreferences,
-} = await import('../src/controller');
+const { executeCommand, handleHuntTabReady, getPopupView } = await import(
+	'../src/controller'
+);
+const { saveNavigationPreferences } = await import('../src/hunts');
 function tab(
 	id: number,
 	windowId: number,
