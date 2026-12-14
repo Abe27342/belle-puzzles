@@ -4,6 +4,7 @@ import type { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
 
 export interface HuntData {
 	postgresModel?: PuzzlehuntModel;
+	getAuthenticatedOwner?: () => string | undefined;
 	navigationBlocked?: boolean;
 	puzzlehunt?: IPuzzlehunt;
 	loadError?: string;

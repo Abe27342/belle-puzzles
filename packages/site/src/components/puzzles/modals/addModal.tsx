@@ -14,10 +14,11 @@ export interface AddModalProps extends EditDialogActions {
 	puzzlehunt: IPuzzlehunt;
 	rounds: readonly Round[];
 	destination: { createType: 'puzzle' | 'round'; parentId?: string };
-	initialRow?: { name: string; url: string };
+	rows: AddRow[];
+	updateRows: (update: (rows: AddRow[]) => AddRow[]) => void;
 }
 
-type PuzzleFormData = {
+export type AddRow = {
 	name: string;
 	url: string;
 	key: string;
@@ -48,7 +49,8 @@ export const AddModal: React.FC<AddModalProps> = ({
 	puzzlehunt,
 	rounds,
 	destination,
-	initialRow,
+	rows: puzzleData,
+	updateRows: setPuzzleData,
 	close,
 	canSubmit,
 	submitEdit,
@@ -61,13 +63,6 @@ export const AddModal: React.FC<AddModalProps> = ({
 		parentId !== undefined && !options.some(({ id }) => id === parentId);
 	const needsParent = createType === 'puzzle' && parentId === undefined;
 
-	const [puzzleData, setPuzzleData] = React.useState<PuzzleFormData[]>(() => [
-		{
-			key: uuid(),
-			name: initialRow?.name ?? '',
-			url: initialRow?.url ?? '',
-		},
-	]);
 	const list = React.useRef<HTMLDivElement>(null);
 	const nextFocus = React.useRef<string>();
 	React.useLayoutEffect(() => {

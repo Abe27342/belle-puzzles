@@ -68,7 +68,7 @@ function HuntOverview({
 	initialRoundId?: string;
 }) {
 	const { guildId } = puzzlehunt;
-	const { name, googleFolderId, postgresModel } = useHuntSession();
+	const { name, googleFolderId } = useHuntSession();
 	const [view, setView] = React.useState<HuntTreeView>('tree');
 	const compact = useMediaQuery('(max-width: 48rem)');
 	const [optionsOpen, setOptionsOpen] = React.useState(false);
@@ -81,8 +81,7 @@ function HuntOverview({
 	);
 	const { overlay, openRootRound, ...menus } = useHuntEditing(
 		puzzlehunt,
-		snapshot,
-		postgresModel
+		snapshot
 	);
 	const controls = React.useRef<HTMLDivElement>(null);
 	React.useLayoutEffect(() => {

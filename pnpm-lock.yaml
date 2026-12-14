@@ -209,6 +209,9 @@ importers:
 
   packages/site:
     dependencies:
+      '@belle-puzzles/extension':
+        specifier: workspace:1.0.0
+        version: link:../extension
       '@belle-puzzles/puzzlehunt-model':
         specifier: workspace:0.0.1
         version: link:../puzzlehunt-model
