@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { actions, type Command } from '../src/menu';
+import { commandLabels, type ExtensionCommand } from '../src/menu';
 import { usePopup } from './usePopup';
 import '../popup.css';
 
@@ -51,25 +51,27 @@ function Popup() {
 			<fieldset disabled={busy || !view}>
 				<legend>Commands</legend>
 				<ul id="action-list">
-					{(Object.keys(actions) as Command[]).map((command) => (
-						<li key={command}>
-							<button
-								type="button"
-								data-command={command}
-								disabled={!view?.enabled.includes(command)}
-								onClick={() => run(command)}
-							>
-								{actions[command]}
-								<kbd>
-									{
-										shortcuts.find(
-											(k) => k.name === command
-										)?.shortcut
-									}
-								</kbd>
-							</button>
-						</li>
-					))}
+					{(Object.keys(commandLabels) as ExtensionCommand[]).map(
+						(command) => (
+							<li key={command}>
+								<button
+									type="button"
+									data-command={command}
+									disabled={!view?.enabled.includes(command)}
+									onClick={() => run(command)}
+								>
+									{commandLabels[command]}
+									<kbd>
+										{
+											shortcuts.find(
+												(k) => k.name === command
+											)?.shortcut
+										}
+									</kbd>
+								</button>
+							</li>
+						)
+					)}
 				</ul>
 			</fieldset>
 			<fieldset disabled={busy || !view}>

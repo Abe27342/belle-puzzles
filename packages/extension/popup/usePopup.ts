@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Command, MenuReply, MenuRequest, View } from '../src/menu';
+import type {
+	ExtensionCommand,
+	MenuReply,
+	MenuRequest,
+	PopupView,
+} from '../src/menu';
 
 const tabsPermission: chrome.permissions.Permissions = {
 	permissions: ['tabs'],
 };
 
+/** Unwrap the worker reply so failed commands leave the popup open with the reported reason. */
 async function send<T extends MenuRequest>(request: T) {
 	const reply = await chrome.runtime.sendMessage<T, MenuReply<T>>(request);
 	if (!reply?.ok) {
@@ -19,8 +25,9 @@ function message(error: unknown) {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/** Bind the popup to its original tab; changing preferences or retrying must not implicitly switch tabs. */
 export function usePopup() {
-	const [view, setView] = useState<View>();
+	const [view, setView] = useState<PopupView>();
 	const [shortcuts, setShortcuts] = useState<chrome.commands.Command[]>([]);
 	const [tabAccess, setTabAccess] = useState(false);
 	const [busy, setBusy] = useState(true);
@@ -57,6 +64,7 @@ export function usePopup() {
 		void refresh();
 	}, [refresh]);
 
+	/** Refresh after a setting change or failure; close only after a successful navigation command. */
 	async function act(operation?: () => Promise<unknown>, close = false) {
 		setBusy(true);
 		setError('');
@@ -81,7 +89,7 @@ export function usePopup() {
 		busy,
 		error,
 		retry: () => act(),
-		run: (command: Command) =>
+		run: (command: ExtensionCommand) =>
 			act(() => {
 				if (source.current === undefined) {
 					throw new Error('No active tab in this window.');

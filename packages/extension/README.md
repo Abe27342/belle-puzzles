@@ -55,7 +55,7 @@ the service worker and the isolated content script do not load React.
 
 The [service worker](src/worker.ts) serializes toolbar, context-menu, and
 keyboard commands. It asks a top-level [Belle-only content script](bridge.js)
-for the signed-in site's committed directory on demand; the [matcher](src/destinations.ts)
+for the signed-in site's committed directory on demand; the [puzzle association matcher](src/puzzleAssociations.ts)
 uses workspace IDs, document IDs, and exact original URLs (including query
 and fragment). The site owns all edits. The selected hunt is scoped to the
 Belle origin, account, guild, and active hunt ID. A pending launch is held in

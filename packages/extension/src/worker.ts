@@ -1,17 +1,17 @@
-import { actions, type Command } from './menu.js';
+import { commandLabels, type ExtensionCommand } from './menu.js';
 import {
-	execute,
-	forgetTab,
-	inspect,
-	isCommand,
-	onReady,
-	setPreferences,
+	executeCommand,
+	discardPendingCommand,
+	getPopupView,
+	isExtensionCommand,
+	handleHuntTabReady,
+	saveNavigationPreferences,
 } from './controller.js';
-import { belleRoute, live, type LiveTab } from './hunts.js';
+import { parseBelleHuntUrl, isUsableTab, type CompanionTab } from './hunts.js';
 
-// Keep two rapid shortcuts, and a new tab's ready event, in gesture order.
 let tail = Promise.resolve();
-function ordered<T>(action: () => Promise<T>) {
+/** Serialize gestures and ready signals in arrival order, even after an earlier command fails. */
+function enqueueCommand<T>(action: () => Promise<T>) {
 	const result = tail.then(action);
 	tail = result.then(
 		() => {},
@@ -22,33 +22,35 @@ function ordered<T>(action: () => Promise<T>) {
 function message(error: unknown) {
 	return error instanceof Error ? error.message : String(error);
 }
-async function feedback(tabId: number, error?: unknown) {
+/** Shortcuts have no popup in which to report an error; expose the reason on the invoking tab's badge. */
+async function updateCommandBadge(tabId: number, error?: unknown) {
 	await chrome.action.setBadgeText({ tabId, text: error ? '!' : '' });
 	await chrome.action.setTitle({
 		tabId,
 		title: error ? message(error) : 'Belle Puzzles',
 	});
 }
-function gesture(command: Command, tab: LiveTab) {
-	void ordered(async () => {
+/** Queue a context-menu or keyboard command against the tab supplied with the browser gesture. */
+function handleCommandGesture(command: ExtensionCommand, tab: CompanionTab) {
+	void enqueueCommand(async () => {
 		try {
-			await execute(command, tab);
-			await feedback(tab.id);
+			await executeCommand(command, tab);
+			await updateCommandBadge(tab.id);
 		} catch (error) {
-			await feedback(tab.id, error);
+			await updateCommandBadge(tab.id, error);
 		}
 	}).catch(console.error);
 }
 chrome.commands.onCommand.addListener((command, tab) => {
-	if (isCommand(command) && tab && live(tab)) {
-		gesture(command, tab);
+	if (isExtensionCommand(command) && tab && isUsableTab(tab)) {
+		handleCommandGesture(command, tab);
 	}
 });
 chrome.runtime.onInstalled.addListener(() => {
 	void chrome.contextMenus
 		.removeAll()
 		.then(() => {
-			for (const [id, title] of Object.entries(actions)) {
+			for (const [id, title] of Object.entries(commandLabels)) {
 				chrome.contextMenus.create({
 					id,
 					title,
@@ -60,12 +62,12 @@ chrome.runtime.onInstalled.addListener(() => {
 		.catch(console.error);
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-	if (isCommand(info.menuItemId) && tab && live(tab)) {
-		gesture(info.menuItemId, tab);
+	if (isExtensionCommand(info.menuItemId) && tab && isUsableTab(tab)) {
+		handleCommandGesture(info.menuItemId, tab);
 	}
 });
 chrome.tabs.onRemoved.addListener((id) => {
-	void ordered(() => forgetTab(id)).catch(console.error);
+	void enqueueCommand(() => discardPendingCommand(id)).catch(console.error);
 });
 chrome.runtime.onMessage.addListener((request, sender, reply) => {
 	if (sender.id !== chrome.runtime.id) {
@@ -75,36 +77,41 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
 		if (
 			request?.type === 'ready' &&
 			sender.tab &&
-			live(sender.tab) &&
+			isUsableTab(sender.tab) &&
 			sender.frameId === 0 &&
-			belleRoute(sender.tab.url)
+			parseBelleHuntUrl(sender.tab.url)
 		) {
 			try {
-				await onReady(sender.tab.id);
+				await handleHuntTabReady(sender.tab.id);
 			} catch (error) {
-				await feedback(sender.tab.id, error);
+				await updateCommandBadge(sender.tab.id, error);
 				throw error;
 			}
 		} else if (sender.url !== chrome.runtime.getURL('popup.html')) {
 			throw new Error('Expected the Belle Puzzles menu.');
 		} else if (request.type === 'preferences') {
-			await setPreferences(request);
+			await saveNavigationPreferences(request);
 		} else {
 			const tab = await chrome.tabs.get(request.tabId);
-			if (!live(tab)) {
+			if (!isUsableTab(tab)) {
 				throw new Error('Tab no longer available.');
 			}
 			if (request.type === 'inspect') {
-				return { ok: true, view: await inspect(tab) };
+				return { ok: true, view: await getPopupView(tab) };
 			}
-			if (request.type !== 'run' || !isCommand(request.command)) {
+			if (
+				request.type !== 'run' ||
+				!isExtensionCommand(request.command)
+			) {
 				throw new Error('Unknown command.');
 			}
-			await execute(request.command, tab);
-			await feedback(tab.id);
+			await executeCommand(request.command, tab);
+			await updateCommandBadge(tab.id);
 		}
 		return { ok: true };
 	};
-	ordered(run).then(reply, (e) => reply({ ok: false, error: message(e) }));
+	enqueueCommand(run).then(reply, (e) =>
+		reply({ ok: false, error: message(e) })
+	);
 	return true;
 });
