@@ -76,8 +76,22 @@ profile with both variants loaded from `tests/dist`, leaving your unpacked build
 Use `test:unit` for just the controller suite without a browser, or `test:chromium`
 for just the browser suite.
 
-Maintainers: see the [Chrome Web Store release guide](store/README.md) for
-packaging instructions, listing materials and the reviewer walkthrough.
+## Package for the Chrome Web Store
+
+After running the tests above, build and ZIP the production extension from the
+repository root (PowerShell):
+
+```powershell
+pnpm --filter @belle-puzzles/extension build
+if ($LASTEXITCODE -ne 0) { throw 'Extension build failed' }
+$dist = '.\packages\extension\dist'
+tar.exe -caf "$env:TEMP\belle-puzzles.zip" -C $dist (Get-ChildItem $dist -Name)
+```
+
+Use the ZIP with [Google's publishing guide](https://developer.chrome.com/docs/webstore/publish).
+The [listing text](store/listing.md), [screenshot](store/navigation.png), and
+[reviewer instructions](store/reviewer-instructions.md) are separate from the ZIP.
+To refresh the screenshot, set `BELLE_REFRESH_SCREENSHOT=1` for one run of `test:chromium`.
 
 ## Architecture
 
