@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, type TestContext } from 'vitest';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import type { ProtocolMapping } from 'devtools-protocol/types/protocol-mapping';
+import type { CompanionDirectory } from '../src/protocol';
 
 // From the repo root, with Node 22+ and BELLE_CHROMIUM pointing to an
 // Edge/Chromium executable supporting the CDP Extensions.triggerAction command:
@@ -14,7 +16,7 @@ const hunt = 'http://localhost:5174/hunt/g';
 const source = 'https://hunt.example/new-puzzle?part=2#clues';
 const title = 'Clues <and> answers';
 const busyError = 'Finish the open editor first.';
-const directory = {
+const directory: CompanionDirectory = {
 	owner: 'alice',
 	guildId: 'g',
 	huntId: 'winter',
@@ -69,7 +71,7 @@ const fixtures = new Map([
 	[source, '<!doctype html><title>Clues &lt;and&gt; answers</title>'],
 ]);
 
-async function until(description, check) {
+async function until<T>(description: string, check: () => Promise<T>) {
 	const deadline = Date.now() + 10_000;
 	do {
 		const value = await check();
@@ -81,20 +83,43 @@ async function until(description, check) {
 	throw new Error(`Timed out waiting for ${description}`);
 }
 
-async function connect(url) {
+type Commands = ProtocolMapping.Commands;
+type SendCommand = <M extends keyof Commands>(
+	method: M,
+	...params: Commands[M]['paramsType']
+) => Promise<Commands[M]['returnType']>;
+
+async function connect(url: string) {
 	const ws = new WebSocket(url);
 	await new Promise((resolve, reject) => {
 		ws.onopen = resolve;
 		ws.onerror = reject;
 	});
-	const pending = new Map();
+	const pending = new Map<
+		number,
+		{
+			resolve: (result: unknown) => void;
+			reject: (error: Error) => void;
+			method: keyof Commands;
+		}
+	>();
 	let seq = 0;
-	function send(method, params = {}, sessionId) {
-		return new Promise((resolve, reject) => {
-			const id = ++seq;
-			pending.set(id, { resolve, reject, method });
-			ws.send(JSON.stringify({ id, method, params, sessionId }));
-		});
+	function sender(sessionId?: string): SendCommand {
+		return <M extends keyof Commands>(
+			method: M,
+			...[params]: Commands[M]['paramsType']
+		) =>
+			new Promise<Commands[M]['returnType']>((resolve, reject) => {
+				const id = ++seq;
+				// CDP correlates the untagged result with its command by request ID.
+				pending.set(id, {
+					resolve: (result) =>
+						resolve(result as Commands[M]['returnType']),
+					reject,
+					method,
+				});
+				ws.send(JSON.stringify({ id, method, params, sessionId }));
+			});
 	}
 	ws.onclose = () => {
 		for (const r of pending.values()) {
@@ -104,8 +129,8 @@ async function connect(url) {
 	ws.onmessage = ({ data }) => {
 		const { id, error, result, method, params, sessionId } =
 			JSON.parse(data);
-		if (pending.has(id)) {
-			const r = pending.get(id);
+		const r = pending.get(id);
+		if (r) {
 			pending.delete(id);
 			if (error) {
 				r.reject(Error(`${r.method}: ${error.message}`));
@@ -117,34 +142,34 @@ async function connect(url) {
 			const page = [...fixtures].find(
 				([url]) => url.split('#')[0] === params.request.url
 			);
-			void send(
-				'Fetch.fulfillRequest',
-				{
-					requestId: params.requestId,
-					responseCode: page ? 200 : 404,
-					responseHeaders: [
-						{
-							name: 'Content-Type',
-							value: 'text/html; charset=utf-8',
-						},
-					],
-					body: Buffer.from(page?.[1] ?? '').toString('base64'),
-				},
-				sessionId
-			).catch(() => {}); // The target may have closed.
+			void sender(sessionId)('Fetch.fulfillRequest', {
+				requestId: params.requestId,
+				responseCode: page ? 200 : 404,
+				responseHeaders: [
+					{
+						name: 'Content-Type',
+						value: 'text/html; charset=utf-8',
+					},
+				],
+				body: Buffer.from(page?.[1] ?? '').toString('base64'),
+			}).catch(() => {}); // The target may have closed.
 		}
 	};
-	return send;
+	return { send: sender(), sender };
 }
 
-async function browser({ onTestFinished }) {
+async function browser({ onTestFinished }: TestContext) {
+	const executable = process.env.BELLE_CHROMIUM;
+	if (!executable) {
+		throw new Error('Set BELLE_CHROMIUM to the browser executable.');
+	}
 	const profile = path.join(
 		path.dirname(dist),
 		`.smoke-profile-${crypto.randomUUID()}`
 	);
 	await mkdir(profile);
 	const child = spawn(
-		process.env.BELLE_CHROMIUM,
+		executable,
 		[
 			'--headless=new',
 			'--disable-gpu',
@@ -161,16 +186,16 @@ async function browser({ onTestFinished }) {
 		],
 		{ stdio: 'ignore' }
 	);
-	const exited = new Promise((resolve) => {
+	const exited = new Promise<Error>((resolve) => {
 		child.once('error', resolve);
 		child.once('exit', (code) =>
 			resolve(Error(`Browser exited (${code})`))
 		);
 	});
-	let send;
+	let connection: Awaited<ReturnType<typeof connect>> | undefined;
 	onTestFinished(async () => {
-		if (send && child.exitCode === null) {
-			void send('Browser.close').catch(() => {});
+		if (connection && child.exitCode === null) {
+			void connection.send('Browser.close').catch(() => {});
 		}
 		if (
 			!(await Promise.race([exited, sleep(1500, null, { ref: false })]))
@@ -198,32 +223,35 @@ async function browser({ onTestFinished }) {
 		const [port, route] = file.trim().split(/\r?\n/);
 		return route && `ws://127.0.0.1:${port}${route}`;
 	});
-	send = await connect(endpoint);
-	return send;
+	connection = await connect(endpoint);
+	return connection;
 }
 
 test.skipIf(!process.env.BELLE_CHROMIUM)(
 	'toolbar Add hands off the active HTTPS page to the selected Belle hunt',
 	{ timeout: 60_000 },
 	async (t) => {
-		const manifest = JSON.parse(
+		const manifest: chrome.runtime.ManifestV3 = JSON.parse(
 			await readFile(path.join(dist, 'manifest.json'), 'utf8')
 		);
 		expect(
-			manifest.content_scripts.some((s) =>
+			manifest.content_scripts?.some((s) =>
 				s.include_globs?.includes('http://localhost:5174/*')
 			),
 			'Run pnpm --filter @belle-puzzles/extension build:dev first'
 		).toBeTruthy();
-		const send = await browser(t);
-		async function attach(targetId) {
+		const { send, sender } = await browser(t);
+		async function attach(targetId: string) {
 			const { sessionId } = await send('Target.attachToTarget', {
 				targetId,
 				flatten: true,
 			});
-			return (method, params) => send(method, params, sessionId);
+			return sender(sessionId);
 		}
-		async function evaluate(remote, expression) {
+		async function evaluate(
+			remote: SendCommand,
+			expression: string
+		): Promise<unknown> {
 			const r = await remote('Runtime.evaluate', {
 				expression,
 				awaitPromise: true,
@@ -235,7 +263,7 @@ test.skipIf(!process.env.BELLE_CHROMIUM)(
 			).toBe(undefined);
 			return r.result.value;
 		}
-		async function openFixture(url) {
+		async function openFixture(url: string) {
 			const { targetId } = await send('Target.createTarget', {
 				url: 'about:blank',
 			});
@@ -266,10 +294,7 @@ test.skipIf(!process.env.BELLE_CHROMIUM)(
 				filter: [{ type: 'tab' }],
 			});
 			const sourceTab = targetInfos.find((info) => info.url === source);
-			expect(
-				sourceTab,
-				'could not find the source tab target'
-			).toBeTruthy();
+			expect.assert(sourceTab, 'could not find the source tab target');
 			await send('Extensions.triggerAction', {
 				id,
 				targetId: sourceTab.targetId,
@@ -278,7 +303,7 @@ test.skipIf(!process.env.BELLE_CHROMIUM)(
 				(await until('the real action popup', popupTarget)).targetId
 			);
 		}
-		async function closePopup(remote) {
+		async function closePopup(remote: SendCommand) {
 			await evaluate(remote, 'setTimeout(() => window.close(), 0)');
 			await until('popup closing', async () => !(await popupTarget()));
 		}
