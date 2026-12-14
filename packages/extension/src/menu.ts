@@ -21,18 +21,45 @@ export interface PopupView {
 	otherWindows: boolean;
 }
 
-/** Messages from the extension popup to its worker, not messages sent over the Belle page bridge. */
-export type MenuRequest =
-	| { type: 'inspect'; tabId: number }
-	| { type: 'run'; command: ExtensionCommand; tabId: number }
-	| {
-			type: 'preferences';
-			hunt?: string;
-			preferred?: PopupView['preferred'];
-			otherWindows?: boolean;
-	  };
+/** Read the commands and hunt choices for the tab that opened the popup. Inspection leaves tabs unchanged. */
+interface InspectMenuRequest {
+	type: 'inspect';
+	tabId: number;
+}
 
-/** Only inspection returns a view; command and preference changes return an acknowledgement or error. */
+/**
+ * Invoke a command from the tab that opened the popup. The worker checks the
+ * current hunt and page again because either may have changed since inspection.
+ * If the hunt needs to load, the worker acknowledges the command once it is
+ * queued for the receiving hunt tab.
+ */
+interface RunMenuRequest {
+	type: 'run';
+	command: ExtensionCommand;
+	tabId: number;
+}
+
+/**
+ * Save the supplied navigation settings, preserving omitted values. To select a
+ * hunt, send its key from the most recent view; the worker checks it is still open.
+ */
+interface MenuPreferencesRequest {
+	type: 'preferences';
+	hunt?: string;
+	preferred?: PopupView['preferred'];
+	otherWindows?: boolean;
+}
+
+/** Messages from the extension popup to its service worker. */
+export type MenuRequest =
+	| InspectMenuRequest
+	| RunMenuRequest
+	| MenuPreferencesRequest;
+
+/**
+ * Inspection returns a view. Runs and preference updates return an acknowledgement.
+ * Any request can return an error for the popup to display.
+ */
 export type MenuReply<T extends MenuRequest> =
 	| { ok: false; error: string }
 	| (T extends { type: 'inspect' }
