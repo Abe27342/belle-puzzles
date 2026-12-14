@@ -13,6 +13,12 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
+            - name: Enable the packaged Edge sandbox for extension tests
+              run: |
+                  helper=/opt/microsoft/msedge/msedge-sandbox
+                  test "$(stat -c '%u' "$helper")" = 0
+                  sudo chmod 4755 "$helper"
+
             - name: Checkout
               uses: actions/checkout@v3
               with:
@@ -58,7 +64,6 @@ jobs:
             - name: Run tests
               run: npm run test
               env:
-                  # The runner's Chromium snapshot lacks a usable sandbox; packaged Edge supplies one.
                   BELLE_CHROMIUM: /usr/bin/microsoft-edge
 
             - name: Deploy commands to production
