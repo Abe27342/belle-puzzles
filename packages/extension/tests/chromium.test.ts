@@ -335,6 +335,26 @@ async function setupBrowser(t: TestContext) {
 	};
 }
 
+test('packages the site favicons as the toolbar icons', async () => {
+	const manifest: chrome.runtime.ManifestV3 = JSON.parse(
+		await readFile(path.join(dist, 'manifest.json'), 'utf8')
+	);
+	const icons = manifest.action?.default_icon;
+	expect.assert(
+		icons && typeof icons === 'object',
+		'expected per-size toolbar icons'
+	);
+	for (const size of [16, 32]) {
+		const favicon = new URL(
+			`../../site/public/favicon-${size}x${size}.png`,
+			import.meta.url
+		);
+		expect(await readFile(path.join(dist, icons[size]))).toEqual(
+			await readFile(favicon)
+		);
+	}
+});
+
 test(
 	'toolbar Add hands off the active HTTPS page to the selected Belle hunt',
 	{ timeout: 60_000 },

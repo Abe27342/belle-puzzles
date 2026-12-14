@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'vite';
 import productionManifest from './manifest.json';
 
@@ -12,8 +13,19 @@ export default defineConfig(({ mode }) => ({
 	plugins: [
 		{
 			name: 'extension-manifest',
-			generateBundle() {
+			async generateBundle() {
 				const manifest = structuredClone(productionManifest);
+				for (const fileName of Object.values(manifest.icons)) {
+					const url = new URL(
+						`../site/public/${fileName}`,
+						import.meta.url
+					);
+					this.emitFile({
+						type: 'asset',
+						fileName,
+						source: await readFile(url),
+					});
+				}
 				if (mode === 'development') {
 					const [bridge] = manifest.content_scripts;
 					for (const host of ['127.0.0.1', 'localhost']) {
