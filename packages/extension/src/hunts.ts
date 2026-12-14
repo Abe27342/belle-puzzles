@@ -6,9 +6,18 @@ import {
 import type { MenuPreferencesRequest } from './menu.js';
 import { isCompanionDirectory, type CompanionDirectory } from './protocol.js';
 
-/** A non-incognito tab with an ID the extension can address. Its URL may still be hidden. */
+/**
+ * Any non-incognito tab with an ID. A command can start on an original puzzle
+ * page, a standalone Google Sheet, a Belle page, or an unrelated page. The
+ * companion also uses this type for tabs it may focus or reuse. Chrome can
+ * supply the tab ID even when it withholds the URL.
+ */
 export type CompanionTab = chrome.tabs.Tab & { id: number };
-/** A Belle tab whose top-level bridge returned a directory for the guild in its URL. */
+/**
+ * A Belle tab whose top-level bridge returned a hunt directory for the guild
+ * in its URL. Discovery can find tabs for several hunts; selection determines
+ * which hunt's directory a command uses.
+ */
 export interface ConnectedHuntTab {
 	tab: CompanionTab;
 	hunt: HuntIdentity;
