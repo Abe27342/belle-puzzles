@@ -317,27 +317,27 @@ function nativeSplit() {
 	return calls;
 }
 
-void test('splits the original and its preferred workspace, with the puzzle on the left by default', async () => {
+test('splits the original and its preferred workspace, with the puzzle on the left by default', async () => {
 	const calls = nativeSplit();
-	assert.equal((await getPopupView(tabs[0])).sheetSide, 'right');
-	assert.ok((await getPopupView(tabs[0])).enabled.includes('split'));
+	expect((await getPopupView(tabs[0])).sheetSide).toBe('right');
+	expect((await getPopupView(tabs[0])).enabled.includes('split')).toBeTruthy();
 	await executeCommand('split', tabs[0]);
-	assert.deepEqual(calls, [['split', 1, 2]]);
-	assert.deepEqual(creations, []);
+	expect(calls).toEqual([['split', 1, 2]]);
+	expect(creations).toEqual([]);
 });
-void test('the left-hand preference persists and reuses a nonadjacent sheet without reloading it', async () => {
+test('the left-hand preference persists and reuses a nonadjacent sheet without reloading it', async () => {
 	const calls = nativeSplit();
 	tabs[2].windowId = 1;
 	await saveNavigationPreferences({ sheetSide: 'left', preferred: 'sheet' });
-	assert.equal((await getPopupView(tabs[0])).sheetSide, 'left');
+	expect((await getPopupView(tabs[0])).sheetSide).toBe('left');
 	await executeCommand('split', tabs[0]);
-	assert.deepEqual(calls, [
+	expect(calls).toEqual([
 		['move', 3, 0],
 		['split', 3, 1],
 	]);
-	assert.equal(tabs[2].url, sheet);
+	expect(tabs[2].url).toBe(sheet);
 });
-void test('from the sheet, creates the original on its left without moving a tab across windows', async () => {
+test('from the sheet, creates the original on its left without moving a tab across windows', async () => {
 	nativeSplit();
 	local.otherWindows = true;
 	let params;
@@ -346,7 +346,7 @@ void test('from the sheet, creates the original on its left without moving a tab
 		return tab(200, 2, p.url);
 	};
 	await executeCommand('split', tabs[2]);
-	assert.deepEqual(params, {
+	expect(params).toEqual({
 		url: original,
 		windowId: 2,
 		index: tabs[2].index,
@@ -354,42 +354,42 @@ void test('from the sheet, creates the original on its left without moving a tab
 		splitWithTabId: 3,
 	});
 });
-void test('repeated gestures toggle the live split and apply side changes on the next split', async () => {
+test('repeated gestures toggle the live split and apply side changes on the next split', async () => {
 	const calls = nativeSplit();
 	const handleCommandGesture = { ...tabs[1] };
 	await executeCommand('split', handleCommandGesture);
 	await saveNavigationPreferences({ sheetSide: 'left' });
 	await executeCommand('split', handleCommandGesture);
-	assert.deepEqual(calls, [
+	expect(calls).toEqual([
 		['split', 1, 2],
 		['unsplit', 0],
 	]);
 	await executeCommand('split', handleCommandGesture);
-	assert.deepEqual(calls, [
+	expect(calls).toEqual([
 		['split', 1, 2],
 		['unsplit', 0],
 		['move', 1, 1],
 		['split', 2, 1],
 	]);
-	assert.deepEqual(creations, []);
+	expect(creations).toEqual([]);
 });
-void test('can separate an unrelated split without readable URLs, a hunt, or tab discovery', async () => {
+test('can separate an unrelated split without readable URLs, a hunt, or tab discovery', async () => {
 	const calls = nativeSplit();
 	delete local.hunt;
 	tabs[0].url = tabs[1].url = undefined;
 	tabs[0].splitViewId = tabs[1].splitViewId = 7;
-	assert.deepEqual((await getPopupView(tabs[0])).enabled, ['split']);
+	expect((await getPopupView(tabs[0])).enabled).toEqual(['split']);
 	await executeCommand('split', tabs[0]);
-	assert.deepEqual(calls, [['unsplit', 7]]);
-	assert.deepEqual(focused, [
+	expect(calls).toEqual([['unsplit', 7]]);
+	expect(focused).toEqual([
 		['tab', 1],
 		['window', 1],
 	]);
-	assert.deepEqual(creations, []);
-	assert.deepEqual(session, {});
-	assert.deepEqual((await getPopupView(tabs[0])).enabled, []);
+	expect(creations).toEqual([]);
+	expect(session).toEqual({});
+	expect((await getPopupView(tabs[0])).enabled).toEqual([]);
 });
-void test('does not disturb a different split or change group or pin state', async () => {
+test('does not disturb a different split or change group or pin state', async () => {
 	const calls = nativeSplit();
 	for (const change of [
 		{ splitViewId: 12 },
@@ -401,16 +401,18 @@ void test('does not disturb a different split or change group or pin state', asy
 			{ splitViewId: -1, groupId: -1, pinned: false },
 			change
 		);
-		await assert.rejects(executeCommand('split', tabs[0]), /group and pin state/);
+		await expect(executeCommand('split', tabs[0])).rejects.toThrow(
+			/group and pin state/
+		);
 	}
-	assert.deepEqual(calls, []);
-	assert.deepEqual(creations, []);
+	expect(calls).toEqual([]);
+	expect(creations).toEqual([]);
 });
-void test('requires both URLs and browser support; unsupported cold commands never open a hunt', async () => {
-	assert.ok(!(await getPopupView(tabs[0])).enabled.includes('split'));
+test('requires both URLs and browser support; unsupported cold commands never open a hunt', async () => {
+	expect(!(await getPopupView(tabs[0])).enabled.includes('split')).toBeTruthy();
 	tabs.splice(1);
-	await assert.rejects(executeCommand('split', tabs[0]), /Chrome 155/);
-	assert.deepEqual(creations, []);
+	await expect(executeCommand('split', tabs[0])).rejects.toThrow(/Chrome 155/);
+	expect(creations).toEqual([]);
 	nativeSplit();
 	tabs.push(
 		tab(2, 1, workspace, {
@@ -420,5 +422,5 @@ void test('requires both URLs and browser support; unsupported cold commands nev
 			},
 		})
 	);
-	assert.ok(!(await getPopupView(tabs[0])).enabled.includes('split'));
+	expect(!(await getPopupView(tabs[0])).enabled.includes('split')).toBeTruthy();
 });

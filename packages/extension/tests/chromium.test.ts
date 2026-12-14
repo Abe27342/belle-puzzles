@@ -250,86 +250,99 @@ async function browser({ onTestFinished }: TestContext) {
 	return connection;
 }
 
+async function setupBrowser(t: TestContext) {
+	const manifest: chrome.runtime.ManifestV3 = JSON.parse(
+		await readFile(path.join(dist, 'manifest.json'), 'utf8')
+	);
+	expect(
+		manifest.content_scripts?.some((s) =>
+			s.include_globs?.includes('http://localhost:5174/*')
+		),
+		'The browser test build must enable the local Belle fixture.'
+	).toBeTruthy();
+	const { send, sender } = await browser(t);
+	async function attach(targetId: string) {
+		const { sessionId } = await send('Target.attachToTarget', {
+			targetId,
+			flatten: true,
+		});
+		return sender(sessionId);
+	}
+	async function evaluate(
+		remote: SendCommand,
+		expression: string
+	): Promise<unknown> {
+		const r = await remote('Runtime.evaluate', {
+			expression,
+			awaitPromise: true,
+			returnByValue: true,
+		});
+		expect(
+			r.exceptionDetails,
+			r.exceptionDetails?.exception?.description
+		).toBe(undefined);
+		return r.result.value;
+	}
+	async function openFixture(url: string) {
+		const { targetId } = await send('Target.createTarget', {
+			url: 'about:blank',
+		});
+		const remote = await attach(targetId);
+		await remote('Fetch.enable', {
+			patterns: [{ resourceType: 'Document' }],
+		});
+		await remote('Page.navigate', { url });
+		await until(url, () =>
+			evaluate(
+				remote,
+				`location.href === ${JSON.stringify(
+					url
+				)} && document.readyState === 'complete'`
+			)
+		);
+		return { remote, targetId };
+	}
+	const puzzle = await openFixture(source);
+	const popupUrl = `chrome-extension://${id}/popup.html`;
+	const targets = async () => (await send('Target.getTargets')).targetInfos;
+	const popupTarget = async () =>
+		(await targets()).find((info) => info.url === popupUrl);
+	async function openPopup() {
+		await send('Target.activateTarget', { targetId: puzzle.targetId });
+		const { targetInfos } = await send('Target.getTargets', {
+			filter: [{ type: 'tab' }],
+		});
+		const sourceTab = targetInfos.find((info) => info.url === source);
+		expect.assert(sourceTab, 'could not find the source tab target');
+		await send('Extensions.triggerAction', {
+			id,
+			targetId: sourceTab.targetId,
+		});
+		return attach(
+			(await until('the real action popup', popupTarget)).targetId
+		);
+	}
+	async function closePopup(remote: SendCommand) {
+		await evaluate(remote, 'setTimeout(() => window.close(), 0)');
+		await until('popup closing', async () => !(await popupTarget()));
+	}
+	return {
+		attach,
+		targets,
+		evaluate,
+		openFixture,
+		openPopup,
+		closePopup,
+		popupTarget,
+	};
+}
+
 test(
 	'toolbar Add hands off the active HTTPS page to the selected Belle hunt',
 	{ timeout: 60_000 },
 	async (t) => {
-		const manifest: chrome.runtime.ManifestV3 = JSON.parse(
-			await readFile(path.join(dist, 'manifest.json'), 'utf8')
-		);
-		expect(
-			manifest.content_scripts?.some((s) =>
-				s.include_globs?.includes('http://localhost:5174/*')
-			),
-			'The browser test build must enable the local Belle fixture.'
-		).toBeTruthy();
-		const { send, sender } = await browser(t);
-		async function attach(targetId: string) {
-			const { sessionId } = await send('Target.attachToTarget', {
-				targetId,
-				flatten: true,
-			});
-			return sender(sessionId);
-		}
-		async function evaluate(
-			remote: SendCommand,
-			expression: string
-		): Promise<unknown> {
-			const r = await remote('Runtime.evaluate', {
-				expression,
-				awaitPromise: true,
-				returnByValue: true,
-			});
-			expect(
-				r.exceptionDetails,
-				r.exceptionDetails?.exception?.description
-			).toBe(undefined);
-			return r.result.value;
-		}
-		async function openFixture(url: string) {
-			const { targetId } = await send('Target.createTarget', {
-				url: 'about:blank',
-			});
-			const remote = await attach(targetId);
-			await remote('Fetch.enable', {
-				patterns: [{ resourceType: 'Document' }],
-			});
-			await remote('Page.navigate', { url });
-			await until(url, () =>
-				evaluate(
-					remote,
-					`location.href === ${JSON.stringify(
-						url
-					)} && document.readyState === 'complete'`
-				)
-			);
-			return { remote, targetId };
-		}
-		const puzzle = await openFixture(source);
-		const popupUrl = `chrome-extension://${id}/popup.html`;
-		const targets = async () =>
-			(await send('Target.getTargets')).targetInfos;
-		const popupTarget = async () =>
-			(await targets()).find((info) => info.url === popupUrl);
-		async function openPopup() {
-			await send('Target.activateTarget', { targetId: puzzle.targetId });
-			const { targetInfos } = await send('Target.getTargets', {
-				filter: [{ type: 'tab' }],
-			});
-			const sourceTab = targetInfos.find((info) => info.url === source);
-			expect.assert(sourceTab, 'could not find the source tab target');
-			await send('Extensions.triggerAction', {
-				id,
-				targetId: sourceTab.targetId,
-			});
-			return attach(
-				(await until('the real action popup', popupTarget)).targetId
-			);
-		}
-		async function closePopup(remote: SendCommand) {
-			await evaluate(remote, 'setTimeout(() => window.close(), 0)');
-			await until('popup closing', async () => !(await popupTarget()));
-		}
+		const { evaluate, openFixture, openPopup, closePopup, popupTarget } =
+			await setupBrowser(t);
 		const fresh = await openPopup();
 		await until('fresh install guidance', () =>
 			evaluate(
@@ -417,122 +430,118 @@ test(
 			);
 			await closePopup(changed);
 		}
-		await t.test(
-			'toggles native split and reapplies sheet side to the same two tabs',
-			async (t) => {
-				const partner = await openFixture(workspace);
-				for (const target of [belle, partner]) {
-					await evaluate(
-						target.remote,
-						`Object.assign(directory,${JSON.stringify(
-							directory
-						)}); Object.assign(directory.puzzles[0],{url:${JSON.stringify(
-							source
-						)},sheetId:'sheet_1'});`
-					);
-				}
-				const worker = await attach(
-					(
-						await targets()
-					).find(
-						(info) =>
-							info.type === 'service_worker' &&
-							info.url === `chrome-extension://${id}/worker.js`
-					).targetId
-				);
-				const splitButton = `document.querySelector('[data-command="split"]')`;
-				async function layout() {
-					return evaluate(
-						worker,
-						`(async () => {
+	}
+);
+
+test(
+	'toggles native split and reapplies sheet side to the same two tabs',
+	{ timeout: 60_000 },
+	async (t) => {
+		const {
+			attach,
+			targets,
+			evaluate,
+			openFixture,
+			openPopup,
+			closePopup,
+			popupTarget,
+		} = await setupBrowser(t);
+		const belle = await openFixture(hunt);
+		const partner = await openFixture(workspace);
+		for (const target of [belle, partner]) {
+			await evaluate(
+				target.remote,
+				`Object.assign(directory,${JSON.stringify(
+					directory
+				)}); Object.assign(directory.puzzles[0],{url:${JSON.stringify(
+					source
+				)},sheetId:'sheet_1'});`
+			);
+		}
+		const menu = await openPopup();
+		const worker = await attach(
+			(
+				await targets()
+			).find(
+				(info) =>
+					info.type === 'service_worker' &&
+					info.url === `chrome-extension://${id}/worker.js`
+			).targetId
+		);
+		const splitButton = `document.querySelector('[data-command="split"]')`;
+		async function layout() {
+			return evaluate(
+				worker,
+				`(async () => {
 					const tabs = await chrome.tabs.query({});
 					const page = tabs.find(t => t.url === ${JSON.stringify(source)});
 					const sheet = tabs.find(t => t.url === ${JSON.stringify(workspace)});
 					return page?.splitViewId >= 0 && sheet?.splitViewId === page.splitViewId ?
 						{left:page.index < sheet.index ? 'puzzle':'sheet', page:page.id, sheet:sheet.id} : null;
 				})()`
-					);
-				}
-				const menu = await openPopup();
-				await until('recognized puzzle', () =>
-					evaluate(
-						menu,
-						`document.querySelector('[data-command="workspace"]:enabled') !== null`
-					)
-				);
-				if (
-					!(await evaluate(
-						menu,
-						`typeof chrome.tabs.createSplit === 'function' && typeof chrome.tabs.unsplit === 'function'`
-					))
-				) {
-					assert.equal(
-						await evaluate(menu, `${splitButton}.disabled`),
-						true
-					);
-					await closePopup(menu);
-					t.skip('This browser does not expose native split view.');
-					return;
-				}
-				assert.equal(
-					await evaluate(
-						menu,
-						`document.querySelector('#sheet-side').value`
-					),
-					'right'
-				);
-				await evaluate(
-					menu,
-					`setTimeout(() => ${splitButton}.click(), 0)`
-				);
-				const first = await until('puzzle on the left', layout);
-				assert.equal(first.left, 'puzzle');
-				await until(
-					'split popup closing',
-					async () => !(await popupTarget())
-				);
-				const reversed = await openPopup();
-				await until('split command ready', () =>
-					evaluate(reversed, `${splitButton}?.matches(':enabled')`)
-				);
-				await evaluate(
-					reversed,
-					`const side=document.querySelector('#sheet-side');side.value='left';side.dispatchEvent(new Event('change',{bubbles:true}))`
-				);
-				await until('new side saved', () =>
-					evaluate(
-						reversed,
-						`${splitButton}.matches(':enabled') && side.value === 'left'`
-					)
-				);
-				await evaluate(
-					reversed,
-					`setTimeout(() => ${splitButton}.click(), 0)`
-				);
-				await until('both tabs separate', () =>
-					evaluate(
-						worker,
-						`Promise.all([${first.page}, ${first.sheet}].map(id => chrome.tabs.get(id))).then(tabs => tabs.every(t => !(t.splitViewId >= 0)))`
-					)
-				);
-				await until(
-					'unsplit popup closing',
-					async () => !(await popupTarget())
-				);
-				const reopen = await openPopup();
-				await until('split command ready again', () =>
-					evaluate(reopen, `${splitButton}?.matches(':enabled')`)
-				);
-				await evaluate(
-					reopen,
-					`setTimeout(() => ${splitButton}.click(), 0)`
-				);
-				await until(
-					'sheet on the left',
-					async () => (await layout())?.left === 'sheet'
-				);
-				assert.deepEqual(await layout(), { ...first, left: 'sheet' });
-			}
+			);
+		}
+		await until('recognized puzzle', () =>
+			evaluate(
+				menu,
+				`document.querySelector('[data-command="workspace"]:enabled') !== null`
+			)
 		);
+		if (
+			!(await evaluate(
+				menu,
+				`typeof chrome.tabs.createSplit === 'function' && typeof chrome.tabs.unsplit === 'function'`
+			))
+		) {
+			expect(await evaluate(menu, `${splitButton}.disabled`)).toBe(true);
+			await closePopup(menu);
+			if (process.env.GITHUB_ACTIONS === 'true') {
+				throw new Error('CI Chromium must support native split view.');
+			}
+			t.skip(true, 'This browser does not expose native split view.');
+			return;
+		}
+		expect(
+			await evaluate(menu, `document.querySelector('#sheet-side').value`)
+		).toBe('right');
+		await evaluate(menu, `setTimeout(() => ${splitButton}.click(), 0)`);
+		const first = await until('puzzle on the left', layout);
+		expect(first.left).toBe('puzzle');
+		await until('split popup closing', async () => !(await popupTarget()));
+		const reversed = await openPopup();
+		await until('split command ready', () =>
+			evaluate(reversed, `${splitButton}?.matches(':enabled')`)
+		);
+		await evaluate(
+			reversed,
+			`const side=document.querySelector('#sheet-side');side.value='left';side.dispatchEvent(new Event('change',{bubbles:true}))`
+		);
+		await until('new side saved', () =>
+			evaluate(
+				reversed,
+				`${splitButton}.matches(':enabled') && side.value === 'left'`
+			)
+		);
+		await evaluate(reversed, `setTimeout(() => ${splitButton}.click(), 0)`);
+		await until('both tabs separate', () =>
+			evaluate(
+				worker,
+				`Promise.all([${first.page}, ${first.sheet}].map(id => chrome.tabs.get(id))).then(tabs => tabs.every(t => !(t.splitViewId >= 0)))`
+			)
+		);
+		await until(
+			'unsplit popup closing',
+			async () => !(await popupTarget())
+		);
+		const reopen = await openPopup();
+		await until('split command ready again', () =>
+			evaluate(reopen, `${splitButton}?.matches(':enabled')`)
+		);
+		await evaluate(reopen, `setTimeout(() => ${splitButton}.click(), 0)`);
+		await until(
+			'sheet on the left',
+			async () => (await layout())?.left === 'sheet'
+		);
+		expect(await layout()).toEqual({ ...first, left: 'sheet' });
 	}
 );
