@@ -1,0 +1,22 @@
+/* The popup and policy page use the site palette without loading FAST. */
+:root {
+	color-scheme: light dark;
+	--belle-accent: light-dark(#062d4d, #4fa6eb);
+}
+body {
+	font-family: aktiv-grotesk, 'Segoe UI', Arial, Helvetica, sans-serif;
+}
+h1 {
+	line-height: 1.2;
+	padding-block-end: 0.4em;
+	border-block-end: 1px solid
+		color-mix(in srgb, currentColor 22%, transparent);
+}
+a:any-link {
+	color: var(--belle-accent);
+	text-underline-offset: 0.15em;
+}
+:where(a, button, input, select):focus-visible {
+	outline: 2px solid var(--belle-accent);
+	outline-offset: 2px;
+}
