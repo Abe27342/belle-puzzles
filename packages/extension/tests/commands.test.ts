@@ -200,10 +200,16 @@ test('repeated navigation reuses a workspace while it loads', async () => {
 });
 test('exact original including fragment, known round and ambiguity', () => {
 	expect(
-		describePageCommands(original + 'x', hunt, directory, 'workspace').enabled
+		describePageCommands(original + 'x', hunt, directory, 'workspace')
+			.enabled
 	).toEqual(['add-puzzle', 'add-round']);
 	expect(
-		describePageCommands(directory.rounds[0].url, hunt, directory, 'workspace').enabled
+		describePageCommands(
+			directory.rounds[0].url,
+			hunt,
+			directory,
+			'workspace'
+		).enabled
 	).toEqual([]);
 	const ambiguous = {
 		...directory,
@@ -223,9 +229,9 @@ test('no original command or counterpart for a puzzle with an unsafe URL', () =>
 			{ ...directory.puzzles[0], url: 'https://user:pass@bad.example' },
 		],
 	};
-	expect(describePageCommands(workspace, hunt, unsafe, 'sheet').enabled).toEqual([
-		'sheet',
-	]);
+	expect(
+		describePageCommands(workspace, hunt, unsafe, 'sheet').enabled
+	).toEqual(['sheet']);
 });
 test('draft handoff uses existing hunt tab across windows and reports a busy editor', async () => {
 	tabs[0].url = 'https://hunt.example/new';
@@ -271,13 +277,17 @@ test('cold handoff rejects a different signed-in user and expires without delive
 	tabs[0].url = 'https://hunt.example/new';
 	await executeCommand('add-puzzle', tabs[0]);
 	creations[0].directory = { ...directory, owner: 'someone else' };
-	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(/account changed/);
+	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(
+		/account changed/
+	);
 	expect(deliveries).toEqual([]);
 	delete creations[0].directory;
 	await executeCommand('add-puzzle', tabs[0]);
 	creations[0].directory = directory;
 	Object.values(session)[0].expires = 0;
-	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(/expired/);
+	await expect(handleHuntTabReady(creations[0].id)).rejects.toThrow(
+		/expired/
+	);
 	expect(deliveries).toEqual([]);
 });
 test('hunt rotation is not silently selected', async () => {
@@ -320,7 +330,9 @@ function nativeSplit() {
 test('splits the original and its preferred workspace, with the puzzle on the left by default', async () => {
 	const calls = nativeSplit();
 	expect((await getPopupView(tabs[0])).sheetSide).toBe('right');
-	expect((await getPopupView(tabs[0])).enabled.includes('split')).toBeTruthy();
+	expect(
+		(await getPopupView(tabs[0])).enabled.includes('split')
+	).toBeTruthy();
 	await executeCommand('split', tabs[0]);
 	expect(calls).toEqual([['split', 1, 2]]);
 	expect(creations).toEqual([]);
@@ -409,9 +421,13 @@ test('does not disturb a different split or change group or pin state', async ()
 	expect(creations).toEqual([]);
 });
 test('requires both URLs and browser support; unsupported cold commands never open a hunt', async () => {
-	expect(!(await getPopupView(tabs[0])).enabled.includes('split')).toBeTruthy();
+	expect(
+		!(await getPopupView(tabs[0])).enabled.includes('split')
+	).toBeTruthy();
 	tabs.splice(1);
-	await expect(executeCommand('split', tabs[0])).rejects.toThrow(/Chrome 155/);
+	await expect(executeCommand('split', tabs[0])).rejects.toThrow(
+		/Chrome 155/
+	);
 	expect(creations).toEqual([]);
 	nativeSplit();
 	tabs.push(
@@ -422,5 +438,7 @@ test('requires both URLs and browser support; unsupported cold commands never op
 			},
 		})
 	);
-	expect(!(await getPopupView(tabs[0])).enabled.includes('split')).toBeTruthy();
+	expect(
+		!(await getPopupView(tabs[0])).enabled.includes('split')
+	).toBeTruthy();
 });

@@ -17,7 +17,6 @@ import {
 } from './hunts.js';
 import { supportsSplitView } from './split.js';
 
-// Keep two rapid shortcuts, and a new tab's ready event, in gesture order.
 let tail = Promise.resolve();
 /** Serialize gestures and ready signals in arrival order, even after an earlier command fails. */
 function enqueueCommand<T>(action: () => Promise<T>) {
@@ -116,7 +115,10 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
 			if (request.type === 'inspect') {
 				return { ok: true, view: await getPopupView(tab) };
 			}
-			if (request.type !== 'run' || !isExtensionCommand(request.command)) {
+			if (
+				request.type !== 'run' ||
+				!isExtensionCommand(request.command)
+			) {
 				throw new Error('Unknown command.');
 			}
 			await executeCommand(request.command, tab);
@@ -124,6 +126,8 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
 		}
 		return { ok: true };
 	};
-	enqueueCommand(run).then(reply, (e) => reply({ ok: false, error: message(e) }));
+	enqueueCommand(run).then(reply, (e) =>
+		reply({ ok: false, error: message(e) })
+	);
 	return true;
 });

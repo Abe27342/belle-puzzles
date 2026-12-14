@@ -70,4 +70,6 @@ export type MenuRequest =
  */
 export type MenuReply<T extends MenuRequest> =
 	| { ok: false; error: string }
-	| (T extends { type: 'inspect' } ? { ok: true; view: PopupView } : { ok: true });
+	| (T extends { type: 'inspect' }
+			? { ok: true; view: PopupView }
+			: { ok: true });

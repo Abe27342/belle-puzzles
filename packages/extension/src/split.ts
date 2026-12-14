@@ -1,5 +1,7 @@
 import { focusTab, type CompanionTab } from './hunts.js';
+import type { AssociatedUrl } from './puzzleAssociations.js';
 
+/** Offer the toggle only when the browser can both create and separate a native split. */
 export function supportsSplitView() {
 	return (
 		typeof chrome.tabs.createSplit === 'function' &&
@@ -7,12 +9,14 @@ export function supportsSplitView() {
 	);
 }
 
+/** Return undefined when a tab is not split; Chrome uses a negative sentinel and zero is a valid ID. */
 export function getSplitViewId(tab: CompanionTab) {
 	return tab.splitViewId !== undefined && tab.splitViewId >= 0
 		? tab.splitViewId
 		: undefined;
 }
 
+/** Pair only distinct, unsplit tabs from the same window and group with the same pin state. */
 export function canPairTabsInSplit(source: CompanionTab, peer: CompanionTab) {
 	return (
 		source.id !== peer.id &&
@@ -24,10 +28,14 @@ export function canPairTabsInSplit(source: CompanionTab, peer: CompanionTab) {
 	);
 }
 
+/**
+ * Split the source with its counterpart, reusing an existing tab without reloading it.
+ * Open the URL only if no peer was found; do not break another split or change a tab's group.
+ */
 export async function createPuzzleSplit(
 	source: CompanionTab,
 	peer: CompanionTab | undefined,
-	peerUrl: string,
+	peerUrl: AssociatedUrl,
 	sourceOnLeft: boolean
 ) {
 	if (getSplitViewId(source) !== undefined) {

@@ -1,4 +1,8 @@
-import { commandLabels, type ExtensionCommand, type PopupView } from './menu.js';
+import {
+	commandLabels,
+	type ExtensionCommand,
+	type PopupView,
+} from './menu.js';
 import {
 	huntIdentityKey,
 	huntOverviewUrl,
@@ -13,7 +17,12 @@ import {
 	type AssociationType,
 } from './puzzleAssociations.js';
 import type { CompanionDirectory } from './protocol.js';
-import { createPuzzleSplit, canPairTabsInSplit, getSplitViewId, supportsSplitView } from './split.js';
+import {
+	createPuzzleSplit,
+	canPairTabsInSplit,
+	getSplitViewId,
+	supportsSplitView,
+} from './split.js';
 import {
 	parseBelleHuntUrl,
 	selectHunt,
@@ -30,8 +39,17 @@ import {
 	type NavigationPreferences,
 } from './hunts.js';
 
-type CommandSourceTab = { id: number; windowId: number; url: string; title: string };
-type HuntCommandRequest = { source: CommandSourceTab; command: ExtensionCommand; hunt: HuntIdentity };
+type CommandSourceTab = {
+	id: number;
+	windowId: number;
+	url: string;
+	title: string;
+};
+type HuntCommandRequest = {
+	source: CommandSourceTab;
+	command: ExtensionCommand;
+	hunt: HuntIdentity;
+};
 type PendingHuntCommand = HuntCommandRequest & { expires: number };
 const pendingCommandKey = (id: number) => `pending:${id}`;
 const noHuntMessage =
@@ -71,11 +89,17 @@ async function loadNavigationContext(tab: CompanionTab) {
 
 /** Describe the current tab without opening a hunt; a cold selection is checked when a command runs. */
 export async function getPopupView(tab: CompanionTab): Promise<PopupView> {
-	const { selected, prefs, choices, directory, open } = await loadNavigationContext(tab);
+	const { selected, prefs, choices, directory, open } =
+		await loadNavigationContext(tab);
 	const page = !selected
 		? { status: noHuntMessage, enabled: [] }
 		: directory
-		? describePageCommands(tab.url ?? '', selected, directory, prefs.preferred)
+		? describePageCommands(
+				tab.url ?? '',
+				selected,
+				directory,
+				prefs.preferred
+		  )
 		: open.some(
 				(h) =>
 					h.hunt.guildId === selected.guildId &&
@@ -112,9 +136,16 @@ async function runCommandWithDirectory(
 	context: ConnectedHuntTab,
 	prefs: NavigationPreferences
 ) {
-	const page = describePageCommands(source.url, hunt, context.directory, prefs.preferred);
+	const page = describePageCommands(
+		source.url,
+		hunt,
+		context.directory,
+		prefs.preferred
+	);
 	if (!page.enabled.includes(command)) {
-		throw new Error(`${commandLabels[command]} is unavailable. ${page.status}`);
+		throw new Error(
+			`${commandLabels[command]} is unavailable. ${page.status}`
+		);
 	}
 	if (command === 'add-puzzle' || command === 'add-round') {
 		const reply = await chrome.tabs.sendMessage(
@@ -146,8 +177,8 @@ async function runCommandWithDirectory(
 		throw new Error(page.status);
 	}
 	const puzzle = page.match.puzzle;
-	const url = getAssociatedUrl(associationType, hunt, puzzle);
-	if (!url) {
+	const associatedUrl = getAssociatedUrl(associationType, hunt, puzzle);
+	if (!associatedUrl) {
 		throw new Error('This puzzle has no such destination.');
 	}
 	const candidates = findMatchingTabs(
@@ -158,14 +189,18 @@ async function runCommandWithDirectory(
 		puzzle
 	);
 	if (command === 'split') {
-		const readExpectedSplitTab = async (id: number, expected: AssociationType) => {
+		/** A tab may move or navigate while we look for its counterpart. Recheck before pairing it. */
+		const readExpectedSplitTab = async (
+			id: number,
+			expectedType: AssociationType
+		) => {
 			const tab = await chrome.tabs.get(id);
 			if (
 				!isUsableTab(tab) ||
 				tab.windowId !== source.windowId ||
 				!matchesAssociatedUrl(
 					tab.pendingUrl ?? tab.url ?? '',
-					expected,
+					expectedType,
 					hunt,
 					puzzle
 				)
@@ -176,7 +211,10 @@ async function runCommandWithDirectory(
 			}
 			return tab;
 		};
-		let anchor = await readExpectedSplitTab(source.id, page.match.associationType);
+		let anchor = await readExpectedSplitTab(
+			source.id,
+			page.match.associationType
+		);
 		let peer: CompanionTab | undefined;
 		for await (const candidate of candidates) {
 			if (candidate.id === anchor.id) {
@@ -192,17 +230,23 @@ async function runCommandWithDirectory(
 			peer && readExpectedSplitTab(peer.id, associationType),
 		]);
 		const sourceOnLeft =
-			(page.match.associationType === 'original') === (prefs.sheetSide === 'right');
-		await createPuzzleSplit(anchor, peer, url, sourceOnLeft);
+			(page.match.associationType === 'original') ===
+			(prefs.sheetSide === 'right');
+		await createPuzzleSplit(anchor, peer, associatedUrl, sourceOnLeft);
 		return;
 	}
 	for await (const tab of candidates) {
 		await focusTab(tab);
 		return;
 	}
-	await chrome.tabs.create({ windowId: source.windowId, url, active: true });
+	await chrome.tabs.create({
+		windowId: source.windowId,
+		url: associatedUrl,
+		active: true,
+	});
 }
 
+/** Yield matching tabs in reuse order, skipping stale candidates and workspaces connected to another hunt. */
 async function* findMatchingTabs(
 	windowId: number,
 	otherWindows: boolean,
@@ -239,7 +283,12 @@ async function* findMatchingTabs(
 		if (
 			!isUsableTab(tab) ||
 			(!otherWindows && tab.windowId !== windowId) ||
-			!matchesAssociatedUrl(tab.pendingUrl ?? tab.url ?? '', associationType, hunt, puzzle)
+			!matchesAssociatedUrl(
+				tab.pendingUrl ?? tab.url ?? '',
+				associationType,
+				hunt,
+				puzzle
+			)
 		) {
 			continue;
 		}
@@ -260,15 +309,21 @@ async function* findMatchingTabs(
 	}
 }
 
-/** Run a command from a browser gesture. If the hunt is not ready, queue it for the receiver tab for one minute. */
-export async function executeCommand(command: ExtensionCommand, tab: CompanionTab) {
+/**
+ * Run a command against the invoking tab, queuing it for up to a minute if the hunt is not ready.
+ * Separating the invoking tab's current split needs no hunt or puzzle association.
+ */
+export async function executeCommand(
+	command: ExtensionCommand,
+	tab: CompanionTab
+) {
 	if (command === 'split') {
 		if (!supportsSplitView()) {
 			throw new Error(
 				'Native split view requires Chrome 155 or a compatible browser.'
 			);
 		}
-		// Earlier queued gestures may have changed the split since this one was captured.
+		// A queued gesture may have changed the split. Only separate one the invoking tab still belongs to.
 		const current = await chrome.tabs.get(tab.id);
 		if (!isUsableTab(current) || current.windowId !== tab.windowId) {
 			throw new Error('The tab moved. Invoke Toggle split view again.');
@@ -281,7 +336,13 @@ export async function executeCommand(command: ExtensionCommand, tab: CompanionTa
 		}
 	}
 	const source = captureCommandSource(tab);
-	const { prefs, selected: hunt, candidates, tabs, open } = await loadNavigationContext(tab);
+	const {
+		prefs,
+		selected: hunt,
+		candidates,
+		tabs,
+		open,
+	} = await loadNavigationContext(tab);
 	if (!hunt) {
 		throw new Error(noHuntMessage);
 	}
@@ -332,7 +393,9 @@ export async function executeCommand(command: ExtensionCommand, tab: CompanionTa
 	}
 	const key = pendingCommandKey(receiver.id);
 	const previous = (
-		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(key)
+		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(
+			key
+		)
 	)[key];
 	if (previous && previous.expires > Date.now()) {
 		throw new Error(
@@ -350,13 +413,13 @@ export async function executeCommand(command: ExtensionCommand, tab: CompanionTa
 	await focusTab(receiver);
 }
 
-// Only an isolated script in the target top-level Belle tab can resume a
-// request. Consume before delivery; a remount must never open the form twice.
 /** Handle the Belle bridge's ready signal. Consume a pending command once and verify the hunt before delivery. */
 export async function handleHuntTabReady(id: number) {
 	const key = pendingCommandKey(id);
 	const pending = (
-		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(key)
+		await chrome.storage.session.get<Record<string, PendingHuntCommand>>(
+			key
+		)
 	)[key];
 	const prefs = await loadNavigationPreferences();
 	if (!pending && prefs.hunt) {
