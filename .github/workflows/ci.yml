@@ -58,7 +58,8 @@ jobs:
             - name: Run tests
               run: npm run test
               env:
-                  BELLE_CHROMIUM: /usr/bin/chromium
+                  # The runner's Chromium snapshot lacks a usable sandbox; packaged Edge supplies one.
+                  BELLE_CHROMIUM: /usr/bin/microsoft-edge
 
             - name: Deploy commands to production
               run: pnpm run --filter=@belle-puzzles/bot update-commands:prod
