@@ -46,13 +46,14 @@ hunt pages opened independently (for example, from Discord). Without that
 permission, opening another copy is preferable to focusing an unverifiable
 tab. No script runs on hunt sites or Google Sheets; the extension doesn't
 request browsing history, read sheet contents, sync preferences to a server,
-or receive your sign-in token.
+or receive your sign-in token. See the [extension privacy policy](../site/public/extension-privacy.html)
+for the data used locally and what is passed to Belle when you choose Add.
 
 ## Local development
 
 From the repository root, run `pnpm install`, then build either or both variants:
 
-| Variant             | Command                                            | Folder to load under `packages/extension/` | Extension ID                       |
+| Variant             | Command                                            | Folder to load under `packages/extension/` | Unpacked extension ID              |
 | ------------------- | -------------------------------------------------- | ------------------------------------------ | ---------------------------------- |
 | Belle Puzzles       | `pnpm --filter @belle-puzzles/extension build`     | `dist/`                                    | `jmlophbgjmfbhimachlkkmlimjdeihdo` |
 | Belle Puzzles (DEV) | `pnpm --filter @belle-puzzles/extension build:dev` | `dev/dist/`                                | `hajldobljdmjcohgdkenjmjkobmlcfdf` |
@@ -74,6 +75,23 @@ the controller and real-browser tests, as in CI. The browser tests use a fresh
 profile with both variants loaded from `tests/dist`, leaving your unpacked builds untouched.
 Use `test:unit` for just the controller suite without a browser, or `test:chromium`
 for just the browser suite.
+
+## Package for the Chrome Web Store
+
+After running the tests above, build and ZIP the production extension from the
+repository root (PowerShell):
+
+```powershell
+pnpm --filter @belle-puzzles/extension build
+if ($LASTEXITCODE -ne 0) { throw 'Extension build failed' }
+$dist = '.\packages\extension\dist'
+tar.exe -caf "$env:TEMP\belle-puzzles.zip" -C $dist (Get-ChildItem $dist -Name)
+```
+
+Use the ZIP with [Google's publishing guide](https://developer.chrome.com/docs/webstore/publish).
+The [listing text](store/listing.md), [screenshot](store/navigation.png), and
+[reviewer instructions](store/reviewer-instructions.md) are separate from the ZIP.
+To refresh the screenshot, set `BELLE_REFRESH_SCREENSHOT=1` for one run of `test:chromium`.
 
 ## Architecture
 

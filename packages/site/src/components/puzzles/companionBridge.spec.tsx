@@ -78,7 +78,7 @@ const directory = {
 	huntId,
 	name: snapshot.document.name,
 	revision: 3,
-	puzzles: [{ ...puzzle, solved: true }],
+	puzzles: [puzzle],
 	rounds: [round],
 };
 
@@ -245,8 +245,8 @@ it('serves committed data and submits back-to-back puzzle drafts only after revi
 			revision: 4,
 			puzzles: [
 				directory.puzzles[0],
-				{ name: 'Reviewed', url: draft.url, solved: false },
-				{ name: second.name, url: second.url, solved: false },
+				{ name: 'Reviewed', url: draft.url },
+				{ name: second.name, url: second.url },
 			],
 		},
 	});
@@ -358,7 +358,7 @@ it('rejects invalid directory entries, revisions, and result envelopes', () => {
 	expect(isCompanionDirectory(directory)).toBe(true);
 	for (const value of [
 		{ ...directory, rounds: [{}] },
-		{ ...directory, puzzles: [puzzle] },
+		{ ...directory, puzzles: [{ ...puzzle, sheetId: 123 }] },
 		{ ...directory, revision: -1 },
 		{ ...directory, owner: '' },
 	]) {

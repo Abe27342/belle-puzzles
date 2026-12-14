@@ -20,13 +20,7 @@ function directory(owner: string, snapshot: HuntSnapshot): CompanionDirectory {
 		if (node.type === 'round') {
 			rounds.push({ id, name, url });
 		} else {
-			puzzles.push({
-				id,
-				name,
-				url,
-				sheetId: node.sheetId,
-				solved: Boolean(node.answer),
-			});
+			puzzles.push({ id, name, url, sheetId: node.sheetId });
 		}
 	}
 	return {

@@ -163,6 +163,15 @@ function Popup() {
 			<button type="button" disabled={busy} onClick={openShortcuts}>
 				Manage keyboard shortcuts
 			</button>
+			<p>
+				<a
+					href="https://belle-puzzles.com/extension-privacy.html"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Extension privacy policy
+				</a>
+			</p>
 		</main>
 	);
 }

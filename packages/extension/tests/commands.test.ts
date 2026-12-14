@@ -18,7 +18,6 @@ const directory: CompanionDirectory = {
 			name: 'Crossword',
 			url: original,
 			sheetId: 'sheet_1',
-			solved: false,
 		},
 	],
 	rounds: [{ id: 'r', name: 'Opening', url: 'https://hunt.example/round' }],
@@ -140,6 +139,7 @@ beforeEach(() => {
 			async sendMessage(id: number, req: CompanionRequest) {
 				const target = await this.get(id);
 				if (req.type === 'directory') {
+					expect(req).toEqual({ type: 'directory' });
 					return target.directory
 						? { ok: true, directory: target.directory }
 						: { ok: false };

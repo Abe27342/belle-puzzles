@@ -41,7 +41,7 @@ interface Scope {
 export interface CompanionDirectory extends Scope {
 	name: string;
 	revision: number;
-	puzzles: (DirectoryNode & { sheetId?: string; solved: boolean })[];
+	puzzles: (DirectoryNode & { sheetId?: string })[];
 	rounds: DirectoryNode[];
 }
 
@@ -97,7 +97,6 @@ export function isCompanionDirectory(
 			(puzzle: unknown) =>
 				isRecord(puzzle) &&
 				isNode(puzzle) &&
-				typeof puzzle.solved === 'boolean' &&
 				(puzzle.sheetId === undefined ||
 					typeof puzzle.sheetId === 'string')
 		)
