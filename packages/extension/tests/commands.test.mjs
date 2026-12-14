@@ -1,6 +1,5 @@
-import assert from 'node:assert/strict';
-import { beforeEach, test } from 'node:test';
-import { describe } from '../dist/destinations.js';
+import { beforeEach, expect, test } from 'vitest';
+import { describe } from '../src/destinations.ts';
 
 const origin = 'https://belle-puzzles.com';
 const workspace = `${origin}/hunt/g/puzzle/p`;
@@ -49,7 +48,7 @@ globalThis.chrome = {
 		}),
 	},
 };
-const { execute, onReady, inspect } = await import('../dist/controller.js');
+const { execute, onReady, inspect } = await import('../src/controller.ts');
 function tab(id, windowId, url, extra = {}) {
 	return { id, windowId, url, ...extra };
 }
@@ -102,7 +101,7 @@ beforeEach(() => {
 					? { ok: true, directory: target.directory }
 					: { ok: false };
 			}
-			assert.equal(req.type, 'draft');
+			expect(req.type).toBe('draft');
 			deliveries.push([id, req]);
 			return target.busy
 				? { ok: false, error: 'Finish the open editor.' }
@@ -111,60 +110,58 @@ beforeEach(() => {
 	};
 });
 
-void test('focuses an existing workspace, without opening its companions', async () => {
+test('focuses an existing workspace, without opening its companions', async () => {
 	await execute('counterpart', tabs[0]);
-	assert.deepEqual(focused, [
+	expect(focused).toEqual([
 		['tab', 2],
 		['window', 1],
 	]);
-	assert.deepEqual(creations, []);
+	expect(creations).toEqual([]);
 });
-void test('uses document ID for a standalone sheet; retains the cell and focuses the other window only on opt-in', async () => {
+test('uses document ID for a standalone sheet; retains the cell and focuses the other window only on opt-in', async () => {
 	local.otherWindows = true;
 	await execute('sheet', tabs[0]);
-	assert.deepEqual(focused, [
+	expect(focused).toEqual([
 		['tab', 3],
 		['window', 2],
 	]);
-	assert.equal(tabs[2].url, sheet);
+	expect(tabs[2].url).toBe(sheet);
 	local.otherWindows = false;
 	await execute('sheet', tabs[0]);
-	assert.equal(creations.length, 1);
-	assert.equal(creations[0].windowId, 1);
+	expect(creations.length).toBe(1);
+	expect(creations[0].windowId).toBe(1);
 });
-void test('does not focus a tab that has begun navigating elsewhere', async () => {
+test('does not focus a tab that has begun navigating elsewhere', async () => {
 	tabs[2].windowId = 1;
 	tabs[2].pendingUrl = 'https://unrelated.example/';
 	await execute('sheet', tabs[0]);
-	assert.equal(creations.length, 1);
-	assert.deepEqual(focused, []);
+	expect(creations.length).toBe(1);
+	expect(focused).toEqual([]);
 });
-void test('unreadable tabs are not guessed from tab ID or title', async () => {
+test('unreadable tabs are not guessed from tab ID or title', async () => {
 	tabs[2].windowId = 1;
 	delete tabs[2].url;
 	await execute('sheet', tabs[0]);
-	assert.equal(creations.length, 1);
+	expect(creations.length).toBe(1);
 });
 
-void test('repeated navigation reuses a workspace while it loads', async () => {
+test('repeated navigation reuses a workspace while it loads', async () => {
 	tabs[1].url = `${origin}/hunt/g`;
 	tabs.push(tab(4, 1, workspace, { status: 'loading' }));
 	await execute('workspace', tabs[0]);
-	assert.deepEqual(creations, []);
-	assert.deepEqual(focused, [
+	expect(creations).toEqual([]);
+	expect(focused).toEqual([
 		['tab', 4],
 		['window', 1],
 	]);
 });
-void test('exact original including fragment, known round and ambiguity', () => {
-	assert.deepEqual(
-		describe(original + 'x', hunt, directory, 'workspace').enabled,
-		['add-puzzle', 'add-round']
-	);
-	assert.deepEqual(
-		describe(directory.rounds[0].url, hunt, directory, 'workspace').enabled,
-		[]
-	);
+test('exact original including fragment, known round and ambiguity', () => {
+	expect(
+		describe(original + 'x', hunt, directory, 'workspace').enabled
+	).toEqual(['add-puzzle', 'add-round']);
+	expect(
+		describe(directory.rounds[0].url, hunt, directory, 'workspace').enabled
+	).toEqual([]);
 	const ambiguous = {
 		...directory,
 		puzzles: [
@@ -173,25 +170,25 @@ void test('exact original including fragment, known round and ambiguity', () => 
 		],
 	};
 	const result = describe(original, hunt, ambiguous, 'workspace');
-	assert.match(result.status, /Crossword, Another/);
-	assert.deepEqual(result.enabled, []);
+	expect(result.status).toMatch(/Crossword, Another/);
+	expect(result.enabled).toEqual([]);
 });
-void test('no original command or counterpart for a puzzle with an unsafe URL', () => {
+test('no original command or counterpart for a puzzle with an unsafe URL', () => {
 	const unsafe = {
 		...directory,
 		puzzles: [
 			{ ...directory.puzzles[0], url: 'https://user:pass@bad.example' },
 		],
 	};
-	assert.deepEqual(describe(workspace, hunt, unsafe, 'sheet').enabled, [
+	expect(describe(workspace, hunt, unsafe, 'sheet').enabled).toEqual([
 		'sheet',
 	]);
 });
-void test('draft handoff uses existing hunt tab across windows and reports a busy editor', async () => {
+test('draft handoff uses existing hunt tab across windows and reports a busy editor', async () => {
 	tabs[0].url = 'https://hunt.example/new';
 	tabs[1].windowId = 2;
 	await execute('add-round', tabs[0]);
-	assert.deepEqual(deliveries, [
+	expect(deliveries).toEqual([
 		[
 			2,
 			{
@@ -208,44 +205,42 @@ void test('draft handoff uses existing hunt tab across windows and reports a bus
 		],
 	]);
 	tabs[1].busy = true;
-	await assert.rejects(
-		execute('add-puzzle', tabs[0]),
+	await expect(execute('add-puzzle', tabs[0])).rejects.toThrow(
 		/Finish the open editor/
 	);
-	assert.deepEqual(creations, []);
+	expect(creations).toEqual([]);
 });
-void test('cold handoff opens hunt, consumes draft once and never includes it in the URL', async () => {
+test('cold handoff opens hunt, consumes draft once and never includes it in the URL', async () => {
 	tabs.splice(1);
 	tabs[0].url = 'https://hunt.example/new?part=2';
 	await execute('add-puzzle', tabs[0]);
-	assert.equal(creations[0].url, `${origin}/hunt/g`);
-	assert.deepEqual(deliveries, []);
+	expect(creations[0].url).toBe(`${origin}/hunt/g`);
+	expect(deliveries).toEqual([]);
 	creations[0].directory = directory;
 	await onReady(creations[0].id);
 	await onReady(creations[0].id);
-	assert.equal(deliveries.length, 1);
-	assert.equal(deliveries[0][1].draft.url, tabs[0].url);
-	assert.deepEqual(session, {});
+	expect(deliveries.length).toBe(1);
+	expect(deliveries[0][1].draft.url).toBe(tabs[0].url);
+	expect(session).toEqual({});
 });
-void test('cold handoff rejects a different signed-in user and expires without delivery', async () => {
+test('cold handoff rejects a different signed-in user and expires without delivery', async () => {
 	tabs.splice(1);
 	tabs[0].url = 'https://hunt.example/new';
 	await execute('add-puzzle', tabs[0]);
 	creations[0].directory = { ...directory, owner: 'someone else' };
-	await assert.rejects(onReady(creations[0].id), /account changed/);
-	assert.deepEqual(deliveries, []);
+	await expect(onReady(creations[0].id)).rejects.toThrow(/account changed/);
+	expect(deliveries).toEqual([]);
 	delete creations[0].directory;
 	await execute('add-puzzle', tabs[0]);
 	creations[0].directory = directory;
 	Object.values(session)[0].expires = 0;
-	await assert.rejects(onReady(creations[0].id), /expired/);
-	assert.deepEqual(deliveries, []);
+	await expect(onReady(creations[0].id)).rejects.toThrow(/expired/);
+	expect(deliveries).toEqual([]);
 });
-void test('hunt rotation is not silently selected', async () => {
+test('hunt rotation is not silently selected', async () => {
 	tabs[1].directory = { ...directory, huntId: 'new' };
-	await assert.rejects(
-		execute('workspace', tabs[0]),
+	await expect(execute('workspace', tabs[0])).rejects.toThrow(
 		/active hunt or signed-in account has changed/
 	);
-	assert.equal((await inspect(tabs[0])).hunts.length, 2);
+	expect((await inspect(tabs[0])).hunts.length).toBe(2);
 });
