@@ -24,34 +24,49 @@ import {
 	EditUrlModal,
 } from './modals';
 import type { EditDialogActions } from './modals/singleInputModal';
+import type { AddRow } from './modals/addModal';
 import { SolveModal } from './modals/solveModal';
 
 type HuntNode = Round | Puzzle;
-type EditAction =
-	| 'addPuzzle'
-	| 'addRound'
+type DialogAction =
 	| 'changeParent'
 	| 'editName'
 	| 'editUrl'
 	| 'editSheetId'
 	| 'delete'
 	| 'solve';
+type EditAction = 'addPuzzle' | 'addRound' | DialogAction;
+type AddEditor = {
+	kind: 'add';
+	key: string;
+	createType: CompanionDraft['createType'];
+	parentId?: string;
+	rows: AddRow[];
+	anchor?: RowMenuAnchor;
+	node?: HuntNode;
+};
 type Editor =
-	| {
-			kind: 'draft';
-			draft: CompanionDraft;
-			key: number;
-			anchor?: never;
-			node?: never;
-	  }
-	| { kind: 'rootRound'; anchor: RowMenuAnchor; node?: never }
+	| AddEditor
 	| { kind: 'actions' | 'manage'; node: HuntNode; anchor: RowMenuAnchor }
 	| {
 			kind: 'dialog';
 			node: HuntNode;
 			anchor: RowMenuAnchor;
-			action: EditAction;
+			action: DialogAction;
 	  };
+
+function newAddEditor(
+	createType: AddEditor['createType'],
+	{ name, url } = { name: '', url: '' }
+): AddEditor {
+	const key = crypto.randomUUID();
+	return {
+		kind: 'add',
+		key,
+		createType,
+		rows: [{ key, name, url }],
+	};
+}
 
 /** Owns editing for both views. A tree row supplies its model node, not a DOM id. */
 export function useHuntEditing(
@@ -59,25 +74,33 @@ export function useHuntEditing(
 	snapshot: PuzzlehuntView
 ) {
 	const { postgresModel: model, getAuthenticatedOwner } = useHuntSession();
-	const [editor, renderEditor] = React.useState<Editor>();
-	// Requests are synchronous. Reserve the editor immediately, before React
-	// renders it, so a second draft cannot replace the first.
-	const active = React.useRef<Editor>();
-	const setEditor = React.useCallback((next?: Editor) => {
-		active.current = next;
-		renderEditor(next);
-	}, []);
-	const draftKey = React.useRef(0);
-	const openDraft = React.useCallback(
-		(draft: CompanionDraft) => {
-			if (active.current) {
-				return false;
+	const [editor, setEditor] = React.useState<Editor>();
+	const openDraft = React.useCallback((draft: CompanionDraft) => {
+		const next = newAddEditor(draft.createType, draft);
+		setEditor((current) => {
+			if (
+				current?.kind !== 'add' ||
+				current.createType !== draft.createType
+			) {
+				return next;
 			}
-			setEditor({ kind: 'draft', draft, key: ++draftKey.current });
-			return true;
-		},
-		[setEditor]
-	);
+			const [first] = current.rows;
+			const [row] = next.rows;
+			// Fill the initial blank manual row in place so its input keeps focus.
+			const fillBlank =
+				current.anchor &&
+				current.rows.length === 1 &&
+				first.key === current.key &&
+				!first.name &&
+				!first.url;
+			return {
+				...current,
+				rows: fillBlank
+					? [{ ...row, key: first.key }]
+					: [...current.rows, row],
+			};
+		});
+	}, []);
 	useCompanionBridge(model, getAuthenticatedOwner, openDraft);
 	const target = editor?.node;
 	const node =
@@ -85,18 +108,16 @@ export function useHuntEditing(
 		(target.type === 'round' ? snapshot.rounds : snapshot.puzzles).find(
 			(candidate) => candidate.id === target.id
 		);
-	const isRootRound = editor?.kind === 'rootRound';
 	const isMenu = editor?.kind === 'actions' || editor?.kind === 'manage';
-	const isDraft = editor?.kind === 'draft';
 	const trigger = editor?.anchor?.trigger;
 	const focusAfterClose = React.useRef<HTMLElement>();
+	const dismiss = React.useCallback(() => {
+		setEditor((current) => (current === editor ? undefined : current));
+	}, [editor]);
 	const close = React.useCallback(() => {
-		if (active.current !== editor) {
-			return;
-		}
 		focusAfterClose.current = trigger;
-		setEditor(undefined);
-	}, [editor, trigger, setEditor]);
+		dismiss();
+	}, [trigger, dismiss]);
 	React.useLayoutEffect(() => {
 		// The FAST dialog traps focus until React removes it.
 		if (!editor && focusAfterClose.current) {
@@ -108,19 +129,14 @@ export function useHuntEditing(
 		if (!trigger) {
 			return;
 		}
-		if ((!isRootRound && !node) || !trigger.isConnected) {
-			setEditor(undefined);
+		if ((target && !node) || !trigger.isConnected) {
+			dismiss();
 			return;
 		}
 		// FAST dialogs handle Escape and clicks on their own backdrop.
 		if (!isMenu) {
 			return;
 		}
-		const dismiss = () => {
-			if (active.current === editor) {
-				setEditor(undefined);
-			}
-		};
 		const onKeyUp = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
 				close();
@@ -132,19 +148,11 @@ export function useHuntEditing(
 			document.removeEventListener('click', dismiss);
 			document.removeEventListener('keyup', onKeyUp);
 		};
-	}, [trigger, node, isRootRound, isMenu, editor, close, setEditor]);
+	}, [trigger, target, node, isMenu, close, dismiss]);
 
 	function openMenu(node: HuntNode, anchor: RowMenuAnchor) {
-		const current = active.current;
-		if (
-			current &&
-			current.kind !== 'actions' &&
-			current.kind !== 'manage'
-		) {
-			return;
-		}
-		setEditor(
-			current?.anchor.trigger === anchor.trigger && !anchor.point
+		setEditor((current) =>
+			current?.anchor?.trigger === anchor.trigger && !anchor.point
 				? undefined
 				: { kind: anchor.point ? 'manage' : 'actions', node, anchor }
 		);
@@ -154,9 +162,8 @@ export function useHuntEditing(
 		close,
 		submitEdit(edit) {
 			if (
-				active.current !== editor ||
 				model?.isPending ||
-				(isDraft && !getAuthenticatedOwner?.())
+				(editor?.kind === 'add' && !getAuthenticatedOwner?.())
 			) {
 				return 'This hunt is not currently editable.';
 			}
@@ -175,25 +182,42 @@ export function useHuntEditing(
 		},
 	};
 	function choose(action: EditAction) {
-		if (
-			editor === active.current &&
-			(editor?.kind === 'actions' || editor?.kind === 'manage') &&
-			node &&
-			dialog.canSubmit
-		) {
-			setEditor({ anchor: editor.anchor, kind: 'dialog', node, action });
+		if (isMenu && node && dialog.canSubmit) {
+			if (action === 'addPuzzle' || action === 'addRound') {
+				setEditor({
+					...newAddEditor(action === 'addRound' ? 'round' : 'puzzle'),
+					anchor: editor.anchor,
+					node,
+					parentId: node.type === 'round' ? node.id : node.parentId,
+				});
+			} else {
+				setEditor({
+					kind: 'dialog',
+					anchor: editor.anchor,
+					node,
+					action,
+				});
+			}
 		}
 	}
 	const overlay =
-		isDraft || isRootRound ? (
+		editor?.kind === 'add' ? (
 			<AddModal
-				key={isDraft ? editor.key : 'root'}
+				key={editor.key}
 				puzzlehunt={puzzlehunt}
 				rounds={snapshot.rounds}
 				destination={{
-					createType: isDraft ? editor.draft.createType : 'round',
+					createType: editor.createType,
+					parentId: editor.parentId,
 				}}
-				initialRow={isDraft ? editor.draft : undefined}
+				rows={editor.rows}
+				updateRows={(update) =>
+					setEditor((current) =>
+						current?.kind === 'add' && current.key === editor.key
+							? { ...current, rows: update(current.rows) }
+							: current
+					)
+				}
 				{...dialog}
 			/>
 		) : !node || !editor ? null : editor.kind === 'dialog' ? (
@@ -218,7 +242,7 @@ export function useHuntEditing(
 				label={`${
 					editor.kind === 'manage' ? 'Manage' : 'Actions for'
 				} ${node.name}`}
-				onLeave={() => setEditor(undefined)}
+				onLeave={dismiss}
 			>
 				{editor.kind === 'actions' ? (
 					<RowActions
@@ -255,12 +279,12 @@ export function useHuntEditing(
 	return {
 		openMenu,
 		openRootRound(trigger: HTMLElement) {
-			if (dialog.canSubmit && active.current?.kind !== 'draft') {
-				setEditor({ kind: 'rootRound', anchor: { trigger } });
+			if (dialog.canSubmit) {
+				setEditor({ ...newAddEditor('round'), anchor: { trigger } });
 			}
 		},
 		openSolve(node: Puzzle, trigger: HTMLElement) {
-			if (dialog.canSubmit && active.current?.kind !== 'draft') {
+			if (dialog.canSubmit) {
 				setEditor({
 					kind: 'dialog',
 					action: 'solve',
@@ -269,10 +293,7 @@ export function useHuntEditing(
 				});
 			}
 		},
-		menuNodeId:
-			editor?.kind === 'actions' || editor?.kind === 'manage'
-				? node?.id
-				: undefined,
+		menuNodeId: isMenu ? node?.id : undefined,
 		canEdit: dialog.canSubmit,
 		overlay,
 	};
@@ -361,30 +382,12 @@ function EditDialog({
 	rounds,
 	...props
 }: EditDialogActions & {
-	action: EditAction;
+	action: DialogAction;
 	rounds: readonly Round[];
 	puzzleObj: HuntNode;
 	puzzlehunt: IPuzzlehunt;
 }) {
 	switch (action) {
-		case 'addPuzzle':
-		case 'addRound':
-			return (
-				<AddModal
-					puzzlehunt={props.puzzlehunt}
-					canSubmit={props.canSubmit}
-					close={props.close}
-					submitEdit={props.submitEdit}
-					rounds={rounds}
-					destination={{
-						createType: action === 'addRound' ? 'round' : 'puzzle',
-						parentId:
-							props.puzzleObj.type === 'round'
-								? props.puzzleObj.id
-								: props.puzzleObj.parentId,
-					}}
-				/>
-			);
 		case 'changeParent':
 			return <ChangeParentModal {...props} rounds={rounds} />;
 		case 'delete':

@@ -1699,23 +1699,29 @@ describe('Changing parents and checking round capacity', () => {
 			}),
 			service.state
 		);
-		const form = (parentId?: string) => (
-			<AddModal
-				puzzlehunt={model}
-				rounds={model.view.rounds}
-				destination={{ createType: 'puzzle', parentId }}
-				initialRow={{ name: 'Seed', url: 'https://hunt.test/seed' }}
-				close={vi.fn()}
-				canSubmit
-				submitEdit={(edit) => {
-					const result = edit();
-					return result && result.type === 'error'
-						? result.displayMessage
-						: undefined;
-				}}
-			/>
-		);
-		const { rerender } = render(form());
+		function Form({ parentId }: { parentId?: string }) {
+			const [rows, updateRows] = React.useState([
+				{ key: 'seed', name: 'Seed', url: 'https://hunt.test/seed' },
+			]);
+			return (
+				<AddModal
+					puzzlehunt={model}
+					rounds={model.view.rounds}
+					destination={{ createType: 'puzzle', parentId }}
+					rows={rows}
+					updateRows={updateRows}
+					close={vi.fn()}
+					canSubmit
+					submitEdit={(edit) => {
+						const result = edit();
+						return result && result.type === 'error'
+							? result.displayMessage
+							: undefined;
+					}}
+				/>
+			);
+		}
+		const { rerender } = render(<Form />);
 		const select = parentRound();
 		const submit = screen.getByRole('button', { name: 'Add puzzle' });
 		expect(select).toBeRequired();
@@ -1732,7 +1738,7 @@ describe('Changing parents and checking round capacity', () => {
 		).toHaveValue('https://hunt.test/seed');
 		fillRow(0, 'Edited');
 		fireEvent.change(select, { target: { value: id(4) } });
-		rerender(form(rootId));
+		rerender(<Form parentId={rootId} />);
 		expect(select).toHaveDisplayValue('Root / Nested');
 		expect(service.commands).toHaveLength(0);
 
@@ -1745,7 +1751,7 @@ describe('Changing parents and checking round capacity', () => {
 		fireEvent.click(submit);
 		expect(select).toHaveAccessibleDescription(/no longer exists/);
 		expect(service.commands).toHaveLength(0);
-		rerender(form(rootId));
+		rerender(<Form parentId={rootId} />);
 		expect(select).toHaveDisplayValue('Unavailable round');
 		expect(submit).toBeDisabled();
 

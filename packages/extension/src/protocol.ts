@@ -5,8 +5,9 @@
  * worker to the page and relays the page's result back to the worker.
  *
  * A `directory` request reads the committed puzzle and round metadata used to
- * match tabs. A `draft` request opens a prefilled Add form for review: success
- * means the editor accepted the draft, not that a puzzle or round was created.
+ * match tabs. A `draft` request adds a row to the open Add form for the same
+ * type (puzzle or round), filling its initial blank row if possible. Otherwise
+ * it opens a fresh form in place of the previous editor. A draft never submits an edit.
  *
  * @remarks
  * The content script and page run in separate JavaScript worlds but share the

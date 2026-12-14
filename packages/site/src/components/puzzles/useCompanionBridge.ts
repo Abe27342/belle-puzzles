@@ -43,7 +43,7 @@ function directory(owner: string, snapshot: HuntSnapshot): CompanionDirectory {
 export function useCompanionBridge(
 	model: PuzzlehuntModel | undefined,
 	getAuthenticatedOwner: (() => string | undefined) | undefined,
-	openDraft: (draft: CompanionDraft) => boolean
+	openDraft: (draft: CompanionDraft) => void
 ) {
 	useLayoutEffect(() => {
 		if (!model || !getAuthenticatedOwner || window.top !== window) {
@@ -91,12 +91,8 @@ export function useCompanionBridge(
 					error: 'Wait for the pending hunt edit to finish.',
 				};
 			}
-			return openDraft(request.draft)
-				? { ok: true }
-				: {
-						ok: false,
-						error: 'Close the current hunt editor before opening another draft.',
-				  };
+			openDraft(request.draft);
+			return { ok: true };
 		}
 		const receive = (event: Event) => {
 			document.dispatchEvent(

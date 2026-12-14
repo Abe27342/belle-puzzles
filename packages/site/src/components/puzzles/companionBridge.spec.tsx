@@ -202,21 +202,21 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-it('serves a minimal committed directory on demand; opens one editable puzzle draft without submitting', async () => {
+it('serves committed data and submits back-to-back puzzle drafts only after review', async () => {
 	const page = open();
 	expect(send('{"type":"directory"}')).toBeUndefined(); // Initial load.
 	await waitFor(() => expect(page.ready).toHaveBeenCalledOnce());
 	expect(page.ready.mock.results[0].value).toEqual({ ok: true, directory });
+	const second = {
+		...draft,
+		url: 'https://other.test/second',
+		name: 'Second',
+	};
 	act(() => {
 		expect(send(JSON.stringify(request))).toEqual({ ok: true });
-		expect(
-			send(
-				JSON.stringify({
-					...request,
-					draft: { ...draft, name: 'Do not overwrite' },
-				})
-			)
-		).toMatchObject({ ok: false });
+		expect(send(JSON.stringify({ ...request, draft: second }))).toEqual({
+			ok: true,
+		});
 	});
 	expect(screen.getByLabelText('puzzle 1 name')).toHaveValue(draft.name);
 	expect(screen.getByLabelText('puzzle 1 URL')).toHaveValue(draft.url);
@@ -227,7 +227,7 @@ it('serves a minimal committed directory on demand; opens one editable puzzle dr
 	fireEvent.change(screen.getByLabelText('puzzle 1 name'), {
 		target: { value: 'Reviewed' },
 	});
-	const add = screen.getByText('Add puzzle', { exact: true });
+	const add = screen.getByText('Add 2 puzzles', { exact: true });
 	act(() => {
 		fireEvent.click(add);
 		fireEvent.click(add);
@@ -246,6 +246,7 @@ it('serves a minimal committed directory on demand; opens one editable puzzle dr
 			puzzles: [
 				directory.puzzles[0],
 				{ name: 'Reviewed', url: draft.url, solved: false },
+				{ name: second.name, url: second.url, solved: false },
 			],
 		},
 	});
@@ -296,17 +297,60 @@ it('reuses the workspace editor, respecting scope, malformed inputs, cancellatio
 	});
 });
 
-it('preserves ordinary Add forms when the companion asks to open another editor', async () => {
+it('fills a blank manual row and appends same-type requests in order without disturbing edits or focus', async () => {
 	const page = open();
 	await waitFor(() => expect(page.ready).toHaveBeenCalledOnce());
 	fireEvent.click(screen.getByText('Add top-level round'));
-	fireEvent.change(screen.getByLabelText('round 1 name'), {
+	const name = screen.getByLabelText('round 1 name');
+	const parent = screen.getByLabelText('Parent round');
+	fireEvent.change(parent, { target: { value: roundId } });
+	name.focus();
+	function sendRound(title: string) {
+		expect(
+			send(
+				JSON.stringify({
+					...request,
+					draft: { ...draft, createType: 'round', name: title },
+				})
+			)
+		).toEqual({ ok: true });
+	}
+	act(() => sendRound('First'));
+	expect(name).toHaveFocus();
+	expect(name).toHaveValue('First');
+	expect(screen.queryByLabelText('round 2 name')).toBeNull();
+	fireEvent.change(name, {
 		target: { value: 'My unsaved edit' },
 	});
-	expect(send(JSON.stringify(request))).toMatchObject({ ok: false });
+	act(() => {
+		sendRound('Second');
+		sendRound('Third');
+	});
+	expect(screen.getByLabelText('round 2 name')).toHaveValue('Second');
+	expect(screen.getByLabelText('round 3 name')).toHaveValue('Third');
+	expect(name).toHaveFocus();
+	expect(parent).toHaveValue(roundId);
+	expect(send(JSON.stringify({ ...request, huntId: 'other' }))).toMatchObject(
+		{
+			ok: false,
+		}
+	);
 	expect(screen.getByLabelText('round 1 name')).toHaveValue(
 		'My unsaved edit'
 	);
+	act(() => expect(send(JSON.stringify(request))).toEqual({ ok: true }));
+	expect(screen.queryByLabelText('round 1 name')).toBeNull();
+	expect(screen.getByLabelText('puzzle 1 name')).toHaveValue(draft.name);
+	expect(screen.getByLabelText('Parent round')).toHaveValue('');
+	fireEvent.change(screen.getByLabelText('puzzle 1 name'), {
+		target: { value: 'Unsaved puzzle' },
+	});
+	act(() => expect(send(JSON.stringify(request))).toEqual({ ok: true }));
+	expect(screen.getByLabelText('puzzle 1 name')).toHaveValue(
+		'Unsaved puzzle'
+	);
+	expect(screen.getByLabelText('puzzle 2 name')).toHaveValue(draft.name);
+	expect(screen.getByLabelText('puzzle 2 URL')).toHaveValue(draft.url);
 	expect(page.submit).not.toHaveBeenCalled();
 });
 
