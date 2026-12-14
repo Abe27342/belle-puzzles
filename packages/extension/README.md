@@ -66,7 +66,8 @@ for just the browser suite.
 The [toolbar popup](popup/index.tsx) renders the worker's typed menu view
 with React. [Vite](vite.config.ts) bundles the popup and service worker as
 separate entries. Only the popup loads React. The content script ships as
-a plain script from `public/`.
+a plain script from `public/`. Vite packages the [site's favicon PNGs](../site/public/)
+with the extension so the toolbar uses the same artwork offline.
 
 The [service worker](src/worker.ts) serializes toolbar, context-menu, and
 keyboard commands. It asks a top-level [Belle-only content script](public/bridge.js)

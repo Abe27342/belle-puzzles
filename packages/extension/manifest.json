@@ -3,6 +3,11 @@
 	"name": "Belle Puzzles",
 	"description": "A companion extension for Belle Puzzles.",
 	"version": "1.0.0",
+	"icons": {
+		"16": "favicon-16x16.png",
+		"32": "favicon-32x32.png",
+		"192": "android-chrome-192x192.png"
+	},
 	"incognito": "not_allowed",
 	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoIkJIrS1ZPOXIvU6A095bJrWaRFpbutQteFLfkU1CQfGhaLHnTavWy6ffwF6/R6ljG4z9E4C0eRcsAYsJqRd4+RV3uKRmuGMowYTyHd0ZjQpMOZR84UjpNAxr4Qf1UL4B0RZtwsIn6gMvSYDyOWSc1hKLD3B7bLgnqcRkHzx9LnlzQqyJ6wpUZDlQdLCUYToZgVC0duYpdlIvtWJrybX3+/AmqJbeIAe+Xuz6uvjJkUHxxhFd2mYMJDkemjllWgPOxKLzxbdlDRmDQlp+ERiZkVo23XhqxRErJX+tz0ZMwCjS9toxRKLSxdwz6PfB+IED53JsrepvnWB4Cz/23L9pwIDAQAB",
 	"minimum_chrome_version": "123",
@@ -19,6 +24,10 @@
 		}
 	],
 	"action": {
+		"default_icon": {
+			"16": "favicon-16x16.png",
+			"32": "favicon-32x32.png"
+		},
 		"default_popup": "popup.html",
 		"default_title": "Belle Puzzles"
 	},
