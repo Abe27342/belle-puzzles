@@ -8,11 +8,13 @@
 	},
 	"scripts": {
 		"build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc && node -e \"require('node:fs').copyFileSync('manifest.json', 'dist/manifest.json')\"",
+		"test": "tsc -p tests && vitest run tests/commands.test.ts",
 		"format": "prettier --write src"
 	},
 	"devDependencies": {
 		"@types/chrome": "^0.3.9",
 		"prettier": "^2.7.1",
-		"typescript": "^5.2.2"
+		"typescript": "^5.2.2",
+		"vitest": "^4.0.16"
 	}
 }
