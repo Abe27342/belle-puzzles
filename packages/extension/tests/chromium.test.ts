@@ -71,8 +71,12 @@ const fixtures = new Map([
 	[source, '<!doctype html><title>Clues &lt;and&gt; answers</title>'],
 ]);
 
-async function until<T>(description: string, check: () => Promise<T>) {
-	const deadline = Date.now() + 10_000;
+async function until<T>(
+	description: string,
+	check: () => Promise<T>,
+	timeoutMs = 10_000
+) {
+	const deadline = Date.now() + timeoutMs;
 	do {
 		const value = await check();
 		if (value) {
@@ -216,19 +220,30 @@ async function browser({ onTestFinished }: TestContext) {
 			retryDelay: 200,
 		});
 	});
-	const endpoint = await until('browser debugging endpoint', async () => {
-		const file = await Promise.race([
-			exited,
-			readFile(path.join(profile, 'DevToolsActivePort'), 'utf8').catch(
-				() => ''
-			),
-		]);
-		if (file instanceof Error) {
-			throw file;
-		}
-		const [port, route] = file.trim().split(/\r?\n/);
-		return route && `ws://127.0.0.1:${port}${route}`;
-	});
+	// A cold browser launch on a hosted runner can take longer than a UI interaction.
+	const endpoint = await until(
+		'browser debugging endpoint',
+		async () => {
+			const file = await Promise.race([
+				exited,
+				readFile(
+					path.join(profile, 'DevToolsActivePort'),
+					'utf8'
+				).catch((error: NodeJS.ErrnoException) => {
+					if (error.code === 'ENOENT') {
+						return '';
+					}
+					throw error;
+				}),
+			]);
+			if (file instanceof Error) {
+				throw file;
+			}
+			const [port, route] = file.trim().split(/\r?\n/);
+			return route && `ws://127.0.0.1:${port}${route}`;
+		},
+		45_000
+	);
 	connection = await connect(endpoint);
 	return connection;
 }
