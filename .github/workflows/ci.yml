@@ -13,6 +13,12 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
+            - name: Enable the packaged Edge sandbox for extension tests
+              run: |
+                  helper=/opt/microsoft/msedge/msedge-sandbox
+                  test "$(stat -c '%u' "$helper")" = 0
+                  sudo chmod 4755 "$helper"
+
             - name: Checkout
               uses: actions/checkout@v3
               with:
@@ -47,9 +53,6 @@ jobs:
               run: pnpm run format:check
 
             - name: Run build
-              # Compile the production profile without deploying or contacting a live host.
-              env:
-                  VITE_COMBINED_HOST_ORIGIN: https://combined.invalid
               run: npm run build
 
             - name: Check lint rules
@@ -60,6 +63,8 @@ jobs:
 
             - name: Run tests
               run: npm run test
+              env:
+                  BELLE_CHROMIUM: /usr/bin/microsoft-edge
 
             - name: Deploy commands to production
               run: pnpm run --filter=@belle-puzzles/bot update-commands:prod
