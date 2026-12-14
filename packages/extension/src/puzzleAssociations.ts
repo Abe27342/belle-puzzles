@@ -1,3 +1,4 @@
+import { huntOverviewUrl, type HuntIdentity } from './huntIdentity.js';
 import type { ExtensionCommand } from './menu.js';
 import type { CompanionDirectory } from './protocol.js';
 
@@ -6,22 +7,7 @@ const associationTypes = ['workspace', 'sheet', 'original'] as const;
 export type AssociationType = (typeof associationTypes)[number];
 /** The URL to open for a particular puzzle association, not the type of association. */
 export type AssociatedUrl = string;
-/** A selected hunt belongs to a Belle origin and account, not just a Discord guild. */
-export type HuntIdentity = Pick<
-	CompanionDirectory,
-	'owner' | 'guildId' | 'huntId' | 'name'
-> & { origin: string };
 type Puzzle = CompanionDirectory['puzzles'][number];
-
-/** Stable selection key; changing the display name does not change a hunt's identity. */
-export function huntIdentityKey(hunt: HuntIdentity) {
-	return JSON.stringify([hunt.origin, hunt.owner, hunt.guildId, hunt.huntId]);
-}
-
-/** The guild's Belle overview URL. The page must confirm which hunt and account it serves. */
-export function huntOverviewUrl(hunt: HuntIdentity) {
-	return `${hunt.origin}/hunt/${encodeURIComponent(hunt.guildId)}`;
-}
 
 /** Return the serialized HTTPS URL, or undefined for invalid URLs or embedded credentials. */
 export function normalizeHttpsUrl(value: string) {

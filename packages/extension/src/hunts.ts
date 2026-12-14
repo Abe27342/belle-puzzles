@@ -2,7 +2,8 @@ import {
 	huntIdentityKey,
 	huntOverviewUrl,
 	type HuntIdentity,
-} from './puzzleAssociations.js';
+} from './huntIdentity.js';
+import type { MenuPreferencesRequest } from './menu.js';
 import { isCompanionDirectory, type CompanionDirectory } from './protocol.js';
 
 /** A non-incognito tab with an ID the extension can address. Its URL may still be hidden. */
@@ -30,6 +31,31 @@ export async function loadNavigationPreferences(): Promise<NavigationPreferences
 			'hunt',
 		])),
 	};
+}
+/** Save the hunt identity verified by the connected tab's bridge. */
+export function saveConnectedHuntSelection({ hunt }: ConnectedHuntTab) {
+	return chrome.storage.local.set({ hunt });
+}
+/** Persist supplied settings; a newly selected hunt must still be connected. */
+export async function saveNavigationPreferences(
+	request: Omit<MenuPreferencesRequest, 'type'>
+) {
+	if (request.hunt !== undefined) {
+		const { open } = await discoverHuntTabs();
+		const selected = open.find(
+			({ hunt }) => huntIdentityKey(hunt) === request.hunt
+		);
+		if (!selected) {
+			throw new Error('That hunt is no longer open.');
+		}
+		await saveConnectedHuntSelection(selected);
+	}
+	if (request.preferred === 'workspace' || request.preferred === 'sheet') {
+		await chrome.storage.local.set({ preferred: request.preferred });
+	}
+	if (typeof request.otherWindows === 'boolean') {
+		await chrome.storage.local.set({ otherWindows: request.otherWindows });
+	}
 }
 /** Exclude incognito tabs and tab records without an addressable ID. */
 export function isUsableTab(tab: chrome.tabs.Tab): tab is CompanionTab {

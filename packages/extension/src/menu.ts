@@ -11,6 +11,11 @@ export const commandLabels = {
 /** Command ID shared by the toolbar, keyboard shortcuts, and context menu. */
 export type ExtensionCommand = keyof typeof commandLabels;
 
+/** Narrow an incoming menu or shortcut ID to a command the worker supports. */
+export function isExtensionCommand(value: unknown): value is ExtensionCommand {
+	return typeof value === 'string' && Object.hasOwn(commandLabels, value);
+}
+
 /** Worker-computed commands, hunt choices, and settings for the tab that opened the popup. */
 export interface PopupView {
 	status: string;
@@ -43,7 +48,7 @@ interface RunMenuRequest {
  * Save the supplied navigation settings, preserving omitted values. To select a
  * hunt, send its key from the most recent view; the worker checks it is still open.
  */
-interface MenuPreferencesRequest {
+export interface MenuPreferencesRequest {
 	type: 'preferences';
 	hunt?: string;
 	preferred?: PopupView['preferred'];

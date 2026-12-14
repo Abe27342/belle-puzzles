@@ -4,13 +4,16 @@ import {
 	type PopupView,
 } from './menu.js';
 import {
+	huntIdentityKey,
+	huntOverviewUrl,
+	sameHunt,
+	type HuntIdentity,
+} from './huntIdentity.js';
+import {
 	describePageCommands,
 	getAssociatedUrl,
 	normalizeHttpsUrl,
-	huntIdentityKey,
-	huntOverviewUrl,
 	matchesAssociatedUrl,
-	type HuntIdentity,
 } from './puzzleAssociations.js';
 import {
 	parseBelleHuntUrl,
@@ -21,6 +24,7 @@ import {
 	readHuntFromTab,
 	discoverHuntTabs,
 	loadNavigationPreferences,
+	saveConnectedHuntSelection,
 	isHuntRouteForGuild,
 	type CompanionTab,
 	type ConnectedHuntTab,
@@ -46,13 +50,6 @@ const huntNotReadyMessage =
 	'The selected hunt is closed or still loading. A command will open it to check this page.';
 const huntChangedMessage =
 	'The active hunt or signed-in account has changed. Choose the new hunt in the menu.';
-function sameHunt(a: HuntIdentity, b: HuntIdentity) {
-	return huntIdentityKey(a) === huntIdentityKey(b);
-}
-/** Narrow an incoming menu or shortcut ID to a command the worker supports. */
-export function isExtensionCommand(value: unknown): value is ExtensionCommand {
-	return typeof value === 'string' && Object.hasOwn(commandLabels, value);
-}
 /** Freeze the invoking page's URL and title before opening or focusing another tab. */
 function captureCommandSource(tab: CompanionTab): CommandSourceTab {
 	if (!tab.url || (tab.pendingUrl && tab.pendingUrl !== tab.url)) {
@@ -115,30 +112,6 @@ export async function getPopupView(tab: CompanionTab): Promise<PopupView> {
 		preferred: prefs.preferred,
 		otherWindows: prefs.otherWindows,
 	};
-}
-
-/** Persist supplied settings; a newly selected hunt must still be connected. */
-export async function saveNavigationPreferences(request: {
-	hunt?: string;
-	preferred?: 'sheet' | 'workspace';
-	otherWindows?: boolean;
-}) {
-	if (request.hunt !== undefined) {
-		const { open } = await discoverHuntTabs();
-		const hunt = open.find(
-			(h) => huntIdentityKey(h.hunt) === request.hunt
-		)?.hunt;
-		if (!hunt) {
-			throw new Error('That hunt is no longer open.');
-		}
-		await chrome.storage.local.set({ hunt });
-	}
-	if (request.preferred === 'workspace' || request.preferred === 'sheet') {
-		await chrome.storage.local.set({ preferred: request.preferred });
-	}
-	if (typeof request.otherWindows === 'boolean') {
-		await chrome.storage.local.set({ otherWindows: request.otherWindows });
-	}
 }
 
 /** Recheck the command against the directory, then hand off a draft or navigate to the puzzle's associated URL. */
@@ -357,7 +330,7 @@ export async function handleHuntTabReady(id: number) {
 		return;
 	}
 	if (!prefs.hunt) {
-		await chrome.storage.local.set({ hunt: current.hunt });
+		await saveConnectedHuntSelection(current);
 	}
 	if (!pending) {
 		return;
