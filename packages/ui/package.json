@@ -1,0 +1,23 @@
+{
+	"name": "@belle-puzzles/ui",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./button": "./src/button.ts",
+		"./theme": "./src/theme.ts",
+		"./surfaceTokens": "./src/surfaceTokens.ts"
+	},
+	"dependencies": {
+		"@microsoft/fast-components": "^2.30.6",
+		"@microsoft/fast-element": "^1.11.0",
+		"@microsoft/fast-foundation": "^2.47.0",
+		"@microsoft/fast-react-wrapper": "^0.3.14"
+	},
+	"peerDependencies": {
+		"react": "^18.0.0"
+	},
+	"devDependencies": {
+		"@types/react": "^18.0.0"
+	}
+}

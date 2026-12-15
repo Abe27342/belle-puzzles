@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client';
+import { Button } from '@belle-puzzles/ui/button';
+import { followSystemColorScheme } from '@belle-puzzles/ui/theme';
 import { commandLabels, type ExtensionCommand } from '../src/menu';
 import { usePopup } from './usePopup';
 import '../popup.css';
@@ -44,9 +46,9 @@ function Popup() {
 				{error}
 			</p>
 			{!view && !busy && (
-				<button type="button" onClick={retry}>
+				<Button type="button" onClick={retry}>
 					Check again
-				</button>
+				</Button>
 			)}
 			<fieldset disabled={busy || !view}>
 				<legend>Commands</legend>
@@ -54,21 +56,23 @@ function Popup() {
 					{(Object.keys(commandLabels) as ExtensionCommand[]).map(
 						(command) => (
 							<li key={command}>
-								<button
+								<Button
 									type="button"
 									data-command={command}
-									disabled={!view?.enabled.includes(command)}
+									disabled={
+										busy || !view?.enabled.includes(command)
+									}
 									onClick={() => run(command)}
 								>
 									{commandLabels[command]}
-									<kbd>
+									<kbd slot="end">
 										{
 											shortcuts.find(
 												(k) => k.name === command
 											)?.shortcut
 										}
 									</kbd>
-								</button>
+								</Button>
 							</li>
 						)
 					)}
@@ -160,9 +164,9 @@ function Popup() {
 				Optional: lets Belle read tab URLs and titles to find an
 				existing puzzle or sheet.
 			</p>
-			<button type="button" disabled={busy} onClick={openShortcuts}>
+			<Button type="button" disabled={busy} onClick={openShortcuts}>
 				Manage keyboard shortcuts
-			</button>
+			</Button>
 			<p>
 				<a
 					href="https://belle-puzzles.com/extension-privacy.html"
@@ -176,4 +180,5 @@ function Popup() {
 	);
 }
 
+followSystemColorScheme();
 createRoot(document.getElementById('root')!).render(<Popup />);

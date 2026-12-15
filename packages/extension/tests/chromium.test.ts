@@ -115,6 +115,7 @@ type SendCommand = <M extends keyof Commands>(
 
 async function connect(url: string) {
 	const ws = new WebSocket(url);
+	const securityMessages: string[] = [];
 	await new Promise((resolve, reject) => {
 		ws.onopen = resolve;
 		ws.onerror = reject;
@@ -161,6 +162,11 @@ async function connect(url: string) {
 			} else {
 				r.resolve(result);
 			}
+		} else if (
+			method === 'Log.entryAdded' &&
+			params.entry.source === 'security'
+		) {
+			securityMessages.push(params.entry.text);
 		} else if (method === 'Fetch.requestPaused') {
 			// Network requests exclude the URL fragment.
 			const page = fixtures.get(params.request.url);
@@ -177,7 +183,7 @@ async function connect(url: string) {
 			}).catch(() => {}); // The target may have closed.
 		}
 	};
-	return { send: sender(), sender };
+	return { send: sender(), sender, securityMessages };
 }
 
 async function browser({ onTestFinished }: TestContext, coexist: boolean) {
@@ -276,7 +282,7 @@ async function browser({ onTestFinished }: TestContext, coexist: boolean) {
 }
 
 async function setupBrowser(t: TestContext, coexist = false) {
-	const { send, sender } = await browser(t, coexist);
+	const { send, sender, securityMessages } = await browser(t, coexist);
 	// Browser-wide: also intercept tabs opened by the worker (including Sheets).
 	await send('Fetch.enable', {
 		patterns: [{ urlPattern: 'https://*' }, { urlPattern: 'http://*' }],
@@ -365,6 +371,7 @@ async function setupBrowser(t: TestContext, coexist = false) {
 		await until('popup closing', async () => !(await popupTarget(id)));
 	}
 	return {
+		securityMessages,
 		attach,
 		targets,
 		evaluate,
@@ -375,13 +382,16 @@ async function setupBrowser(t: TestContext, coexist = false) {
 	};
 }
 
-test('packages the site icons in production and the DEV artwork in development', async () => {
+test('packages the correct icons and keeps the self-only CSP in both builds', async () => {
 	for (const [dir, iconSource] of [
 		[prodDist, '../../site/public/'],
 		[devDist, '../dev-icons/'],
 	]) {
 		const manifest: chrome.runtime.ManifestV3 = JSON.parse(
 			await readFile(path.join(dir, 'manifest.json'), 'utf8')
+		);
+		expect(manifest.content_security_policy?.extension_pages).toBe(
+			"default-src 'self'"
 		);
 		const toolbar = manifest.action?.default_icon;
 		expect.assert(toolbar && typeof toolbar === 'object');
@@ -410,6 +420,74 @@ test('packages the site icons in production and the DEV artwork in development',
 		}
 	}
 });
+
+test(
+	'FAST buttons follow live browser theme changes without CSP violations',
+	{ timeout: 60_000 },
+	async (t) => {
+		const { openFixture, evaluate, targets, securityMessages } =
+			await setupBrowser(t);
+		// Keep the packaged popup document open across DevTools media emulation.
+		const { remote: menu } = await openFixture(
+			`chrome-extension://${prodId}/popup.html`
+		);
+		// Log.enable replays entries from startup, including the focus-visible probe.
+		await menu('Log.enable');
+		await until('popup ready', () =>
+			evaluate(menu, `!!document.querySelector('#connect')`)
+		);
+		const fills: string[] = [];
+		for (const theme of ['light', 'dark']) {
+			await menu('Emulation.setEmulatedMedia', {
+				features: [{ name: 'prefers-color-scheme', value: theme }],
+			});
+			await until(`${theme} FAST tokens applied`, () =>
+				evaluate(
+					menu,
+					`document.documentElement.dataset.theme === '${theme}'`
+				)
+			);
+			// FAST batches token writes until the next rendering frame.
+			const fill = await evaluate<string>(
+				menu,
+				`new Promise(resolve =>
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve(
+					getComputedStyle(document.querySelector('fast-button')).getPropertyValue('--neutral-fill-rest').trim()
+				))))`
+			);
+			expect(fill).not.toBe('');
+			fills.push(fill);
+		}
+		expect(fills[0]).not.toBe(fills[1]);
+		expect(securityMessages).toEqual([]);
+		await evaluate(
+			menu,
+			`document.querySelector('main > fast-button').focus()`
+		);
+		expect(
+			await evaluate(
+				menu,
+				`document.activeElement?.shadowRoot?.activeElement?.tagName`
+			)
+		).toBe('BUTTON');
+		await menu('Input.dispatchKeyEvent', {
+			type: 'keyDown',
+			key: 'Enter',
+			code: 'Enter',
+			text: '\r',
+			windowsVirtualKeyCode: 13,
+		});
+		await until('shortcut manager opened by keyboard', async () =>
+			(
+				await targets()
+			).some(
+				(t) =>
+					t.type === 'page' &&
+					/^(chrome|edge):\/\/extensions\/shortcuts$/.test(t.url)
+			)
+		);
+	}
+);
 
 test(
 	'only the DEV extension discovers a localhost hunt with both builds installed',

@@ -27,6 +27,7 @@
 		"@belle-puzzles/extension": "workspace:1.0.0",
 		"@belle-puzzles/puzzlehunt-model": "workspace:0.0.1",
 		"@belle-puzzles/solver": "workspace:0.0.1",
+		"@belle-puzzles/ui": "workspace:0.0.1",
 		"@bity/oauth2-auth-code-pkce": "^2.13.0",
 		"@microsoft/fast-components": "^2.30.6",
 		"@microsoft/fast-element": "^1.11.0",

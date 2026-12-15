@@ -1,4 +1,4 @@
-/* The popup and policy page use the site palette without loading FAST. */
+/* The static policy page uses these fallback accents; the popup supplies FAST tokens. */
 :root {
 	color-scheme: light dark;
 	--belle-accent: light-dark(#062d4d, #4fa6eb);

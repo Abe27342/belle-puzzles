@@ -6,6 +6,7 @@ RUN corepack enable
 
 # Files required by pnpm install
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches/ ./patches/
 
 RUN pnpm fetch
 

@@ -2,7 +2,10 @@ import * as React from 'react';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 import { Router } from './router';
-import { applyColorScheme } from './fast/design';
+import {
+	applyColorScheme,
+	followSystemColorScheme,
+} from '@belle-puzzles/ui/theme';
 import { useAppSelector } from './store/hooks';
 import { persistor, store } from './store/store';
 import './app.css';
@@ -24,11 +27,7 @@ function ThemedSite() {
 			applyColorScheme(theme);
 			return;
 		}
-		const media = window.matchMedia('(prefers-color-scheme: dark)');
-		const sync = () => applyColorScheme(media.matches ? 'dark' : 'light');
-		sync();
-		media.addEventListener('change', sync);
-		return () => media.removeEventListener('change', sync);
+		return followSystemColorScheme();
 	}, [theme]);
 	return <Router />;
 }
