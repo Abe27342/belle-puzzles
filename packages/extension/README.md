@@ -29,13 +29,16 @@ It reuses a matching tab in the same window or opens the missing side.
 Side preferences apply the next time you open a split. Belle never moves
 tabs between windows or takes a counterpart out of a different split.
 
-On an unrecognized HTTPS page, **Add as puzzle** and **Add as round** open
+On an unrecognized HTTPS page, **Add as puzzle** (**Alt+Shift+P**) and **Add as round** (**Alt+Shift+R**) open
 Belle's existing form with the page title and URL. Choose the parent and
 review the fields in Belle; nothing is submitted automatically. An existing
 tab for the selected hunt is reused even in another window. If the hunt is
 closed, Belle opens it and waits up to one minute for the signed-in form.
 After signing in or changing hunts, retry the command if it expired. If
 multiple puzzles use one URL, the menu lists their names instead of guessing.
+
+Chrome allows four suggested shortcuts. To also bind **workspace** and
+**original**, assign **Alt+Shift+W** and **Alt+Shift+O** at `chrome://extensions/shortcuts`.
 
 ### Permissions and privacy
 
@@ -55,7 +58,7 @@ From the repository root, run `pnpm install`, then build either or both variants
 
 | Variant             | Command                                            | Folder to load under `packages/extension/` | Unpacked extension ID              |
 | ------------------- | -------------------------------------------------- | ------------------------------------------ | ---------------------------------- |
-| Belle Puzzles       | `pnpm --filter @belle-puzzles/extension build`     | `dist/`                                    | `jmlophbgjmfbhimachlkkmlimjdeihdo` |
+| Belle Puzzles       | `pnpm --filter @belle-puzzles/extension build`     | `dist/`                                    | Based on the unpacked folder path  |
 | Belle Puzzles (DEV) | `pnpm --filter @belle-puzzles/extension build:dev` | `dev/dist/`                                | `hajldobljdmjcohgdkenjmjkobmlcfdf` |
 
 Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**
@@ -64,10 +67,10 @@ the copy that also supports ports 5173, 5174, and 9000 on localhost and 127.0.0.
 Each copy has its own settings and permissions; assign distinct shortcuts at
 `chrome://extensions/shortcuts` if you want to use both from the keyboard.
 
-If you previously loaded a dev build from `dist/`, rebuild production and reload
-that extension card to keep your existing settings with the production ID.
-Load `dev/dist/` as a new extension. After edits, rebuild and reload just the
-variant you changed, then refresh already-open Belle pages.
+The Web Store assigns the published extension's ID. Only DEV pins its ID with
+a manifest key. Settings from the old keyed production build do not transfer to
+the new ID. After edits, rebuild and reload the variant you changed, then
+refresh already-open Belle pages.
 
 Set `BELLE_CHROMIUM` to a Chromium or Edge executable that permits unpacked
 extensions, then run `pnpm --filter @belle-puzzles/extension test`. This runs
@@ -112,5 +115,3 @@ and fragment). The site owns all edits. The selected hunt is scoped to the
 Belle origin, account, guild, and active hunt ID. A pending launch is held in
 `storage.session` for the receiver tab, expires, and is consumed before
 delivery. No persistent index of browser tabs or hunt contents is needed.
-The [production](manifest.json) and [development](manifest.dev.json) manifest
-keys keep both unpacked IDs stable across rebuilds and checkouts.
