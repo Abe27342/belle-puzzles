@@ -45,7 +45,7 @@ vi.mock('./components', async () => {
 			</>
 		),
 		Home: () => <h1>Home page</h1>,
-		About: () => <h1>About</h1>,
+		About: (await import('./components/about')).About,
 		Login,
 		Logout: () => <h1>Logout</h1>,
 		LoginGate,
@@ -73,6 +73,23 @@ beforeEach(() => {
 	});
 	vi.mocked(createSolverClient).mockReturnValue({ next: vi.fn(), dispose });
 	window.history.replaceState(null, '', '/solvers/sudoku');
+});
+
+it('opens the organizer guide from About without a login', async () => {
+	window.history.replaceState(null, '', '/about');
+	render(
+		<Provider store={store}>
+			<Router />
+		</Provider>
+	);
+	fireEvent.click(
+		await screen.findByRole('link', { name: 'Set up Belle for your team' })
+	);
+	await screen.findByRole('heading', {
+		name: 'Set up Belle on a new Discord server',
+	});
+	expect(window.location.pathname).toBe('/about/setup');
+	expect(readDiscordLogin).not.toHaveBeenCalled();
 });
 
 it('reliably gates repeat viewer visits and replaces the protected history entry', async () => {
