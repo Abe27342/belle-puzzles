@@ -15,7 +15,6 @@ const refreshScreenshot = process.env.BELLE_REFRESH_SCREENSHOT === '1';
 const testDist = fileURLToPath(new URL('./dist/', import.meta.url));
 const prodDist = path.join(testDist, 'prod');
 const devDist = path.join(testDist, 'dev');
-const prodId = 'jmlophbgjmfbhimachlkkmlimjdeihdo';
 const devId = 'hajldobljdmjcohgdkenjmjkobmlcfdf';
 const localHunt = 'http://localhost:5174/hunt/g';
 const hunt = 'https://belle-puzzles.com/hunt/g';
@@ -326,6 +325,12 @@ async function setupBrowser(t: TestContext, coexist = false) {
 		return { remote, targetId };
 	}
 	const targets = async () => (await send('Target.getTargets')).targetInfos;
+	const prodId = await until('unpacked Belle Puzzles extension', async () => {
+		const { extensions } = await send('Extensions.getExtensions');
+		return extensions.find(
+			(extension) => extension.name === 'Belle Puzzles'
+		)?.id;
+	});
 	const popupTarget = async (id = prodId) =>
 		(await targets()).find(
 			(info) => info.url === `chrome-extension://${id}/popup.html`
@@ -371,6 +376,7 @@ async function setupBrowser(t: TestContext, coexist = false) {
 		await until('popup closing', async () => !(await popupTarget(id)));
 	}
 	return {
+		prodId,
 		securityMessages,
 		attach,
 		targets,
@@ -382,7 +388,7 @@ async function setupBrowser(t: TestContext, coexist = false) {
 	};
 }
 
-test('packages the correct icons and keeps the self-only CSP in both builds', async () => {
+test('packages the expected identity, shortcuts, CSP and icons in both builds', async () => {
 	for (const [dir, iconSource] of [
 		[prodDist, '../../site/public/'],
 		[devDist, '../dev-icons/'],
@@ -390,6 +396,26 @@ test('packages the correct icons and keeps the self-only CSP in both builds', as
 		const manifest: chrome.runtime.ManifestV3 = JSON.parse(
 			await readFile(path.join(dir, 'manifest.json'), 'utf8')
 		);
+		if (dir === prodDist) {
+			expect(manifest).not.toHaveProperty('key');
+		} else {
+			expect(manifest.key).toEqual(expect.any(String));
+		}
+		expect(
+			Object.fromEntries(
+				Object.entries(manifest.commands ?? {}).flatMap(
+					([name, command]) =>
+						command.suggested_key
+							? [[name, command.suggested_key]]
+							: []
+				)
+			)
+		).toEqual({
+			counterpart: { default: 'Alt+Shift+J' },
+			split: { default: 'Alt+Shift+L' },
+			'add-puzzle': { default: 'Alt+Shift+P' },
+			'add-round': { default: 'Alt+Shift+R' },
+		});
 		expect(manifest.content_security_policy?.extension_pages).toBe(
 			"default-src 'self'"
 		);
@@ -425,7 +451,7 @@ test(
 	'FAST buttons follow live browser theme changes without CSP violations',
 	{ timeout: 60_000 },
 	async (t) => {
-		const { openFixture, evaluate, targets, securityMessages } =
+		const { prodId, openFixture, evaluate, targets, securityMessages } =
 			await setupBrowser(t);
 		// Keep the packaged popup document open across DevTools media emulation.
 		const { remote: menu } = await openFixture(
@@ -704,6 +730,7 @@ test(
 	{ timeout: 60_000 },
 	async (t) => {
 		const {
+			prodId,
 			attach,
 			targets,
 			evaluate,
