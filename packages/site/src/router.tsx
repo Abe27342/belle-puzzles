@@ -21,6 +21,7 @@ import { SolverPageSkeleton } from './solvers/solverSkeleton';
 import { WorkspaceRoute } from './components/puzzles/workspace';
 import { HuntRoute } from './components/puzzles/huntRoute';
 import { Settings } from './components/settings';
+import { HuntSetup } from './components/about/huntSetup';
 
 const SolverEntrypoint = React.lazy(() =>
 	import('./solvers/solverEntrypoint').then(({ SolverEntrypoint }) => ({
@@ -70,6 +71,7 @@ export const Router: React.FC = () => {
 						/>
 						<Route path="/home" element={<Home />} />
 						<Route path="/about" element={<About />} />
+						<Route path="/about/setup" element={<HuntSetup />} />
 						<Route path="/settings" element={<Settings />} />
 						<Route path="/login" element={<Login />} />
 						<Route

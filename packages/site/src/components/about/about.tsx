@@ -1,176 +1,232 @@
-import * as React from 'react';
+import { Link } from 'react-router-dom';
+import { useDocumentTitle } from '../../useDocumentTitle';
+import { GuideFigure } from './guideFigure';
+import overviewUrl from './assets/hunt-overview.webp';
+import discordChannelsUrl from './assets/discord-hunt-channels.webp';
+import discordCardUrl from './assets/discord-puzzle-card.webp';
+import addPuzzlesUrl from './assets/add-puzzles.webp';
+import workspaceToolbarUrl from './assets/workspace-toolbar.webp';
+import extensionUrl from '../../../../extension/store/navigation.png';
 import './about.css';
-import { NavLink } from 'react-router-dom';
-import googleDriveExampleUrl from './assets/google-drive-example.png';
-import addRoundExampleUrl from './assets/add-round-example.png';
-import addPuzzleExampleUrl from './assets/add-puzzle-example.png';
-import roundEmbedsExampleUrl from './assets/round-embeds-example.png';
-import solveUrl from './assets/solve-example.png';
-import updateStatusExampleUrl from './assets/update-status-example.png';
 
-export const About: React.FC = () => {
+export function About() {
+	useDocumentTitle('About');
 	return (
 		<main className="site-page about">
-			<h1>About</h1>
+			<h1>About Belle Puzzles</h1>
 			<p>
-				This bot is a resource developed by the Libra Complexity team
-				for solving puzzlehunts like{' '}
-				<a href="https://puzzles.mit.edu/">mystery hunt</a> or{' '}
-				<a href="https://aka.ms/puzzlehunt">Microsoft Puzzlehunt</a> in
-				a team setting. One of the main challenges of this setting is
-				determining how to effectively collaborate. Belle provides a
-				Discord framework for puzzlehunt tracking, communicating, and
-				solving. The puzzlehunt is tracked in a tree of <em>rounds</em>{' '}
-				and <em>puzzles</em>. This tree structure is reflected in the
-				discord server for the puzzlehunt, which contains a category for
-				each round and places the puzzle channels in that category. To
-				reduce visual clutter, solvers can easily hide and view rounds
-				or puzzles using{' '}
-				<a href="https://discordjs.guide/popular-topics/embeds.html">
-					embeds
+				In puzzlehunts like the{' '}
+				<a href="https://puzzles.mit.edu/">MIT Mystery Hunt</a> and{' '}
+				<a href="https://aka.ms/puzzlehunt">Microsoft Puzzlehunt</a>, a
+				team may be working on a many different puzzles at once. The
+				Libra Complexity team built Belle with a reasonable set of
+				opinionated tooling choices on how that collaboration looks,
+				with the goal of minimizing time spent on bookkeeping and
+				"catching up" for newcomers.{' '}
+			</p>
+
+			<p>
+				Starting with a new Discord server?{' '}
+				<Link to="/about/setup">Set up Belle for your team</Link>.
+			</p>
+
+			<h2>How Belle organizes a hunt</h2>
+			<p>
+				Belle assumes teams will use Discord and Google Sheets to
+				facilitate collaboration. Hunts are organized into a{' '}
+				<a href="https://en.wikipedia.org/wiki/Tree_(abstract_data_type)">
+					tree
 				</a>{' '}
-				on the round index channels. Belle creates a google sheet for
-				each puzzle, which is linked from the puzzle page.
+				of <i>rounds</i> and <i>puzzles</i>. More exotic puzzlehunt
+				structures can be mapped some way onto this model, and this
+				organization lets solvers use familiar treeview UX to navigate
+				the current state of the hunt. Rounds are collections of puzzles
+				and other rounds, and are useful chiefly as an organizational
+				tool. Puzzles have associated Google Sheets and can be marked
+				solved with an answer. Belle provides several different means of
+				interacting with this hunt structure, which will be covered
+				later.
 			</p>
-			<h2>Commands</h2>
 			<p>
-				The main flow for interacting with Belle is through{' '}
-				<a href="https://discord.com/blog/slash-commands-are-here">
-					slash commands
+				For example, consider a puzzlehunt with two rounds of three
+				puzzles each. In Belle's web interface, this hunt looks like:
+			</p>
+			<GuideFigure
+				src={overviewUrl}
+				width={1904}
+				height={1176}
+				loading="eager"
+				alt="North Coast Hunt with two rounds expanded to show puzzle names, progress notes, and answers"
+			>
+				In North Coast Hunt, the Keeper's Log round has three puzzles.
+				The team has solved Sea Glass Alphabet and is still extracting
+				an answer from The Lantern Room.
+			</GuideFigure>
+			<p>
+				In Discord, each round has a category and each puzzle has a text
+				channel in its round's category. The six puzzles above give the
+				team six places to talk without one solve interrupting another.
+			</p>
+			<GuideFigure
+				src={discordChannelsUrl}
+				width={281}
+				height={274}
+				alt="Discord sidebar with three puzzle channels under Keeper's Log and three under Soundings. Sea Glass Alphabet and Lead Line have solved prefixes."
+			>
+				Compare Sea Glass Alphabet in the two views: the website shows
+				its answer, TIDEPOOL, and Discord marks its channel with the
+				prefix <code>solved-</code>.
+			</GuideFigure>
+			<p>
+				Belle also creates a Google Sheet for each puzzle based on a
+				common template that includes various useful named functions for
+				puzzles. This sheet can be accessed directly or using Belle's{' '}
+				<a href="#workspace">workspace</a> page.
+			</p>
+
+			<h2>Three ways to work on the same hunt</h2>
+			<p>
+				Modify the hunt from wherever you're already working. Belle
+				synchronizes changes seamlessly between Discord and the website.
+			</p>
+			<nav aria-label="Ways to use Belle">
+				<ul>
+					<li>
+						<a href="#commands">Type a Discord slash command</a>
+					</li>
+					<li>
+						<a href="#cards">Use a pinned Discord card</a>
+					</li>
+					<li>
+						<a href="#website">Work on the website</a>
+					</li>
+				</ul>
+			</nav>
+			<h3 id="commands">Discord slash commands</h3>
+			<p>
+				From The Lantern Room's channel, run <code>/update_status</code>{' '}
+				with a note such as &ldquo;Five signals decoded; need
+				extraction.&rdquo; The channel tells Belle which puzzle to
+				update. Use <code>/solve</code> with the confirmed answer, or{' '}
+				<code>/unsolve</code> to undo a solve recorded by mistake. When
+				new puzzles unlock, <code>/add_round</code> and{' '}
+				<code>/add_puzzle</code> add them to the hunt.
+			</p>
+			<h3 id="cards">Pinned Discord cards</h3>
+			<p>
+				Open the pinned message in The Lantern Room's channel. Its card
+				shows the current status alongside links to the puzzle, sheet,
+				and <a href="#workspace">Belle workspace</a>.
+			</p>
+			<GuideFigure
+				src={discordCardUrl}
+				width={484}
+				height={250}
+				alt="Belle's Discord card for The Lantern Room in Keeper's Log shows the same status as the hunt overview: Five signals decoded; need extraction."
+			>
+				Choose <strong>Update status</strong> to leave the next solver a
+				note, or <strong>Solve</strong> to enter an answer.
+			</GuideFigure>
+			<p>
+				Six channels are easy to scan. In a hunt with a hundred puzzles,
+				a solver working on just The Lantern Room and The Fog Bell may
+				want only those two conversations in their sidebar. On the
+				pinned card in the round's index channel, select{' '}
+				<strong>Choose channels</strong> and pick those puzzles. Belle
+				uses Discord roles to make that choice personal; your teammates
+				keep their own views. Belle also offers roles to view broader
+				contexts, including "all puzzles for the round" and "all puzzles
+				for the hunt" roles.
+			</p>
+			<p>
+				A solver coordinating Keeper's Log can instead follow the whole
+				round, or choose access to the whole hunt. These roles add to
+				individual puzzle choices: to narrow your view again, turn off
+				the broader roles and keep the puzzles you picked.
+			</p>
+			<h3 id="website">The Belle website</h3>
+			<p>
+				<Link to="/servers">Open the Puzzlehunt Viewer</Link>, sign in
+				with Discord, and choose your team's server. Browse the round
+				tree or switch to <strong>Recent status changes</strong> to see
+				which puzzles could use a hand.
+			</p>
+			<GuideFigure
+				src={addPuzzlesUrl}
+				width={1408}
+				height={1000}
+				alt="Add puzzles dialog with Soundings selected as the parent round and three puzzle names and URLs ready to submit"
+			>
+				To add several puzzles at once, choose{' '}
+				<strong>Manage round</strong>, then <strong>Add Puzzle</strong>.
+			</GuideFigure>
+
+			<h4 id="workspace">Inside a puzzle workspace</h4>
+			<p>
+				Choose <strong>Open on belle-puzzles</strong> on The Lantern
+				Room's Discord card, or select its name in the hunt tree. Both
+				open the puzzle's workspace. The shared Google Sheet fills the
+				page, so you can edit alongside a teammate who opened the sheet
+				directly in Google Sheets.
+			</p>
+			<p>
+				Select the <strong>Belle</strong> tab at the top to reveal the
+				toolbar. The puzzle name opens the original puzzle,{' '}
+				<strong>Switch puzzle</strong> lets you search for another
+				workspace, and <strong>Puzzle actions</strong> lets you jump to
+				the Discord channel or record a solve. Select the back arrow to
+				return to the hunt overview.
+			</p>
+			<GuideFigure
+				src={workspaceToolbarUrl}
+				width={1324}
+				height={225}
+				alt="The Lantern Room spreadsheet with the Belle toolbar expanded at the top and the grid visible below."
+			>
+				Click back into the sheet and the toolbar folds away, leaving
+				only the Belle tab. You can drag the tab along the top edge if
+				it covers a Sheets control you use.
+			</GuideFigure>
+
+			<h2>Move between puzzle tabs in Chrome</h2>
+			<p>
+				With the optional Belle Puzzles extension and a signed-in hunt
+				open, you can jump from the original puzzle to its Belle
+				workspace or standalone sheet. In browsers with native split
+				view support, <strong>Toggle split view</strong> puts the puzzle
+				and your solving view side by side. Toggle again to separate
+				them and keep both tabs open.
+			</p>
+			<GuideFigure
+				src={extensionUrl}
+				width={1280}
+				height={800}
+				alt="Belle's extension menu on The Lantern Room, with commands for its workspace, sheet, and split view"
+			>
+				Choose your preferred solving view and which side it should open
+				on from the extension menu.
+			</GuideFigure>
+			<p>
+				On a new puzzle page, <strong>Add this page as a puzzle</strong>{' '}
+				copies the title and URL into Belle's form for you to review.
+				Read the{' '}
+				<a href="/extension-privacy.html">extension privacy policy</a>{' '}
+				for details about tab access.
+			</p>
+
+			<h2>Try a logic puzzle</h2>
+			<p>
+				The <Link to="/solvers">logic puzzle solvers</Link> are open to
+				anyone. Pick a puzzle type and try its example or enter your own
+				grid. Solving runs in your browser without a Discord login.
+			</p>
+			<p>
+				Belle is open source. You can{' '}
+				<a href="https://github.com/Abe27342/belle-puzzles">
+					find the code and report issues on GitHub
 				</a>
-				. Discord provides convenient autocomplete with a short
-				description of each command, but some nuances are expounded upon
-				below.
-			</p>
-			<h3>Create</h3>
-			<p>
-				Initializes a puzzlehunt in the server. This will create an
-				admin channel for commands such as <code>/resync</code>. The
-				channel is only visible to server administrators by default.
-				This command must be run before any other commands.
-			</p>
-			<p>
-				Puzzlehunt initialization requires a publicly shared Google
-				Drive folder for Belle to create new puzzle sheets in. After
-				creating a folder for puzzles, you should copy the link via
-				Google Drive's share UI.
-			</p>
-			<img
-				src={googleDriveExampleUrl}
-				alt="Copying a shared folder link in Google Drive"
-			/>
-			<h3>Add Round</h3>
-			<p>
-				Adds a round to the puzzlehunt. If the <code>parent_round</code>{' '}
-				argument is not provided, the created round defaults to being a
-				child of the nearest ancestor round relative to the channel the
-				command is run in. If no such channel exists (e.g. the{' '}
-				<code>add_round</code> command was created from "general"), the
-				round will be created as a root round.
-			</p>
-			<p className="remark">
-				The parent round can be provided conveniently using discord's
-				autocomplete UI for channels: type "#" and find the channel.
-			</p>
-			<img
-				src={addRoundExampleUrl}
-				alt="Using the add_round command in Discord"
-			/>
-			<h3>Add Puzzle</h3>
-			<p>
-				Adds a puzzle to the puzzlehunt. Puzzles{' '}
-				<em>must be parented</em>. Like <code>add_round</code>, if the{' '}
-				<code>parent_round</code> argument isn't provided, the puzzle
-				defaults to being a child of the nearest ancestor round relative
-				to the channel the command is run in.
-			</p>
-			<img
-				src={addPuzzleExampleUrl}
-				alt="Using the add_puzzle command in Discord"
-			/>
-			<h3>Update Status</h3>
-			<p>
-				Updates the current status of solving a puzzle. This causes a
-				message to be sent to "status updates" log and causes the puzzle
-				to be displayed closer to the top of the "most recently updated"
-				view in the puzzlehunt viewer.
-			</p>
-			<img
-				src={updateStatusExampleUrl}
-				alt="Updating a puzzle status in Discord"
-			/>
-			<h3>Solve</h3>
-			<p>Solves a puzzle with the provided answer.</p>
-			<img src={solveUrl} alt="Solving a puzzle in Discord" />
-			<h3>Unsolve</h3>
-			<p>Can be used to undo an erroneous solve.</p>
-			<h3>Resync</h3>
-			<p>
-				This command re-syncs the discord server to reflect the state of
-				the active hunt. It can be useful to recover from failures.
-			</p>
-			<h2>Additional Features</h2>
-			<p>
-				In addition to supporting slash commands, Belle listens to a
-				limited set of interactions affecting puzzlehunt structure on
-				servers she's added to.
-			</p>
-			<h3>Role Interactions</h3>
-			<p>
-				Belle creates a role for each puzzle and round which dictates
-				visibility of the associated channels. Solvers can subscribe or
-				unsubscribe to visibility of those channels using round embeds
-				that Belle generates.
-			</p>
-			<img
-				src={roundEmbedsExampleUrl}
-				alt="A round directory with puzzle subscription controls"
-			/>
-			<h3>Channel Movement</h3>
-			<p>
-				Belle listens to channel update events from discord. In the
-				event that a puzzle channel is moved into a different round
-				category, Belle updates that puzzle's parentage. This can be
-				useful for puzzlehunt structures in which the rounds aren't
-				necessarily known in advance, or for re-organization of puzzles
-				mid-hunt.
-			</p>
-			<h2>Fixup</h2>
-			<p>
-				If things go wrong, there are a couple options you have. Running
-				the <code>/resync</code> command is always a safe first step
-				when the discord server gets desynced. To delete puzzles or
-				rounds, use the editing UI on the{' '}
-				<NavLink to="/servers">Puzzlehunt Viewer</NavLink>. Deleting a
-				puzzle object will remove the associated discord channels, but
-				it never deletes the associated google sheet. The Puzzlehunt
-				viewer can also be used to explicitly set a puzzle's google
-				sheet ID. This feature may be useful if something goes wrong
-				with a puzzle channel mid-solve.
-			</p>
-			<h2>Permissions</h2>
-			<p>
-				The visibility of all spreadsheets created by Belle will match
-				that of the Google Drive folder used to create the puzzlehunt.
-				If you want to restrict access to the puzzlehunt, you must share
-				that folder with
-				belle-714@belle-puzzles.iam.gserviceaccount.com, which is the
-				Google service account for Belle.
-			</p>
-			<h2>Technical Details</h2>
-			<p>
-				Belle is a discord bot written using{' '}
-				<a href="https://discord.js.org/">discord.js</a>. It uses
-				PostgreSQL to store hunts. This enables viewing the puzzlehunt
-				in other environments, such as the{' '}
-				<NavLink to="/servers">puzzlehunt viewer</NavLink> on this
-				website. All code is available on{' '}
-				<NavLink to="https://github.com/Abe27342/belle-puzzles">
-					GitHub
-				</NavLink>
-				. Contributions/requests/issues are welcome, though
-				documentation is currently quite sparse.
+				.
 			</p>
 		</main>
 	);
-};
+}

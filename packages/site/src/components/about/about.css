@@ -4,6 +4,16 @@
 	border-block-end: 1px solid var(--site-divider);
 }
 
+.about figure {
+	margin: var(--space-4) 0;
+}
+
+.about figure a {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+}
+
 .about img {
 	display: block;
 	box-sizing: border-box;
@@ -13,16 +23,17 @@
 	border-radius: var(--site-control-radius);
 }
 
-.about code,
-.about .remark {
-	background: var(--site-panel);
-	border-radius: var(--site-control-radius);
+.about figcaption {
+	margin-block-start: var(--space-2);
+	font-size: 0.9375rem;
 }
 
 .about code {
+	background: var(--site-panel);
+	border-radius: var(--site-control-radius);
 	padding: 0.08em 0.3em;
 }
 
-.about .remark {
-	padding: var(--space-3) var(--space-4);
+.about li + li {
+	margin-block-start: var(--space-2);
 }
