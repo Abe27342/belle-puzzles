@@ -5,3 +5,6 @@ onlyBuiltDependencies:
     - '@embedded-postgres/windows-x64'
     - esbuild
     - keytar
+
+patchedDependencies:
+    '@microsoft/fast-web-utilities@5.4.1': patches/@microsoft__fast-web-utilities@5.4.1.patch

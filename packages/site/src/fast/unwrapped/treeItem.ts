@@ -14,7 +14,7 @@ import {
 	focusStroke,
 	rowHover,
 	selection,
-} from '../surfaceTokens';
+} from '@belle-puzzles/ui/surfaceTokens';
 
 const fastTreeItem = TreeItem.compose<TreeItemOptions, Constructable<TreeItem>>(
 	{

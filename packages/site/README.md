@@ -56,7 +56,7 @@ when developing locally) as a Discord OAuth redirect and add it to the host's
 
 ### Styling pages
 
-All pages share the FAST [surface tokens](./src/fast/surfaceTokens.ts).
+All pages share the FAST [surface tokens](../ui/src/surfaceTokens.ts).
 Use `--site-canvas` for the page, `--site-panel` for embedded lists, and
 `--site-popup` for floating menus. A hovered row changes fill; a selected row
 keeps its accent marker even on hover. Use `--site-action-hover` for a button

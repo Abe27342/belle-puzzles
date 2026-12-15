@@ -1,10 +1,9 @@
 import * as React from 'react';
 import { provideReactWrapper } from '@microsoft/fast-react-wrapper';
 import { useLinkClickHandler } from 'react-router-dom';
-import { designSystem } from './design';
+import { designSystem } from '@belle-puzzles/ui/theme';
 import {
 	anchor,
-	button,
 	treeItem,
 	horizontalScroll,
 	treeView,
@@ -32,7 +31,7 @@ export const HorizontalScroll = wrap(horizontalScroll);
 export const TreeItem = wrap(treeItem);
 export const TreeView = wrap(treeView);
 export const Toolbar = wrap(toolbar);
-export const Button = wrap(button);
+export { Button } from '@belle-puzzles/ui/button';
 export const Combobox = wrap(combobox);
 export const Option = wrap(option);
 export const Skeleton = wrap(skeleton);

@@ -97,7 +97,10 @@ To refresh the screenshot, set `BELLE_REFRESH_SCREENSHOT=1` for one run of `test
 
 The [toolbar popup](popup/index.tsx) renders the worker's typed menu view
 with React. [Vite](vite.config.ts) bundles the popup and service worker as
-separate entries. Only the popup loads React. The content script ships as
+separate entries. Only the popup loads React and the [shared FAST button and theme](../ui/src).
+It follows Chrome's light/dark preference. A [pnpm patch](../../patches)
+makes FAST check `:focus-visible` with `CSS.supports()` so the popup can keep its
+`default-src 'self'` policy. The content script ships as
 a plain script from `public/`. Production uses the [site's favicon PNGs](../site/public/);
 development uses the same artwork with a **DEV** overlay from [dev-icons/](dev-icons/).
 

@@ -12,8 +12,8 @@ import {
 	SwatchRGB,
 	typeRampBaseFontSize,
 } from '@microsoft/fast-components';
-import * as unwrappedComponents from './unwrapped';
 import { DesignToken } from '@microsoft/fast-foundation';
+import './surfaceTokens';
 
 /*
  * Other useful design tokens provided by @microsoft/fast-components:
@@ -91,4 +91,11 @@ export function applyColorScheme(scheme: keyof typeof palettes) {
 }
 
 export const designSystem = provideFASTDesignSystem();
-designSystem.register(...Object.keys(unwrappedComponents));
+
+export function followSystemColorScheme() {
+	const media = window.matchMedia('(prefers-color-scheme: dark)');
+	const sync = () => applyColorScheme(media.matches ? 'dark' : 'light');
+	sync();
+	media.addEventListener('change', sync);
+	return () => media.removeEventListener('change', sync);
+}

@@ -1,6 +1,6 @@
 import { neutralForegroundRest } from '@microsoft/fast-components';
 import { afterEach, expect, it } from 'vitest';
-import { applyColorScheme } from './design';
+import { applyColorScheme } from '@belle-puzzles/ui/theme';
 import {
 	actionHover,
 	canvas,
@@ -12,7 +12,7 @@ import {
 	popupHover,
 	rowHover,
 	selection,
-} from './surfaceTokens';
+} from '@belle-puzzles/ui/surfaceTokens';
 
 afterEach(() => applyColorScheme('light'));
 

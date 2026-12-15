@@ -7,7 +7,7 @@ import {
 	neutralForegroundRest,
 } from '@microsoft/fast-components';
 import { expect, it, vi } from 'vitest';
-import { headerTokens } from '../fast/design';
+import { headerTokens } from '@belle-puzzles/ui/theme';
 
 it('restores the Light header on a fresh load and updates it when the theme changes', async () => {
 	const query = '(prefers-color-scheme: dark)';
