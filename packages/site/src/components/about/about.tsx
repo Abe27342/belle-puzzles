@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../../useDocumentTitle';
 import { GuideFigure } from './guideFigure';
@@ -11,6 +12,14 @@ import './about.css';
 
 export function About() {
 	useDocumentTitle('About');
+	useLayoutEffect(() => {
+		// On a direct link, the browser looks for the fragment before React renders the guide.
+		if (window.location.hash) {
+			document
+				.getElementById(window.location.hash.slice(1))
+				?.scrollIntoView();
+		}
+	}, []);
 	return (
 		<main className="site-page about">
 			<h1>About Belle Puzzles</h1>
@@ -28,6 +37,9 @@ export function About() {
 			<p>
 				Starting with a new Discord server?{' '}
 				<Link to="/about/setup">Set up Belle for your team</Link>.
+				Already solving?{' '}
+				<a href="#chrome-extension">Use the Chrome extension</a> to move
+				between a puzzle and its sheet.
 			</p>
 
 			<h2>How Belle organizes a hunt</h2>
@@ -188,30 +200,71 @@ export function About() {
 				it covers a Sheets control you use.
 			</GuideFigure>
 
-			<h2>Move between puzzle tabs in Chrome</h2>
+			<h2 id="chrome-extension">
+				Use the Belle Puzzles Chrome extension
+			</h2>
 			<p>
-				With the optional Belle Puzzles extension and a signed-in hunt
-				open, you can jump from the original puzzle to its Belle
-				workspace or standalone sheet. In browsers with native split
-				view support, <strong>Toggle split view</strong> puts the puzzle
-				and your solving view side by side. Toggle again to separate
-				them and keep both tabs open.
+				<a href="https://chromewebstore.google.com/detail/belle-puzzles/mhlgiijjddmpflkpnehjlbnpfihjejmc">
+					Install Belle Puzzles from the Chrome Web Store
+				</a>
+				, then <Link to="/servers">open your hunt in Belle</Link> and
+				sign in with Discord if prompted. The extension is optional;
+				only teammates who want these tab controls need to install it.
 			</p>
+			<ol>
+				<li>
+					Open an original puzzle page, such as The Lantern Room.
+					Choose <strong>Belle Puzzles</strong> from Chrome's
+					Extensions menu. If you have more than one hunt open, check
+					the <strong>Hunt</strong> selector.
+				</li>
+				<li>
+					Choose <strong>Go to Belle workspace</strong> to solve with
+					Belle's toolbar, or <strong>Go to standalone sheet</strong>{' '}
+					to work directly in Google Sheets. From either view, choose{' '}
+					<strong>Go to original puzzle</strong> to return to the
+					clues.
+				</li>
+				<li>
+					To see the clues while editing the sheet, choose{' '}
+					<strong>Toggle split view</strong> (Chrome 155 or later).
+					The puzzle opens on the left and the sheet on the right by
+					default. Toggle again to separate them without closing
+					either tab.
+				</li>
+			</ol>
 			<GuideFigure
 				src={extensionUrl}
 				width={1280}
 				height={800}
 				alt="Belle's extension menu on The Lantern Room, with commands for its workspace, sheet, and split view"
 			>
-				Choose your preferred solving view and which side it should open
-				on from the extension menu.
+				Set <strong>Preferred counterpart</strong> to the view you want
+				when switching from the puzzle. Use{' '}
+				<strong>Sheet side in split view</strong> if you prefer the
+				sheet on the left.
 			</GuideFigure>
 			<p>
-				On a new puzzle page, <strong>Add this page as a puzzle</strong>{' '}
-				copies the title and URL into Belle's form for you to review.
-				Read the{' '}
+				When a new puzzle or round unlocks, right-click its page and
+				choose <strong>Add this page as a puzzle</strong> or{' '}
+				<strong>Add this page as a round</strong> from the Belle menu.
+				Belle fills in the title and URL. Review them, choose the parent
+				round, then submit when you're ready.
+			</p>
+			<p>
+				Prefer the keyboard? Try <kbd>Alt+Shift+J</kbd> to switch
+				between the puzzle and your preferred view, or{' '}
+				<kbd>Alt+Shift+L</kbd> to toggle split view. Choose{' '}
+				<strong>Manage keyboard shortcuts</strong> in the extension menu
+				to change the bindings.
+			</p>
+			<p>
+				Already opened a sheet from Discord? Enable{' '}
+				<strong>Find independently opened tabs</strong> to let Belle
+				find and focus that tab instead of opening another copy. This
+				permission is optional; see the{' '}
 				<a href="/extension-privacy.html">extension privacy policy</a>{' '}
-				for details about tab access.
+				for details.
 			</p>
 
 			<h2>Try a logic puzzle</h2>

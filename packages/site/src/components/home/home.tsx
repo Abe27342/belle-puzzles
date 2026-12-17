@@ -19,6 +19,13 @@ export const Home: React.FC = () => {
 				<Button appearance="accent" onClick={onClick}>
 					Install on Discord
 				</Button>
+				<p>
+					Already solving? Use the{' '}
+					<a href="/about#chrome-extension">
+						Belle Puzzles Chrome extension
+					</a>{' '}
+					to open a puzzle and its sheet side by side.
+				</p>
 			</div>
 			<img src={belleUrl} width={3024} height={4032} alt="Belle" />
 		</main>

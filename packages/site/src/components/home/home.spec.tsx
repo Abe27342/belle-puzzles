@@ -50,4 +50,10 @@ describe('Home page', () => {
 		expect(scopes).toContain('identify');
 		expect(scopes).toContain('guilds');
 	});
+
+	it('links solvers to the Chrome extension guide', () => {
+		expect(
+			screen.getByRole('link', { name: 'Belle Puzzles Chrome extension' })
+		).toHaveAttribute('href', '/about#chrome-extension');
+	});
 });
