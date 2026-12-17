@@ -40,6 +40,13 @@
 		url('./assets/belle-preview.webp');
 }
 
+.home-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--space-3);
+}
+
 @media (max-width: 1200px) {
 	.home {
 		grid-template-columns: minmax(0, 1fr);

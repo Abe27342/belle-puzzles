@@ -1,4 +1,6 @@
+import { useLayoutEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { chromeExtensionStoreUrl } from '../../chromeExtension';
 import { useDocumentTitle } from '../../useDocumentTitle';
 import { GuideFigure } from './guideFigure';
 import overviewUrl from './assets/hunt-overview.webp';
@@ -11,6 +13,14 @@ import './about.css';
 
 export function About() {
 	useDocumentTitle('About');
+	useLayoutEffect(() => {
+		// On a direct link, the browser looks for the fragment before React renders the guide.
+		if (window.location.hash) {
+			document
+				.getElementById(window.location.hash.slice(1))
+				?.scrollIntoView();
+		}
+	}, []);
 	return (
 		<main className="site-page about">
 			<h1>About Belle Puzzles</h1>
@@ -28,6 +38,9 @@ export function About() {
 			<p>
 				Starting with a new Discord server?{' '}
 				<Link to="/about/setup">Set up Belle for your team</Link>.
+				Already solving?{' '}
+				<a href="#chrome-extension">Use the Chrome extension</a> to move
+				between a puzzle and its sheet.
 			</p>
 
 			<h2>How Belle organizes a hunt</h2>
@@ -188,14 +201,51 @@ export function About() {
 				it covers a Sheets control you use.
 			</GuideFigure>
 
-			<h2>Move between puzzle tabs in Chrome</h2>
+			<h2 id="chrome-extension">
+				Use the Belle Puzzles Chrome extension
+			</h2>
 			<p>
-				With the optional Belle Puzzles extension and a signed-in hunt
-				open, you can jump from the original puzzle to its Belle
-				workspace or standalone sheet. In browsers with native split
-				view support, <strong>Toggle split view</strong> puts the puzzle
-				and your solving view side by side. Toggle again to separate
-				them and keep both tabs open.
+				Belle Puzzles has an optional chrome extension which helps with
+				tab management and provides a fast path to add the currently
+				open page as a round or puzzle. To get started,{' '}
+				<a href={chromeExtensionStoreUrl}>
+					Install Belle Puzzles from the Chrome Web Store
+				</a>
+				, then <Link to="/servers">open your hunt in Belle</Link> and
+				sign in with Discord if prompted. Open the extension menu and
+				tweak its settings to match your preferences. Once the extension
+				knows which hunt you're using, it can reopen the hunt when a
+				command needs it.
+			</p>
+			<p>By default,</p>
+			<ol>
+				<li>
+					<kbd>Shift+Alt+J</kbd> toggles between the original puzzle
+					page and your preferred view (Belle workspace or native
+					Google Sheet)
+				</li>
+				<li>
+					<kbd>Shift+Alt+L</kbd> shows the puzzle and the sheet
+					side-by-side using Chrome's native split view; press again
+					to separate them
+				</li>
+				<li>
+					From a new puzzle or round page, press{' '}
+					<kbd>Shift+Alt+P</kbd> (puzzle) and <kbd>Shift+Alt+R</kbd>{' '}
+					(round). Belle opens the Add form with the page title and
+					URL, or adds a row to a form of the same kind that is
+					already open.
+				</li>
+				<li>
+					<kbd>Shift+Alt+R</kbd> pre-fills or appends a row to an
+					active "add round" form on the hunt website.
+				</li>
+			</ol>
+			<p>
+				All navigation prefers to focus existing tabs you have open
+				rather than opening new ones. The add-puzzle and add-round
+				shortcuts use the document title set in the DOM, so be sure to
+				check they are reasonable before submitting the form.
 			</p>
 			<GuideFigure
 				src={extensionUrl}
@@ -203,15 +253,20 @@ export function About() {
 				height={800}
 				alt="Belle's extension menu on The Lantern Room, with commands for its workspace, sheet, and split view"
 			>
-				Choose your preferred solving view and which side it should open
-				on from the extension menu.
+				All of these keybinds are easily changeable by opening the
+				extension menu and selecting{' '}
+				<strong>Manage keyboard shortcuts</strong>. You can additionally
+				bind commands to take you directly to a specific view, such as
+				the Belle workspace or the standalone sheet.
 			</GuideFigure>
 			<p>
-				On a new puzzle page, <strong>Add this page as a puzzle</strong>{' '}
-				copies the title and URL into Belle's form for you to review.
-				Read the{' '}
+				By default, the extension is only able to navigate or reason
+				about tabs it opens itself. Enable{' '}
+				<strong>Find independently opened tabs</strong> to let Belle
+				find and focus any tab you open instead of opening another copy.
+				This permission is optional; see the{' '}
 				<a href="/extension-privacy.html">extension privacy policy</a>{' '}
-				for details about tab access.
+				for details.
 			</p>
 
 			<h2>Try a logic puzzle</h2>

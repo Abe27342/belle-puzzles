@@ -30,7 +30,7 @@ describe('Home page', () => {
 			hrefChanges.push(arg);
 		});
 		const user = userEvent.setup();
-		await user.click(screen.getByText(/Install/i));
+		await user.click(screen.getByText('Install on Discord'));
 
 		expect(hrefChanges).toHaveLength(1);
 		const url = new URL(hrefChanges[0]);
@@ -49,5 +49,20 @@ describe('Home page', () => {
 		expect(scopes).toContain('bot');
 		expect(scopes).toContain('identify');
 		expect(scopes).toContain('guilds');
+	});
+
+	it('opens the Chrome Web Store listing from the optional install button', async () => {
+		const location = { href: '' };
+		vi.stubGlobal('location', location);
+		try {
+			await userEvent.click(
+				screen.getByText('Install optional Chrome extension')
+			);
+			expect(location.href).toBe(
+				'https://chromewebstore.google.com/detail/belle-puzzles/mhlgiijjddmpflkpnehjlbnpfihjejmc'
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
