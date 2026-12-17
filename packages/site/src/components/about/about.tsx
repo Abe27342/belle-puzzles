@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { chromeExtensionStoreUrl } from '../../chromeExtension';
 import { useDocumentTitle } from '../../useDocumentTitle';
 import { GuideFigure } from './guideFigure';
 import overviewUrl from './assets/hunt-overview.webp';
@@ -204,7 +205,7 @@ export function About() {
 				Use the Belle Puzzles Chrome extension
 			</h2>
 			<p>
-				<a href="https://chromewebstore.google.com/detail/belle-puzzles/mhlgiijjddmpflkpnehjlbnpfihjejmc">
+				<a href={chromeExtensionStoreUrl}>
 					Install Belle Puzzles from the Chrome Web Store
 				</a>
 				, then <Link to="/servers">open your hunt in Belle</Link> and
