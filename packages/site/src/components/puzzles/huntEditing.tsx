@@ -154,7 +154,7 @@ export function useHuntEditing(
 		setEditor((current) =>
 			current?.anchor?.trigger === anchor.trigger && !anchor.point
 				? undefined
-				: { kind: anchor.point ? 'manage' : 'actions', node, anchor }
+				: { kind: 'actions', node, anchor }
 		);
 	}
 	const dialog: EditDialogActions = {
@@ -232,13 +232,7 @@ export function useHuntEditing(
 			<HuntRowMenu
 				key={editor.kind}
 				anchor={editor.anchor}
-				firstSection={
-					editor.kind === 'actions'
-						? 'Open...'
-						: editor.anchor.point
-						? 'Add...'
-						: undefined
-				}
+				firstSection={editor.kind === 'actions' ? 'Open...' : undefined}
 				label={`${
 					editor.kind === 'manage' ? 'Manage' : 'Actions for'
 				} ${node.name}`}
@@ -258,19 +252,15 @@ export function useHuntEditing(
 					/>
 				) : (
 					<>
-						{!editor.anchor.point && (
-							<MenuButton
-								icon="back"
-								onClick={() =>
-									setEditor({ ...editor, kind: 'actions' })
-								}
-							>
-								Back
-							</MenuButton>
-						)}
-						{!editor.anchor.point && (
-							<MenuSection>Add...</MenuSection>
-						)}
+						<MenuButton
+							icon="back"
+							onClick={() =>
+								setEditor({ ...editor, kind: 'actions' })
+							}
+						>
+							Back
+						</MenuButton>
+						<MenuSection>Add...</MenuSection>
 						<EditMenuItems node={node} choose={choose} />
 					</>
 				)}

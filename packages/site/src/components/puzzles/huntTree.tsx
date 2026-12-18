@@ -9,8 +9,9 @@ import TimeAgo from './timeAgo';
 
 interface RowMenus {
 	openMenu(node: Puzzle | Round, anchor: RowMenuAnchor): void;
-	menuNodeId?: string;
+	openSolve(node: Puzzle, trigger: HTMLElement): void;
 	canEdit: boolean;
+	menuNodeId?: string;
 }
 
 interface RowInteraction {
@@ -72,6 +73,7 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 	const expanded = type === 'round' && props.isExpanded(id);
 	const active = props.activeId === id;
 	const row = React.useRef<HTMLDivElement>(null);
+	const actions = React.useRef<HTMLButtonElement>(null);
 	React.useLayoutEffect(() => {
 		if (type !== 'round') {
 			return;
@@ -93,7 +95,7 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 		<TreeItem
 			id={`${type}-obj-${id}`}
 			onContextMenu={(event) => {
-				if (!menus?.canEdit) {
+				if (!menus) {
 					return;
 				}
 				event.preventDefault();
@@ -155,6 +157,7 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 					<button
 						className="hunt-tree-name"
 						type="button"
+						aria-expanded={expanded}
 						tabIndex={-1}
 						onClick={() => {
 							const item = row.current
@@ -167,9 +170,19 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 				) : (
 					<span className="hunt-tree-name">{node.name}</span>
 				)}
-				{node.type === 'puzzle' && <PuzzleStatus node={node} />}
+				{node.type === 'puzzle' && (
+					<PuzzleStatus
+						node={node}
+						onSolve={
+							menus?.canEdit
+								? () => menus.openSolve(node, actions.current)
+								: undefined
+						}
+					/>
+				)}
 				{menus && (
 					<button
+						ref={actions}
 						type="button"
 						className="hunt-row-more"
 						aria-label={`Actions for ${node.name}`}
@@ -193,13 +206,27 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 	);
 }
 
-function PuzzleStatus({ node }: { node: Puzzle }) {
-	if (node.answer) {
-		return <span>Answer: {node.answer}</span>;
-	}
-	return node.status && node.lastStatusUpdate != null ? (
-		<span>
+function PuzzleStatus({ node, onSolve }: { node: Puzzle; onSolve?(): void }) {
+	const status = node.answer ? (
+		<>Answer: {node.answer}</>
+	) : node.status && node.lastStatusUpdate != null ? (
+		<>
 			Status: "{node.status}" <TimeAgo date={node.lastStatusUpdate} />
-		</span>
+		</>
 	) : null;
+	if (!onSolve) {
+		return status && <span>{status}</span>;
+	}
+	return (
+		<span
+			className="hunt-tree-solution"
+			title="Solve puzzle"
+			onClick={(event) => {
+				event.stopPropagation();
+				onSolve();
+			}}
+		>
+			{status}
+		</span>
+	);
 }

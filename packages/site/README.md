@@ -109,7 +109,10 @@ status. If the service rejects an edit, the change is undone and the reason is
 shown. If the save can't be confirmed, the change stays visible: use **Retry save**
 to retry the original command rather than submitting the edit again.
 
-To move an item, open **Manage round** or **Manage puzzle** and choose **Parent** under **Change...**.
+Click **…** or right-click a hunt row to open its actions menu.
+Click the space between a puzzle's name and **…** to open the Solve dialog, even if it has no answer or status yet.
+On a round, clicking the name or the space beside it expands or collapses its children.
+To move an item, choose **Manage round** or **Manage puzzle**, then **Parent** under **Change...**.
 Choose a destination by its round path, or **Top level** for a nested round.
 To add several puzzles or rounds, use **Add another row** or paste two spreadsheet
 columns (name, URL) into an empty name field. Review the rows and submit the

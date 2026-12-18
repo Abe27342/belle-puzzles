@@ -358,6 +358,11 @@ function openPage(store: AppStore, path: string) {
 
 function edit(menu: string, placeholder?: string, value?: string) {
 	fireEvent.contextMenu(document.getElementById(`puzzle-obj-${puzzleId}`));
+	if (menu !== 'Solve') {
+		fireEvent.click(
+			screen.getByRole('menuitem', { name: 'Manage puzzle…' })
+		);
+	}
 	fireEvent.click(screen.getByRole('menuitem', { name: menu }));
 	if (placeholder) {
 		fireEvent.change(screen.getByPlaceholderText(placeholder), {
@@ -2054,6 +2059,9 @@ describe('Live website and settlement', () => {
 		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(
 			true
 		);
+		fireEvent.click(
+			screen.getByRole('menuitem', { name: 'Manage puzzle…' })
+		);
 		fireEvent.click(screen.getByRole('menuitem', { name: 'Change name' }));
 		const editor = screen.getByPlaceholderText('new puzzle name');
 		editor.focus();
@@ -2413,8 +2421,23 @@ describe('Live website and settlement', () => {
 				);
 			}
 			const title = screen.getByRole('link', { name: 'Puzzle' });
+			fireEvent.click(screen.getByText(/Status: "Working"/));
+			expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
+			fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 			expect(fireEvent.contextMenu(title)).toBe(false);
 			expect(screen.queryByText('Back')).not.toBeInTheDocument();
+			expect(
+				screen.getByRole('menuitem', { name: 'Solve' })
+			).toBeVisible();
+			expect(
+				screen.queryByRole('menuitem', { name: 'Change name' })
+			).not.toBeInTheDocument();
+			fireEvent.click(
+				screen.getByRole('menuitem', { name: 'Manage puzzle…' })
+			);
+			expect(
+				screen.getByRole('menuitem', { name: 'Back' })
+			).toBeVisible();
 			expect(screen.getByText('Add...')).toBeVisible();
 			expect(
 				screen.queryByRole('menuitem', { name: 'Add a round' })
@@ -2430,6 +2453,37 @@ describe('Live website and settlement', () => {
 			expect(service.commands).toHaveLength(0);
 		}
 	);
+
+	it('opens Solve from the blank solution area without adding a control or navigating', async () => {
+		const service = backend();
+		showSite(store);
+		const actions = await screen.findByRole('button', {
+			name: 'Actions for Puzzle',
+		});
+		const row = within(actions.closest<HTMLElement>('.hunt-tree-row'));
+		const solution = row.getByTitle('Solve puzzle');
+		expect(solution).toBeEmptyDOMElement();
+		expect(row.getAllByRole('button')).toEqual([actions]);
+		fireEvent.click(solution);
+		expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(actions).toHaveFocus();
+		expect(service.commands).toHaveLength(0);
+
+		fireEvent.click(solution);
+		fireEvent.change(screen.getByPlaceholderText('Answer'), {
+			target: { value: 'BINGO' },
+		});
+		fireEvent.click(screen.getByRole('button', { name: 'Solve puzzle' }));
+		await waitFor(() =>
+			expect(row.getByTitle('Solve puzzle')).toHaveTextContent(
+				'Answer: BINGO'
+			)
+		);
+		fireEvent.click(row.getByText('Answer: BINGO'));
+		expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
+		expect(service.commands).toHaveLength(1);
+	});
 
 	it('solves from the workspace actions menu without leaving or replacing the sheet', async () => {
 		const service = backend();
@@ -2553,22 +2607,39 @@ describe('Live website and settlement', () => {
 		expect(service.commands).toHaveLength(1);
 		expect(trigger).toHaveFocus();
 
-		fireEvent.click(
-			screen.getByRole('button', { name: 'Actions for Root' })
-		);
-		expect(
-			screen.getByRole('menuitem', { name: 'Round page' })
-		).toBeInTheDocument();
-		expect(screen.queryByText('Solve')).not.toBeInTheDocument();
-		fireEvent.click(
-			screen.getByRole('menuitem', { name: 'Manage round…' })
-		);
-		expect(
-			screen.getByRole('menuitem', { name: 'Add a puzzle' })
-		).toHaveTextContent('Puzzle');
-		expect(
-			screen.getByRole('menuitem', { name: 'Add a round' })
-		).toHaveTextContent('Round');
+		const roundActions = screen.getByRole('button', {
+			name: 'Actions for Root',
+		});
+		for (const open of [
+			() => fireEvent.click(roundActions),
+			() => fireEvent.contextMenu(roundActions.closest('.hunt-tree-row')),
+		]) {
+			open();
+			expect(
+				screen.getByRole('menuitem', { name: 'Round page' })
+			).toHaveFocus();
+			expect(screen.queryByText('Solve')).not.toBeInTheDocument();
+			expect(
+				screen.queryByRole('menuitem', { name: 'Change name' })
+			).not.toBeInTheDocument();
+			fireEvent.click(
+				screen.getByRole('menuitem', { name: 'Manage round…' })
+			);
+			expect(
+				screen.getByRole('menuitem', { name: 'Add a puzzle' })
+			).toHaveTextContent('Puzzle');
+			expect(
+				screen.getByRole('menuitem', { name: 'Add a round' })
+			).toHaveTextContent('Round');
+			expect(
+				screen.getByRole('menuitem', { name: 'Change name' })
+			).toBeVisible();
+			fireEvent.click(screen.getByRole('menuitem', { name: 'Back' }));
+			expect(
+				screen.getByRole('menuitem', { name: 'Round page' })
+			).toHaveFocus();
+			fireEvent.keyUp(document, { key: 'Escape' });
+		}
 	});
 
 	it.each([

@@ -80,6 +80,7 @@ function setup() {
 		snapshot(nodes)
 	);
 	const edit = vi.fn();
+	const solve = vi.fn();
 	function Search({ view }: { view: 'recent' | 'tree' }) {
 		const { filter, ...tree } = useHuntTreeSearch(hunt.view, view);
 		return (
@@ -89,7 +90,7 @@ function setup() {
 					{...tree}
 					guildId={guildId}
 					view={view}
-					menus={{ canEdit: true, openMenu: edit }}
+					menus={{ openMenu: edit, openSolve: solve, canEdit: true }}
 				/>
 			</>
 		);
@@ -179,7 +180,20 @@ it('shows only the name, status and actions trigger, targeting the same node in 
 	expect(screen.queryByText('Discord channel')).toBeNull();
 	const rootItem = document.getElementById(`round-obj-${alpha.id}`);
 	const nestedItem = document.getElementById(`round-obj-${inner.id}`);
-	fireEvent.click(screen.getByText('Alpha'));
+	const roundToggle = screen.getByRole('button', {
+		name: 'Alpha',
+		expanded: false,
+	});
+	fireEvent.click(roundToggle);
+	await waitFor(() =>
+		expect(roundToggle).toHaveAttribute('aria-expanded', 'true')
+	);
+	fireEvent.click(screen.getByRole('button', { name: 'Actions for Alpha' }));
+	expect(roundToggle).toHaveAttribute('aria-expanded', 'true');
+	edit.mockClear();
+	fireEvent.click(roundToggle);
+	await waitFor(() => expect(rootItem).not.toHaveAttribute('expanded'));
+	fireEvent.click(roundToggle);
 	await waitFor(() => expect(rootItem).toHaveAttribute('expanded'));
 	nestedItem.focus();
 	expect(nestedItem).toHaveFocus();
