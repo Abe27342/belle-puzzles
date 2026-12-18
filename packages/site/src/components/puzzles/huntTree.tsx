@@ -214,7 +214,9 @@ function PuzzleStatus({ node, onSolve }: { node: Puzzle; onSolve?(): void }) {
 			Status: "{node.status}" <TimeAgo date={node.lastStatusUpdate} />
 		</>
 	) : null;
-	if (!onSolve) return status && <span>{status}</span>;
+	if (!onSolve) {
+		return status && <span>{status}</span>;
+	}
 	return (
 		<span
 			className="hunt-tree-solution"
