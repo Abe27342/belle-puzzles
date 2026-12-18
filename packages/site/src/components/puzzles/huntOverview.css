@@ -271,6 +271,7 @@ fast-tree-item:not([selected]) > .hunt-tree-row[data-search-active] {
 }
 
 button.hunt-tree-name {
+	flex-grow: 1;
 	padding: 0;
 	text-align: start;
 	font-weight: 600;
@@ -279,6 +280,14 @@ button.hunt-tree-name {
 a.hunt-tree-name {
 	color: var(--accent-foreground-rest);
 	text-underline-offset: 0.15em;
+}
+
+.hunt-tree-solution {
+	flex: 1 1 3rem;
+	align-self: stretch;
+	align-content: center;
+	overflow-wrap: anywhere;
+	cursor: pointer;
 }
 
 .hunt-row-more {

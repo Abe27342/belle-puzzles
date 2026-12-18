@@ -2421,6 +2421,9 @@ describe('Live website and settlement', () => {
 				);
 			}
 			const title = screen.getByRole('link', { name: 'Puzzle' });
+			fireEvent.click(screen.getByText(/Status: "Working"/));
+			expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
+			fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 			expect(fireEvent.contextMenu(title)).toBe(false);
 			expect(screen.queryByText('Back')).not.toBeInTheDocument();
 			expect(
@@ -2450,6 +2453,37 @@ describe('Live website and settlement', () => {
 			expect(service.commands).toHaveLength(0);
 		}
 	);
+
+	it('opens Solve from the blank solution area without adding a control or navigating', async () => {
+		const service = backend();
+		showSite(store);
+		const actions = await screen.findByRole('button', {
+			name: 'Actions for Puzzle',
+		});
+		const row = within(actions.closest<HTMLElement>('.hunt-tree-row'));
+		const solution = row.getByTitle('Solve puzzle');
+		expect(solution).toBeEmptyDOMElement();
+		expect(row.getAllByRole('button')).toEqual([actions]);
+		fireEvent.click(solution);
+		expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(actions).toHaveFocus();
+		expect(service.commands).toHaveLength(0);
+
+		fireEvent.click(solution);
+		fireEvent.change(screen.getByPlaceholderText('Answer'), {
+			target: { value: 'BINGO' },
+		});
+		fireEvent.click(screen.getByRole('button', { name: 'Solve puzzle' }));
+		await waitFor(() =>
+			expect(row.getByTitle('Solve puzzle')).toHaveTextContent(
+				'Answer: BINGO'
+			)
+		);
+		fireEvent.click(row.getByText('Answer: BINGO'));
+		expect(screen.getByText('Solve "Puzzle"')).toBeVisible();
+		expect(service.commands).toHaveLength(1);
+	});
 
 	it('solves from the workspace actions menu without leaving or replacing the sheet', async () => {
 		const service = backend();

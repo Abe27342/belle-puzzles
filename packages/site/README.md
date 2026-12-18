@@ -110,6 +110,8 @@ shown. If the save can't be confirmed, the change stays visible: use **Retry sav
 to retry the original command rather than submitting the edit again.
 
 Click **…** or right-click a hunt row to open its actions menu.
+Click the space between a puzzle's name and **…** to open the Solve dialog, even if it has no answer or status yet.
+On a round, clicking the name or the space beside it expands or collapses its children.
 To move an item, choose **Manage round** or **Manage puzzle**, then **Parent** under **Change...**.
 Choose a destination by its round path, or **Top level** for a nested round.
 To add several puzzles or rounds, use **Add another row** or paste two spreadsheet
