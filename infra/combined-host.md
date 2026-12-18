@@ -29,7 +29,7 @@ Choose a region with quota for one Linux B1 App Service worker and one PostgreSQ
 az login --tenant $TENANT
 az account show --subscription $SUBSCRIPTION --query '{subscription:name,tenant:tenantId}' -o table
 az group create --subscription $SUBSCRIPTION --name $RESOURCE_GROUP --location $LOCATION --output none
-foreach ($provider in 'Microsoft.ContainerRegistry', 'Microsoft.ManagedIdentity', 'Microsoft.KeyVault', 'Microsoft.DBforPostgreSQL', 'Microsoft.Network', 'Microsoft.Web') {
+foreach ($provider in 'Microsoft.ContainerRegistry', 'Microsoft.ManagedIdentity', 'Microsoft.KeyVault', 'Microsoft.DBforPostgreSQL', 'Microsoft.Network', 'Microsoft.Web', 'Microsoft.OperationalInsights', 'Microsoft.Insights') {
   az provider register --subscription $SUBSCRIPTION --namespace $provider --wait
   if ($LASTEXITCODE -ne 0) { throw "Could not register $provider." }
 }
@@ -157,6 +157,10 @@ psql -X -U belle_app -d "$PG_TARGET dbname=belle_puzzles_staging" -c "SELECT 1"
 
 Deploy the published image to an always-on, single-worker Linux B1 plan. The Web App defaults to `combined-puzzlehunt-service`; if that global name is taken, pass `webAppName` in `--parameters`. The browser reaches the app over public HTTPS. The app reaches PostgreSQL over a VNet and private endpoint; private DNS resolves the same hostname used in `database-url`.
 
+This deployment also creates `belle-puzzles-logs`, a pay-as-you-go Log Analytics workspace with 30-day retention, and a Web App diagnostic setting named `container-console`. It collects only the bot and API container's console output, not HTTP access logs or metrics. No portal setup or application instrumentation is required.
+
+On an existing host, adding the diagnostic setting restarts the Web App. Run this step outside an active hunt and pass the current image SHA, `allowedOrigins`, and other existing parameter values. If you already created the workspace and setting with the names above, the deployment updates them in place. For a differently named workspace in the same group and region, pass `logWorkspaceName`.
+
 ```powershell
 $sha = Read-Host 'Published 40-character commit SHA'
 $discordId = Read-Host 'Discord application ID'
@@ -185,6 +189,16 @@ az webapp log startup show --subscription $SUBSCRIPTION -g $RESOURCE_GROUP -n $W
 ```
 
 Look for the `ContainerStream` application error just before the `ContainerStatus` exit message. For database connectivity errors, check the private endpoint's approval status and verify from the app that `$DB_HOST` resolves to an address in `10.42.0.64/27`.
+
+To verify historical logs, open the Log Analytics workspace in the portal, select **Logs**, and run the query below. Allow time for the first new console message to arrive; logs from before the setting was enabled aren't backfilled.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(1h)
+| project TimeGenerated, ResultDescription
+| order by TimeGenerated desc
+| take 50
+```
 
 Once both endpoints return HTTP 200, set the GitHub repository variable `COMBINED_WEB_APP` to the `webAppName` output. Each push to `main` now publishes a SHA-tagged image and updates the app to use it. The workflow changes only the image; App Service handles the rollout. For later Web App infrastructure changes, pass the currently deployed image SHA unless you intend to roll back.
 
