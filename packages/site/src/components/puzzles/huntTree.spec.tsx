@@ -89,7 +89,7 @@ function setup() {
 					{...tree}
 					guildId={guildId}
 					view={view}
-					menus={{ canEdit: true, openMenu: edit }}
+					menus={{ openMenu: edit }}
 				/>
 			</>
 		);

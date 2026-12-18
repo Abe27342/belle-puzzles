@@ -10,7 +10,6 @@ import TimeAgo from './timeAgo';
 interface RowMenus {
 	openMenu(node: Puzzle | Round, anchor: RowMenuAnchor): void;
 	menuNodeId?: string;
-	canEdit: boolean;
 }
 
 interface RowInteraction {
@@ -93,7 +92,7 @@ function HuntItem({ entry: { node, children }, ...props }: ItemProps) {
 		<TreeItem
 			id={`${type}-obj-${id}`}
 			onContextMenu={(event) => {
-				if (!menus?.canEdit) {
+				if (!menus) {
 					return;
 				}
 				event.preventDefault();
