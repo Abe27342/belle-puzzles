@@ -159,7 +159,7 @@ Deploy the published image to an always-on, single-worker Linux B1 plan. The Web
 
 This deployment also creates `belle-puzzles-logs`, a pay-as-you-go Log Analytics workspace with 30-day retention, and a Web App diagnostic setting named `container-console`. It collects only the bot and API container's console output, not HTTP access logs or metrics. No portal setup or application instrumentation is required.
 
-On an existing host, adding the diagnostic setting restarts the Web App. Run this step outside an active hunt and pass the current image SHA, `allowedOrigins`, and other existing parameter values. If you already created the workspace and setting with the names above, the deployment updates them in place. For a differently named workspace in the same group and region, pass `logWorkspaceName`.
+**If you only need logging on an existing host, use the [logging-only deployment](#enable-console-logging-on-an-existing-host) instead.** The full Web App template manages the VNet's entire subnet list; redeploying it can remove subnets added by other projects, even in incremental mode.
 
 ```powershell
 $sha = Read-Host 'Published 40-character commit SHA'
@@ -201,6 +201,19 @@ AppServiceConsoleLogs
 ```
 
 Once both endpoints return HTTP 200, set the GitHub repository variable `COMBINED_WEB_APP` to the `webAppName` output. Each push to `main` now publishes a SHA-tagged image and updates the app to use it. The workflow changes only the image; App Service handles the rollout. For later Web App infrastructure changes, pass the currently deployed image SHA unless you intend to roll back.
+
+### Enable console logging on an existing host
+
+The [logging template](./combined-logging.bicep) references the existing Web App without redeploying it. Use the app's name (`COMBINED_WEB_APP`) and region. No image SHA, app settings, or database parameters are needed. Adding the diagnostic setting restarts the app, so deploy outside an active hunt.
+
+```powershell
+$WEB_APP = Read-Host 'Existing combined Web App name'
+az deployment group create --subscription $SUBSCRIPTION -g $RESOURCE_GROUP -n combined-logging `
+  -f infra\combined-logging.bicep --mode Incremental --confirm-with-what-if `
+  --parameters webAppName=$WEB_APP location=$LOCATION
+```
+
+Only the workspace and `container-console` diagnostic setting should be created or updated. Other resources may be listed as ignored (`*`). If the preview proposes changes to the VNet or the Web App itself, cancel. If you already created the workspace under a different name in this group and region, pass `logWorkspaceName` too.
 
 ## Deployment 3: Create the Static Web App
 

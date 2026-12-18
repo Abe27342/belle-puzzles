@@ -160,24 +160,11 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
   dependsOn: [ dnsLink, dnsGroup ]
 }
 
-resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: logWorkspaceName
-  location: location
-  properties: {
-    sku: { name: 'PerGB2018' }
-    retentionInDays: 30
-  }
-}
-
-resource consoleLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
-  name: 'container-console'
-  scope: app
-  properties: {
-    workspaceId: logWorkspace.id
-    logAnalyticsDestinationType: 'Dedicated'
-    logs: [
-      { category: 'AppServiceConsoleLogs', enabled: true }
-    ]
+module logging './combined-logging.bicep' = {
+  params: {
+    webAppName: app.name
+    location: location
+    logWorkspaceName: logWorkspaceName
   }
 }
 
