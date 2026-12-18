@@ -29,7 +29,7 @@ Choose a region with quota for one Linux B1 App Service worker and one PostgreSQ
 az login --tenant $TENANT
 az account show --subscription $SUBSCRIPTION --query '{subscription:name,tenant:tenantId}' -o table
 az group create --subscription $SUBSCRIPTION --name $RESOURCE_GROUP --location $LOCATION --output none
-foreach ($provider in 'Microsoft.ContainerRegistry', 'Microsoft.ManagedIdentity', 'Microsoft.KeyVault', 'Microsoft.DBforPostgreSQL', 'Microsoft.Network', 'Microsoft.Web') {
+foreach ($provider in 'Microsoft.ContainerRegistry', 'Microsoft.ManagedIdentity', 'Microsoft.KeyVault', 'Microsoft.DBforPostgreSQL', 'Microsoft.Network', 'Microsoft.Web', 'Microsoft.OperationalInsights', 'Microsoft.Insights') {
   az provider register --subscription $SUBSCRIPTION --namespace $provider --wait
   if ($LASTEXITCODE -ne 0) { throw "Could not register $provider." }
 }
@@ -157,6 +157,10 @@ psql -X -U belle_app -d "$PG_TARGET dbname=belle_puzzles_staging" -c "SELECT 1"
 
 Deploy the published image to an always-on, single-worker Linux B1 plan. The Web App defaults to `combined-puzzlehunt-service`; if that global name is taken, pass `webAppName` in `--parameters`. The browser reaches the app over public HTTPS. The app reaches PostgreSQL over a VNet and private endpoint; private DNS resolves the same hostname used in `database-url`.
 
+This deployment also creates `belle-puzzles-logs`, a pay-as-you-go Log Analytics workspace with 30-day retention, and a Web App diagnostic setting named `container-console`. It collects only the bot and API container's console output, not HTTP access logs or metrics. No portal setup or application instrumentation is required.
+
+**If you only need logging on an existing host, use the [logging-only deployment](#enable-console-logging-on-an-existing-host) instead.** The full Web App template manages the VNet's entire subnet list; redeploying it can remove subnets added by other projects, even in incremental mode.
+
 ```powershell
 $sha = Read-Host 'Published 40-character commit SHA'
 $discordId = Read-Host 'Discord application ID'
@@ -186,7 +190,30 @@ az webapp log startup show --subscription $SUBSCRIPTION -g $RESOURCE_GROUP -n $W
 
 Look for the `ContainerStream` application error just before the `ContainerStatus` exit message. For database connectivity errors, check the private endpoint's approval status and verify from the app that `$DB_HOST` resolves to an address in `10.42.0.64/27`.
 
+To verify historical logs, open the Log Analytics workspace in the portal, select **Logs**, and run the query below. Allow time for the first new console message to arrive; logs from before the setting was enabled aren't backfilled.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(1h)
+| project TimeGenerated, ResultDescription
+| order by TimeGenerated desc
+| take 50
+```
+
 Once both endpoints return HTTP 200, set the GitHub repository variable `COMBINED_WEB_APP` to the `webAppName` output. Each push to `main` now publishes a SHA-tagged image and updates the app to use it. The workflow changes only the image; App Service handles the rollout. For later Web App infrastructure changes, pass the currently deployed image SHA unless you intend to roll back.
+
+### Enable console logging on an existing host
+
+The [logging template](./combined-logging.bicep) references the existing Web App without redeploying it. Use the app's name (`COMBINED_WEB_APP`) and region. No image SHA, app settings, or database parameters are needed. Adding the diagnostic setting restarts the app, so deploy outside an active hunt.
+
+```powershell
+$WEB_APP = Read-Host 'Existing combined Web App name'
+az deployment group create --subscription $SUBSCRIPTION -g $RESOURCE_GROUP -n combined-logging `
+  -f infra\combined-logging.bicep --mode Incremental --confirm-with-what-if `
+  --parameters webAppName=$WEB_APP location=$LOCATION
+```
+
+Only the workspace and `container-console` diagnostic setting should be created or updated. Other resources may be listed as ignored (`*`). If the preview proposes changes to the VNet or the Web App itself, cancel. If you already created the workspace under a different name in this group and region, pass `logWorkspaceName` too.
 
 ## Deployment 3: Create the Static Web App
 

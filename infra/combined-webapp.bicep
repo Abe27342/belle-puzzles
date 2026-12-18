@@ -4,6 +4,8 @@ param registryName string = 'belle${uniqueString(resourceGroup().id)}'
 @minLength(2)
 @maxLength(52)
 param webAppName string = 'combined-puzzlehunt-service'
+@description('Log Analytics workspace for container console logs, in the same resource group and region as the Web App.')
+param logWorkspaceName string = 'belle-puzzles-logs'
 @description('Existing PostgreSQL Flexible Server in this resource group, configured for public access.')
 param postgresServerName string
 @description('Full commit SHA already published by the combined image workflow.')
@@ -156,6 +158,14 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
     }
   }
   dependsOn: [ dnsLink, dnsGroup ]
+}
+
+module logging './combined-logging.bicep' = {
+  params: {
+    webAppName: app.name
+    location: location
+    logWorkspaceName: logWorkspaceName
+  }
 }
 
 var websiteContributor = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'de139f84-1756-47ae-9be6-808fbbe84772')
