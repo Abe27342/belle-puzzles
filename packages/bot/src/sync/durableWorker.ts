@@ -3,6 +3,7 @@ import { createServerLogger } from '@belle-puzzles/puzzlehunt-service/server-log
 import {
 	diffPuzzlehuntViews,
 	projectPuzzlehuntView,
+	type PuzzlehuntView,
 } from '@belle-puzzles/puzzlehunt-model/model';
 import {
 	HuntCommandError,
@@ -32,6 +33,7 @@ import {
 	syncCurrentNode,
 	syncRoles,
 	type PuzzlehuntSyncContext,
+	type SyncUpdateCounts,
 } from './sync.js';
 import { calculateChangeWork } from './viewChangeHandler.js';
 import {
@@ -49,7 +51,7 @@ type Attempt = {
 	attempt: number;
 };
 type WorkerEvents = {
-	'discord.sync_summary': ReturnType<typeof createSyncUpdateCounts> & {
+	'discord.sync_summary': SyncUpdateCounts & {
 		huntId: string;
 		fromRevision: number;
 		revision: number;
@@ -108,7 +110,7 @@ const asError = (error: unknown): Error =>
 /** Look up provisioning targets directly. Only rendering or manual resync needs the whole view. */
 function committedHunt(
 	snapshot: HuntSnapshot,
-	view?: ReturnType<typeof projectPuzzlehuntView>
+	view?: PuzzlehuntView
 ): PuzzlehuntSyncContext['puzzlehunt'] {
 	return {
 		guildId: snapshot.guildId,
@@ -448,7 +450,7 @@ export class DurableIntegrationWorker {
 	private context(
 		snapshot: HuntSnapshot,
 		guild: Guild,
-		view?: ReturnType<typeof projectPuzzlehuntView>
+		view?: PuzzlehuntView
 	): PuzzlehuntSyncContext {
 		const { googleFolderId, indexId, allPuzzlesRoleId } =
 			snapshot.document.configuration;

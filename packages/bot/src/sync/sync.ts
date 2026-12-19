@@ -22,7 +22,16 @@ import type {
 import { PermissionsBitField, Role } from 'discord.js';
 import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 
-export function createSyncUpdateCounts() {
+export type SyncUpdateCounts = {
+	cardsPosted: number;
+	cardsPinned: number;
+	cardsEdited: number;
+	channelsRenamed: number;
+	channelsMoved: number;
+	permissionSetsUpdated: number;
+};
+
+export function createSyncUpdateCounts(): SyncUpdateCounts {
 	return {
 		cardsPosted: 0,
 		cardsPinned: 0,
@@ -33,9 +42,7 @@ export function createSyncUpdateCounts() {
 	};
 }
 
-type RecordSyncUpdate = (
-	kind: keyof ReturnType<typeof createSyncUpdateCounts>
-) => void;
+type RecordSyncUpdate = (kind: keyof SyncUpdateCounts) => void;
 
 export type PuzzlehuntSyncContext = Pick<
 	PuzzlehuntContext,
