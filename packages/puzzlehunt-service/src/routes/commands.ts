@@ -7,6 +7,11 @@ import {
 } from '@belle-puzzles/puzzlehunt-model/http';
 import type { PuzzlehuntAppOptions } from '../app.js';
 import type { HuntTelemetry } from '../telemetry.js';
+import { createServerLogger } from '../server-log.js';
+
+const log = createServerLogger<{
+	'hunt.command.committed_response_failed': { replayed: boolean };
+}>('hunt-api');
 
 export const requireJsonCommandBody: RequestHandler = function requireJson(
 	req,
@@ -58,6 +63,12 @@ export function createSubmitCommandHandler(
 			});
 		} catch (error) {
 			// Even a not-found read is not a rejection of the already committed command.
+			log(
+				'error',
+				'hunt.command.committed_response_failed',
+				{ replayed: result.replayed },
+				error
+			);
 			throw new Error(
 				'Hunt command committed but its synchronization response failed.',
 				{ cause: error }
