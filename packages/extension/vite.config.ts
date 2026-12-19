@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
 		base: './',
 		build: {
 			outDir: development ? 'dev/dist' : 'dist',
-			rollupOptions: {
+			rolldownOptions: {
 				input: { popup: 'popup.html', worker: 'src/worker.ts' },
 				output: { entryFileNames: '[name].js' },
 			},

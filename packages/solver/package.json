@@ -34,10 +34,10 @@
 		"z3-solver": "^5.4.1"
 	},
 	"devDependencies": {
-		"@types/node": "^16.9.0",
+		"@types/node": "^22",
 		"prettier": "^2.7.1",
 		"typescript": "^5.2.2",
-		"vitest": "^4.0.16"
+		"vitest": "^4.1.12"
 	},
 	"author": "Abram Sanderson",
 	"license": "MIT"

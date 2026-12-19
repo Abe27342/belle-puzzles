@@ -97,7 +97,7 @@ it.each(['dev', 'preview'])(
 	async (mode) => {
 		const server = await startHostingServer(mode);
 		try {
-			expect(server.config.build.rollupOptions.input).toEqual({
+			expect(server.config.build.rolldownOptions.input).toEqual({
 				main: fileURLToPath(new URL('../index.html', import.meta.url)),
 				solverHost: fileURLToPath(
 					new URL('../solver-host.html', import.meta.url)
