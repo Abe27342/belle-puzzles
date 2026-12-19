@@ -1,4 +1,5 @@
 import { ChannelType, type Guild } from 'discord.js';
+import { createServerLogger } from '@belle-puzzles/puzzlehunt-service/server-log';
 import {
 	diffPuzzlehuntViews,
 	projectPuzzlehuntView,
@@ -38,6 +39,24 @@ import {
 	puzzleStatusMessage,
 } from './logs.js';
 
+type Attempt = {
+	work:
+		| 'google-sheet'
+		| 'discord-resources'
+		| 'discord-delete'
+		| 'discord-log';
+	attempt: number;
+};
+type WorkerEvents = {
+	'worker.retry_scheduled': Attempt & { delayMs: number };
+	'worker.event_skipped': Attempt;
+	'worker.work_inactive': Attempt;
+	'worker.outcome_record_failed': Attempt;
+	'worker.pass_failed': Record<string, never>;
+	'worker.render_failed': Record<string, never>;
+};
+const workerLog = createServerLogger<WorkerEvents>('bot');
+
 /** Configures the worker's dependencies, the guilds it serves, and how much work each pass performs. */
 export interface DurableIntegrationWorkerOptions {
 	/** Stores pending work and its outcomes. Keep its database pool open until the worker stops. */
@@ -53,8 +72,8 @@ export interface DurableIntegrationWorkerOptions {
 	readonly authorizedGuildIds: () => readonly string[];
 	/** Returns the authorized guild with its role and channel caches populated. */
 	readonly getGuild: (guildId: string) => Guild | Promise<Guild>;
-	/** Receives worker errors and, when the error is specific to a hunt, its scope. */
-	readonly onError: (error: Error, scope?: HuntScope) => void;
+	/** Optional observer, called after structured reporting with the error and its hunt scope, if known. */
+	readonly onError?: (error: Error, scope?: HuntScope) => void;
 	/** Optional low-latency hints. The periodic scan remains authoritative for retries and missed changes. */
 	readonly createChangeFeed?: (
 		wake: (scope: HuntScope) => void
@@ -125,7 +144,6 @@ function committedHunt(
  *     integrations: new PostgresHuntIntegrationStore(pool),
  *     authorizedGuildIds: getRoutedGuildIds,
  *     getGuild: loadAuthorizedGuild,
- *     onError: (error, scope) => console.error(scope, error),
  * });
  * await worker.start(); // Run the first pass, then schedule periodic passes.
  * // await worker.reconcile(); // Request an extra pass or join the one in progress.
@@ -158,6 +176,17 @@ export class DurableIntegrationWorker {
 	private readonly events: number;
 	private readonly retryBase: number;
 	private readonly retryMax: number;
+
+	private reportError<E extends keyof WorkerEvents>(
+		level: 'warn' | 'error',
+		event: E,
+		fields: WorkerEvents[E],
+		error: unknown,
+		scope?: HuntScope
+	): void {
+		workerLog(level, event, fields, error);
+		this.options.onError?.(asError(error), scope);
+	}
 
 	constructor(private readonly options: DurableIntegrationWorkerOptions) {
 		const positive = (value: number, maximum = Number.MAX_SAFE_INTEGER) => {
@@ -195,10 +224,16 @@ export class DurableIntegrationWorker {
 				this.renders.set(after.huntId, { before, after });
 				void this.enqueue(() => this.renderChanges(after.huntId)).catch(
 					(error) =>
-						this.options.onError(asError(error), {
-							huntId: after.huntId,
-							guildId: after.guildId,
-						})
+						this.reportError(
+							'error',
+							'worker.render_failed',
+							{},
+							error,
+							{
+								huntId: after.huntId,
+								guildId: after.guildId,
+							}
+						)
 				);
 			}
 		);
@@ -236,7 +271,9 @@ export class DurableIntegrationWorker {
 		}
 		this.timer = setTimeout(() => {
 			void this.reconcile()
-				.catch((error) => this.options.onError(asError(error)))
+				.catch((error) =>
+					this.reportError('error', 'worker.pass_failed', {}, error)
+				)
 				.finally(() => this.schedule());
 		}, this.interval);
 	}
@@ -294,7 +331,7 @@ export class DurableIntegrationWorker {
 			) {
 				return;
 			}
-			this.options.onError(asError(error), scope);
+			this.reportError('error', 'worker.pass_failed', {}, error, scope);
 		});
 	}
 
@@ -379,7 +416,13 @@ export class DurableIntegrationWorker {
 				try {
 					await this.processHunt(scope);
 				} catch (error) {
-					this.options.onError(asError(error), scope);
+					this.reportError(
+						'error',
+						'worker.pass_failed',
+						{},
+						error,
+						scope
+					);
 				}
 				this.huntCursors.set(guildId, scope.huntId);
 			}
@@ -564,16 +607,39 @@ export class DurableIntegrationWorker {
 				batch.latest = completed.snapshot;
 			}
 		} catch (error) {
-			const message = `${job.target} job ${job.id} (node ${
-				job.nodeId
-			}): ${asError(error).message}`;
-			this.options.onError(new Error(message, { cause: error }), scope);
-			await this.options.integrations.failJob(
-				scope,
-				job.id,
-				message,
-				this.retryDelay(job.attempts)
+			const failure = new Error(
+				`${job.target} job ${job.id} (node ${job.nodeId}): ${
+					asError(error).message
+				}`,
+				{ cause: error }
 			);
+			const fields: Attempt = {
+				work:
+					job.target === 'google'
+						? 'google-sheet'
+						: 'discord-resources',
+				attempt: job.attempts + 1,
+			};
+			const delayMs = this.retryDelay(job.attempts);
+			let outcome;
+			try {
+				outcome = await this.options.integrations.failJob(
+					scope,
+					job.id,
+					failure.message,
+					delayMs
+				);
+			} catch (storeError) {
+				this.reportError(
+					'error',
+					'worker.outcome_record_failed',
+					fields,
+					failure,
+					scope
+				);
+				throw storeError;
+			}
+			this.reportOutcome(outcome, scope, fields, delayMs, failure);
 		}
 	}
 
@@ -669,22 +735,79 @@ export class DurableIntegrationWorker {
 				messageId
 			);
 		} catch (error) {
-			const message = `Event ${item.commandId}/${item.ordinal}: ${
-				asError(error).message
-			}`;
-			const skipped = await this.options.integrations.failEvent(
-				scope,
-				item,
-				message,
-				this.retryDelay(item.attempts)
+			const failure = new Error(
+				`Event ${item.commandId}/${item.ordinal}: ${
+					asError(error).message
+				}`,
+				{ cause: error }
 			);
-			this.options.onError(
-				new Error(
-					skipped ? `${message} (skipped after 3 failures)` : message,
-					{ cause: error }
-				),
-				scope
-			);
+			const fields: Attempt = {
+				work:
+					item.payload.event.type === 'node-deleted'
+						? 'discord-delete'
+						: 'discord-log',
+				attempt: item.attempts + 1,
+			};
+			const delayMs = this.retryDelay(item.attempts);
+			let outcome;
+			try {
+				outcome = await this.options.integrations.failEvent(
+					scope,
+					item,
+					failure.message,
+					delayMs
+				);
+			} catch (storeError) {
+				this.reportError(
+					'error',
+					'worker.outcome_record_failed',
+					fields,
+					failure,
+					scope
+				);
+				throw storeError;
+			}
+			this.reportOutcome(outcome, scope, fields, delayMs, failure);
+		}
+	}
+
+	private reportOutcome(
+		outcome: 'retry' | 'skipped' | 'inactive',
+		scope: HuntScope,
+		fields: Attempt,
+		delayMs: number,
+		failure: Error
+	): void {
+		switch (outcome) {
+			case 'retry':
+				this.reportError(
+					'warn',
+					'worker.retry_scheduled',
+					{ ...fields, delayMs },
+					failure,
+					scope
+				);
+				break;
+			case 'skipped':
+				this.reportError(
+					'error',
+					'worker.event_skipped',
+					fields,
+					new Error(`${failure.message} (skipped after 3 failures)`, {
+						cause: failure.cause,
+					}),
+					scope
+				);
+				break;
+			case 'inactive':
+				this.reportError(
+					'warn',
+					'worker.work_inactive',
+					fields,
+					failure,
+					scope
+				);
+				break;
 		}
 	}
 
@@ -782,7 +905,10 @@ export class DurableIntegrationWorker {
 					await syncRoles(current, guild, node);
 				}
 			} catch (error) {
-				this.options.onError(
+				this.reportError(
+					'error',
+					'worker.render_failed',
+					{},
 					new Error(
 						`Reconciliation for node ${id}: ${
 							asError(error).message

@@ -1,5 +1,6 @@
 import { Client, Pool } from 'pg';
 import type { Guild } from 'discord.js';
+import { botLog } from './bot-log.js';
 import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
 import type {
 	HuntCollectionClient,
@@ -56,14 +57,17 @@ export function createPostgresHuntBackend(
 	config: PostgresHuntConfiguration,
 	authorizedGuildIds: () => readonly string[],
 	getGuild: (guildId: string) => Promise<Guild>,
-	onError: (error: Error, scope?: HuntScope) => void
+	onError?: (error: Error, scope?: HuntScope) => void
 ): PostgresHuntBackend & { provider: IPuzzlehuntProvider } {
 	const pool = new Pool({
 		connectionString: config.databaseUrl,
 		max: 5,
 		connectionTimeoutMillis: 10000,
 	});
-	pool.on('error', (error) => onError(error));
+	pool.on('error', (error) => {
+		botLog('error', 'db.pool.connection_failed', {}, error);
+		onError?.(error);
+	});
 	const documents = new HttpHuntDocumentClient({
 		baseUrl: config.serviceBaseUrl,
 		authScheme: 'Service',
@@ -80,12 +84,14 @@ export function createPostgresHuntBackend(
 						connectionTimeoutMillis: 10000,
 						keepAlive: true,
 					}),
-				(error) =>
-					onError(
+				(error) => {
+					botLog('warn', 'db.change_feed.failed', {}, error);
+					onError?.(
 						error instanceof Error
 							? error
 							: new Error(String(error))
-					),
+					);
+				},
 				wake,
 				(guildId) => provider.invalidateActive(guildId)
 			),

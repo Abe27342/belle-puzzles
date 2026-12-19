@@ -192,19 +192,22 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		return rows[0];
 	}
 
+	/** Keep the diagnostic even if the job was cancelled mid-attempt; only pending jobs retry. */
 	public async failJob(
 		scope: HuntScope,
 		id: string,
 		error: string,
 		delayMs: number
-	): Promise<void> {
-		await this.query(
+	): Promise<'retry' | 'inactive'> {
+		const { rows } = await this.query<{ pending: boolean }>(
 			scope,
 			`UPDATE integration_jobs SET last_error = $4,
 			 available_at = clock_timestamp() + $5::double precision * interval '1 millisecond'
-			 WHERE hunt_id = ${scopedHunt} AND id = $3`,
+			 WHERE hunt_id = ${scopedHunt} AND id = $3
+			 RETURNING completed_at IS NULL AND cancelled_at IS NULL AS pending`,
 			[id, error, delayMs]
 		);
+		return rows[0]?.pending ? 'retry' : 'inactive';
 	}
 
 	/** Only the oldest pending log is eligible; tombstone cleanup is independent. */
@@ -247,7 +250,7 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 		event: IntegrationEvent,
 		error: string,
 		delayMs: number
-	): Promise<boolean> {
+	): Promise<'retry' | 'skipped' | 'inactive'> {
 		const { rows } = await this.query<{ skipped: boolean }>(
 			scope,
 			`UPDATE integration_events SET attempts = attempts + 1, last_error = $5,
@@ -258,7 +261,10 @@ export class PostgresHuntIntegrationStore implements HuntIntegrationClient {
 			 RETURNING skipped_at IS NOT NULL AS skipped`,
 			[event.commandId, event.ordinal, error, delayMs]
 		);
-		return rows[0]?.skipped === true;
+		if (!rows[0]) {
+			return 'inactive';
+		}
+		return rows[0].skipped ? 'skipped' : 'retry';
 	}
 
 	/**

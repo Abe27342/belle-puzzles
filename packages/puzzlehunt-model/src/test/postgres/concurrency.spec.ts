@@ -287,14 +287,18 @@ describe('Authoritative commands on multiple PostgreSQL connections', () => {
 		expect(await integrations.dueJobs(wrong)).toEqual([]);
 		expect(await integrations.dueEvents(wrong)).toEqual([]);
 		expect(await integrations.startJob(wrong, job.id)).toBeUndefined();
-		await integrations.failJob(wrong, job.id, 'wrong guild', 60000);
+		expect(
+			await integrations.failJob(wrong, job.id, 'wrong guild', 60000)
+		).toBe('inactive');
 		await expect(
 			integrations.markResourceProvisioned(wrong, job.id, 'role', 'other')
 		).rejects.toThrow('missing');
 		await expect(integrations.completeJob(wrong, job.id)).rejects.toThrow(
 			'not found'
 		);
-		await integrations.failEvent(wrong, event, 'wrong guild', 60000);
+		expect(
+			await integrations.failEvent(wrong, event, 'wrong guild', 60000)
+		).toBe('inactive');
 		await integrations.completeEvent(wrong, event, 'other');
 		expect(await integrations.dueJobs(scope)).toContainEqual(job);
 		expect(await integrations.dueEvents(scope)).toContainEqual(event);
