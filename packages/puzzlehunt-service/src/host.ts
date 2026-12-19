@@ -6,7 +6,7 @@ import { createPuzzlehuntApp } from './app.js';
 import { createDiscordHuntAuthorizer } from './auth.js';
 import type { PuzzlehuntServiceConfiguration } from './config.js';
 import { PostgresHuntChangeFeed } from './changes.js';
-import { startConsoleTelemetry } from './consoleTelemetry.js';
+import { startConsoleTelemetry } from './telemetryLogging.js';
 import { createRequestLimits, type RequestLimits } from './request-limits.js';
 import { createServerLogger } from './server-log.js';
 
