@@ -873,16 +873,18 @@ describe('Durable integration worker', () => {
 
 	it('retries an unknown sheet creation outcome after restart, without letting later jobs bypass backoff', async () => {
 		const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const onError = vi.fn();
+		const copyError = new Error('Response lost after copying');
 		const copied: string[] = [];
 		createSheet.mockImplementation(async () => {
 			const id = `sheet-${copied.length + 1}`;
 			copied.push(id);
 			if (copied.length === 1) {
-				throw new Error('Response lost after copying');
+				throw copyError;
 			}
 			return id;
 		});
-		await runOnce({ onError: undefined });
+		await runOnce({ onError });
 		expect(
 			warnings.mock.calls.map(([line]) => JSON.parse(line))
 		).toContainEqual(
@@ -893,6 +895,11 @@ describe('Durable integration worker', () => {
 				delayMs: 10000,
 			})
 		);
+		expect(onError).toHaveBeenCalledWith(
+			expect.objectContaining({ cause: copyError }),
+			{ guildId: scope.guildId, huntId: scope.huntId }
+		);
+		expect(warnings).toHaveBeenCalledBefore(onError);
 		await submit({
 			type: 'set-property',
 			nodeId: puzzleId,
@@ -1344,7 +1351,7 @@ describe('Durable integration worker', () => {
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			send.mockRejectedValueOnce(new Error(`Failed send ${attempt}`));
 			await makeDue();
-			await worker({ eventsPerHunt: 1, onError: undefined }).reconcile();
+			await worker({ eventsPerHunt: 1 }).reconcile();
 			expect(send).toHaveBeenNthCalledWith(
 				attempt,
 				'Status updated for Puzzle: "First".'

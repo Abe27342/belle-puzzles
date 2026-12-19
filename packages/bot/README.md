@@ -52,6 +52,9 @@ can now proceed. `worker.work_inactive` means the failed work is no longer
 pending. If PostgreSQL cannot record the outcome, `worker.outcome_record_failed`
 describes the integration failure and the pass reports the database error
 separately. Neither record claims that a retry was scheduled.
+The optional `onError` callback observes worker, pool, and change-feed failures
+after structured reporting. Use it for alerts or other reactions; it need not
+log the same failure again.
 
 Older hunts can omit the Discord log channels. In that case the bot sends no
 puzzle-add, solve, or status announcements. If logging is configured, all three

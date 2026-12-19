@@ -64,11 +64,10 @@ export function createPostgresHuntBackend(
 		max: 5,
 		connectionTimeoutMillis: 10000,
 	});
-	pool.on('error', (error) =>
-		onError
-			? onError(error)
-			: botLog('error', 'db.pool.connection_failed', {}, error)
-	);
+	pool.on('error', (error) => {
+		botLog('error', 'db.pool.connection_failed', {}, error);
+		onError?.(error);
+	});
 	const documents = new HttpHuntDocumentClient({
 		baseUrl: config.serviceBaseUrl,
 		authScheme: 'Service',
@@ -85,15 +84,14 @@ export function createPostgresHuntBackend(
 						connectionTimeoutMillis: 10000,
 						keepAlive: true,
 					}),
-				onError
-					? (error) =>
-							onError(
-								error instanceof Error
-									? error
-									: new Error(String(error))
-							)
-					: (error) =>
-							botLog('warn', 'db.change_feed.failed', {}, error),
+				(error) => {
+					botLog('warn', 'db.change_feed.failed', {}, error);
+					onError?.(
+						error instanceof Error
+							? error
+							: new Error(String(error))
+					);
+				},
 				wake,
 				(guildId) => provider.invalidateActive(guildId)
 			),

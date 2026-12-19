@@ -72,7 +72,7 @@ export interface DurableIntegrationWorkerOptions {
 	readonly authorizedGuildIds: () => readonly string[];
 	/** Returns the authorized guild with its role and channel caches populated. */
 	readonly getGuild: (guildId: string) => Guild | Promise<Guild>;
-	/** Overrides structured failure reporting; receives the original diagnostics and scope. */
+	/** Optional observer, called after structured reporting with the error and its hunt scope, if known. */
 	readonly onError?: (error: Error, scope?: HuntScope) => void;
 	/** Optional low-latency hints. The periodic scan remains authoritative for retries and missed changes. */
 	readonly createChangeFeed?: (
@@ -184,11 +184,8 @@ export class DurableIntegrationWorker {
 		error: unknown,
 		scope?: HuntScope
 	): void {
-		if (this.options.onError) {
-			this.options.onError(asError(error), scope);
-		} else {
-			workerLog(level, event, fields, error);
-		}
+		workerLog(level, event, fields, error);
+		this.options.onError?.(asError(error), scope);
 	}
 
 	constructor(private readonly options: DurableIntegrationWorkerOptions) {
