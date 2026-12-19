@@ -6,7 +6,7 @@ import { createPuzzlehuntApp } from './app.js';
 import { createDiscordHuntAuthorizer } from './auth.js';
 import type { PuzzlehuntServiceConfiguration } from './config.js';
 import { PostgresHuntChangeFeed } from './changes.js';
-import { startConsoleTelemetry } from './telemetryLogging.js';
+import { startTelemetryLogging } from './telemetryLogging.js';
 import { createRequestLimits, type RequestLimits } from './request-limits.js';
 import { createServerLogger } from './server-log.js';
 
@@ -17,6 +17,7 @@ const log = createServerLogger<{
 	'db.change_feed.failed': Record<string, never>;
 	'http.listening': { port: number };
 	'http.server_failed': Record<string, never>;
+	'host.stopping': Record<string, never>;
 	'host.shutdown_failed': Record<string, never>;
 	'host.shutdown_timeout': Record<string, never>;
 }>('hunt-api');
@@ -40,7 +41,7 @@ export async function startPuzzlehuntService(
 		log('error', 'db.pool.connection_failed', {}, error)
 	);
 	const reportFeedError = (error: unknown) =>
-		log('error', 'db.change_feed.failed', {}, error);
+		log('warn', 'db.change_feed.failed', {}, error);
 	const changes = new PostgresHuntChangeFeed(
 		() =>
 			new Client({
@@ -51,7 +52,7 @@ export async function startPuzzlehuntService(
 			}),
 		reportFeedError
 	);
-	const { telemetry, shutdown: shutdownTelemetry } = startConsoleTelemetry();
+	const { telemetry, shutdown: shutdownTelemetry } = startTelemetryLogging();
 	const app = createPuzzlehuntApp({
 		store: new PostgresPuzzlehuntStore(telemetry.observePool(pool)),
 		telemetry,
@@ -86,6 +87,7 @@ export async function startPuzzlehuntService(
 	let closing: Promise<void> | undefined;
 	const close = () => (closing ??= shutdown());
 	async function shutdown(): Promise<void> {
+		log('info', 'host.stopping', {});
 		const timeout = setTimeout(() => {
 			log('error', 'host.shutdown_timeout', {});
 			process.exit(1);

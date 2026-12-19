@@ -13,11 +13,7 @@ import {
 	InMemorySpanExporter,
 	SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import {
-	createHuntTelemetry,
-	noopHuntTelemetry,
-	type HuntTelemetry,
-} from '../telemetry.js';
+import { createHuntTelemetry, noopHuntTelemetry } from '../telemetry.js';
 import {
 	HuntCommandError,
 	snowflake,
@@ -26,7 +22,11 @@ import type {
 	HuntCommand,
 	HuntSnapshot,
 } from '@belle-puzzles/puzzlehunt-model/document';
-import { createPuzzlehuntApp, type HuntAuthorizer } from '../app.js';
+import {
+	createPuzzlehuntApp,
+	type HuntAuthorizer,
+	type PuzzlehuntAppOptions,
+} from '../app.js';
 import { createDiscordHuntAuthorizer, DiscordRateLimitError } from '../auth.js';
 import { HuntChangesUnavailableError } from '../changes.js';
 import { createRequestLimits } from '../request-limits.js';
@@ -67,7 +67,7 @@ afterEach(async () => {
 
 async function fixture(
 	mountPath?: string,
-	telemetry?: HuntTelemetry,
+	overrides: Pick<PuzzlehuntAppOptions, 'telemetry' | 'onError'> = {},
 	userRequestsPerMinute?: number,
 	ipRequestsPerMinute?: number
 ) {
@@ -118,7 +118,7 @@ async function fixture(
 		changes,
 		authorize,
 		onError,
-		telemetry,
+		...overrides,
 		requestLimits: createRequestLimits({
 			userRequestsPerMinute,
 			ipRequestsPerMinute,
@@ -171,7 +171,7 @@ describe('In-flight HTTP delta reads', () => {
 			request: vi.fn(noopHuntTelemetry.request),
 		};
 		const phase = vi.spyOn(telemetry, 'phase');
-		const f = await fixture(undefined, telemetry);
+		const f = await fixture(undefined, { telemetry });
 		const gate = hold();
 		f.store.readUpdates.mockImplementation(async () => {
 			await gate.pending;
@@ -362,9 +362,12 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 			meter.getMeter('test'),
 			tracer.getTracer('test')
 		);
-		const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			const f = await fixture('/puzzlehunt', telemetry);
+			const f = await fixture('/puzzlehunt', {
+				telemetry,
+				onError: undefined, // Use the host's default error reporter.
+			});
 			const connect = vi.fn(async () => ({
 				release() {},
 				async query() {
@@ -394,11 +397,35 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 				}),
 			});
 			expect(response.status).toBe(200);
-			connect.mockRejectedValueOnce(new Error('private db detail'));
-			expect((await fetch(`${f.url}?since=1`)).status).toBe(500);
-			expect(warning).toHaveBeenCalledWith(
-				expect.stringContaining('"operation":"read_delta","status":500')
+			connect.mockRejectedValueOnce(
+				Object.assign(new Error('private db detail'), {
+					code: 'ECONNRESET',
+				})
 			);
+			const failed = await fetch(`${f.url}?since=1`);
+			expect(failed.status).toBe(500);
+			expect(await failed.json()).toEqual({
+				error: {
+					code: 'internal-error',
+					message: 'The puzzlehunt request could not be completed.',
+				},
+			});
+			expect(
+				failure.mock.calls.map(([line]) => JSON.parse(line))
+			).toMatchObject([
+				{
+					event: 'http.request.failed',
+					reason: 'unexpected_error',
+					status: 500,
+					error: { code: 'ECONNRESET' },
+				},
+				{
+					event: 'hunt.request.failed',
+					operation: 'read_delta',
+					status: 500,
+					traceId: expect.stringMatching(/^[0-9a-f]{32}$/),
+				},
+			]);
 
 			expect(
 				(await fetch(`${f.url}/changes`, { method: 'HEAD' })).status
@@ -473,7 +500,7 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 			const output = JSON.stringify([
 				exported,
 				finished.map((s) => [s.name, s.attributes, s.events, s.status]),
-				warning.mock.calls,
+				failure.mock.calls,
 			]);
 			for (const secret of [
 				'fixture-secret',
@@ -486,7 +513,7 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 				expect(output).not.toContain(secret);
 			}
 		} finally {
-			warning.mockRestore();
+			failure.mockRestore();
 			await Promise.all([meter.shutdown(), tracer.shutdown()]);
 		}
 	});
@@ -981,6 +1008,8 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 	});
 
 	it('returns JSON 503 before headers if the listener is unavailable', async () => {
+		const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
+		cleanups.push(() => failure.mockRestore());
 		const f = await fixture();
 		vi.mocked(f.changes.subscribe).mockImplementationOnce(() => {
 			throw new HuntChangesUnavailableError();
@@ -992,9 +1021,18 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 			'application/json'
 		);
 		expect(f.store.readRevision).not.toHaveBeenCalled();
+		expect(failure).toHaveBeenCalledOnce();
+		expect(JSON.parse(failure.mock.calls[0][0])).toMatchObject({
+			event: 'http.request.failed',
+			reason: 'feed_unavailable',
+			status: 503,
+		});
+		expect(f.onError).not.toHaveBeenCalled();
 	});
 
 	it('returns 503 if listening is lost during baseline and does not leak subscriptions on 404', async () => {
+		const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
+		cleanups.push(() => failure.mockRestore());
 		const f = await fixture();
 		f.store.readRevision.mockImplementationOnce(async () => {
 			f.disconnect();
@@ -1008,6 +1046,26 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 		);
 		expect((await fetch(`${f.url}/changes`)).status).toBe(404);
 		expect(f.listeners.size).toBe(0);
+		expect(failure).toHaveBeenCalledOnce();
+	});
+
+	it('passes the original error to onError after SSE headers without replacing the response', async () => {
+		const error = new Error('private stream detail');
+		const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
+		cleanups.push(() => failure.mockRestore());
+		const f = await fixture(undefined, {
+			telemetry: {
+				...noopHuntTelemetry,
+				openStream() {
+					throw error;
+				},
+			},
+		});
+		const response = await fetch(`${f.url}/changes`);
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe('');
+		expect(f.onError).toHaveBeenCalledExactlyOnceWith(error);
+		expect(failure).not.toHaveBeenCalled();
 	});
 
 	it('authorizes scope and origin before subscribing and releases aborted streams', async () => {
