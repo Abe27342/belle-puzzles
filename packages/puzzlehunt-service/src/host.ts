@@ -41,7 +41,7 @@ export async function startPuzzlehuntService(
 		log('error', 'db.pool.connection_failed', {}, error)
 	);
 	const reportFeedError = (error: unknown) =>
-		log('warn', 'db.change_feed.failed', {}, error);
+		log('error', 'db.change_feed.failed', {}, error);
 	const changes = new PostgresHuntChangeFeed(
 		() =>
 			new Client({
