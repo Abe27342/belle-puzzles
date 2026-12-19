@@ -607,29 +607,39 @@ export class DurableIntegrationWorker {
 				batch.latest = completed.snapshot;
 			}
 		} catch (error) {
-			const message = `${job.target} job ${job.id} (node ${
-				job.nodeId
-			}): ${asError(error).message}`;
-			const delayMs = this.retryDelay(job.attempts);
-			await this.recordFailure(
-				scope,
-				{
-					work:
-						job.target === 'google'
-							? 'google-sheet'
-							: 'discord-resources',
-					attempt: job.attempts + 1,
-				},
-				delayMs,
-				new Error(message, { cause: error }),
-				() =>
-					this.options.integrations.failJob(
-						scope,
-						job.id,
-						message,
-						delayMs
-					)
+			const failure = new Error(
+				`${job.target} job ${job.id} (node ${job.nodeId}): ${
+					asError(error).message
+				}`,
+				{ cause: error }
 			);
+			const fields: Attempt = {
+				work:
+					job.target === 'google'
+						? 'google-sheet'
+						: 'discord-resources',
+				attempt: job.attempts + 1,
+			};
+			const delayMs = this.retryDelay(job.attempts);
+			let outcome;
+			try {
+				outcome = await this.options.integrations.failJob(
+					scope,
+					job.id,
+					failure.message,
+					delayMs
+				);
+			} catch (storeError) {
+				this.reportError(
+					'error',
+					'worker.outcome_record_failed',
+					fields,
+					failure,
+					scope
+				);
+				throw storeError;
+			}
+			this.reportOutcome(outcome, scope, fields, delayMs, failure);
 		}
 	}
 
@@ -725,53 +735,49 @@ export class DurableIntegrationWorker {
 				messageId
 			);
 		} catch (error) {
-			const message = `Event ${item.commandId}/${item.ordinal}: ${
-				asError(error).message
-			}`;
-			const delayMs = this.retryDelay(item.attempts);
-			await this.recordFailure(
-				scope,
-				{
-					work:
-						item.payload.event.type === 'node-deleted'
-							? 'discord-delete'
-							: 'discord-log',
-					attempt: item.attempts + 1,
-				},
-				delayMs,
-				new Error(message, { cause: error }),
-				() =>
-					this.options.integrations.failEvent(
-						scope,
-						item,
-						message,
-						delayMs
-					)
+			const failure = new Error(
+				`Event ${item.commandId}/${item.ordinal}: ${
+					asError(error).message
+				}`,
+				{ cause: error }
 			);
+			const fields: Attempt = {
+				work:
+					item.payload.event.type === 'node-deleted'
+						? 'discord-delete'
+						: 'discord-log',
+				attempt: item.attempts + 1,
+			};
+			const delayMs = this.retryDelay(item.attempts);
+			let outcome;
+			try {
+				outcome = await this.options.integrations.failEvent(
+					scope,
+					item,
+					failure.message,
+					delayMs
+				);
+			} catch (storeError) {
+				this.reportError(
+					'error',
+					'worker.outcome_record_failed',
+					fields,
+					failure,
+					scope
+				);
+				throw storeError;
+			}
+			this.reportOutcome(outcome, scope, fields, delayMs, failure);
 		}
 	}
 
-	/** Report what the store confirmed. If bookkeeping fails, the pass also reports that error. */
-	private async recordFailure(
+	private reportOutcome(
+		outcome: 'retry' | 'skipped' | 'inactive',
 		scope: HuntScope,
 		fields: Attempt,
 		delayMs: number,
-		failure: Error,
-		persist: () => Promise<'retry' | 'skipped' | 'inactive'>
-	): Promise<void> {
-		let outcome: Awaited<ReturnType<typeof persist>>;
-		try {
-			outcome = await persist();
-		} catch (error) {
-			this.reportError(
-				'error',
-				'worker.outcome_record_failed',
-				fields,
-				failure,
-				scope
-			);
-			throw error;
-		}
+		failure: Error
+	): void {
 		switch (outcome) {
 			case 'retry':
 				this.reportError(
