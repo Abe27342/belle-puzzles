@@ -131,21 +131,118 @@ exception after it is logged, without changing the response. Leave it unset
 if the caller has nothing to add. Expected rejections and the known
 feed-unavailable 503 do not notify this observer.
 
-In Azure Log Analytics, filter application records by the JSON fields rather
-than searching for fragments of a stack trace:
+See [src/telemetry.ts](./src/telemetry.ts) for the request, phase, database
+pool and SSE measurements.
+
+### Telemetry queries (Azure Log Analytics)
+
+Run each KQL block independently in **Logs** for the combined Web App. If
+querying a shared workspace instead, scope the query to the Web App's resource
+ID with `| where _ResourceId =~ "<Web App resource ID>"` after the table name.
+The [logging setup](../../infra/combined-host.md#enable-console-logging-on-an-existing-host)
+sends console output to `AppServiceConsoleLogs`; the application event is JSON
+in `ResultDescription`.
+
+**What failed recently?** Start here for both the API and bot. The status,
+reason, and sanitized error help distinguish an HTTP failure from a worker
+failure. These are log records, not an incident count: different layers can
+report different consequences of the same error.
 
 ```kusto
 AppServiceConsoleLogs
 | where TimeGenerated > ago(1h)
-| extend entry = parse_json(ResultDescription)
-| where tostring(entry.level) in ("warn", "error")
-| project TimeGenerated, component=tostring(entry.component), event=tostring(entry.event),
-          operation=tostring(entry.operation), traceId=tostring(entry.traceId), error=entry.error
+| extend e = parse_json(ResultDescription)
+| where tostring(e.level) in ("warn", "error")
+| project TimeGenerated, component=tostring(e.component), event=tostring(e.event),
+          operation=tostring(e.operation), status=tostring(e.status), reason=tostring(e.reason),
+          traceId=tostring(e.traceId), error=e.error
+| top 100 by TimeGenerated desc
+```
+
+**Is traffic, latency, or the number of failed requests rising?** Use request
+summaries for snapshot reads, delta reads, and command submissions. Each summary
+represents multiple observations, so sum its `count` rather than counting log
+rows. Weight the mean by that count; it is approximate because each window's
+mean is rounded. Percentiles cannot be recovered from these summaries.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(24h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.event) == "hunt.requests.summary"
+| extend n = tolong(e["count"]), status = tostring(e.status)
+| summarize requests=sum(n), serverErrors=sumif(n, toint(status) >= 500),
+            aborted=sumif(n, status == "aborted"), totalMs=sum(n * todouble(e.meanMs)),
+            maxMs=max(tolong(e.maxMs)) by bin(TimeGenerated, 30m), operation=tostring(e.operation)
+| project TimeGenerated, operation, requests, serverErrors, aborted,
+          approxMeanMs=round(totalMs / requests, 1), maxMs
 | order by TimeGenerated desc
 ```
 
-See [src/telemetry.ts](./src/telemetry.ts) for the request, phase, database
-pool and SSE measurements.
+**Where is the API spending time?** This shows the slowest observed phases by
+export window. Compare `command.commit` with `command.readback` and
+`db.pool.acquire`. Pool acquisition measures waiting for or opening a connection,
+not executing SQL; it can occur inside another phase, so don't add the times.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(6h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.event) in ("hunt.phases.summary", "db.pool.acquire.summary")
+| project TimeGenerated, operation=tostring(e.operation),
+          phase=iff(tostring(e.event) == "db.pool.acquire.summary", "db.pool.acquire", tostring(e.phase)),
+          outcome=tostring(e.outcome), samples=tolong(e["count"]), meanMs=todouble(e.meanMs), maxMs=tolong(e.maxMs)
+| top 30 by maxMs desc
+```
+
+**What happened during one slow or failed request?** Copy a nonempty `traceId`
+from a request completion in the first query. At `info` you can see the
+completion; child spans appear only if debug logging was enabled and that
+request was sampled. Enabling debug later won't backfill them.
+
+```kusto
+let targetTrace = "<paste traceId here>";
+AppServiceConsoleLogs
+| where TimeGenerated > ago(24h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.traceId) == targetTrace
+| project TimeGenerated, event=tostring(e.event), operation=tostring(e.operation),
+          span=tostring(e.name), spanId=tostring(e.spanId), parentSpanId=tostring(e.parentSpanId),
+          durationMs=tolong(e.durationMs), status=tostring(e.status)
+| order by TimeGenerated asc
+```
+
+**Why are live-update streams closing?** Compare client disconnects and
+scheduled rotations with backpressure, feed closures, and errors. `active`
+is a snapshot for the emitting process, not a count to sum over time. An idle
+window produces no row, even if streams remain connected.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(6h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.event) == "hunt.streams.summary"
+| project TimeGenerated, active=tolong(e.active), opened=tolong(e.opened),
+          clientClose=tolong(e.client_close), rotation=tolong(e.rotation),
+          backpressure=tolong(e.backpressure), feedClosed=tolong(e.feed_closed), errors=tolong(e.errors)
+| order by TimeGenerated desc
+```
+
+**What did a hunt revision change in Discord?** The combined host also emits
+the bot's sync summaries. Each row counts confirmed writes for one render; a
+row can cover several queued revisions. No row is expected for a no-op render.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(6h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.event) == "discord.sync_summary"
+| project TimeGenerated, huntId=tostring(e.huntId), fromRevision=tolong(e.fromRevision), revision=tolong(e.revision),
+          cardsPosted=tolong(e.cardsPosted), cardsPinned=tolong(e.cardsPinned), cardsEdited=tolong(e.cardsEdited),
+          channelsRenamed=tolong(e.channelsRenamed), channelsMoved=tolong(e.channelsMoved),
+          permissionSetsUpdated=tolong(e.permissionSetsUpdated)
+| order by TimeGenerated desc
+```
 
 ## Hosting with the Discord bot
 
