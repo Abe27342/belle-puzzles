@@ -1452,6 +1452,81 @@ describe('Durable integration worker', () => {
 		).toEqual([]);
 	});
 
+	it.each([false, true])(
+		'summarizes confirmed writes once for a rendered revision (rename fails: %s)',
+		async (failRename) => {
+			const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+			const summaries = () =>
+				info.mock.calls
+					.map(([line]) => JSON.parse(line))
+					.filter(({ event }) => event === 'discord.sync_summary');
+			const instance = worker();
+			const initial = await database.store.read(scope);
+			await instance.reconcile(); // Provision all three nodes; their revisions queue one render.
+			await instance.reconcile(); // Drain the queued render.
+			const before = await database.store.read(scope);
+			expect(summaries()).toMatchObject([
+				{
+					level: 'info',
+					huntId: scope.huntId,
+					fromRevision: initial.revision,
+					revision: before.revision,
+					cardsPosted: 3,
+					cardsPinned: 3,
+				},
+			]);
+			info.mockClear();
+
+			if (failRename) {
+				const channel = discord
+					.getGuild()
+					.channels.cache.get(
+						before.document.nodes[puzzleId].discord!.channelId
+					);
+				if (channel?.type !== ChannelType.GuildText) {
+					throw new Error('Expected puzzle text channel');
+				}
+				vi.spyOn(channel, 'setName').mockRejectedValueOnce(
+					new Error('Rename failed')
+				);
+			}
+			await submit({
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'name',
+				value: 'New name',
+			});
+			await instance.reconcile();
+			const after = await database.store.read(scope);
+			expect(summaries()).toMatchObject([
+				{
+					level: 'info',
+					huntId: scope.huntId,
+					fromRevision: before.revision,
+					revision: after.revision,
+					cardsEdited: 2,
+					cardsPosted: 0,
+					cardsPinned: 0,
+					channelsRenamed: failRename ? 0 : 1,
+					channelsMoved: 0,
+					permissionSetsUpdated: 0,
+				},
+			]);
+			expect(errors).toHaveLength(failRename ? 1 : 0);
+			info.mockClear();
+
+			// The round's URL is not displayed on its Discord card.
+			await submit({
+				type: 'set-property',
+				nodeId: roundId,
+				property: 'url',
+				value: 'https://hunt.example/round',
+			});
+			await instance.reconcile();
+			expect(summaries()).toEqual([]);
+		}
+	);
+
 	it('renders warm moves and renames without a poll, updating both parent embeds and descendant permissions', async () => {
 		const instance = worker();
 		await instance.reconcile();

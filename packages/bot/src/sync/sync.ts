@@ -22,10 +22,34 @@ import type {
 import { PermissionsBitField, Role } from 'discord.js';
 import type { PuzzlehuntContext } from '../puzzlehunt-context.js';
 
+export type SyncUpdateCounts = {
+	cardsPosted: number;
+	cardsPinned: number;
+	cardsEdited: number;
+	channelsRenamed: number;
+	channelsMoved: number;
+	permissionSetsUpdated: number;
+};
+
+export function createSyncUpdateCounts(): SyncUpdateCounts {
+	return {
+		cardsPosted: 0,
+		cardsPinned: 0,
+		cardsEdited: 0,
+		channelsRenamed: 0,
+		channelsMoved: 0,
+		permissionSetsUpdated: 0,
+	};
+}
+
+type RecordSyncUpdate = (kind: keyof SyncUpdateCounts) => void;
+
 export type PuzzlehuntSyncContext = Pick<
 	PuzzlehuntContext,
 	'googleFolderId' | 'indexId' | 'allPuzzlesRoleId' | 'address'
 > & {
+	/** Counts confirmed Discord writes during a revision render. */
+	recordUpdate?: RecordSyncUpdate;
 	puzzlehunt: Pick<
 		PuzzlehuntContext['puzzlehunt'],
 		'guildId' | 'rounds' | 'puzzles'
@@ -280,6 +304,7 @@ export async function syncRoles(
 
 	if (!hasEquivalentPermissions()) {
 		await channel.permissionOverwrites.set(permissionOverwrites);
+		context.recordUpdate?.('permissionSetsUpdated');
 	}
 }
 
@@ -313,6 +338,7 @@ async function syncPuzzleChannel(
 		}
 		if (channel.name !== expectedChannelName) {
 			await channel.setName(expectedChannelName);
+			context.recordUpdate?.('channelsRenamed');
 		}
 	};
 	const updateParent = async () => {
@@ -320,6 +346,7 @@ async function syncPuzzleChannel(
 			.channelId;
 		if (channel.parentId !== parentId) {
 			await channel.setParent(parentId, { lockPermissions: false });
+			context.recordUpdate?.('channelsMoved');
 		}
 	};
 
@@ -331,7 +358,8 @@ async function syncPuzzleChannel(
 				puzzle,
 				context.puzzlehunt,
 				context.address.huntId
-			)
+			),
+			context.recordUpdate
 		),
 		updateParent(),
 	]);
@@ -359,6 +387,7 @@ async function syncRoundChannels(
 			.replaceAll(' ', '-');
 		if (channel.name !== expectedChannelName) {
 			await channel.setName(expectedChannelName);
+			context.recordUpdate?.('channelsRenamed');
 		}
 	};
 
@@ -368,11 +397,16 @@ async function syncRoundChannels(
 			.replaceAll(' ', '-')}-puzzles`;
 		if (indexChannel.name !== expectedChannelName) {
 			await indexChannel.setName(expectedChannelName);
+			context.recordUpdate?.('channelsRenamed');
 		}
 	};
 
 	await settleSync([
-		syncPin(indexChannel, generateRoundCard(round, context.puzzlehunt)),
+		syncPin(
+			indexChannel,
+			generateRoundCard(round, context.puzzlehunt),
+			context.recordUpdate
+		),
 		updateCategoryChannelName(),
 		updateIndexChannelName(),
 	]);
@@ -395,7 +429,11 @@ function comparableComponents(components: readonly unknown[]): unknown {
 	);
 }
 
-async function syncPin(channel: TextChannel, card: PinContent): Promise<void> {
+async function syncPin(
+	channel: TextChannel,
+	card: PinContent,
+	recordUpdate?: RecordSyncUpdate
+): Promise<void> {
 	const pins = await channel.messages.fetchPinned();
 	// A solver may also have pinned a bot announcement. Only upgrade hunt cards.
 	const pin = pins.find(
@@ -412,10 +450,13 @@ async function syncPin(channel: TextChannel, card: PinContent): Promise<void> {
 	);
 	if (!pin) {
 		const message = await channel.send(card);
+		recordUpdate?.('cardsPosted');
 		await message.pin();
+		recordUpdate?.('cardsPinned');
 	} else if (!pin.flags.has(MessageFlags.IsComponentsV2)) {
 		// Upgrade the legacy embed in place so message links and the pin survive.
 		await pin.edit({ ...card, embeds: [] });
+		recordUpdate?.('cardsEdited');
 	} else if (
 		!isDeepStrictEqual(
 			comparableComponents(pin.components),
@@ -423,6 +464,7 @@ async function syncPin(channel: TextChannel, card: PinContent): Promise<void> {
 		)
 	) {
 		await pin.edit(card);
+		recordUpdate?.('cardsEdited');
 	}
 }
 
