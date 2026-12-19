@@ -163,6 +163,11 @@ until the token expires or is revoked.
 | `POST /guilds/:guildId/hunts/:huntId/commands?since=R` | `{ receipt, replayed, update: HuntStateUpdate }`; unchanged command body.            |
 | `GET /guilds/:guildId/hunts/:huntId/changes`           | Authorized SSE revision hints, including a current baseline on every connection.     |
 
+For `POST .../commands?since=R`, `hunt.command.committed_response_failed`
+means the command store returned a receipt but the API could not return the
+synchronization response. The HTTP 500 is not a rejection of the write.
+Check the committed hunt state rather than submitting a new mutation.
+
 After authorization, concurrent HTTP delta reads with the same
 guild ID, hunt ID, and decoded `since` revision share one in-flight read. Each
 host's LRU tracks up to 256 such keys and retains no completed results. Snapshot

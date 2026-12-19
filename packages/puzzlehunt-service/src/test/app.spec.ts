@@ -888,11 +888,37 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 		expect(f.onError).toHaveBeenCalledWith(
 			expect.objectContaining({ cause })
 		);
-		expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
-			event: 'hunt.command.committed_response_failed',
-			replayed: false,
+		const records = log.mock.calls.map(([line]) => JSON.parse(line));
+		const record = records.find(
+			({ event }) => event === 'hunt.command.committed_response_failed'
+		);
+		expect(record).toMatchObject({ replayed: false });
+		expect(JSON.stringify(record)).not.toContain(cause.message);
+		expect(JSON.stringify(record)).not.toContain(
+			'00000000-0000-4000-8000-000000000002'
+		);
+	});
+
+	it('does not report a committed response when submission itself fails', async () => {
+		const f = await fixture();
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		cleanups.push(() => log.mockRestore());
+		f.store.submit.mockRejectedValueOnce(
+			new Error('Commit did not return a receipt.')
+		);
+		const response = await fetch(`${f.url}/commands?since=0`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				commandId: '00000000-0000-4000-8000-000000000002',
+				command: { type: 'add', nodes: [] },
+			}),
 		});
-		expect(log.mock.calls[0][0]).not.toContain(cause.message);
+		expect(response.status).toBe(500);
+		expect(f.store.readUpdates).not.toHaveBeenCalled();
+		expect(log).not.toHaveBeenCalledWith(
+			expect.stringContaining('hunt.command.committed_response_failed')
+		);
 	});
 
 	it('closes a backed-up transport instead of retaining an unbounded hint queue', async () => {
