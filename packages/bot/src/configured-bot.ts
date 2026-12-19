@@ -19,9 +19,7 @@ export function createConfiguredBot(
 			const guild = await client.guilds.fetch(guildId);
 			await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
 			return guild;
-		},
-		(error, scope) =>
-			console.error('Durable integration worker failed.', scope, error)
+		}
 	);
 	const client = createClient({
 		token: process.env.DISCORD_TOKEN,

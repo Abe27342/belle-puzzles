@@ -45,6 +45,14 @@ open a model. Committed changes to a live model update affected Discord channels
 embeds, and permissions best-effort; use `/resync` to repair display changes
 missed while a hunt was cold.
 
+`worker.retry_scheduled` is a warning: `work`, `attempt` (starting at 1), and
+`delayMs` describe a retry recorded in PostgreSQL. `worker.event_skipped`
+means a Discord announcement reached its retry limit; later announcements
+can now proceed. `worker.work_inactive` means the failed work is no longer
+pending. If PostgreSQL cannot record the outcome, `worker.outcome_record_failed`
+describes the integration failure and the pass reports the database error
+separately. Neither record claims that a retry was scheduled.
+
 Older hunts can omit the Discord log channels. In that case the bot sends no
 puzzle-add, solve, or status announcements. If logging is configured, all three
 channel IDs are required.

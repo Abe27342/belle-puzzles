@@ -781,6 +781,7 @@ describe('Durable integration worker', () => {
 		await instance.reconcile();
 		const batch = await queueSheetBatch(maxConcurrentSheetJobs + 1);
 		const retryError = new Error('Retry bookkeeping unavailable');
+		const copyError = new Error('Sheet unavailable');
 		vi.spyOn(integrations, 'failJob').mockRejectedValueOnce(retryError);
 		const pass = instance.reconcile();
 		try {
@@ -794,7 +795,7 @@ describe('Durable integration worker', () => {
 			});
 			const [[, failed], [name, successful]] = [...batch.copies];
 			const { id } = batch.nodes.find((node) => node.name === name)!;
-			failed.fail(new Error('Sheet unavailable'));
+			failed.fail(copyError);
 			successful.finish();
 			await vi.waitFor(async () => {
 				expect(integrations.failJob).toHaveBeenCalledOnce();
@@ -810,6 +811,9 @@ describe('Durable integration worker', () => {
 		}
 		expect(createSheet).toHaveBeenCalledTimes(maxConcurrentSheetJobs);
 		expect(errors).toContain(retryError);
+		expect(errors).toContainEqual(
+			expect.objectContaining({ cause: copyError })
+		);
 	});
 
 	it('retries lost Discord create responses and reuses independently confirmed IDs after restart', async () => {
@@ -868,6 +872,7 @@ describe('Durable integration worker', () => {
 	});
 
 	it('retries an unknown sheet creation outcome after restart, without letting later jobs bypass backoff', async () => {
+		const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const copied: string[] = [];
 		createSheet.mockImplementation(async () => {
 			const id = `sheet-${copied.length + 1}`;
@@ -877,7 +882,17 @@ describe('Durable integration worker', () => {
 			}
 			return id;
 		});
-		await runOnce();
+		await runOnce({ onError: undefined });
+		expect(
+			warnings.mock.calls.map(([line]) => JSON.parse(line))
+		).toContainEqual(
+			expect.objectContaining({
+				event: 'worker.retry_scheduled',
+				work: 'google-sheet',
+				attempt: 1,
+				delayMs: 10000,
+			})
+		);
 		await submit({
 			type: 'set-property',
 			nodeId: puzzleId,
@@ -1256,7 +1271,57 @@ describe('Durable integration worker', () => {
 		]);
 	});
 
+	it('reports the failed send and database failure without claiming a retry', async () => {
+		const { configuration } = (await database.store.read(scope)).document;
+		const channel = discord
+			.getGuild()
+			.channels.cache.get(configuration.loggingChannelIds!.puzzleAdd);
+		if (!channel?.isTextBased()) {
+			throw new Error('Expected logging channel');
+		}
+		vi.spyOn(channel, 'send').mockRejectedValueOnce(
+			new TypeError('Send failed')
+		);
+		vi.spyOn(integrations, 'failEvent').mockRejectedValueOnce(
+			Object.assign(new Error('Database unavailable'), {
+				code: 'ECONNRESET',
+			})
+		);
+		const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const failures = vi
+			.spyOn(console, 'error')
+			.mockImplementation(() => {});
+		await runOnce({ onError: undefined });
+		const records = failures.mock.calls.map(([line]) => JSON.parse(line));
+		expect(records).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					event: 'worker.outcome_record_failed',
+					work: 'discord-log',
+					error: expect.objectContaining({
+						cause: expect.objectContaining({
+							type: 'TypeError',
+						}),
+					}),
+				}),
+				expect.objectContaining({
+					event: 'worker.pass_failed',
+					error: expect.objectContaining({
+						code: 'ECONNRESET',
+					}),
+				}),
+			])
+		);
+		expect(warnings.mock.calls.flat().join('')).not.toContain(
+			'worker.retry_scheduled'
+		);
+	});
+
 	it('releases later queued logs after three failed sends, even across a worker restart', async () => {
+		const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const failures = vi
+			.spyOn(console, 'error')
+			.mockImplementation(() => {});
 		await runOnce();
 		for (const value of ['First', 'Second']) {
 			await submit({
@@ -1279,7 +1344,7 @@ describe('Durable integration worker', () => {
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			send.mockRejectedValueOnce(new Error(`Failed send ${attempt}`));
 			await makeDue();
-			await worker({ eventsPerHunt: 1 }).reconcile();
+			await worker({ eventsPerHunt: 1, onError: undefined }).reconcile();
 			expect(send).toHaveBeenNthCalledWith(
 				attempt,
 				'Status updated for Puzzle: "First".'
@@ -1301,7 +1366,34 @@ describe('Durable integration worker', () => {
 				message_id: null,
 			},
 		]);
-		expect(errors.at(-1)?.message).toContain('skipped after 3 failures');
+		expect(
+			warnings.mock.calls.map(([line]) => JSON.parse(line))
+		).toMatchObject([
+			{
+				event: 'worker.retry_scheduled',
+				work: 'discord-log',
+				attempt: 1,
+				delayMs: 10000,
+			},
+			{
+				event: 'worker.retry_scheduled',
+				work: 'discord-log',
+				attempt: 2,
+				delayMs: 20000,
+			},
+		]);
+		expect(
+			failures.mock.calls.map(([line]) => JSON.parse(line))
+		).toMatchObject([
+			{ event: 'worker.event_skipped', level: 'error', attempt: 3 },
+		]);
+		const output = JSON.stringify([
+			...warnings.mock.calls,
+			...failures.mock.calls,
+		]);
+		for (const secret of ['Failed send', 'First', scope.huntId, puzzleId]) {
+			expect(output).not.toContain(secret);
+		}
 		await makeDue();
 		await worker().reconcile();
 		expect(send).toHaveBeenCalledTimes(4);

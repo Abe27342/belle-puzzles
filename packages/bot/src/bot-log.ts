@@ -8,6 +8,8 @@ export const botLog = createServerLogger<{
 	'bot.startup_failed': { host: 'standalone' | 'combined' };
 	'http.listening': { port: number };
 	'http.discovery_failed': Empty;
+	'db.pool.connection_failed': Empty;
+	'db.change_feed.failed': Empty;
 	'http.metadata_failed': { status: number };
 	'discord.interaction_routed': {
 		guildId: string;
