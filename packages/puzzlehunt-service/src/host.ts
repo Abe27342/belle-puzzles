@@ -8,8 +8,18 @@ import type { PuzzlehuntServiceConfiguration } from './config.js';
 import { PostgresHuntChangeFeed } from './changes.js';
 import { startConsoleTelemetry } from './consoleTelemetry.js';
 import { createRequestLimits, type RequestLimits } from './request-limits.js';
+import { createServerLogger } from './server-log.js';
 
 export { readServiceConfiguration } from './config.js';
+
+const log = createServerLogger<{
+	'db.pool.connection_failed': Record<string, never>;
+	'db.change_feed.failed': Record<string, never>;
+	'http.listening': { port: number };
+	'http.server_failed': Record<string, never>;
+	'host.shutdown_failed': Record<string, never>;
+	'host.shutdown_timeout': Record<string, never>;
+}>('hunt-api');
 
 export async function startPuzzlehuntService(
 	config: PuzzlehuntServiceConfiguration,
@@ -27,8 +37,10 @@ export async function startPuzzlehuntService(
 		statement_timeout: 15000,
 	});
 	pool.on('error', (error) =>
-		console.error('Idle PostgreSQL connection failed.', error)
+		log('error', 'db.pool.connection_failed', {}, error)
 	);
+	const reportFeedError = (error: unknown) =>
+		log('error', 'db.change_feed.failed', {}, error);
 	const changes = new PostgresHuntChangeFeed(
 		() =>
 			new Client({
@@ -36,7 +48,8 @@ export async function startPuzzlehuntService(
 				connectionTimeoutMillis: 10000,
 				statement_timeout: 15000,
 				keepAlive: true,
-			})
+			}),
+		reportFeedError
 	);
 	const { telemetry, shutdown: shutdownTelemetry } = startConsoleTelemetry();
 	const app = createPuzzlehuntApp({
@@ -54,11 +67,7 @@ export async function startPuzzlehuntService(
 		// Schema application is explicit; never create or migrate a database at service startup.
 		await pool.query('SELECT 1 FROM hunts, hunt_changes LIMIT 0');
 		// Listener retries run independently of HTTP startup.
-		void changes
-			.start()
-			.catch((error) =>
-				console.error('Could not start the hunt change feed.', error)
-			);
+		void changes.start().catch(reportFeedError);
 		await new Promise<void>((resolve, reject) => {
 			server.once('error', reject);
 			server.listen(config.port, config.host, () => {
@@ -78,7 +87,7 @@ export async function startPuzzlehuntService(
 	const close = () => (closing ??= shutdown());
 	async function shutdown(): Promise<void> {
 		const timeout = setTimeout(() => {
-			console.error('Puzzlehunt service shutdown timed out.');
+			log('error', 'host.shutdown_timeout', {});
 			process.exit(1);
 		}, 30000);
 		timeout.unref();
@@ -104,25 +113,24 @@ export async function startPuzzlehuntService(
 		}
 	}
 	server.on('error', (error) => {
-		console.error('Puzzlehunt HTTP server failed.', error);
+		log('error', 'http.server_failed', {}, error);
 		process.exitCode = 1;
 		void close().catch((shutdownError) => {
-			console.error('Puzzlehunt service shutdown failed.', shutdownError);
+			log('error', 'host.shutdown_failed', {}, shutdownError);
 		});
 	});
 	function onSignal() {
 		void close().catch((error) => {
-			console.error('Puzzlehunt service shutdown failed.', error);
+			log('error', 'host.shutdown_failed', {}, error);
 			process.exitCode = 1;
 		});
 	}
 	process.once('SIGINT', onSignal);
 	process.once('SIGTERM', onSignal);
 	const address = server.address();
-	console.log(
-		`Puzzlehunt API listening on ${
-			typeof address === 'object' && address ? address.port : config.port
-		}.`
-	);
+	log('info', 'http.listening', {
+		port:
+			typeof address === 'object' && address ? address.port : config.port,
+	});
 	return { close };
 }

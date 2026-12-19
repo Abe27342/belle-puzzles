@@ -5,6 +5,10 @@
 	"description": "Authoritative HTTP service for puzzlehunt documents",
 	"type": "module",
 	"exports": {
+		"./server-log": {
+			"types": "./dist/src/server-log.d.ts",
+			"default": "./dist/src/server-log.js"
+		},
 		"./app": {
 			"types": "./dist/src/app.d.ts",
 			"default": "./dist/src/app.js"
