@@ -206,9 +206,11 @@ describe('pin interaction dispatch', () => {
 			client.puzzlehuntProvider,
 			'getActivePuzzlehunt'
 		);
-		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.stubEnv('BELLE_LOG_LEVEL', 'info');
+		const log = vi.spyOn(console, 'debug').mockImplementation(() => {});
 		onTestFinished(() => {
 			log.mockRestore();
+			vi.unstubAllEnvs();
 		});
 		const misplaced = await press('picker:123:next', 0);
 		expect(misplaced.deferUpdate).not.toHaveBeenCalled();
@@ -217,13 +219,7 @@ describe('pin interaction dispatch', () => {
 				"Belle couldn't complete that action. No changes were made.",
 			flags: MessageFlags.Ephemeral,
 		});
-		expect(log).toHaveBeenCalledWith(
-			'Discord control expected a private message',
-			{
-				control: 'ButtonInteraction',
-				action: 'picker',
-			}
-		);
+		expect(log).not.toHaveBeenCalled();
 		expect(lookup).not.toHaveBeenCalled();
 		expect(pageButton).toHaveBeenCalledOnce();
 	});

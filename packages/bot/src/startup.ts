@@ -19,10 +19,12 @@ export function bootBot(
 				httpClosed,
 				client.shutdown(),
 			]);
-			for (const result of results) {
+			for (const [index, result] of results.entries()) {
 				if (result.status === 'rejected') {
-					console.error(
-						'Shutdown failed; inspect retained-write diagnostics before restarting.',
+					botLog(
+						'error',
+						'bot.shutdown_failed',
+						{ resource: index === 0 ? 'http' : 'client' },
 						result.reason
 					);
 					process.exitCode = 1;

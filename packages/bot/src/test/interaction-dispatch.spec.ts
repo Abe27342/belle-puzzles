@@ -213,9 +213,11 @@ describe('registered Discord controls', () => {
 			client.puzzlehuntProvider,
 			'getActivePuzzlehunt'
 		);
-		const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.stubEnv('BELLE_LOG_LEVEL', 'debug');
+		const log = vi.spyOn(console, 'debug').mockImplementation(() => {});
 		onTestFinished(() => {
 			log.mockRestore();
+			vi.unstubAllEnvs();
 		});
 		client.emit('interactionCreate', malformed);
 		await client.ensurePendingWorkProcessed();
@@ -224,15 +226,12 @@ describe('registered Discord controls', () => {
 				"Belle couldn't complete that action. No changes were made.",
 			flags: MessageFlags.Ephemeral,
 		});
-		expect(log).toHaveBeenCalledWith(
-			'Discord control argument count mismatch',
-			{
-				control: 'ButtonInteraction',
-				action: 'toggleAll',
-				expected: 0,
-				received: 1,
-			}
-		);
+		expect(log).toHaveBeenCalledOnce();
+		expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+			event: 'discord.control_rejected',
+			reason: 'argument_count',
+		});
+		expect(log.mock.calls[0][0]).not.toContain('toggleAll');
 		expect(lookup).not.toHaveBeenCalled();
 	});
 });

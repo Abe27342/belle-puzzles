@@ -180,7 +180,7 @@ const createRoundChannels = async (
 	round: Round,
 	options: DiscordProvisioningOptions
 ): Promise<DiscordRoundIds> => {
-	const { puzzlehunt, allPuzzlesRoleId, indexId } = context;
+	const { indexId } = context;
 	const { name } = round;
 
 	const role = await provisionDiscordResource('role', options, () =>
@@ -190,18 +190,7 @@ const createRoundChannels = async (
 		})
 	);
 
-	console.log(
-		`adding channel in guild ${puzzlehunt.guildId} with permissions ${role} and ${allPuzzlesRoleId}`
-	);
 	const permissionOverwrites = getViewPermissions(context, round, role);
-	console.log(
-		'Adding permissionOverrides',
-		JSON.stringify(
-			permissionOverwrites.map((val) => ({
-				id: typeof val.id === 'string' ? val.id : val.id.id,
-			}))
-		)
-	);
 	// Settle both checkpoints before surfacing a failure so retries can reuse either result.
 	const [categoryChannel, indexChannel] = await Promise.allSettled([
 		provisionDiscordResource('channel', options, () =>

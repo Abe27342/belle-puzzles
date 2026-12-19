@@ -1,6 +1,5 @@
 # Belle Bot
 
-TODO: Better telemetry story.
 TODO: Show error messages in a channel for the server?
 
 TODO: Make sense of layering in this package. Right now it's set up to use a project build with tsc because
@@ -8,6 +7,18 @@ without it build times are ~3x slower due to large number of file imports from g
 probably more gains to be had in the realm with more sensible layering and package structure.
 
 TODO: consider using [forever](https://www.npmjs.com/package/forever)
+
+## Reading bot logs
+
+`discord.work_failed` identifies whether a command, channel update, or startup
+task failed. Other records can describe the same error at another layer:
+`hunt.write_uncertain` means to check the committed hunt before repeating the
+mutation; `bot.shutdown_failed` means shutdown could not complete.
+
+`google.sheets.unexpected_status` includes the operation and HTTP status, not
+the SDK response or sheet contents. Rejected SDK calls propagate normally.
+`BELLE_LOG_LEVEL=debug` includes the reason a malformed Discord control was
+rejected. Guild routing decisions remain visible at `info`.
 
 ## PostgreSQL hunts
 

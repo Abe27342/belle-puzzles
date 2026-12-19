@@ -1,5 +1,24 @@
 import '../register-env/index.js';
 import { google, type sheets_v4 } from 'googleapis';
+import { createServerLogger } from '@belle-puzzles/puzzlehunt-service/server-log';
+
+type SheetOperation = 'updateValues' | 'updateSheet' | 'getByDataFilter';
+const log = createServerLogger<{
+	'google.sheets.unexpected_status': {
+		operation: SheetOperation;
+		status: number;
+	};
+}>('bot');
+
+function checkStatus(
+	operation: SheetOperation,
+	{ status, statusText }: { status: number; statusText: string }
+) {
+	if (status !== 200) {
+		log('error', 'google.sheets.unexpected_status', { operation, status });
+		throw new Error(`Issue updating data: ${statusText}`);
+	}
+}
 
 export const createGoogleSheet = async (
 	name: string,
@@ -42,10 +61,7 @@ export async function updateSheetValues(
 	const sheets = google.sheets({ version: 'v4' });
 	const response = await sheets.spreadsheets.values.batchUpdate(params);
 
-	if (response.status !== 200) {
-		console.log(response);
-		throw new Error(`Issue updating data: ${response.statusText}`);
-	}
+	checkStatus('updateValues', response);
 }
 
 export async function updateSheet(
@@ -59,11 +75,7 @@ export async function updateSheet(
 	const sheets = google.sheets({ version: 'v4' });
 	const response = await sheets.spreadsheets.batchUpdate(params);
 
-	if (response.status !== 200) {
-		console.log(response);
-		throw new Error(`Issue updating data: ${response.statusText}`);
-	}
-
+	checkStatus('updateSheet', response);
 	return response.data;
 }
 
@@ -78,10 +90,6 @@ export async function getByDataFilter(
 	const sheets = google.sheets({ version: 'v4' });
 	const response = await sheets.spreadsheets.getByDataFilter(params);
 
-	if (response.status !== 200) {
-		console.log(response);
-		throw new Error(`Issue updating data: ${response.statusText}`);
-	}
-
+	checkStatus('getByDataFilter', response);
 	return response.data;
 }
