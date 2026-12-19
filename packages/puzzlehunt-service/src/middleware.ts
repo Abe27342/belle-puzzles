@@ -40,11 +40,8 @@ export function createErrorHandler(
 		status: number,
 		reason: 'after_headers' | 'unexpected_error'
 	) {
-		if (onError) {
-			onError(error);
-		} else {
-			log('error', 'http.request.failed', { status, reason }, error);
-		}
+		log('error', 'http.request.failed', { status, reason }, error);
+		onError?.(error);
 	}
 	return function handleError(error: unknown, _req, res, _next) {
 		if (res.headersSent) {

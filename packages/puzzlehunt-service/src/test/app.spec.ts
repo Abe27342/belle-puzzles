@@ -67,7 +67,7 @@ afterEach(async () => {
 
 async function fixture(
 	mountPath?: string,
-	overrides: Pick<PuzzlehuntAppOptions, 'telemetry' | 'onError'> = {},
+	overrides: Pick<PuzzlehuntAppOptions, 'telemetry'> = {},
 	userRequestsPerMinute?: number,
 	ipRequestsPerMinute?: number
 ) {
@@ -364,10 +364,7 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 		);
 		const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
 		try {
-			const f = await fixture('/puzzlehunt', {
-				telemetry,
-				onError: undefined, // Use the host's default error reporter.
-			});
+			const f = await fixture('/puzzlehunt', { telemetry });
 			const connect = vi.fn(async () => ({
 				release() {},
 				async query() {
@@ -397,13 +394,14 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 				}),
 			});
 			expect(response.status).toBe(200);
-			connect.mockRejectedValueOnce(
-				Object.assign(new Error('private db detail'), {
-					code: 'ECONNRESET',
-				})
-			);
+			const dbError = Object.assign(new Error('private db detail'), {
+				code: 'ECONNRESET',
+			});
+			connect.mockRejectedValueOnce(dbError);
 			const failed = await fetch(`${f.url}?since=1`);
 			expect(failed.status).toBe(500);
+			expect(f.onError.mock.calls[0][0]).toBe(dbError);
+			expect(failure).toHaveBeenCalledBefore(f.onError);
 			expect(await failed.json()).toEqual({
 				error: {
 					code: 'internal-error',
@@ -1065,7 +1063,12 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 		expect(response.status).toBe(200);
 		expect(await response.text()).toBe('');
 		expect(f.onError).toHaveBeenCalledExactlyOnceWith(error);
-		expect(failure).not.toHaveBeenCalled();
+		expect(JSON.parse(failure.mock.calls[0][0])).toMatchObject({
+			event: 'http.request.failed',
+			reason: 'after_headers',
+			status: 200,
+		});
+		expect(failure).toHaveBeenCalledBefore(f.onError);
 	});
 
 	it('authorizes scope and origin before subscribing and releases aborted streams', async () => {

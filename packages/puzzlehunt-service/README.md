@@ -126,9 +126,10 @@ their child spans. Use `warn` or `error` to omit summaries.
 `http.request.failed` reports the HTTP error itself, independently of the
 `hunt.request.failed` completion record. Its `reason` distinguishes an unexpected
 exception, a failure after headers were sent, and an unavailable change feed.
-An app embedding the service can supply `onError` instead of the default reporter
-for unexpected exceptions; this does not change response telemetry or the
-generic 500 response.
+An app embedding the service can supply `onError` to observe the original
+exception after it is logged, without changing the response. Leave it unset
+if the caller has nothing to add. Expected rejections and the known
+feed-unavailable 503 do not notify this observer.
 
 In Azure Log Analytics, filter application records by the JSON fields rather
 than searching for fragments of a stack trace:
