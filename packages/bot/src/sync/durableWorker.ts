@@ -177,7 +177,7 @@ export class DurableIntegrationWorker {
 	private readonly retryBase: number;
 	private readonly retryMax: number;
 
-	private report<E extends keyof WorkerEvents>(
+	private reportError<E extends keyof WorkerEvents>(
 		level: 'warn' | 'error',
 		event: E,
 		fields: WorkerEvents[E],
@@ -224,7 +224,7 @@ export class DurableIntegrationWorker {
 				this.renders.set(after.huntId, { before, after });
 				void this.enqueue(() => this.renderChanges(after.huntId)).catch(
 					(error) =>
-						this.report(
+						this.reportError(
 							'error',
 							'worker.render_failed',
 							{},
@@ -272,7 +272,7 @@ export class DurableIntegrationWorker {
 		this.timer = setTimeout(() => {
 			void this.reconcile()
 				.catch((error) =>
-					this.report('error', 'worker.pass_failed', {}, error)
+					this.reportError('error', 'worker.pass_failed', {}, error)
 				)
 				.finally(() => this.schedule());
 		}, this.interval);
@@ -331,7 +331,7 @@ export class DurableIntegrationWorker {
 			) {
 				return;
 			}
-			this.report('error', 'worker.pass_failed', {}, error, scope);
+			this.reportError('error', 'worker.pass_failed', {}, error, scope);
 		});
 	}
 
@@ -416,7 +416,7 @@ export class DurableIntegrationWorker {
 				try {
 					await this.processHunt(scope);
 				} catch (error) {
-					this.report(
+					this.reportError(
 						'error',
 						'worker.pass_failed',
 						{},
@@ -763,7 +763,7 @@ export class DurableIntegrationWorker {
 		try {
 			outcome = await persist();
 		} catch (error) {
-			this.report(
+			this.reportError(
 				'error',
 				'worker.outcome_record_failed',
 				fields,
@@ -774,7 +774,7 @@ export class DurableIntegrationWorker {
 		}
 		switch (outcome) {
 			case 'retry':
-				this.report(
+				this.reportError(
 					'warn',
 					'worker.retry_scheduled',
 					{ ...fields, delayMs },
@@ -783,7 +783,7 @@ export class DurableIntegrationWorker {
 				);
 				break;
 			case 'skipped':
-				this.report(
+				this.reportError(
 					'error',
 					'worker.event_skipped',
 					fields,
@@ -794,7 +794,7 @@ export class DurableIntegrationWorker {
 				);
 				break;
 			case 'inactive':
-				this.report(
+				this.reportError(
 					'warn',
 					'worker.work_inactive',
 					fields,
@@ -899,7 +899,7 @@ export class DurableIntegrationWorker {
 					await syncRoles(current, guild, node);
 				}
 			} catch (error) {
-				this.report(
+				this.reportError(
 					'error',
 					'worker.render_failed',
 					{},
