@@ -200,6 +200,9 @@ AppServiceConsoleLogs
 | take 50
 ```
 
+For incident triage and performance queries against these records, see the
+[telemetry queries](../packages/puzzlehunt-service/README.md#telemetry-queries-azure-log-analytics).
+
 Once both endpoints return HTTP 200, set the GitHub repository variable `COMBINED_WEB_APP` to the `webAppName` output. Each push to `main` now publishes a SHA-tagged image and updates the app to use it. The workflow changes only the image; App Service handles the rollout. For later Web App infrastructure changes, pass the currently deployed image SHA unless you intend to roll back.
 
 ### Enable console logging on an existing host
