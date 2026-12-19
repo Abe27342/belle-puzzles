@@ -46,6 +46,7 @@ export interface PuzzlehuntAppOptions {
 	readonly authorize: HuntAuthorizer;
 	readonly requestLimits?: RequestLimits;
 	readonly allowedOrigins?: readonly string[];
+	/** Observes unexpected errors after the middleware logs them. */
 	readonly onError?: (error: unknown) => void;
 	readonly telemetry?: HuntTelemetry;
 }

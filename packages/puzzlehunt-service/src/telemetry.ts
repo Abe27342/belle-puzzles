@@ -9,7 +9,9 @@ import {
 	type Tracer,
 } from '@opentelemetry/api';
 import type { Response } from 'express';
+import { huntRejectionStatuses } from '@belle-puzzles/puzzlehunt-model/http';
 import type { HuntDatabasePool } from '@belle-puzzles/puzzlehunt-model/postgres';
+import { createServerLogger } from './server-log.js';
 
 type Operation = 'read_delta' | 'read_snapshot' | 'submit_command';
 type Phase =
@@ -25,6 +27,32 @@ export type StreamEnd =
 	/** The service lost its PostgreSQL listener or began to shut down. */
 	| 'feed_closed'
 	| 'error';
+
+type RequestFields = {
+	operation: Operation;
+	status: number | 'aborted';
+	durationMs: number;
+	traceId: string;
+};
+const log = createServerLogger<{
+	'hunt.request.failed': RequestFields;
+	'hunt.request.aborted': RequestFields;
+	'hunt.request.slow': RequestFields;
+	'hunt.request.unexpected_status': RequestFields;
+}>('hunt-api');
+const expectedRejections = new Set([
+	...Object.values(huntRejectionStatuses).flat(),
+	429,
+]);
+
+export const metricNames = {
+	request: 'belle.hunt.request.duration',
+	phase: 'belle.hunt.phase.duration',
+	acquire: 'belle.db.pool.acquire.duration',
+	opened: 'belle.hunt.stream.opens',
+	ended: 'belle.hunt.stream.ends',
+	active: 'belle.hunt.stream.active',
+} as const;
 
 /** Use fixed labels for hunt telemetry. Do not include URLs, IDs, credentials or payloads. */
 export interface HuntTelemetry {
@@ -67,16 +95,18 @@ export function createHuntTelemetry(
 	meter: Meter,
 	tracer: Tracer
 ): HuntTelemetry {
-	const requests = meter.createHistogram('belle.hunt.request.duration', {
+	const requests = meter.createHistogram(metricNames.request, {
 		unit: 'ms',
 	});
-	const acquire = meter.createHistogram('belle.db.pool.acquire.duration', {
+	const phases = meter.createHistogram(metricNames.phase, { unit: 'ms' });
+	const acquire = meter.createHistogram(metricNames.acquire, {
 		unit: 'ms',
 	});
-	const ended = meter.createCounter('belle.hunt.stream.ends');
+	const opened = meter.createCounter(metricNames.opened);
+	const ended = meter.createCounter(metricNames.ended);
 	let active = 0;
 	meter
-		.createObservableGauge('belle.hunt.stream.active')
+		.createObservableGauge(metricNames.active)
 		.addCallback((result) => result.observe(active));
 	const current = new AsyncLocalStorage<{
 		operation: Operation;
@@ -89,6 +119,8 @@ export function createHuntTelemetry(
 			return work();
 		}
 		const span = tracer.startSpan(name, {}, parent.context);
+		const start = performance.now();
+		let outcome = 'ok';
 		try {
 			return await current.run(
 				{
@@ -98,9 +130,18 @@ export function createHuntTelemetry(
 				work
 			);
 		} catch (error) {
+			outcome = 'error';
 			span.setStatus({ code: SpanStatusCode.ERROR });
 			throw error;
 		} finally {
+			// Pool acquisition has its own histogram, including outside requests.
+			if (name !== 'db.pool.acquire') {
+				phases.record(performance.now() - start, {
+					operation: parent.operation,
+					phase: name,
+					outcome,
+				});
+			}
 			span.end();
 		}
 	}
@@ -122,21 +163,23 @@ export function createHuntTelemetry(
 				const duration = performance.now() - start;
 				requests.record(duration, { operation, status });
 				span.setAttribute('belle.response.status', status);
+				const fields: RequestFields = {
+					operation,
+					status,
+					traceId: span.spanContext().traceId,
+					durationMs: Math.round(duration),
+				};
 				if (status === 'aborted' || status >= 500) {
 					span.setStatus({ code: SpanStatusCode.ERROR });
 				}
-				// The warning includes a trace ID even if the sampler skips the trace.
-				if (status === 'aborted' || status >= 400 || duration >= 500) {
-					console.warn(
-						JSON.stringify({
-							event: 'hunt.request',
-							time: new Date().toISOString(),
-							traceId: span.spanContext().traceId,
-							operation,
-							status,
-							durationMs: Math.round(duration),
-						})
-					);
+				if (status === 'aborted') {
+					log('warn', 'hunt.request.aborted', fields);
+				} else if (status >= 500) {
+					log('error', 'hunt.request.failed', fields);
+				} else if (status >= 400 && !expectedRejections.has(status)) {
+					log('warn', 'hunt.request.unexpected_status', fields);
+				} else if (duration >= 500) {
+					log('warn', 'hunt.request.slow', fields);
 				}
 				span.end();
 			};
@@ -170,6 +213,7 @@ export function createHuntTelemetry(
 		},
 		openStream() {
 			active++;
+			opened.add(1);
 			return (reason) => {
 				active--;
 				ended.add(1, { reason });

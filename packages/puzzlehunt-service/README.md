@@ -100,14 +100,52 @@ The IP key uses the peer address (IPv4 or the library's default IPv6 /56);
 the hosts do not trust forwarded IP headers. Users behind one NAT or ingress
 proxy can share the IP quota; their per-user quotas remain independent.
 
-Host lifecycle and connection-error logs are single JSON lines. Filter on
-`event`, `component`, and `level` in `parse_json(ResultDescription)` in Azure
-Log Analytics. The shared writer defaults to `BELLE_LOG_LEVEL=info` and
-supports `debug`, `info`, `warn`, and `error`. It emits bounded records and
-safe error metadata rather than exception messages or raw SDK objects.
+### Server logs
 
-The existing OpenTelemetry console exporters are separate from the event
-writer. Service telemetry is documented in [src/telemetry.ts](./src/telemetry.ts).
+The puzzlehunt service emits one bounded JSON line per event, whether it runs
+standalone or in the combined host. `event` and `component` identify what
+happened; `level` is the application severity (not the App Service container's
+severity). Failures can include a safe error code and source frames, not raw
+provider responses, credentials, command contents, or exception messages.
+
+At the default `BELLE_LOG_LEVEL=info`, OpenTelemetry reports activity in
+five-minute windows and flushes the last partial window at shutdown:
+
+-   `hunt.requests.summary`, `hunt.phases.summary`, and `db.pool.acquire.summary`
+    give the count, mean and maximum duration in milliseconds per active series.
+-   `hunt.streams.summary` reports opens, ends by reason, and the current active
+    count. An idle window (including one with only unchanged open streams) emits
+    nothing.
+
+Snapshot reads, delta reads and command submissions get individual completion
+records only for an abort, a 5xx, an unexpected 4xx or a duration of at least
+500 ms. These include the trace ID even when no span was sampled. Temporarily
+set `BELLE_LOG_LEVEL=debug` to log `hunt.span` for a 5% sample of requests and
+their child spans. Use `warn` or `error` to omit summaries.
+
+`http.request.failed` reports the HTTP error itself, independently of the
+`hunt.request.failed` completion record. Its `reason` distinguishes an unexpected
+exception, a failure after headers were sent, and an unavailable change feed.
+An app embedding the service can supply `onError` to observe the original
+exception after it is logged, without changing the response. Leave it unset
+if the caller has nothing to add. Expected rejections and the known
+feed-unavailable 503 do not notify this observer.
+
+In Azure Log Analytics, filter application records by the JSON fields rather
+than searching for fragments of a stack trace:
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(1h)
+| extend entry = parse_json(ResultDescription)
+| where tostring(entry.level) in ("warn", "error")
+| project TimeGenerated, component=tostring(entry.component), event=tostring(entry.event),
+          operation=tostring(entry.operation), traceId=tostring(entry.traceId), error=entry.error
+| order by TimeGenerated desc
+```
+
+See [src/telemetry.ts](./src/telemetry.ts) for the request, phase, database
+pool and SSE measurements.
 
 ## Hosting with the Discord bot
 

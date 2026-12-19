@@ -4,6 +4,14 @@ import { huntRejectionStatuses } from '@belle-puzzles/puzzlehunt-model/http';
 import { HuntChangesUnavailableError } from './changes.js';
 import { DiscordRateLimitError } from './auth.js';
 import { RequestQuotaError } from './request-limits.js';
+import { createServerLogger } from './server-log.js';
+
+const log = createServerLogger<{
+	'http.request.failed': {
+		status: number;
+		reason: 'unexpected_error' | 'after_headers' | 'feed_unavailable';
+	};
+}>('hunt-api');
 
 export function asyncHandler(handler: RequestHandler): RequestHandler {
 	return function handleAsync(req, res, next) {
@@ -27,9 +35,17 @@ export function methodNotAllowed(
 export function createErrorHandler(
 	onError?: (error: unknown) => void
 ): ErrorRequestHandler {
+	function reportUnexpected(
+		error: unknown,
+		status: number,
+		reason: 'after_headers' | 'unexpected_error'
+	) {
+		log('error', 'http.request.failed', { status, reason }, error);
+		onError?.(error);
+	}
 	return function handleError(error: unknown, _req, res, _next) {
 		if (res.headersSent) {
-			(onError ?? console.error)(error);
+			reportUnexpected(error, res.statusCode, 'after_headers');
 			res.end();
 			return;
 		}
@@ -46,6 +62,12 @@ export function createErrorHandler(
 			return;
 		}
 		if (error instanceof HuntChangesUnavailableError) {
+			log(
+				'error',
+				'http.request.failed',
+				{ status: 503, reason: 'feed_unavailable' },
+				error
+			);
 			res.set('Retry-After', '30')
 				.status(503)
 				.json({
@@ -84,7 +106,7 @@ export function createErrorHandler(
 				return;
 			}
 		}
-		(onError ?? console.error)(error);
+		reportUnexpected(error, 500, 'unexpected_error');
 		res.status(500).json({
 			error: {
 				code: 'internal-error',
