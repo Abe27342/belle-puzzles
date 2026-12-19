@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Client } from 'discord.js';
+import { ChannelType, type Client } from 'discord.js';
 import { createServer } from 'node:http';
 import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
 import { createClient } from '../client.js';
@@ -12,7 +12,7 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-function fixture(login?: () => Promise<string>) {
+function fixture(login?: () => Promise<string>, allowGuild = true) {
 	const discord = new MockDiscord();
 	discord.getClient().user.id = '12345';
 	vi.stubEnv('CLIENT_ID', '12345');
@@ -55,13 +55,63 @@ function fixture(login?: () => Promise<string>) {
 		baseClient: discord.getClient(),
 		puzzlehuntProvider: provider,
 		postgresHunt: backend,
-		allowList: [discord.getGuild().id],
+		allowList: [allowGuild ? discord.getGuild().id : 'another-guild'],
 		onError,
 	});
 	return { client, discord, backend, worker, provider, onError, order };
 }
 
 describe('Bot backend lifecycle', () => {
+	it.each([true, false])(
+		'logs each Discord routing decision once (allowed: %s)',
+		async (allowed) => {
+			const { client, discord } = fixture(undefined, allowed);
+			client.emit('clientReady', client as Client<true>);
+			await client.postgresStartup;
+			try {
+				vi.stubEnv('BELLE_LOG_LEVEL', 'info');
+				const info = vi
+					.spyOn(console, 'info')
+					.mockImplementation(() => {});
+				const admitted = vi.spyOn(client, 'pushAsyncWork');
+				const guild = discord.getGuild();
+				const channel = await guild.channels.create({
+					name: 'routing-test',
+					type: ChannelType.GuildText,
+				});
+				const interaction = discord.createCommandInteraction({
+					name: 'unknown',
+					options: [],
+				});
+				client.emit('interactionCreate', interaction);
+				client.emit('channelUpdate', channel, channel);
+
+				const fields = {
+					time: expect.any(String),
+					level: 'info',
+					component: 'bot',
+					guildId: guild.id,
+					decision: allowed ? 'process' : 'ignore',
+				};
+				expect(
+					info.mock.calls.map(([line]) => JSON.parse(line))
+				).toEqual([
+					{ ...fields, event: 'discord.interaction_routed' },
+					{
+						...fields,
+						event: 'discord.channel_update_routed',
+						...(allowed && { channelId: channel.id }),
+					},
+				]);
+				expect(admitted.mock.calls.map(([name]) => name)).toEqual(
+					allowed ? ['command', 'channelUpdate'] : []
+				);
+			} finally {
+				await client.shutdown();
+			}
+		}
+	);
+
 	it.each(['worker', 'identity', 'login'])(
 		'fails process boot and completes shutdown on %s failure',
 		async (failure) => {

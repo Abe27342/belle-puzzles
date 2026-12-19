@@ -256,14 +256,13 @@ export function createClient({
 			return;
 		}
 
-		if (shouldProcessInteraction(newChannel.guildId)) {
-			console.log(
-				`Processing channel update for guild: ${newChannel.guildId}, channel: ${newChannel.id}`
-			);
-		} else {
-			console.log(
-				`Ignoring channel update for guild: ${newChannel.guildId}`
-			);
+		const processUpdate = shouldProcessInteraction(newChannel.guildId);
+		botLog('info', 'discord.channel_update_routed', {
+			guildId: newChannel.guildId,
+			decision: processUpdate ? 'process' : 'ignore',
+			channelId: processUpdate ? newChannel.id : undefined,
+		});
+		if (!processUpdate) {
 			return;
 		}
 
@@ -279,14 +278,14 @@ export function createClient({
 		if (stopping || !accepting || !interaction.guild) {
 			return;
 		}
-		if (shouldProcessInteraction(interaction.guild.id)) {
-			console.log(
-				`Processing interaction for guild: ${interaction.guild.id}`
-			);
-		} else {
-			console.log(
-				`Ignoring interaction for guild: ${interaction.guild.id}`
-			);
+		const processInteraction = shouldProcessInteraction(
+			interaction.guild.id
+		);
+		botLog('info', 'discord.interaction_routed', {
+			guildId: interaction.guild.id,
+			decision: processInteraction ? 'process' : 'ignore',
+		});
+		if (!processInteraction) {
 			return;
 		}
 
