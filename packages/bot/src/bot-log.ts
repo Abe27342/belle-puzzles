@@ -5,6 +5,7 @@ type RoutingDecision = 'process' | 'ignore';
 
 export const botLog = createServerLogger<{
 	'bot.ready': Empty;
+	'bot.startup_cleanup_failed': Empty;
 	'bot.startup_failed': { host: 'standalone' | 'combined' };
 	'http.listening': { port: number };
 	'http.discovery_failed': Empty;
