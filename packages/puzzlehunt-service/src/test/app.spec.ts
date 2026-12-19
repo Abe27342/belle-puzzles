@@ -865,9 +865,13 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 
 	it('never reports a post-commit state read failure as a definitive command rejection', async () => {
 		const f = await fixture();
-		f.store.readUpdates.mockRejectedValueOnce(
-			new HuntCommandError('not-found', 'Read failed after commit.')
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		cleanups.push(() => log.mockRestore());
+		const cause = new HuntCommandError(
+			'not-found',
+			'Read failed after commit.'
 		);
+		f.store.readUpdates.mockRejectedValueOnce(cause);
 		const response = await fetch(`${f.url}/commands?since=0`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
@@ -882,8 +886,13 @@ describe('Scoped SSE and synchronization routes (injected store)', () => {
 			error: { code: 'internal-error' },
 		});
 		expect(f.onError).toHaveBeenCalledWith(
-			expect.objectContaining({ cause: expect.any(HuntCommandError) })
+			expect.objectContaining({ cause })
 		);
+		expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+			event: 'hunt.command.committed_response_failed',
+			replayed: false,
+		});
+		expect(log.mock.calls[0][0]).not.toContain(cause.message);
 	});
 
 	it('closes a backed-up transport instead of retaining an unbounded hint queue', async () => {
