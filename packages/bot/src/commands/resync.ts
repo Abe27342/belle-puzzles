@@ -1,6 +1,7 @@
 import { ChannelType, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import type { Command } from './types.js';
 import type { BelleBotClient } from '../client.js';
+import { botLog } from '../bot-log.js';
 import { HuntContextError } from '../puzzlehunt-context.js';
 import { ResyncError } from '../sync/sync.js';
 
@@ -51,7 +52,7 @@ export const resync: Command = {
 			);
 		} catch (cause) {
 			if (!(cause instanceof ResyncError) || cause.cause) {
-				console.error('Discord resync failed.', cause);
+				botLog('error', 'discord.resync_failed', {}, cause);
 			}
 			throw new HuntContextError(
 				409,

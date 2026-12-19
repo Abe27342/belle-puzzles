@@ -179,10 +179,17 @@ export function createClient({
 					try {
 						await onError(error, name, interaction);
 					} catch (notificationError) {
-						console.error(
-							'Failed to surface asynchronous work error.',
-							notificationError,
+						botLog(
+							'error',
+							'discord.work_failed',
+							{ source: name },
 							error
+						);
+						botLog(
+							'error',
+							'discord.notification_failed',
+							{ source: name },
+							notificationError
 						);
 					}
 					return { error };
@@ -240,6 +247,7 @@ export function createClient({
 					'Bot shutdown could not settle all work.'
 				);
 			}
+			botLog('info', 'bot.stopped', {});
 		})());
 
 	client.isGuildAllowed = shouldProcessInteraction;
@@ -379,7 +387,7 @@ async function surfaceError(
 	source: AsyncWorkTypes,
 	interaction?: Interaction
 ): Promise<void> {
-	console.error(`Error during ${source}: ${error}`);
+	botLog('error', 'discord.work_failed', { source }, error);
 	try {
 		if (interaction?.isRepliable()) {
 			const content =
@@ -397,6 +405,6 @@ async function surfaceError(
 			}
 		}
 	} catch (err) {
-		console.log('Failed to notify user of above error:', err, source);
+		botLog('warn', 'discord.notification_failed', { source }, err);
 	}
 }

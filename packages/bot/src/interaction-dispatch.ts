@@ -6,6 +6,7 @@ import {
 	type StringSelectMenuInteraction,
 } from 'discord.js';
 import type { BelleBotClient } from './client.js';
+import { botLog } from './bot-log.js';
 import type {
 	Action,
 	Control,
@@ -93,11 +94,8 @@ export async function dispatchInteraction(
 		}
 		const expected = action.argCount ?? 0;
 		if (args.length !== expected) {
-			console.log('Discord control argument count mismatch', {
-				control: control.constructor.name,
-				action: name,
-				expected,
-				received: args.length,
+			botLog('debug', 'discord.control_rejected', {
+				reason: 'argument_count',
 			});
 			await control.reply(controlFailureReply);
 			return;
@@ -113,9 +111,8 @@ export async function dispatchInteraction(
 				!control.isMessageComponent() ||
 				!control.message.flags.has(MessageFlags.Ephemeral)
 			) {
-				console.log('Discord control expected a private message', {
-					control: control.constructor.name,
-					action: name,
+				botLog('debug', 'discord.control_rejected', {
+					reason: 'not_private',
 				});
 				await control.reply(controlFailureReply);
 				return;

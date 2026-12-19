@@ -1,3 +1,4 @@
+import { botLog } from './bot-log.js';
 import {
 	PuzzlehuntModel,
 	type IPuzzlehunt,
@@ -450,7 +451,15 @@ class PuzzlehuntProvider implements IPuzzlehuntProvider, WorkerHuntModels {
 
 export function createPuzzlehuntProvider(
 	documents: Documents,
-	onError: (error: Error, scope: HuntScope) => void = console.error
+	onError: (error: Error, scope: HuntScope) => void = (error) =>
+		botLog(
+			'error',
+			error instanceof PendingPostgresWriteError
+				? 'hunt.write_uncertain'
+				: 'hunt.model_sync_failed',
+			{},
+			error
+		)
 ): IPuzzlehuntProvider & WorkerHuntModels {
 	return new PuzzlehuntProvider(documents, onError);
 }
