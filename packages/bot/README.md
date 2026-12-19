@@ -13,6 +13,9 @@ TODO: consider using [forever](https://www.npmjs.com/package/forever)
 
 `/create` uses PostgreSQL for every guild the bot handles. `GUILD_ALLOW_LIST` and
 `GUILD_BLOCK_LIST` control which guilds the bot serves.
+At `info`, `discord.interaction_routed` and `discord.channel_update_routed`
+record the guild routing decision (`process` or `ignore`), not whether the work
+succeeded. Both include `guildId`; processed channel updates also include `channelId`.
 Commands and the website metadata endpoint use the guild's active PostgreSQL
 hunt. Creating a hunt will create several starter channels, including those for logging and an admin channel. Some commands, like `/resync`, can only be run from the admin channel.
 
