@@ -1,8 +1,22 @@
-type Level = 'debug' | 'info' | 'warn' | 'error';
+export type ServerLogLevel = 'debug' | 'info' | 'warn' | 'error';
 type Scalar = string | number | boolean | null | undefined;
+type ScalarEventMap<Events> = {
+	[E in keyof Events]: { [F in keyof Events[E]]: Scalar };
+};
+
+/** Writes a named event with the fields declared for that event in `Events`. */
+export type ServerLogger<Events extends ScalarEventMap<Events>> = <
+	E extends keyof Events & string
+>(
+	level: ServerLogLevel,
+	event: E,
+	fields: Events[E],
+	error?: unknown
+) => void;
+
 const priority = { debug: 0, info: 1, warn: 2, error: 3 };
 
-function minimumLevel(): Level {
+function minimumLevel(): ServerLogLevel {
 	const value = process.env.BELLE_LOG_LEVEL;
 	return value === 'debug' || value === 'warn' || value === 'error'
 		? value
@@ -75,18 +89,31 @@ function errorDetails(error: unknown) {
 }
 
 /**
- * Declare allowed fields per event at the call site. Only pass known-safe
- * labels and measurements, never identifiers, free text, URLs or payloads.
+ * Creates a logger for a stable component name. Define `Events` as a map from
+ * event names to their scalar fields. Use fixed labels and measurements: field
+ * values are not redacted. Pass a caught error as the optional fourth argument
+ * instead of passing its message, an SDK response, or request data as fields.
+ *
+ * Each call at or above `BELLE_LOG_LEVEL` (default `info`) emits one JSON line
+ * with the timestamp, level, component, event name, and fields. Errors add only
+ * safe diagnostic metadata. If the record exceeds the 4 KiB line budget, the
+ * logger omits the event fields and marks the record `truncated`.
+ *
+ * @example
+ * ```ts
+ * const log = createServerLogger<{
+ *   'http.listening': { port: number };
+ *   'http.server_failed': Record<string, never>;
+ * }>('hunt-api');
+ *
+ * log('info', 'http.listening', { port: 3000 });
+ * server.on('error', (err) => log('error', 'http.server_failed', {}, err));
+ * ```
  */
-export function createServerLogger<
-	Events extends { [E in keyof Events]: { [F in keyof Events[E]]: Scalar } }
->(component: string) {
-	return function log<E extends keyof Events & string>(
-		level: Level,
-		event: E,
-		fields: Events[E],
-		error?: unknown
-	): void {
+export function createServerLogger<Events extends ScalarEventMap<Events>>(
+	component: string
+): ServerLogger<Events> {
+	return function log(level, event, fields, error) {
 		if (priority[level] < priority[minimumLevel()]) {
 			return;
 		}
