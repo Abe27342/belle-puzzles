@@ -219,7 +219,7 @@ it('emits the matching versioned Z3 pair and a separate hashed classic bootstrap
 			write: false,
 			minify: false,
 			reportCompressedSize: false,
-			rollupOptions: {
+			rolldownOptions: {
 				input: fileURLToPath(
 					new URL('../src/solvers/client.ts', import.meta.url)
 				),

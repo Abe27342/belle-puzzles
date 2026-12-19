@@ -10,7 +10,7 @@ import {
 	persistReducer,
 	type PersistConfig,
 } from 'redux-persist';
-import storage from 'redux-persist/lib/storage';
+import storage from 'redux-persist/es/storage';
 import { rootReducer } from './reducer';
 import { belleBotApi } from '../services/belleBotApi';
 

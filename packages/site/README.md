@@ -22,6 +22,24 @@ For solver-only development, run `pnpm --filter @belle-puzzles/site exec vite`
 and open `http://localhost:5173/solvers`. No bot, login, or deployment settings
 are needed. Initialize the Penpa submodule first (see below).
 
+### Debugging with Vite
+
+When diagnosing a browser error in local development, set
+[`server.forwardConsole`](https://vite.dev/config/server-options#server-forwardconsole)
+to `true` in [the site config](./vite.config.ts). Browser warnings, errors,
+and uncaught exceptions then show up in the same terminal as Vite. This is a
+dev-server feature, not a way to send browser logs to Azure.
+
+After upgrading Vite, run `pnpm --filter @belle-puzzles/site start:local-postgres`,
+open `http://localhost:9000`, and reload. The home page should render both times
+without a storage error. This checks Redux rehydration with Vite's browser
+dependency optimizer, which the persistence unit test doesn't exercise.
+
+Vite 8 also supports [`resolve.tsconfigPaths`](https://vite.dev/config/shared-options#resolve-tsconfigpaths).
+If we introduce TypeScript path aliases, enabling this lets Vite use the same
+map without a second alias list or a plugin. The current workspace package
+imports don't need it.
+
 ## Use the deployed combined host
 
 Run `pnpm start` from `packages/site` (or `pnpm --filter @belle-puzzles/site start`
