@@ -8,6 +8,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-service/request-limits';
 import { Routes, REST, type Guild } from 'discord.js';
 import { BelleBotClient } from './client.js';
+import { botLog } from './bot-log.js';
 import { DiscordDiscoveryError, GuildDiscovery } from './guild-discovery.js';
 import {
 	HuntContextError,
@@ -93,13 +94,14 @@ function sendDiscoveryError(res: express.Response, error: unknown) {
 		res.status(error.status).json({ body: error.message });
 		return;
 	}
-	console.error('Failed to list Discord guilds.', error);
+	botLog('error', 'http.discovery_failed', {}, error);
 	res.status(503).json({ body: 'Discord guild discovery is unavailable.' });
 }
 
 function sendMetadataError(res: express.Response, error: unknown) {
-	console.error('Failed to resolve hunt metadata.', error);
-	res.status(error instanceof HuntContextError ? error.status : 503).json({
+	const status = error instanceof HuntContextError ? error.status : 503;
+	botLog('error', 'http.metadata_failed', { status }, error);
+	res.status(status).json({
 		body:
 			error instanceof HuntContextError
 				? error.message
@@ -231,6 +233,6 @@ export function exposeBelleBotApi(client: BelleBotClient) {
 	return createBelleBotApi(client, undefined, undefined, limits).listen(
 		port,
 		'127.0.0.1',
-		() => console.log(`Belle-puzzle API listening on port ${port}.`)
+		() => botLog('info', 'http.listening', { port })
 	);
 }

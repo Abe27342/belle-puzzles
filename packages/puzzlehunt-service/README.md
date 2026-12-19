@@ -100,7 +100,14 @@ The IP key uses the peer address (IPv4 or the library's default IPv6 /56);
 the hosts do not trust forwarded IP headers. Users behind one NAT or ingress
 proxy can share the IP quota; their per-user quotas remain independent.
 
-Service telemetry is documented in [src/telemetry.ts](./src/telemetry.ts).
+Host lifecycle and connection-error logs are single JSON lines. Filter on
+`event`, `component`, and `level` in `parse_json(ResultDescription)` in Azure
+Log Analytics. The shared writer defaults to `BELLE_LOG_LEVEL=info` and
+supports `debug`, `info`, `warn`, and `error`. It emits bounded records and
+safe error metadata rather than exception messages or raw SDK objects.
+
+The existing OpenTelemetry console exporters are separate from the event
+writer. Service telemetry is documented in [src/telemetry.ts](./src/telemetry.ts).
 
 ## Hosting with the Discord bot
 

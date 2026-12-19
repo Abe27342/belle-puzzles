@@ -19,6 +19,7 @@ import {
 } from './puzzlehunt-provider.js';
 import type { PostgresHuntBackend } from './postgres-hunt.js';
 import { guildRoute } from './guild-routing.js';
+import { botLog } from './bot-log.js';
 
 const debugTaskqueue = registerDebug('belle-bot:taskqueue');
 
@@ -368,7 +369,7 @@ export function createClient({
 		await postgresHunt.worker.start();
 		if (!stopping) {
 			accepting = true;
-			console.log('Ready!');
+			botLog('info', 'bot.ready', {});
 		}
 	});
 	return client;

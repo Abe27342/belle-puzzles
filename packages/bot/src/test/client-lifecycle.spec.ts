@@ -87,12 +87,7 @@ describe('Bot backend lifecycle', () => {
 				await boot.started;
 				await boot.stop();
 				expect(log).toHaveBeenCalledWith(
-					'Bot startup failed.',
-					failure === 'identity'
-						? expect.objectContaining({
-								message: expect.stringContaining('CLIENT_ID'),
-						  })
-						: error
+					expect.stringContaining('"event":"bot.startup_failed"')
 				);
 				expect(process.exitCode).toBe(1);
 				expect(listen).not.toHaveBeenCalled();

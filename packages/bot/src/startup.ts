@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import type { BelleBotClient } from './client.js';
+import { botLog } from './bot-log.js';
 
 export function bootBot(
 	client: BelleBotClient,
@@ -37,7 +38,12 @@ export function bootBot(
 				server = listen(client);
 			}
 		} catch (error) {
-			console.error('Bot startup failed.', error);
+			botLog(
+				'error',
+				'bot.startup_failed',
+				{ host: 'standalone' },
+				error
+			);
 			process.exitCode = 1;
 			// Outside the client work queue: shutdown can safely drain startup.
 			await stop();
