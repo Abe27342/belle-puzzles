@@ -56,6 +56,15 @@ open a model. Committed changes to a live model update affected Discord channels
 embeds, and permissions best-effort; use `/resync` to repair display changes
 missed while a hunt was cold.
 
+At `info`, `discord.sync_summary` reports confirmed Discord writes for a rendered
+hunt revision: cards posted, pinned, or edited; channel renames and moves; and
+channel permission sets replaced. A move and a rename on one channel count as
+two writes. `huntId`, `fromRevision`, and `revision` identify the change: if
+several revisions arrive before rendering, one record covers the range. Reads,
+unchanged cards, and failed writes do not count. A render with no confirmed
+writes stays silent. Manual `/resync`, provisioning, and announcements are
+separate from revision rendering.
+
 `worker.retry_scheduled` is a warning: `work`, `attempt` (starting at 1), and
 `delayMs` describe a retry recorded in PostgreSQL. `worker.event_skipped`
 means a Discord announcement reached its retry limit; later announcements

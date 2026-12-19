@@ -22,6 +22,7 @@ import {
 import { createGoogleSheet } from '../integrations/google.js';
 import type { WorkerHuntModels } from '../puzzlehunt-provider.js';
 import {
+	createSyncUpdateCounts,
 	provisionDiscordResources,
 	removeDiscordAssociation,
 	resyncHunt,
@@ -48,6 +49,11 @@ type Attempt = {
 	attempt: number;
 };
 type WorkerEvents = {
+	'discord.sync_summary': ReturnType<typeof createSyncUpdateCounts> & {
+		huntId: string;
+		fromRevision: number;
+		revision: number;
+	};
 	'worker.retry_scheduled': Attempt & { delayMs: number };
 	'worker.event_skipped': Attempt;
 	'worker.work_inactive': Attempt;
@@ -891,6 +897,10 @@ export class DurableIntegrationWorker {
 			);
 		}
 		const current = this.context(after, guild, view);
+		const counts = createSyncUpdateCounts();
+		current.recordUpdate = (kind) => {
+			counts[kind]++;
+		};
 		for (const node of nodes) {
 			if (this.stopping) {
 				break;
@@ -918,6 +928,14 @@ export class DurableIntegrationWorker {
 					scope
 				);
 			}
+		}
+		if (Object.values(counts).some((count) => count > 0)) {
+			workerLog('info', 'discord.sync_summary', {
+				huntId,
+				fromRevision: before.revision,
+				revision: after.revision,
+				...counts,
+			});
 		}
 	}
 }
