@@ -238,6 +238,47 @@ it('closes the shared listener and database if Discord startup fails', async () 
 	await expect(fetch(`${origin}/puzzlehunt/liveness`)).rejects.toThrow();
 });
 
+it('preserves the startup failure when shutdown drains the rejected worker startup', async () => {
+	const { bot, ready } = await fixture();
+	const error = new Error('worker start failed');
+	vi.mocked(bot.postgresHunt.worker.start).mockRejectedValueOnce(error);
+	vi.mocked(createConfiguredBot).mockImplementationOnce(() => {
+		queueMicrotask(ready);
+		return bot;
+	});
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		await expect(startCombinedHost()).rejects.toBe(error);
+		expect(poolEnd).toHaveBeenCalledOnce();
+	} finally {
+		log.mockRestore();
+	}
+});
+
+it('reports a separate cleanup failure without replacing the startup exception', async () => {
+	const { bot, failLogin } = await fixture();
+	const startupError = new Error('login failed');
+	vi.mocked(createConfiguredBot).mockImplementationOnce(() => {
+		failLogin(startupError);
+		return bot;
+	});
+	poolEnd.mockRejectedValueOnce(
+		Object.assign(new Error('pool close failed'), { code: 'ECONNRESET' })
+	);
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	try {
+		await expect(startCombinedHost()).rejects.toBe(startupError);
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining('"event":"bot.startup_cleanup_failed"')
+		);
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining('"code":"ECONNRESET"')
+		);
+	} finally {
+		log.mockRestore();
+	}
+});
+
 it('lists only guilds shared with the caller and served by this bot', async () => {
 	const { origin, browser, bot, ready } = await fixture();
 	const [guild] = bot.guilds.cache.values();

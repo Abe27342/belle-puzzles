@@ -5,6 +5,7 @@ import {
 } from '@belle-puzzles/puzzlehunt-service/host';
 import { createRequestLimits } from '@belle-puzzles/puzzlehunt-service/request-limits';
 import { createBelleBotApi } from './api.js';
+import { botLog } from './bot-log.js';
 import type { BelleBotClient } from './client.js';
 import { createConfiguredBot } from './configured-bot.js';
 import {
@@ -60,7 +61,11 @@ export async function startCombinedHost() {
 		ready = true;
 		return service;
 	} catch (error) {
-		await service.close();
+		try {
+			await service.close();
+		} catch (cleanupError) {
+			botLog('error', 'bot.startup_cleanup_failed', {}, cleanupError);
+		}
 		throw error;
 	}
 }
