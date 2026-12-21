@@ -11,11 +11,10 @@ import {
 	GridFace,
 	oob,
 	outputFactories,
-	parseTextGrids,
+	parseFaceClues,
 	Point,
 	type FaceGridSizeProps,
 	type Solver,
-	type TextGridVisitor,
 } from '../lib/index.js';
 
 export interface TatamibariPuzzleProps extends FaceGridSizeProps {
@@ -92,24 +91,13 @@ export class TatamibariPuzzle extends CartesianGridPuzzle<TatamibariSolution> {
 	 * @param text Text representation of the Tatamibari puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const givens: ConstructionGiven[] = [];
-		const visitor: TextGridVisitor = ([char], coord) => {
-			givens.push({
-				coord,
-				value: ['-', '|', '+'].includes(char)
+		return new TatamibariPuzzle(
+			parseFaceClues(text, ([char]) =>
+				['-', '|', '+'].includes(char)
 					? (char as TatamiChar)
-					: oob(char),
-			});
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
-
-		return new TatamibariPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
-		});
+					: oob(char)
+			)
+		);
 	}
 
 	public override build(

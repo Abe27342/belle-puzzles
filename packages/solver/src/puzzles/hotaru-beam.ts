@@ -9,7 +9,7 @@ import {
 	GridDirectedEdge,
 	isEmptyGridCharacter,
 	parseNumber,
-	parseTextGrids,
+	parseVertexClues,
 	type ContextExtended,
 	type EdgeIndicatorSolution,
 	type GridVertex,
@@ -64,8 +64,7 @@ E..S
 	}
 
 	public static fromText(text: string) {
-		const fireflies: HotaruBeamPuzzleProps['fireflies'] = [];
-		const { width, height } = parseTextGrids(
+		const { givens, ...size } = parseVertexClues(
 			text,
 			([heading, clue], coord) => {
 				if (isEmptyGridCharacter(heading)) {
@@ -81,20 +80,18 @@ E..S
 						`Invalid firefly direction at ${coord}: ${heading}`
 					);
 				}
-				fireflies.push({
-					coord,
+				return {
 					heading,
 					turns: isEmptyGridCharacter(clue)
 						? undefined
 						: parseNumber(clue, coord),
-				});
+				} as const;
 			},
 			{ gridCount: 2 }
 		);
 		return new HotaruBeamPuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			fireflies,
+			...size,
+			fireflies: givens.map(({ coord, value }) => ({ coord, ...value })),
 		});
 	}
 

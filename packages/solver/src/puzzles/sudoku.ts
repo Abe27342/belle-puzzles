@@ -6,6 +6,7 @@ import {
 	createPolyominoRooms,
 	parseNumber,
 	parseTextGrids,
+	parseFaceClues,
 	type Point,
 	type FaceGridSizeProps,
 	type Context,
@@ -111,23 +112,9 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 	 * @param text Text representation of the Sudoku puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const givens: SudokuPuzzleProps['givens'] = [];
-		const { width, height } = parseTextGrids(
-			text,
-			([value], coord) => {
-				givens.push({
-					coord,
-					value: parseNumber(value, coord),
-				});
-			},
-			{ gridCount: 1 }
+		return new SudokuPuzzle(
+			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
 		);
-
-		return new SudokuPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
-		});
 	}
 
 	public override build(context: Context<string>, solver: Solver<string>) {

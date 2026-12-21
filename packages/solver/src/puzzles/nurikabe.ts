@@ -8,12 +8,11 @@ import {
 	createVertexValueModel,
 	outputFactories,
 	parseNumber,
-	parseTextGrids,
+	parseVertexClues,
 	Point,
 	type VertexGridSizeProps,
 	type GridVertex,
 	type Solver,
-	type TextGridVisitor,
 	type VertexValueModel,
 	type VertexValueSolution,
 } from '../lib/index.js';
@@ -87,22 +86,11 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 	 * @param text Text representation of the Nurikabe puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const givens: ConstructionGiven[] = [];
-		const visitor: TextGridVisitor = ([value], coord) => {
-			givens.push({
-				coord,
-				value: parseNumber(value, coord),
-			});
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
-
-		return new NurikabePuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			givens,
-		});
+		return new NurikabePuzzle(
+			parseVertexClues(text, ([value], coord) =>
+				parseNumber(value, coord)
+			)
+		);
 	}
 
 	public override build(

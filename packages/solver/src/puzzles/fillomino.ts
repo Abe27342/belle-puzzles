@@ -6,7 +6,7 @@ import {
 	createVertexValueModel,
 	ensureNonEmpty,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	variable,
 	Point,
 	Vector,
@@ -14,7 +14,6 @@ import {
 	type GridVertex,
 	type SceneMark,
 	type Solver,
-	type TextGridVisitor,
 	type VertexValueModel,
 	type VertexValueSolution,
 } from '../lib/index.js';
@@ -92,22 +91,9 @@ export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
 	 * @param text Text representation of the Fillomino puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const givens: ConstructionGiven[] = [];
-		const visitor: TextGridVisitor = ([value], coord) => {
-			givens.push({
-				coord,
-				value: parseNumber(value, coord),
-			});
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
-
-		return new FillominoPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
-		});
+		return new FillominoPuzzle(
+			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
+		);
 	}
 
 	public override build(

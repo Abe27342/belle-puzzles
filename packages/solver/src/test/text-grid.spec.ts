@@ -6,6 +6,8 @@ import {
 	parsePearlColor,
 	parseDoubledResolutionGrid,
 	parseTextGrids,
+	parseFaceClues,
+	parseVertexClues,
 } from '../lib/text-grid.js';
 
 describe('grid character parsing', () => {
@@ -88,6 +90,50 @@ describe('grid character parsing', () => {
 			);
 		}
 	);
+});
+
+describe('clue grids', () => {
+	it('collects face clues in row-major order, even when the decoded value is zero or undefined', () => {
+		expect(
+			parseFaceClues('.[12]#\n0..', ([token], coord) =>
+				token === '#' ? undefined : parseNumber(token, coord)
+			)
+		).toEqual({
+			faceWidth: 3,
+			faceHeight: 2,
+			givens: [
+				{ coord: [1, 0], value: 12 },
+				{ coord: [2, 0], value: undefined },
+				{ coord: [0, 1], value: 0 },
+			],
+		});
+	});
+
+	it('returns vertex dimensions and passes all aligned layers to the decoder', () => {
+		expect(
+			parseVertexClues('.W.\n...\n\n.[10].\n.2.', (values) => values, {
+				gridCount: 2,
+			})
+		).toEqual({
+			vertexWidth: 3,
+			vertexHeight: 2,
+			givens: [
+				{ coord: [1, 0], value: ['W', '10'] },
+				{ coord: [1, 1], value: ['.', '2'] },
+			],
+		});
+	});
+
+	it('validates the grid count and dimensions before decoding any clues', () => {
+		const decode = vi.fn();
+		expect(() => parseFaceClues('1\n\n2', decode)).toThrow(
+			'Expected 1 text grids'
+		);
+		expect(() =>
+			parseVertexClues('12\n\n3', decode, { gridCount: 2 })
+		).toThrow('Grid 2 must have 2 columns');
+		expect(decode).not.toHaveBeenCalled();
+	});
 });
 
 describe('parseTextGrids', () => {

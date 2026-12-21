@@ -9,7 +9,7 @@ import {
 	isEmptyGridCharacter,
 	parseDirection,
 	parseNumber,
-	parseTextGrids,
+	parseVertexClues,
 	sightLine,
 	type BuiltPuzzle,
 	type CartesianGraphTypes,
@@ -84,8 +84,7 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 	}
 
 	static fromText(text: string) {
-		const clues: YajilinPuzzleProps['clues'] = [];
-		const { width, height } = parseTextGrids(
+		const { givens, ...size } = parseVertexClues(
 			text,
 			([number, direction], coord) => {
 				if (
@@ -97,18 +96,16 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 					);
 				}
 				const heading = parseDirection(direction, coord);
-				clues.push({
-					coord,
+				return {
 					value: parseNumber(number, coord),
 					heading,
-				});
+				};
 			},
 			{ gridCount: 2 }
 		);
 		return new YajilinPuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			clues,
+			...size,
+			clues: givens.map(({ coord, value }) => ({ coord, ...value })),
 		});
 	}
 

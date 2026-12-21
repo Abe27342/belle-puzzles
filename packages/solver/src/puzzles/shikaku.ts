@@ -11,11 +11,10 @@ import {
 	GridFace,
 	outputFactories,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	Point,
 	type FaceGridSizeProps,
 	type Solver,
-	type TextGridVisitor,
 } from '../lib/index.js';
 
 export interface ShikakuPuzzleProps extends FaceGridSizeProps {
@@ -90,22 +89,9 @@ export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
 	 * @param text Text representation of the Shikaku puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const givens: ConstructionGiven[] = [];
-		const visitor: TextGridVisitor = ([value], coord) => {
-			givens.push({
-				coord,
-				value: parseNumber(value, coord),
-			});
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
-
-		return new ShikakuPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
-		});
+		return new ShikakuPuzzle(
+			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
+		);
 	}
 
 	public override build(
