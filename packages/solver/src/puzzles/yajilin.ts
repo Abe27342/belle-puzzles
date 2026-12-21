@@ -188,8 +188,9 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 				for (const [vertex, { value, heading }] of this.clues) {
 					scene.marks.push(
 						givenAt(vertex.center.add([1, 1]), {
-							kind: 'label',
-							value: `${value}${heading}`,
+							kind: 'arrow',
+							value,
+							direction: heading,
 						})
 					);
 				}

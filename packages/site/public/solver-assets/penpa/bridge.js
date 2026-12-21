@@ -90,7 +90,9 @@ const CircleSymbol = {
 	Green: 12,
 	Outline: 13,
 };
-const FireflySymbol = { right: 1, down: 2, left: 3, up: 4, NoDot: 5 };
+const FireflySymbol = { E: 1, S: 2, W: 3, N: 4, NoDot: 5 };
+// NumberMode.Arrow suffixes in Penpa's draw_number.
+const ArrowDirection = { N: 0, W: 1, E: 2, S: 3 };
 const vertexStep = {
 	right: [1, 0],
 	down: [0, 1],
@@ -218,14 +220,21 @@ window.renderScene = async function (
 					break;
 				}
 			case 'label':
+			case 'arrow':
 				layer.number[i] = [
-					String(mark.value),
+					mark.kind === 'arrow'
+						? `${mark.value ?? ''}_${
+								ArrowDirection[mark.direction]
+						  }`
+						: String(mark.value),
 					shades.has(i)
 						? NumberStyle.White
 						: answer
 						? NumberStyle.LightBlue
 						: NumberStyle.Black,
-					NumberMode.Normal,
+					mark.kind === 'arrow'
+						? NumberMode.Arrow
+						: NumberMode.Normal,
 				];
 				break;
 			case 'vertex-number':
