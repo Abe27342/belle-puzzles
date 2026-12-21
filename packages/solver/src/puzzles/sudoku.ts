@@ -3,6 +3,7 @@ import {
 	CartesianGridPuzzle,
 	constant,
 	createFaceValueModel,
+	setFixedFaceValue,
 	createPolyominoRooms,
 	parseNumber,
 	parseTextGrids,
@@ -84,7 +85,7 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		});
 	}
 
-	#givens: [GridFace, number][];
+	readonly #givens = new Map<GridFace, number>();
 	#blocks: PolyominoRooms;
 
 	constructor(props: SudokuPuzzleProps) {
@@ -96,13 +97,13 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		}
 		this.#blocks = createPolyominoRooms(this.grid, blockLabels);
 
-		this.#givens = props.givens.map(({ coord, value }) => {
+		for (const { coord, value } of props.givens) {
 			const face = this.grid.getFace(coord);
 			if (!face.isInBounds()) {
 				throw new Error(`Given at ${face} is out of bounds`);
 			}
-			return [face, value];
-		});
+			setFixedFaceValue(this.#givens, face, value);
+		}
 	}
 
 	/**
@@ -117,7 +118,7 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 	public override build(context: Context<string>, solver: Solver<string>) {
 		const model = createFaceValueModel(context, solver, this, {
 			values: [1, 2, 3, 4, 5, 6, 7, 8, 9] as const,
-			fixedValues: this.#givens,
+			fixedValues: this.#givens.entries(),
 			scene: { rooms: this.#blocks },
 		});
 

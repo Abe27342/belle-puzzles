@@ -1,12 +1,36 @@
 import { expect, it } from 'vitest';
 import {
 	CartesianGridGraph,
+	Point,
+	RippleEffectPuzzle,
 	ShakashakaPuzzle,
 	SudokuPuzzle,
 } from '../index.js';
 import { createFaceSceneRenderer } from '../lib/scene/face-scene.js';
 import { createFaceValueModel } from '../lib/face-value-model.js';
 import { solve, SolverSession } from '../runtime/index.js';
+
+it.each([SudokuPuzzle, RippleEffectPuzzle])(
+	'%s accepts repeated identical givens but rejects conflicting values at construction',
+	(Puzzle) => {
+		const props = {
+			faceWidth: 9,
+			faceHeight: 9,
+			polyominoGrid: new Map<string, string>(),
+		};
+		const given = { coord: new Point(1, 2), value: 3 };
+		expect(
+			() => new Puzzle({ ...props, givens: [given, given] })
+		).not.toThrow();
+		expect(
+			() =>
+				new Puzzle({
+					...props,
+					givens: [given, { coord: new Point(1, 2), value: 4 }],
+				})
+		).toThrow('Conflicting givens at 1,2: 3 and 4');
+	}
+);
 
 it('fixes a zero and renders it as a numeric given without scene options', async () => {
 	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });

@@ -1,6 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	createFaceValueModel,
+	setFixedFaceValue,
 	FaceValueModel,
 	FaceValueSolution,
 } from '../lib/face-value-model.js';
@@ -53,17 +54,16 @@ AAAABBBAA
 		});
 	}
 
-	#givens: [GridFace, number][];
+	readonly #givens = new Map<GridFace, number>();
 
 	#partition: PolyominoRooms;
 
 	constructor(props: RippleEffectPuzzleProps) {
 		super(props);
 
-		this.#givens = props.givens.map(({ coord, value }) => [
-			this.grid.getFace(coord),
-			value,
-		]);
+		for (const { coord, value } of props.givens) {
+			setFixedFaceValue(this.#givens, this.grid.getFace(coord), value);
+		}
 
 		this.#partition = createPolyominoRooms(
 			this.grid,
@@ -83,7 +83,7 @@ AAAABBBAA
 		const { Distinct, Implies, None } = context;
 		// Number assigned to each face in the grid.
 		const model = createFaceValueModel(context, solver, this, {
-			fixedValues: this.#givens,
+			fixedValues: this.#givens.entries(),
 			scene: { rooms: this.#partition },
 			values: Array.from(
 				{ length: this.grid.faceWidth * this.grid.faceHeight },
