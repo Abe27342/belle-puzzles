@@ -40,6 +40,22 @@ it('reports face and vertex dimensions separately', () => {
 	expect(vertexGrid.faceHeight).toBe(3);
 });
 
+it('groups the same faces into ordered rows and columns on a rectangular grid', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
+	const rows = [...grid.faceRows()];
+	const columns = [...grid.faceColumns()];
+	expect(rows).toHaveLength(2);
+	expect(columns).toHaveLength(3);
+	for (const row of rows) expect(row).toHaveLength(3);
+	for (const column of columns) expect(column).toHaveLength(2);
+	for (let y = 0; y < 2; y++) {
+		for (let x = 0; x < 3; x++) {
+			expect(rows[y][x]).toBe(grid.getFace([x, y]));
+			expect(columns[x][y]).toBe(rows[y][x]);
+		}
+	}
+});
+
 it('uses expanded centers for vertices, edges, and faces', () => {
 	const grid = new CartesianGridGraph({
 		faceWidth: 2,

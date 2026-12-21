@@ -141,23 +141,12 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 			}
 		}
 
-		for (let y = 0; y < this.grid.faceHeight; y++) {
+		for (const line of [
+			...this.grid.faceRows(),
+			...this.grid.faceColumns(),
+		]) {
 			solver.add(
-				Distinct(
-					...Array.from({ length: this.grid.faceWidth }, (_, x) =>
-						model.variables.forceGet(this.grid.getFace([x, y]))
-					)
-				)
-			);
-		}
-
-		for (let x = 0; x < this.grid.faceWidth; x++) {
-			solver.add(
-				Distinct(
-					...Array.from({ length: this.grid.faceHeight }, (_, y) =>
-						model.variables.forceGet(this.grid.getFace([x, y]))
-					)
-				)
+				Distinct(...line.map((face) => model.variables.forceGet(face)))
 			);
 		}
 

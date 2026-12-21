@@ -100,17 +100,13 @@ EGGF
 
 		const { variables } = model;
 
-		for (let i = 0; i < this.grid.faceHeight; i++) {
+		for (const line of [
+			...this.grid.faceRows(),
+			...this.grid.faceColumns(),
+		]) {
 			solver.add(
 				context.Distinct(
-					...values.map((_, j) =>
-						variables.forceGet(this.grid.getFace([i, j]))
-					)
-				),
-				context.Distinct(
-					...values.map((_, j) =>
-						variables.forceGet(this.grid.getFace([j, i]))
-					)
+					...line.map((face) => variables.forceGet(face))
 				)
 			);
 		}
