@@ -143,6 +143,65 @@ The [logging setup](../../infra/combined-host.md#enable-console-logging-on-an-ex
 sends console output to `AppServiceConsoleLogs`; the application event is JSON
 in `ResultDescription`.
 
+#### Traffic and error charts
+
+Run these in the **Chart** view to compare the last 24 hours in 15-minute
+buckets. The request summaries arrive about every five minutes and are plotted
+when logged, so the latest bucket can be incomplete. An empty bucket means no
+matching telemetry was logged, not necessarily that the host was idle.
+
+**What traffic is the combined host handling?** Each hunt summary contributes
+its request count; each routed Discord interaction contributes one. The series
+measure different operations, not website visits or unique users. SSE
+connections aren't included.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(24h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.event) in ("hunt.requests.summary", "discord.interaction_routed")
+| extend isHunt = tostring(e.event) == "hunt.requests.summary"
+| extend activity = iff(isHunt, tostring(e.operation), "Discord interaction"),
+         n = iff(isHunt, tolong(e["count"]), tolong(1))
+| summarize operations=sum(n) by bin(TimeGenerated, 15m), activity
+| order by TimeGenerated asc
+| render columnchart with (kind=stacked, title="Hunt requests and Discord interactions")
+```
+
+**Are hunt requests failing?** This chart uses only the request summaries, so
+an exception and its completion log won't count twice. Keep 4xx responses
+(which include expected rejections) and aborted connections separate from 5xx
+server errors.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(24h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.event) == "hunt.requests.summary"
+| extend n = tolong(e["count"]), code = toint(e.status)
+| summarize http4xx=sumif(n, code between (400 .. 499)),
+            http5xx=sumif(n, code between (500 .. 599)),
+            aborted=sumif(n, tostring(e.status) == "aborted") by bin(TimeGenerated, 15m)
+| order by TimeGenerated asc
+| render columnchart with (kind=stacked, title="Hunt request outcomes: 4xx, 5xx and aborted")
+```
+
+**Which component is logging errors?** Each bar counts `error` records,
+including worker or integration failures that don't produce an HTTP 5xx.
+Use the recent-failures table below to inspect the events behind a spike.
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(24h)
+| extend e = parse_json(ResultDescription)
+| where tostring(e.level) == "error"
+| summarize records=count() by bin(TimeGenerated, 15m), component=tostring(e.component)
+| order by TimeGenerated asc
+| render columnchart with (kind=stacked, title="Error logs by component")
+```
+
+#### Drill-down queries
+
 **What failed recently?** Start here for both the API and bot. The status,
 reason, and sanitized error help distinguish an HTTP failure from a worker
 failure. These are log records, not an incident count: different layers can
@@ -196,7 +255,7 @@ AppServiceConsoleLogs
 ```
 
 **What happened during one slow or failed request?** Copy a nonempty `traceId`
-from a request completion in the first query. At `info` you can see the
+from a request completion in **What failed recently?** At `info` you can see the
 completion; child spans appear only if debug logging was enabled and that
 request was sampled. Enabling debug later won't backfill them.
 
@@ -217,6 +276,10 @@ scheduled rotations with backpressure, feed closures, and errors. `active`
 is a snapshot for the emitting process, not a count to sum over time. An idle
 window produces no row, even if streams remain connected.
 
+Use the table for all close reasons, or switch to the graph to compare active
+connections with the number of streams that ended for each highlighted reason.
+Uncomment only one of the two endings.
+
 ```kusto
 AppServiceConsoleLogs
 | where TimeGenerated > ago(6h)
@@ -225,7 +288,12 @@ AppServiceConsoleLogs
 | project TimeGenerated, active=tolong(e.active), opened=tolong(e.opened),
           clientClose=tolong(e.client_close), rotation=tolong(e.rotation),
           backpressure=tolong(e.backpressure), feedClosed=tolong(e.feed_closed), errors=tolong(e.errors)
+// for table
 | order by TimeGenerated desc
+// for graph
+// | project TimeGenerated, active, errors, backpressure, feedClosed
+// | order by TimeGenerated asc
+// | render columnchart with (kind=unstacked, title="Active streams and reasons streams ended")
 ```
 
 **What did a hunt revision change in Discord?** The combined host also emits
