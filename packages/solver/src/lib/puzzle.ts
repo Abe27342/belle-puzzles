@@ -118,13 +118,36 @@ export interface GraphConstraintExtensions<
 	Name extends string
 > {
 	/**
-	 * The enabled variables form one nonempty component. If root candidates are
-	 * supplied, one of them must be enabled. Defaults to ordinary neighbors;
-	 * custom links may be guarded by a condition on other solution variables.
-	 * Supply both directions of each link for undirected connectivity.
-	 * Connectivity is over the map's keys (e.g. adjacent edges for a loop).
-	 * Assert this constraint to require connectivity. Its negation can hold on
-	 * a connected component if the auxiliary ranks are assigned incorrectly.
+	 * Given a set of value variables with some underlying topology (expressed via {@link HasNeighbors}),
+	 * returns a constraint that enforces all enabled variables form a single connected component.
+	 *
+	 * The specific constraints used force the existence of a function f: V(G) => { -1, 0, 1, 2, ..., |V(G)| } such that:
+	 * - f(v) >= 0 iff vertex v is enabled.
+	 * - Exactly one vertex has f(v) = 0.
+	 * - For each vertex v with f(v) > 0, there exists an adjacent vertex u with f(u) < f(v) and f(u) != -1.
+	 *
+	 * Intuitively, when a graph has a single connected component, this is possible to achieve by an algorithm like:
+	 * - Assign all disabled vertices -1
+	 * - Pick an arbitrary enabled vertex and assign it 0
+	 * - Flow outward from already assigned vertices via BFS, assign each newly reached vertex the next available smallest number
+	 *
+	 * And when a graph has more than one connected component, at least one of those components does not contain a vertex with f(v) = 0,
+	 * which means its minimum assignment from f will be greater than 0, and therefore cannot satisfy constraint 3.
+	 *
+	 * For details, see this paper:
+	 * https://www.cs.ru.nl/bachelors-theses/2021/Gerhard_van_der_Knijff___1006946___Solving_and_generating_puzzles_with_a_connectivity_constraint.pdf
+	 *
+	 * @param valueVariables - A map from vertices to their corresponding solver variables.
+	 * @param good - A predicate that determines whether a vertex is enabled from its variable.
+	 * @param minimalEnabledVariables - Optional root candidates, at least one of which must be enabled.
+	 * If omitted, any vertex can be the root. In either case the enabled component must be nonempty.
+	 * @param neighbors - Candidate steps toward the root, optionally guarded by a condition dependent on solution variables ("when").
+	 * Defaults to the node's ordinary neighbors. For undirected connectivity, supply both directions of each link.
+	 * @remarks
+	 * The graph these constraints operate on does not need to conceptually align with the graph the rest of the puzzle generally uses.
+	 *
+	 * E.g. closed-loop puzzles frequently use edge indicator variables, which results in this function operating on the {@link https://en.wikipedia.org/wiki/Line_graph | line graph}
+	 * (such that "vertex" variable naming in the code below actually refers to edges in the original puzzle graph).
 	 */
 	isConnected: <T extends HasNeighbors<T>, TVar = Arith<Name>>(
 		valueVariables: ForceGetMap<T, TVar>,
@@ -133,7 +156,13 @@ export interface GraphConstraintExtensions<
 		neighbors?: (v: T) => Iterable<{ neighbor: T; when?: Bool<Name> }>
 	) => Bool<Name>;
 
-	/** The enabled edges form a single closed loop. Indicators must be 0 or 1. */
+	/**
+	 * Like {@link GraphConstraintExtensions.isConnected}, but additionally enforces that enabled vertices (as determined by indicator variables)
+	 * form a single closed loop. Indicator values must be 0 or 1.
+	 *
+	 * @remarks
+	 * When used on the line graph, this is the "one connected loop" constraint used in slitherlink, masyu, etc.
+	 */
 	isConnectedLoop: (
 		indicatorVariables: ForceGetMap<TConcrete['edge'], Arith<Name>>,
 		minimalEnabledVariables?: Iterable<TConcrete['edge']>

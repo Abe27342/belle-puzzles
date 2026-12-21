@@ -396,13 +396,6 @@ function createGraphConstraintUtils<
 		map: ForceGetMap<TConcrete['directedEdge'], Arith<Name>>
 	) => SumArray(Array.from(v.outgoingEdges(), (e) => map.forceGet(e)));
 
-	/**
-	 * Disabled vertices have rank -1; exactly one enabled vertex has rank 0.
-	 * Each other enabled vertex must have an enabled neighbor of lower rank.
-	 * A connected component can assign ranks outwards from its root; any
-	 * component without the root would have no lower neighbor at its minimum.
-	 * https://www.cs.ru.nl/bachelors-theses/2021/Gerhard_van_der_Knijff___1006946___Solving_and_generating_puzzles_with_a_connectivity_constraint.pdf
-	 */
 	function isConnected<T extends HasNeighbors<T>, TVar = Arith<Name>>(
 		valueVariables: ForceGetMap<T, TVar>,
 		good: (v: TVar) => Bool<Name>,
