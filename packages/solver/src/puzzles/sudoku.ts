@@ -132,29 +132,19 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		});
 
 		const variables = model.variables;
-		const varAt = (x: number, y: number) =>
-			variables.forceGet(this.grid.getFace([x, y]));
 
 		const { Distinct } = context;
 		for (const given of this.#givens) {
 			solver.add(variables.forceGet(given.face).eq(given.value));
 		}
 
-		for (let i = 0; i < 9; i++) {
-			// Distinct columns
+		for (const group of [
+			...this.grid.faceRows(),
+			...this.grid.faceColumns(),
+			...this.#blocks.rooms,
+		]) {
 			solver.add(
-				Distinct(...Array.from({ length: 9 }, (_, j) => varAt(i, j)))
-			);
-			// Distinct rows
-			solver.add(
-				Distinct(...Array.from({ length: 9 }, (_, j) => varAt(j, i)))
-			);
-		}
-
-		for (const block of this.#blocks.rooms) {
-			// Distinct cells
-			solver.add(
-				Distinct(...block.map((face) => variables.forceGet(face)))
+				Distinct(...group.map((face) => variables.forceGet(face)))
 			);
 		}
 

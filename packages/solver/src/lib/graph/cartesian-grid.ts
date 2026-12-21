@@ -138,6 +138,24 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 		}
 	}
 
+	/** Rows from top to bottom, each containing its faces from left to right. */
+	public *faceRows(): Iterable<readonly GridFace[]> {
+		for (let y = 0; y < this.faceHeight; y++) {
+			yield Array.from({ length: this.faceWidth }, (_, x) =>
+				this.getFace([x, y])
+			);
+		}
+	}
+
+	/** Columns from left to right, each containing its faces from top to bottom. */
+	public *faceColumns(): Iterable<readonly GridFace[]> {
+		for (let x = 0; x < this.faceWidth; x++) {
+			yield Array.from({ length: this.faceHeight }, (_, y) =>
+				this.getFace([x, y])
+			);
+		}
+	}
+
 	public *edges(): Iterable<GridEdge> {
 		for (const vertex of this.vertices()) {
 			if (vertex.right.isInBounds()) {
