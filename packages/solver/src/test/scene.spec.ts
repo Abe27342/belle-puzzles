@@ -5,7 +5,91 @@ import {
 	SudokuPuzzle,
 } from '../index.js';
 import { createFaceSceneRenderer } from '../lib/scene/face-scene.js';
-import { solve } from '../runtime/index.js';
+import { createFaceValueModel } from '../lib/face-value-model.js';
+import { solve, SolverSession } from '../runtime/index.js';
+
+it('fixes a zero and renders it as a numeric given without scene options', async () => {
+	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
+	const face = grid.getFace([0, 0]);
+	const session = new SolverSession({
+		build: (context, solver) =>
+			createFaceValueModel(
+				context,
+				solver,
+				{ grid },
+				{
+					values: [0, 1],
+					fixedValues: new Map([[face, 0]]),
+				}
+			),
+	});
+	const result = await session.nextSolution();
+	expect(result).toMatchObject({
+		status: 'sat',
+		scene: {
+			marks: [{ x: 1, y: 1, kind: 'number', value: 0, layer: 'given' }],
+		},
+	});
+	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
+});
+
+it('honors explicit given tiles without changing the fixed value or fixing other clues', async () => {
+	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 1 });
+	const [fixed, clue] = grid.faces();
+	const session = new SolverSession({
+		build: (context, solver) =>
+			createFaceValueModel(
+				context,
+				solver,
+				{ grid },
+				{
+					values: [0, 1],
+					fixedValues: [[fixed, 1]],
+					scene: {
+						givens: new Map([
+							[fixed, [{ kind: 'shade' }]],
+							[clue, [{ kind: 'corner-number', value: 5 }]],
+						]),
+					},
+				}
+			),
+	});
+	const freeValues = new Set<number>();
+	for (let i = 0; i < 2; i++) {
+		const result = await session.nextSolution();
+		if (result.status !== 'sat') {
+			throw new Error('Expected a solution');
+		}
+		expect(result.solution.get(fixed)).toBe(1);
+		freeValues.add(result.solution.get(clue)!);
+		expect(result.scene?.marks).toEqual([
+			{ x: 1, y: 1, kind: 'shade', layer: 'given' },
+			{ x: 3, y: 1, kind: 'corner-number', value: 5, layer: 'given' },
+		]);
+	}
+	expect(freeValues).toEqual(new Set([0, 1]));
+});
+
+it.each([[0, 1], [2]])(
+	'does not silently ignore conflicting or out-of-domain fixed values (%s)',
+	async (...values) => {
+		const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
+		const face = grid.getFace([0, 0]);
+		const result = await solve({
+			build: (context, solver) =>
+				createFaceValueModel(
+					context,
+					solver,
+					{ grid },
+					{
+						values: [0, 1],
+						fixedValues: values.map((value) => [face, value]),
+					}
+				),
+		});
+		expect(result.status).toBe('unsat');
+	}
+);
 
 it('draws the complete given instead of the solved tile for that face', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
