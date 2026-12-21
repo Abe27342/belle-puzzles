@@ -1,8 +1,5 @@
 import { afterAll, expect, it } from 'vitest';
-import {
-	connectedConstraints,
-	createConstraintExtensions,
-} from '../lib/constraint-utils.js';
+import { createConstraintExtensions } from '../lib/constraint-utils.js';
 import { shutdownSolverRuntime, SolverSession, z3 } from '../runtime/index.js';
 import {
 	CartesianGridGraph,
@@ -37,7 +34,9 @@ it('allows an unhinted component anywhere but not an empty or disconnected one',
 	const context = createConstraintExtensions(z, solver);
 	const enabled = context.indicators(grid.vertices());
 	const [a, b, c] = enabled.values();
-	solver.add(...connectedConstraints(context, enabled, (v) => v.gt(0)));
+	solver.add(
+		context.graphConstraints(grid).isConnected(enabled, (v) => v.gt(0))
+	);
 	expect(await solver.check(a.eq(0), b.eq(1), c.eq(1))).toBe('sat');
 	expect(await solver.check(a.eq(0), b.eq(0), c.eq(0))).toBe('unsat');
 	expect(await solver.check(a.eq(1), b.eq(0), c.eq(1))).toBe('unsat');

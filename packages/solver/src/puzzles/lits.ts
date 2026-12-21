@@ -2,7 +2,6 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	Bool,
 	CartesianGridPuzzle,
-	connectedConstraints,
 	createFaceValueModel,
 	createPolyominoRooms,
 	parsePolyominoBoard,
@@ -81,12 +80,13 @@ MMMMKLLLFF
 		});
 
 		solver.add(
-			...connectedConstraints(
-				context,
-				model.variables,
-				(v) => v.gt(0),
-				this.partition.rooms[0]
-			)
+			context
+				.graphConstraints(this.grid)
+				.isConnected(
+					model.variables,
+					(v) => v.gt(0),
+					this.partition.rooms[0]
+				)
 		);
 
 		const { Not, All, And, Implies, SumArray, Exactly, Or } = context;

@@ -3,7 +3,6 @@ import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	connectedLoopConstraints,
 	createEdgeIndicatorModel,
 	parseNumber,
 	parseTextGrids,
@@ -125,12 +124,12 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 		// Pick an arbitrary nonzero constraint to use for the minimalEnabledVariables.
 		const given = this.#givens.find((g) => g.count > 0);
 		solver.add(
-			...connectedLoopConstraints(
-				context,
-				this.grid,
-				edgeVariables,
-				given?.face.incidentEdges() ?? this.grid.edges()
-			)
+			context
+				.graphConstraints(this.grid)
+				.isConnectedLoop(
+					edgeVariables,
+					given?.face.incidentEdges() ?? this.grid.edges()
+				)
 		);
 		return model;
 	}

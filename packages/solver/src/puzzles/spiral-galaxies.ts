@@ -14,7 +14,6 @@ import {
 	parseDoubledResolutionGrid,
 	TextGridVisitor,
 	Point,
-	connectedConstraints,
 	createEdgeIndicatorModel,
 	type BuiltPuzzle,
 	type CartesianGraphTypes,
@@ -154,6 +153,7 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 			}
 		}
 
+		const { isConnected } = context.graphConstraints(this.grid);
 		for (const [i, pearl] of this.#pearls.entries()) {
 			const minimalEnabled: GridFace[] = [];
 			if (pearl.type === 'face') {
@@ -168,8 +168,7 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 
 			// Faces assigned to this pearl must be connected
 			solver.add(
-				...connectedConstraints(
-					context,
+				isConnected(
 					faceAssignments,
 					(variable) => variable.eq(i),
 					minimalEnabled

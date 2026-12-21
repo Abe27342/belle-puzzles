@@ -1,7 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	connectedLoopConstraints,
 	constant,
 	createEdgeIndicatorModel,
 	createVertexPolyominoRooms,
@@ -136,20 +135,15 @@ DCCCCDDDDC
 			}
 		}
 
+		const { isConnectedLoop, degree } = context.graphConstraints(this.grid);
 		solver.add(
-			...connectedLoopConstraints(
-				context,
-				this.grid,
+			isConnectedLoop(
 				model.variables,
 				smallestRoom.flatMap((v) => [...v.incidentEdges()])
 			)
 		);
 
-		const isUsed = (v: GridVertex) =>
-			context
-				.graphConstraints(this.grid)
-				.degree(v, model.variables)
-				.eq(2);
+		const isUsed = (v: GridVertex) => degree(v, model.variables).eq(2);
 		// Two adjacent unused cells must be part of the same room.
 		// (implemented as: if two vertices are not in the same room, at least one of them must be used)
 		for (const edge of this.grid.edges()) {

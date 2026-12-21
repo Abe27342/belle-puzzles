@@ -3,7 +3,6 @@ import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	connectedConstraints,
 	createCartesianGridConstraintUtils,
 	createEdgeValueModel,
 	ensureNonEmpty,
@@ -146,7 +145,7 @@ export class HashiPuzzle extends CartesianGridPuzzle<HashiSolution> {
 			this.grid,
 			edgeVariables
 		);
-		const { degree } = context.graphConstraints(this.grid);
+		const { degree, isConnected } = context.graphConstraints(this.grid);
 
 		const islandVertices = new Set<GridVertex>();
 		const { getEdgeVar, goesHorizontallyThrough, goesVerticallyThrough } =
@@ -180,8 +179,7 @@ export class HashiPuzzle extends CartesianGridPuzzle<HashiSolution> {
 
 		const selectedGiven = this.#givens.find((given) => given.count > 0);
 		solver.add(
-			...connectedConstraints(
-				context,
+			isConnected(
 				edgeVariables,
 				(v) => v.gt(0),
 				selectedGiven?.vertex.incidentEdges() ?? this.grid.edges()

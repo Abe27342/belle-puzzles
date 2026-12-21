@@ -2,7 +2,6 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	givenAt,
 	CartesianGridPuzzle,
-	connectedConstraints,
 	createForceGetMap,
 	createValueModel,
 	createFaceSceneRenderer,
@@ -149,12 +148,13 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 		const corner = this.grid.getFace([0, 0]);
 		const adjacent = corner.down.isInBounds() ? corner.down : corner.right;
 		solver.add(
-			...connectedConstraints(
-				context,
-				model.variables,
-				(v) => v.eq(Shade.White),
-				adjacent.isInBounds() ? [corner, adjacent] : undefined
-			)
+			context
+				.graphConstraints(this.grid)
+				.isConnected(
+					model.variables,
+					(v) => v.eq(Shade.White),
+					adjacent.isInBounds() ? [corner, adjacent] : undefined
+				)
 		);
 
 		return model;

@@ -1,7 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	connectedConstraints,
 	constant,
 	createFaceValueModel,
 	faceSightLineSumConstraints,
@@ -129,12 +128,13 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 		}
 
 		solver.add(
-			...connectedConstraints(
-				context,
-				faceIndicators,
-				(v) => v.eq(Shade.White),
-				knownWhiteFace ? [knownWhiteFace] : undefined
-			)
+			context
+				.graphConstraints(this.grid)
+				.isConnected(
+					faceIndicators,
+					(v) => v.eq(Shade.White),
+					knownWhiteFace ? [knownWhiteFace] : undefined
+				)
 		);
 
 		for (const [face, value] of this.#givens) {

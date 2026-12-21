@@ -3,7 +3,6 @@ import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	Bool,
 	CartesianGridPuzzle,
-	connectedConstraints,
 	constant,
 	createEdgeIndicatorModel,
 	Direction,
@@ -181,7 +180,9 @@ E..S
 			fireflyToAssignment.set(vertex, assignmentIndex++);
 		}
 
-		const { inDegree, outDegree } = context.graphConstraints(this.grid);
+		const { inDegree, outDegree, isConnected } = context.graphConstraints(
+			this.grid
+		);
 
 		for (const vertex of this.grid.vertices()) {
 			solver.add(outDegree(vertex, directedEdges).le(1));
@@ -244,8 +245,7 @@ E..S
 			}
 
 			solver.add(
-				...connectedConstraints(
-					context,
+				isConnected(
 					directedEdgeAssignments,
 					(v) => v.eq(assignmentNum),
 					[startingEdge]
@@ -274,12 +274,7 @@ E..S
 		}
 
 		solver.add(
-			...connectedConstraints(
-				context,
-				directedEdges,
-				(v) => v.eq(1),
-				minimalConnected
-			)
+			isConnected(directedEdges, (v) => v.eq(1), minimalConnected)
 		);
 		return model;
 	}
