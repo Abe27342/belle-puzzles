@@ -43,3 +43,4 @@ export * from './puzzles/kin-kon-kan.js';
 export * from './puzzles/light-up.js';
 export * from './puzzles/lits.js';
 export * from './puzzles/mainarizumu.js';
+export * from './puzzles/yajilin.js';

@@ -52,6 +52,31 @@ export function parseNumber(value: string, coord: Point): number {
 	return Number(value);
 }
 
+const validDirectionalGlyphs = {
+	N: ['N', 'U', '^'],
+	E: ['E', 'R', '>'],
+	W: ['W', 'L', '<'],
+	S: ['S', 'D', 'v'],
+};
+
+const directionalGlyphToHeading: Record<string, 'N' | 'E' | 'W' | 'S'> = {};
+for (const [heading, glyphs] of Object.entries(validDirectionalGlyphs)) {
+	for (const glyph of glyphs) {
+		directionalGlyphToHeading[glyph] = heading as 'N' | 'E' | 'W' | 'S';
+	}
+}
+/** Normalize a NEWS/LRUD direction to a cardinal heading, or throw with its coordinate. */
+export function parseDirection(
+	value: string,
+	coord: Point
+): 'N' | 'E' | 'W' | 'S' {
+	const heading = directionalGlyphToHeading[value];
+	if (heading !== undefined) {
+		return heading;
+	}
+	throw new Error(`Invalid direction at ${coord}: ${JSON.stringify(value)}`);
+}
+
 /** Parse a B/W pearl color, case-insensitively, or throw with its coordinate. */
 export function parsePearlColor(
 	value: string,
