@@ -16,12 +16,18 @@ export type FaceTile =
 	/** Dark clue cell divided diagonally, with sums below and above the diagonal. */
 	| { kind: 'kakuro-clue'; down?: number; across?: number }
 	| { kind: 'label'; value: string }
+	/** Cardinal arrow, optionally accompanied by a numeric clue. */
+	| {
+			kind: 'arrow';
+			direction: 'N' | 'S' | 'E' | 'W';
+			value?: number;
+	  }
 	| {
 			kind: 'circle';
 			fill: 'black' | 'white';
 			value?: number;
 			/** Side of the circle carrying a firefly's outgoing beam dot. */
-			direction?: 'up' | 'down' | 'left' | 'right';
+			direction?: 'N' | 'S' | 'E' | 'W';
 	  }
 	| { kind: 'shade'; color?: string }
 	/**
@@ -97,6 +103,10 @@ export function tileGlyph(tile: FaceTile): string {
 		}
 		case 'label':
 			return tile.value;
+		case 'arrow':
+			return `${tile.value ?? ''}${
+				{ N: '↑', S: '↓', W: '←', E: '→' }[tile.direction]
+			}`;
 		case 'circle':
 			return tile.value === undefined
 				? tile.fill === 'black'

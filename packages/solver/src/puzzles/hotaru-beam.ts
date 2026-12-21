@@ -20,7 +20,6 @@ import {
 } from '../lib/index.js';
 
 type Heading = 'N' | 'S' | 'E' | 'W';
-const sceneDirection = { N: 'up', S: 'down', E: 'right', W: 'left' } as const;
 
 export interface HotaruBeamPuzzleProps extends VertexGridSizeProps {
 	fireflies: { coord: Point; heading: Heading; turns?: number }[];
@@ -112,7 +111,7 @@ E..S
 				{
 					kind: 'circle',
 					fill: 'white',
-					direction: sceneDirection[heading],
+					direction: heading,
 					...(turns !== undefined && { value: turns }),
 				},
 			])

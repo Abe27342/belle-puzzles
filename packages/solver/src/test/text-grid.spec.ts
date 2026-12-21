@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	isEmptyGridCharacter,
+	parseDirection,
 	parseNumber,
 	parsePearlColor,
 	parseDoubledResolutionGrid,
@@ -47,6 +48,28 @@ describe('grid character parsing', () => {
 		expect(parseNumber('123', [0, 0])).toBe(123);
 		expect(parseNumber('10', [0, 0])).toBe(10);
 	});
+
+	it.each([
+		['N', 'N'],
+		['U', 'N'],
+		['E', 'E'],
+		['R', 'E'],
+		['W', 'W'],
+		['L', 'W'],
+		['S', 'S'],
+		['D', 'S'],
+	])('parses direction %s as %s', (value, heading) => {
+		expect(parseDirection(value, [2, 3])).toBe(heading);
+	});
+
+	it.each(['.', ' ', '?', '1', '', 'NE', 'n', 'u'])(
+		'rejects invalid direction %j with its coordinate',
+		(value) => {
+			expect(() => parseDirection(value, [2, 3])).toThrow(
+				'Invalid direction at 2,3'
+			);
+		}
+	);
 
 	it.each([
 		['B', 'black'],

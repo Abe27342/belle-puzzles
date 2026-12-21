@@ -5,8 +5,54 @@ import {
 	MasyuPuzzle,
 	NumberlinkPuzzle,
 	ShingokiPuzzle,
+	YajilinPuzzle,
 } from '../index.js';
 import { solve } from '../runtime/index.js';
+
+it('draws Yajilin clues as numbered arrows in each cardinal direction', async () => {
+	const result = await solve(YajilinPuzzle.fromText(YajilinPuzzle.example));
+	if (result.status !== 'sat' || !result.scene) {
+		throw new Error('No scene');
+	}
+	const clues = result.scene.marks.filter((mark) => mark.layer === 'given');
+	expect(clues).toHaveLength(8);
+	expect(clues).toEqual(
+		expect.arrayContaining([
+			{
+				kind: 'arrow',
+				x: 11,
+				y: 13,
+				layer: 'given',
+				value: 2,
+				direction: 'N',
+			},
+			{
+				kind: 'arrow',
+				x: 3,
+				y: 13,
+				layer: 'given',
+				value: 0,
+				direction: 'E',
+			},
+			{
+				kind: 'arrow',
+				x: 9,
+				y: 15,
+				layer: 'given',
+				value: 2,
+				direction: 'W',
+			},
+			{
+				kind: 'arrow',
+				x: 13,
+				y: 3,
+				layer: 'given',
+				value: 1,
+				direction: 'S',
+			},
+		])
+	);
+});
 
 it('draws numbered Hashi islands and only the occupied bridge segments', async () => {
 	const result = await solve(HashiPuzzle.fromText('2.3\n..1'));
@@ -38,10 +84,10 @@ it('draws each Hotaru heading and distinguishes zero turns from an unknown count
 	const firefly = { kind: 'circle', fill: 'white', layer: 'given' };
 	expect(result.scene.marks.filter((mark) => mark.layer === 'given')).toEqual(
 		[
-			{ ...firefly, x: 1, y: 1, direction: 'right', value: 0 },
-			{ ...firefly, x: 3, y: 1, direction: 'down' },
-			{ ...firefly, x: 1, y: 3, direction: 'up' },
-			{ ...firefly, x: 3, y: 3, direction: 'left', value: 0 },
+			{ ...firefly, x: 1, y: 1, direction: 'E', value: 0 },
+			{ ...firefly, x: 3, y: 1, direction: 'S' },
+			{ ...firefly, x: 1, y: 3, direction: 'N' },
+			{ ...firefly, x: 3, y: 3, direction: 'W', value: 0 },
 		]
 	);
 });

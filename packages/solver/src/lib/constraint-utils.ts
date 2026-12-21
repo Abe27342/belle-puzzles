@@ -617,14 +617,14 @@ function createGraphConstraintUtils<
 	};
 }
 
-export function* sightLine(
-	face: GridFace,
+export function* sightLine<T extends GridFace | GridVertex>(
+	face: T,
 	direction: Vector
-): Iterable<GridFace> {
+): Iterable<T> {
 	for (
 		let currentFace = face;
 		currentFace.isInBounds();
-		currentFace = currentFace.translate(direction)
+		currentFace = currentFace.translate(direction) as T
 	) {
 		yield currentFace;
 	}
