@@ -1,7 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	connectedLoopConstraints,
 	constant,
 	createEdgeIndicatorModel,
 	createValueModel,
@@ -167,9 +166,7 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 			solver.add(Or(v.eq(0), w.eq(0)));
 		}
 
-		solver.add(
-			...connectedLoopConstraints(context, this.grid, edges.variables)
-		);
+		solver.add(graphConstraints.isConnectedLoop(edges.variables));
 
 		return {
 			output: shading.output,

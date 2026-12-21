@@ -123,134 +123,6 @@ export function createConstraintExtensions<Name extends string>(
 }
 
 /**
- * Given a set of value variables with some underlying topology (expressed via {@link HasNeighbors}),
- * yields a set of constraints that enforce all enabled variables form a single connected component.
- *
- * The specific constraints used force the existence of a function f: V(G) => { -1, 0, 1, 2, ..., |V(G)| } such that:
- * - f(v) >= 0 iff vertex v is enabled.
- * - Exactly one vertex has f(v) = 0.
- * - For each vertex v with f(v) > 0, there exists an adjacent vertex u with f(u) < f(v) and f(u) != -1.
- *
- * Intuitively, when a graph has a single connected component, this is possible to achieve by an algorithm like:
- * - Assign all disabled vertices -1
- * - Pick an arbitrary enabled vertex and assign it 0
- * - Flow outward from already assigned vertices via BFS, assign each newly reached vertex the next available smallest number
- *
- * And when a graph has more than one connected component, at least one of those components does not contain a vertex with f(v) = 0,
- * which means its minimum assignment from f will be greater than 0, and therefore cannot satisfy constraint 3.
- *
- * For details, see this paper:
- * https://www.cs.ru.nl/bachelors-theses/2021/Gerhard_van_der_Knijff___1006946___Solving_and_generating_puzzles_with_a_connectivity_constraint.pdf
- *
- * @param valueVariables - A map from vertices to their corresponding solver variables.
- * @param good - A predicate that determines whether a vertex is enabled from its variable.
- * @param minimalEnabledVariables - Optional root candidates, at least one of which must be enabled.
- * If omitted, any vertex can be the root. In either case the enabled component must be nonempty.
- * @param neighbors - Candidate steps toward the root, optionally guarded by a condition dependent on solution variables ("when").
- * Defaults to the node's ordinary neighbors. For undirected connectivity, supply both directions of each link.
- * @remarks
- * The graph these constraints operate on does not need to conceptually align with the graph the rest of the puzzle generally uses.
- *
- * E.g. closed-loop puzzles frequently use edge indicator variables, which results in this function operating on the {@link https://en.wikipedia.org/wiki/Line_graph | line graph}
- * (such that "vertex" variable naming in the code below actually refers to edges in the original puzzle graph).
- */
-export function* connectedConstraints<
-	T extends HasNeighbors<T>,
-	TVar = Arith<string>
->(
-	context: ContextExtended<string>,
-	valueVariables: ForceGetMap<T, TVar>,
-	good: (v: TVar) => Bool<string>,
-	minimalEnabledVariables?: Iterable<T>,
-	neighbors: (v: T) => Iterable<{ neighbor: T; when?: Bool<string> }> = (v) =>
-		Array.from(v.neighbors(), (neighbor) => ({ neighbor }))
-) {
-	const { Or, And, AtMost, Iff, Not } = context;
-
-	const vertices = Array.from(valueVariables.keys());
-	const connectivityVariables = context.ints(vertices, {
-		min: -1,
-		max: vertices.length,
-		name: 'connectivity',
-	});
-
-	for (const v of vertices) {
-		const valueVariable = valueVariables.forceGet(v);
-		const conVar = connectivityVariables.forceGet(v);
-		yield* [
-			Iff(Not(good(valueVariable)), conVar.eq(-1)),
-			Iff(good(valueVariable), conVar.ge(0)),
-		];
-	}
-
-	const varFor = (v: T) => connectivityVariables.forceGet(v);
-	const candidates =
-		minimalEnabledVariables === undefined
-			? undefined
-			: new Set(minimalEnabledVariables);
-	const roots = Array.from(candidates ?? vertices, (v) => varFor(v).eq(0));
-	yield roots.length === 1 ? roots[0] : Or(...roots);
-	if (roots.length > 1) {
-		yield AtMost(ensureNonEmpty(roots), 1);
-	}
-	if (candidates) {
-		for (const v of vertices) {
-			if (!candidates.has(v)) {
-				yield varFor(v).neq(0);
-			}
-		}
-	}
-
-	// This constraint enforces connectivity.
-	// Intuitively, this constraint can be satisfied on a connected graph by assigning an arbitrary vertex 1 and cascading outwards
-	// with increasing values via BFS or something like that.
-	// See this paper for more details:
-	// https://www.cs.ru.nl/bachelors-theses/2021/Gerhard_van_der_Knijff___1006946___Solving_and_generating_puzzles_with_a_connectivity_constraint.pdf
-	for (const v of vertices) {
-		const connectivityVar = connectivityVariables.get(v) ?? oob(v);
-
-		// Constraint 3 from the doc comment.
-		yield Or(
-			connectivityVar.eq(-1),
-			connectivityVar.eq(0),
-			...Array.from(neighbors(v), ({ neighbor, when }) => {
-				const rank = varFor(neighbor);
-				const lower = And(rank.lt(connectivityVar), rank.neq(-1));
-				return when === undefined ? lower : And(when, lower);
-			})
-		);
-	}
-}
-
-/**
- * Like {@link connectedConstraints}, but additionally enforces that enabled vertices (as determined by indicator variables)
- * form a single closed loop. Indicator values must be 0 or 1.
- *
- * @remarks
- * When used on the line graph, this is the "one connected loop" constraint used in slitherlink, masyu, etc.
- */
-export function* connectedLoopConstraints<T extends ConcreteGraphTypes<T>>(
-	context: ContextExtended<string>,
-	graph: PlanarGraph<T>,
-	indicatorVariables: ForceGetMap<T['edge'], Arith<string>>,
-	minimalEnabledVariables?: Iterable<T['edge']>
-) {
-	yield* connectedConstraints(
-		context,
-		indicatorVariables,
-		(v) => v.gt(0),
-		minimalEnabledVariables
-	);
-
-	for (const v of graph.vertices()) {
-		const degree = context
-			.graphConstraints(graph)
-			.degree(v, indicatorVariables);
-		yield context.Or(degree.eq(0), degree.eq(2));
-	}
-}
-
-/**
  * @returns an iterable of all neighbors that are at most `steps` away from the given vertex.
  *
  * @remarks
@@ -524,6 +396,96 @@ function createGraphConstraintUtils<
 		map: ForceGetMap<TConcrete['directedEdge'], Arith<Name>>
 	) => SumArray(Array.from(v.outgoingEdges(), (e) => map.forceGet(e)));
 
+	/**
+	 * Disabled vertices have rank -1; exactly one enabled vertex has rank 0.
+	 * Each other enabled vertex must have an enabled neighbor of lower rank.
+	 * A connected component can assign ranks outwards from its root; any
+	 * component without the root would have no lower neighbor at its minimum.
+	 * https://www.cs.ru.nl/bachelors-theses/2021/Gerhard_van_der_Knijff___1006946___Solving_and_generating_puzzles_with_a_connectivity_constraint.pdf
+	 */
+	function isConnected<T extends HasNeighbors<T>, TVar = Arith<Name>>(
+		valueVariables: ForceGetMap<T, TVar>,
+		good: (v: TVar) => Bool<Name>,
+		minimalEnabledVariables?: Iterable<T>,
+		neighbors: (v: T) => Iterable<{ neighbor: T; when?: Bool<Name> }> = (
+			v
+		) => Array.from(v.neighbors(), (neighbor) => ({ neighbor }))
+	): Bool<Name> {
+		const { Or, And, AtMost, Iff, Not } = context;
+		const constraints: Bool<Name>[] = [];
+		const vertices = Array.from(valueVariables.keys());
+		const connectivityVariables = context.ints(vertices, {
+			min: -1,
+			max: vertices.length,
+			name: 'connectivity',
+		});
+
+		for (const v of vertices) {
+			const valueVariable = valueVariables.forceGet(v);
+			const conVar = connectivityVariables.forceGet(v);
+			constraints.push(
+				Iff(Not(good(valueVariable)), conVar.eq(-1)),
+				Iff(good(valueVariable), conVar.ge(0))
+			);
+		}
+
+		const varFor = (v: T) => connectivityVariables.forceGet(v);
+		const candidates =
+			minimalEnabledVariables === undefined
+				? undefined
+				: new Set(minimalEnabledVariables);
+		const roots = Array.from(candidates ?? vertices, (v) =>
+			varFor(v).eq(0)
+		);
+		constraints.push(roots.length === 1 ? roots[0] : Or(...roots));
+		if (roots.length > 1) {
+			constraints.push(AtMost(ensureNonEmpty(roots), 1));
+		}
+		if (candidates) {
+			for (const v of vertices) {
+				if (!candidates.has(v)) {
+					constraints.push(varFor(v).neq(0));
+				}
+			}
+		}
+
+		for (const v of vertices) {
+			const connectivityVar = connectivityVariables.get(v) ?? oob(v);
+			constraints.push(
+				Or(
+					connectivityVar.eq(-1),
+					connectivityVar.eq(0),
+					...Array.from(neighbors(v), ({ neighbor, when }) => {
+						const rank = varFor(neighbor);
+						const lower = And(
+							rank.lt(connectivityVar),
+							rank.neq(-1)
+						);
+						return when === undefined ? lower : And(when, lower);
+					})
+				)
+			);
+		}
+		return And(...constraints);
+	}
+
+	function isConnectedLoop(
+		indicatorVariables: ForceGetMap<TConcrete['edge'], Arith<Name>>,
+		minimalEnabledVariables?: Iterable<TConcrete['edge']>
+	): Bool<Name> {
+		return context.And(
+			isConnected(
+				indicatorVariables,
+				(v) => v.gt(0),
+				minimalEnabledVariables
+			),
+			...Array.from(grid.vertices(), (v) => {
+				const d = degree(v, indicatorVariables);
+				return context.Or(d.eq(0), d.eq(2));
+			})
+		);
+	}
+
 	const treeStructureVariables = () => {
 		const vertexToId = createForceGetMap<TConcrete['vertex'], number>(
 			Array.from(grid.vertices(), (v, i) => [v, i])
@@ -613,6 +575,8 @@ function createGraphConstraintUtils<
 		degree,
 		inDegree,
 		outDegree,
+		isConnected,
+		isConnectedLoop,
 		treeStructureVariables,
 	};
 }

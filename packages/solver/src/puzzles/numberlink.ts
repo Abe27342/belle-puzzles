@@ -16,7 +16,6 @@ import {
 	GridVertex,
 	createForceGetMap,
 	getOrCreate,
-	connectedConstraints,
 	Counter,
 } from '../lib/index.js';
 
@@ -139,6 +138,7 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 
 		// Each path should have all its vertices assigned to the same group.
 		const pathEntries = Array.from(this.#pathToVertices.values());
+		const { isConnected } = context.graphConstraints(this.grid);
 		for (let i = 0; i < this.uniquePathCount; i++) {
 			const vertices = pathEntries[i];
 			for (const vertex of vertices) {
@@ -147,12 +147,7 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 
 			// All vertices assigned to this path must be connected.
 			solver.add(
-				...connectedConstraints(
-					context,
-					pathAssignments,
-					(v) => v.eq(i),
-					[vertices[0]]
-				)
+				isConnected(pathAssignments, (v) => v.eq(i), [vertices[0]])
 			);
 		}
 

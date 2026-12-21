@@ -2,7 +2,6 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	givenAt,
 	CartesianGridPuzzle,
-	connectedConstraints,
 	createFaceValueModel,
 	createPolyominoRooms,
 	Direction,
@@ -113,12 +112,13 @@ BDCCD
 			([room, { value }]) => room.length > value
 		)?.[0];
 		solver.add(
-			...connectedConstraints(
-				context,
-				faceIndicators,
-				(v) => v.eq(Shade.White),
-				minimalEnabled
-			)
+			context
+				.graphConstraints(this.grid)
+				.isConnected(
+					faceIndicators,
+					(v) => v.eq(Shade.White),
+					minimalEnabled
+				)
 		);
 
 		for (const [room, { value }] of this.#roomClues) {

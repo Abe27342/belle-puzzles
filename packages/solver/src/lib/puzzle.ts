@@ -2,7 +2,11 @@ import type { Solver, Context, Expr, Model, Arith, Bool } from 'z3-solver';
 import type { GraphOutput, GraphDisplay } from './graph-output.js';
 import type { PuzzleScene } from './scene/scene.js';
 import { ForceGetMap } from './utils.js';
-import { ConcreteGraphTypes, PlanarGraph } from './graph/index.js';
+import {
+	ConcreteGraphTypes,
+	HasNeighbors,
+	PlanarGraph,
+} from './graph/index.js';
 
 export interface PuzzleDefinition<
 	TGraph extends ConcreteGraphTypes<TGraph>,
@@ -113,6 +117,28 @@ export interface GraphConstraintExtensions<
 	TConcrete extends ConcreteGraphTypes<TConcrete>,
 	Name extends string
 > {
+	/**
+	 * The enabled variables form one nonempty component. If root candidates are
+	 * supplied, one of them must be enabled. Defaults to ordinary neighbors;
+	 * custom links may be guarded by a condition on other solution variables.
+	 * Supply both directions of each link for undirected connectivity.
+	 * Connectivity is over the map's keys (e.g. adjacent edges for a loop).
+	 * Assert this constraint to require connectivity. Its negation can hold on
+	 * a connected component if the auxiliary ranks are assigned incorrectly.
+	 */
+	isConnected: <T extends HasNeighbors<T>, TVar = Arith<Name>>(
+		valueVariables: ForceGetMap<T, TVar>,
+		good: (v: TVar) => Bool<Name>,
+		minimalEnabledVariables?: Iterable<T>,
+		neighbors?: (v: T) => Iterable<{ neighbor: T; when?: Bool<Name> }>
+	) => Bool<Name>;
+
+	/** The enabled edges form a single closed loop. Indicators must be 0 or 1. */
+	isConnectedLoop: (
+		indicatorVariables: ForceGetMap<TConcrete['edge'], Arith<Name>>,
+		minimalEnabledVariables?: Iterable<TConcrete['edge']>
+	) => Bool<Name>;
+
 	/**
 	 * @returns The degree of the vertex as per edge indicator variables for edges incident to the vertex.
 	 */

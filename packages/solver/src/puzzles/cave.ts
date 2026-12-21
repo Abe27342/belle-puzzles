@@ -4,7 +4,6 @@ import {
 	givenAt,
 	CartesianGridPuzzle,
 	constant,
-	connectedLoopConstraints,
 	createEdgeIndicatorModel,
 	parseNumber,
 	parseTextGrids,
@@ -138,12 +137,12 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 		// Givens with < 5 must have at least one adjacent edge.
 		const given = this.#givens.find((g) => g.count < 5);
 		solver.add(
-			...connectedLoopConstraints(
-				context,
-				this.grid,
-				edgeVariables,
-				given?.face.incidentEdges() ?? this.grid.edges()
-			)
+			context
+				.graphConstraints(this.grid)
+				.isConnectedLoop(
+					edgeVariables,
+					given?.face.incidentEdges() ?? this.grid.edges()
+				)
 		);
 		return model;
 	}

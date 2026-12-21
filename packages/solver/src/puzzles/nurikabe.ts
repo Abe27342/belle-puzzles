@@ -3,7 +3,6 @@ import {
 	givenAt,
 	Arith,
 	CartesianGridPuzzle,
-	connectedConstraints,
 	constant,
 	ContextExtended,
 	createVertexValueModel,
@@ -177,12 +176,13 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 			}
 		}
 		solver.add(
-			...connectedConstraints(
-				context,
-				islandAssignments,
-				isSea,
-				simplyDeducedSea ? [simplyDeducedSea] : undefined
-			)
+			context
+				.graphConstraints(grid)
+				.isConnected(
+					islandAssignments,
+					isSea,
+					simplyDeducedSea ? [simplyDeducedSea] : undefined
+				)
 		);
 
 		// Sea does not have 2x2 squares

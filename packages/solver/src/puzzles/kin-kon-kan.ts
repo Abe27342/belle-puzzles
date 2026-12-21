@@ -1,7 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	connectedConstraints,
 	createVertexPolyominoRooms,
 	createVertexValueModel,
 	Direction,
@@ -200,6 +199,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 	}
 
 	override build(context: ContextExtended<string>, solver: Solver<string>) {
+		const { isConnected } = context.graphConstraints(this.grid);
 		const model = createVertexValueModel(context, solver, this, {
 			values: [Mirror.Empty, Mirror.Slash, Mirror.Backslash],
 			glyphs: {
@@ -297,8 +297,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				link(edges.S, edges.W, backslash);
 			}
 			solver.add(
-				...connectedConstraints(
-					context,
+				isConnected(
 					edgeIndicators,
 					(v) => v,
 					[root],

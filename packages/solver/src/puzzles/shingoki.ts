@@ -3,7 +3,6 @@ import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	connectedLoopConstraints,
 	createCartesianGridConstraintUtils,
 	createEdgeIndicatorModel,
 	isEmptyGridCharacter,
@@ -178,12 +177,9 @@ WB..B.
 		// Pick an arbitrary pearl to use for the minimalEnabledVariables.
 		const { vertex: coord } = this.#pearls[0];
 		solver.add(
-			...connectedLoopConstraints(
-				context,
-				this.grid,
-				edgeVariables,
-				coord.incidentEdges()
-			)
+			context
+				.graphConstraints(this.grid)
+				.isConnectedLoop(edgeVariables, coord.incidentEdges())
 		);
 		return model;
 	}
