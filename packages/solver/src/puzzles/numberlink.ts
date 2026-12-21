@@ -5,13 +5,12 @@ import {
 	constant,
 	createBooleanEdgeModel,
 	parseNumber,
-	parseTextGrids,
+	parseVertexClues,
 	Point,
 	type VertexGridSizeProps,
 	type BooleanEdgeModel,
 	type EdgeIndicatorSolution,
 	type Solver,
-	type TextGridVisitor,
 	ContextExtended,
 	GridVertex,
 	createForceGetMap,
@@ -99,17 +98,15 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 	}
 
 	public static fromText(text: string) {
-		const givens: ConstructionGivens[] = [];
-		const visitor: TextGridVisitor = ([char], coord) => {
-			givens.push({ coord, assignment: parseNumber(char, coord) });
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
+		const { givens, ...size } = parseVertexClues(text, ([char], coord) =>
+			parseNumber(char, coord)
+		);
 		return new NumberlinkPuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			givens,
+			...size,
+			givens: givens.map(({ coord, value: assignment }) => ({
+				coord,
+				assignment,
+			})),
 		});
 	}
 

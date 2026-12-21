@@ -7,13 +7,12 @@ import {
 	givenAt,
 	outputFactories,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	tileGlyph,
 	type ContextExtended,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type FaceValueSolution,
 	type GridFace,
-	type Point,
 	type SceneMark,
 	type Solver,
 } from '../lib/index.js';
@@ -42,15 +41,15 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 	private readonly playable: GridFace[];
 	private readonly clues: SceneMark[] = [];
 
-	private constructor(size: FaceGridSizeProps, blocks: Map<Point, string>) {
+	private constructor({ givens, ...size }: ParsedFaceClues<string>) {
 		super(size, outputFactories.faceOnlyGrid);
 		const blocked = new Set(
-			Array.from(blocks.keys(), (coord) => this.grid.getFace(coord))
+			givens.map(({ coord }) => this.grid.getFace(coord))
 		);
 		const isOpen = (face: GridFace) =>
 			face.isInBounds() && !blocked.has(face);
 		this.playable = Array.from(this.grid.faces()).filter(isOpen);
-		for (const [coord, token] of blocks) {
+		for (const { coord, value: token } of givens) {
 			const face = this.grid.getFace(coord);
 			this.output.faces.set(face, constant('#'));
 			if (token === '#') {
@@ -99,16 +98,7 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 	}
 
 	static fromText(text: string) {
-		const blocks = new Map<Point, string>();
-		const { width, height } = parseTextGrids(
-			text,
-			([token], coord) => blocks.set(coord, token),
-			{ gridCount: 1 }
-		);
-		return new KakuroPuzzle(
-			{ faceWidth: width, faceHeight: height },
-			blocks
-		);
+		return new KakuroPuzzle(parseFaceClues(text, ([token]) => token));
 	}
 
 	override build(context: ContextExtended<string>, solver: Solver<string>) {

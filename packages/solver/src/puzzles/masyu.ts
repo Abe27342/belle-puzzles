@@ -6,14 +6,13 @@ import {
 	createCartesianGridConstraintUtils,
 	createEdgeIndicatorModel,
 	parsePearlColor,
-	parseTextGrids,
+	parseVertexClues,
 	Point,
 	type VertexGridSizeProps,
 	type EdgeIndicatorModel,
 	type EdgeIndicatorSolution,
 	type GridVertex,
 	type Solver,
-	type TextGridVisitor,
 	ContextExtended,
 } from '../lib/index.js';
 
@@ -88,17 +87,12 @@ B.W...
 	}
 
 	public static fromText(text: string) {
-		const pearls: ConstructionPearl[] = [];
-		const visitor: TextGridVisitor = ([char], coord) => {
-			pearls.push({ coord, color: parsePearlColor(char, coord) });
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
+		const { givens, ...size } = parseVertexClues(text, ([char], coord) =>
+			parsePearlColor(char, coord)
+		);
 		return new MasyuPuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			pearls,
+			...size,
+			pearls: givens.map(({ coord, value: color }) => ({ coord, color })),
 		});
 	}
 

@@ -8,7 +8,7 @@ import {
 	isEmptyGridCharacter,
 	parseNumber,
 	parsePearlColor,
-	parseTextGrids,
+	parseVertexClues,
 	sightLineSumConstraints,
 	Point,
 	type VertexGridSizeProps,
@@ -16,7 +16,6 @@ import {
 	type EdgeIndicatorSolution,
 	type GridVertex,
 	type Solver,
-	type TextGridVisitor,
 	ContextExtended,
 } from '../lib/index.js';
 
@@ -108,27 +107,27 @@ WB..B.
 	 * Enclose multi-digit lengths in matching braces, brackets, or parentheses.
 	 */
 	public static fromText(text: string) {
-		const pearls: ConstructionPearl[] = [];
-		const visitor: TextGridVisitor = ([char, lengthChar], coord) => {
-			if (
-				isEmptyGridCharacter(char) ||
-				isEmptyGridCharacter(lengthChar)
-			) {
-				throw new Error(`Grids do not match at ${coord}`);
+		const { givens, ...size } = parseVertexClues(
+			text,
+			([char, lengthChar], coord) => {
+				if (
+					isEmptyGridCharacter(char) ||
+					isEmptyGridCharacter(lengthChar)
+				) {
+					throw new Error(`Grids do not match at ${coord}`);
+				}
+				return {
+					color: parsePearlColor(char, coord),
+					length: parseNumber(lengthChar, coord),
+				};
+			},
+			{
+				gridCount: 2,
 			}
-			pearls.push({
-				coord,
-				color: parsePearlColor(char, coord),
-				length: parseNumber(lengthChar, coord),
-			});
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 2,
-		});
+		);
 		return new ShingokiPuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			pearls,
+			...size,
+			pearls: givens.map(({ coord, value }) => ({ coord, ...value })),
 		});
 	}
 

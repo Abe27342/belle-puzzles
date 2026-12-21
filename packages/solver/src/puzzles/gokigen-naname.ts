@@ -8,7 +8,7 @@ import {
 	ensureNonEmpty,
 	GridFace,
 	parseNumber,
-	parseTextGrids,
+	parseVertexClues,
 	Point,
 	type ContextExtended,
 	type FaceValueSolution,
@@ -75,18 +75,15 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 
 	/** One character per vertex: 0-4 for clues, or a dot for no clue. */
 	public static fromText(text: string) {
-		const clues: GokigenNanamePuzzleProps['clues'] = [];
-		const { width, height } = parseTextGrids(
-			text,
-			([value], coord) => {
-				clues.push({ coord, degree: parseNumber(value, coord) });
-			},
-			{ gridCount: 1 }
+		const { givens, ...size } = parseVertexClues(text, ([value], coord) =>
+			parseNumber(value, coord)
 		);
 		return new GokigenNanamePuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			clues,
+			...size,
+			clues: givens.map(({ coord, value: degree }) => ({
+				coord,
+				degree,
+			})),
 		});
 	}
 

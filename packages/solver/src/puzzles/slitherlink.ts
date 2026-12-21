@@ -5,7 +5,7 @@ import {
 	constant,
 	createEdgeIndicatorModel,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	Point,
 	type FaceGridSizeProps,
 	type EdgeIndicatorModel,
@@ -13,7 +13,6 @@ import {
 	type GridFace,
 	givenAt,
 	type Solver,
-	type TextGridVisitor,
 	ContextExtended,
 } from '../lib/index.js';
 
@@ -82,21 +81,16 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 	}
 
 	public static fromText(text: string) {
-		const givens: ConstructionGivens[] = [];
-		const visitor: TextGridVisitor = ([char], coord) => {
+		const { givens, ...size } = parseFaceClues(text, ([char], coord) => {
 			const digit = parseNumber(char, coord);
 			if (digit > 4) {
 				throw new Error(`Slitherlink clue at ${coord} must be 0-4`);
 			}
-			givens.push({ coord, count: digit });
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
+			return digit;
 		});
 		return new SlitherlinkPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
+			...size,
+			givens: givens.map(({ coord, value: count }) => ({ coord, count })),
 		});
 	}
 

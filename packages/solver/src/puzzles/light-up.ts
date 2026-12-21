@@ -8,13 +8,12 @@ import {
 	givenAt,
 	outputFactories,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	sightLine,
 	type ContextExtended,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type FaceValueSolution,
 	type GridFace,
-	type Point,
 	type SceneMark,
 	type Solver,
 } from '../lib/index.js';
@@ -47,12 +46,9 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 
 	readonly walls = new Map<GridFace, number | null>();
 
-	private constructor(
-		size: FaceGridSizeProps,
-		walls: Map<Point, number | null>
-	) {
+	private constructor({ givens, ...size }: ParsedFaceClues<number | null>) {
 		super(size, outputFactories.faceOnlyGrid);
-		for (const [coord, count] of walls) {
+		for (const { coord, value: count } of givens) {
 			const face = this.grid.getFace(coord);
 			this.walls.set(face, count);
 			this.output.faces.set(face, constant(count ?? '#'));
@@ -60,21 +56,14 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 	}
 
 	static fromText(text: string) {
-		const walls = new Map<Point, number | null>();
-		const { width, height } = parseTextGrids(
-			text,
-			([token], coord) => {
+		return new LightUpPuzzle(
+			parseFaceClues(text, ([token], coord) => {
 				const count = token === '#' ? null : parseNumber(token, coord);
 				if (count !== null && count > 4) {
 					throw new Error(`Light Up wall at ${coord} must be 0-4`);
 				}
-				walls.set(coord, count);
-			},
-			{ gridCount: 1 }
-		);
-		return new LightUpPuzzle(
-			{ faceWidth: width, faceHeight: height },
-			walls
+				return count;
+			})
 		);
 	}
 

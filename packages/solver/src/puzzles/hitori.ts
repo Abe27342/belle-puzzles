@@ -8,7 +8,7 @@ import {
 	Direction,
 	outputFactories,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	sightLine,
 	Vector,
 	type ContextExtended,
@@ -73,18 +73,11 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 	}
 
 	public static fromText(text: string) {
-		const cells: HitoriPuzzleProps['cells'] = [];
-		const { width, height } = parseTextGrids(
+		const { givens: cells, ...size } = parseFaceClues(
 			text,
-			([value], coord) =>
-				cells.push({ coord, value: parseNumber(value, coord) }),
-			{ gridCount: 1 }
+			([value], coord) => parseNumber(value, coord)
 		);
-		return new HitoriPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			cells,
-		});
+		return new HitoriPuzzle({ ...size, cells });
 	}
 
 	public override build(

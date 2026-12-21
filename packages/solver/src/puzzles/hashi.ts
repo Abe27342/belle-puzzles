@@ -7,7 +7,7 @@ import {
 	createEdgeValueModel,
 	ensureNonEmpty,
 	parseNumber,
-	parseTextGrids,
+	parseVertexClues,
 	Point,
 	type VertexGridSizeProps,
 	type Context,
@@ -16,7 +16,6 @@ import {
 	type GridValueModelProps,
 	type GridVertex,
 	type Solver,
-	type TextGridVisitor,
 	ContextExtended,
 } from '../lib/index.js';
 
@@ -106,20 +105,12 @@ export class HashiPuzzle extends CartesianGridPuzzle<HashiSolution> {
 	 * @param text Text representation of the Hashi puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const givens: ConstructionGiven[] = [];
-		const visitor: TextGridVisitor = ([count], coord) => {
-			givens.push({
-				coord,
-				count: parseNumber(count, coord),
-			});
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
+		const { givens, ...size } = parseVertexClues(text, ([count], coord) =>
+			parseNumber(count, coord)
+		);
 		return new HashiPuzzle({
-			vertexWidth: width,
-			vertexHeight: height,
-			givens,
+			...size,
+			givens: givens.map(({ coord, value: count }) => ({ coord, count })),
 		});
 	}
 

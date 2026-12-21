@@ -7,7 +7,7 @@ import {
 	oob,
 	outputFactories,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	Point,
 	type VertexGridSizeProps,
 	type FaceGridSizeProps,
@@ -21,7 +21,6 @@ import {
 	type CreateOutput,
 	type GridVertex,
 	type Solver,
-	type TextGridVisitor,
 	type VertexValueModel,
 	type VertexValueSolution,
 	createFaceValueModel,
@@ -176,22 +175,11 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 	 * @param text Text representation of the Shakashaka puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const givens: ConstructionGiven[] = [];
-		const visitor: TextGridVisitor = ([value], coord) => {
-			givens.push({
-				coord,
-				value: value === '#' ? undefined : parseNumber(value, coord),
-			});
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
-
-		return new ShakashakaPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
-		});
+		return new ShakashakaPuzzle(
+			parseFaceClues(text, ([value], coord) =>
+				value === '#' ? undefined : parseNumber(value, coord)
+			)
+		);
 	}
 
 	public override build(

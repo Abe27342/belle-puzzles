@@ -1,4 +1,8 @@
 import { Point } from './graph/point.js';
+import type {
+	FaceGridSizeProps,
+	VertexGridSizeProps,
+} from './graph/cartesian-grid.js';
 
 export type TextGridVisitor = (values: readonly string[], coord: Point) => void;
 
@@ -158,6 +162,57 @@ export function parseTextGrids(
 		}
 	}
 	return { width, height };
+}
+
+export interface LocatedClue<T> {
+	coord: Point;
+	value: T;
+}
+
+export interface ParsedFaceClues<T> extends FaceGridSizeProps {
+	givens: LocatedClue<T>[];
+}
+
+export interface ParsedVertexClues<T> extends VertexGridSizeProps {
+	givens: LocatedClue<T>[];
+}
+
+type ClueDecoder<T> = (values: readonly string[], coord: Point) => T;
+
+function collectClues<T>(
+	text: string,
+	decode: ClueDecoder<T>,
+	{ gridCount = 1 }: TextGridParseOptions = {}
+) {
+	const givens: LocatedClue<T>[] = [];
+	const size = parseTextGrids(
+		text,
+		(values, coord) => {
+			givens.push({ coord, value: decode(values, coord) });
+		},
+		{ gridCount }
+	);
+	return { ...size, givens };
+}
+
+/** Collect one clue per non-empty position in row-major order. Input cells count faces; expects one grid unless `gridCount` is supplied. */
+export function parseFaceClues<T>(
+	text: string,
+	decode: ClueDecoder<T>,
+	options?: TextGridParseOptions
+): ParsedFaceClues<T> {
+	const { width, height, givens } = collectClues(text, decode, options);
+	return { faceWidth: width, faceHeight: height, givens };
+}
+
+/** Like {@link parseFaceClues}, but input positions count vertices. */
+export function parseVertexClues<T>(
+	text: string,
+	decode: ClueDecoder<T>,
+	options?: TextGridParseOptions
+): ParsedVertexClues<T> {
+	const { width, height, givens } = collectClues(text, decode, options);
+	return { vertexWidth: width, vertexHeight: height, givens };
 }
 
 /**

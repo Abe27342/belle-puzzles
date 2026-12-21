@@ -7,7 +7,7 @@ import {
 	numericTile,
 	outputFactories,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	type ContextExtended,
 	type FaceGridSizeProps,
 	type FaceValueSolution,
@@ -69,18 +69,9 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 	}
 
 	static fromText(text: string) {
-		const givens: KuromasuPuzzleProps['givens'] = [];
-		const { width, height } = parseTextGrids(
-			text,
-			([value], coord) =>
-				givens.push({ coord, value: parseNumber(value, coord) }),
-			{ gridCount: 1 }
+		return new KuromasuPuzzle(
+			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
 		);
-		return new KuromasuPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
-		});
 	}
 
 	override build(context: ContextExtended<string>, solver: Solver<string>) {

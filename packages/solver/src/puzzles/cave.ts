@@ -6,7 +6,7 @@ import {
 	constant,
 	createEdgeIndicatorModel,
 	parseNumber,
-	parseTextGrids,
+	parseFaceClues,
 	sightLineSumConstraints,
 	Point,
 	type FaceGridSizeProps,
@@ -15,7 +15,6 @@ import {
 	type GridFace,
 	type PuzzleScene,
 	type Solver,
-	type TextGridVisitor,
 	ContextExtended,
 } from '../lib/index.js';
 
@@ -82,17 +81,12 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 	}
 
 	public static fromText(text: string) {
-		const givens: ConstructionGivens[] = [];
-		const visitor: TextGridVisitor = ([char], coord) => {
-			givens.push({ coord, count: parseNumber(char, coord) });
-		};
-		const { width, height } = parseTextGrids(text, visitor, {
-			gridCount: 1,
-		});
+		const { givens, ...size } = parseFaceClues(text, ([char], coord) =>
+			parseNumber(char, coord)
+		);
 		return new this({
-			faceWidth: width,
-			faceHeight: height,
-			givens,
+			...size,
+			givens: givens.map(({ coord, value: count }) => ({ coord, count })),
 		});
 	}
 
