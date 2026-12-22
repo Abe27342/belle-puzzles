@@ -22,9 +22,6 @@ export function evaluate(
 		divide: (lhs, rhs) => lhs / rhs,
 		mod: (lhs, rhs) => lhs % rhs,
 		pow: (lhs, rhs) => Math.pow(lhs, rhs),
-		equals: (lhs, rhs) => {
-			if (lhs === rhs) return 1;
-			return 0;
-		},
+		equals: (lhs, rhs) => (lhs === rhs ? 1 : 0),
 	});
 }
