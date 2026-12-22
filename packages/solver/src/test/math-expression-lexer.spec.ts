@@ -5,7 +5,8 @@ import { tokenize } from '../lib/math-expression/tokenizer.js';
 vi.mock('../lib/math-expression/tokenizer.js');
 
 describe('lexer cursor', () => {
-	const source = ' 123\n  + 4';
+	const source = ` 123
+  + 4`;
 	beforeEach(() => {
 		vi.mocked(tokenize).mockReturnValue([
 			{ text: '123', start: 1, end: 4 },
@@ -46,8 +47,9 @@ describe('lexer cursor', () => {
 				name: 'ParseError',
 				start: 7,
 				end: 8,
-				message:
-					'Line 2, column 3: Expected "="; found "+".\n2 |   + 4\n  |   ^',
+				message: `Line 2, column 3: Expected "="; found "+".
+2 |   + 4
+  |   ^`,
 			})
 		);
 	});
@@ -60,8 +62,9 @@ describe('lexer cursor', () => {
 			expect.objectContaining({
 				start: 0,
 				end: 0,
-				message:
-					'Line 1, column 1: Expected a token; found end of input.\n1 | \n  | ^',
+				message: `Line 1, column 1: Expected a token; found end of input.
+1 |${' '}
+  | ^`,
 			})
 		);
 	});
@@ -91,8 +94,9 @@ describe('lexer cursor', () => {
 			expect.objectContaining({
 				start: 4,
 				end: 4,
-				message:
-					'Line 2, column 3: Expected ")"; found end of input.\n2 |   \n  |   ^',
+				message: `Line 2, column 3: Expected ")"; found end of input.
+2 | ${'  '}
+  |   ^`,
 			})
 		);
 	});

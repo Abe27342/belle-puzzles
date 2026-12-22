@@ -132,32 +132,45 @@ describe('parser diagnostics', () => {
 		[
 			'chained equality',
 			'1=2=3',
-			'Line 1, column 4: Expected end of input; found "=".\n1 | 1=2=3\n  |    ^',
+			`Line 1, column 4: Expected end of input; found "=".
+1 | 1=2=3
+  |    ^`,
 		],
 		[
 			'equality inside parentheses',
 			'(1=2)',
-			'Line 1, column 3: Expected ")"; found "=".\n1 | (1=2)\n  |   ^',
+			`Line 1, column 3: Expected ")"; found "=".
+1 | (1=2)
+  |   ^`,
 		],
 		[
 			'extra closing parenthesis',
 			'1)',
-			'Line 1, column 2: Expected end of input; found ")".\n1 | 1)\n  |  ^',
+			`Line 1, column 2: Expected end of input; found ")".
+1 | 1)
+  |  ^`,
 		],
 		[
 			'adjacent operands on separate lines',
-			'12\n  34',
-			'Line 2, column 3: Expected end of input; found "34".\n2 |   34\n  |   ^^',
+			`12
+  34`,
+			`Line 2, column 3: Expected end of input; found "34".
+2 |   34
+  |   ^^`,
 		],
 		[
 			'unclosed group at end of input',
 			'(12 + 3 ',
-			'Line 1, column 9: Expected ")"; found end of input.\n1 | (12 + 3 \n  |         ^',
+			`Line 1, column 9: Expected ")"; found end of input.
+1 | (12 + 3${' '}
+  |         ^`,
 		],
 		[
 			'final empty line',
 			'1 +\r\n',
-			`Line 2, column 1: Expected ${primary}; found end of input.\n2 | \n  | ^`,
+			`Line 2, column 1: Expected ${primary}; found end of input.
+2 |${' '}
+  | ^`,
 		],
 	])('reports the source location for %s', (_name, text, message) => {
 		expect(parseInvalid(text).message).toBe(message);
@@ -169,9 +182,9 @@ describe('parser diagnostics', () => {
 		const source = before + fragment + '\r\nNEXT';
 		const error = parseInvalid(fragment);
 		expect(formatParseError(source, error, before.length)).toBe(
-			'Line 10, column 16: Expected end of input; found "MORE".\n' +
-				'10 | Equation:\tSEND MORE\n' +
-				'   |          \t     ^^^^'
+			`Line 10, column 16: Expected end of input; found "MORE".
+10 | Equation:\tSEND MORE
+   |          \t     ^^^^`
 		);
 		expect(error).toMatchObject({ start: 5, end: 9 });
 	});
@@ -186,7 +199,9 @@ describe('parser diagnostics', () => {
 				source.indexOf(fragment)
 			)
 		).toBe(
-			`Line 2, column 6: Expected ${primary}; found end of input.\n2 | 1 +  \n  |      ^`
+			`Line 2, column 6: Expected ${primary}; found end of input.
+2 | 1 +${'  '}
+  |      ^`
 		);
 	});
 });
