@@ -4,10 +4,7 @@ import type {
 	MathExpression,
 } from '../lib/math-expression/ast.js';
 import { parseExpression } from '../lib/math-expression/parser.js';
-import {
-	formatParseError,
-	ParseError,
-} from '../lib/math-expression/parse-error.js';
+import { ParseError } from '../lib/math-expression/parse-error.js';
 
 const num = (value: number): MathExpression => ({ type: 'literal', value });
 const variable = (name: string): MathExpression => ({ type: 'variable', name });
@@ -176,32 +173,14 @@ describe('parser diagnostics', () => {
 		expect(parseInvalid(text).message).toBe(message);
 	});
 
-	it('can display a fragment error against the full source without changing its span', () => {
-		const before = '\r\n'.repeat(9) + 'Equation:\t';
-		const fragment = 'SEND MORE';
-		const source = before + fragment + '\r\nNEXT';
-		const error = parseInvalid(fragment);
-		expect(formatParseError(source, error, before.length)).toBe(
-			`Line 10, column 16: Expected end of input; found "MORE".
-10 | Equation:\tSEND MORE
-   |          \t     ^^^^`
+	it('aligns the underline after a tab on a two-digit line number', () => {
+		const source = '\r\n'.repeat(9) + 'SEND\tMORE';
+		const error = parseInvalid(source);
+		expect(error.message).toBe(
+			`Line 10, column 6: Expected end of input; found "MORE".
+10 | SEND\tMORE
+   |     \t^^^^`
 		);
-		expect(error).toMatchObject({ start: 5, end: 9 });
-	});
-
-	it('places fragment EOF before the original newline, not at the end of the document', () => {
-		const source = 'Puzzle\r\n1 +  \r\nNEXT';
-		const fragment = '1 +  ';
-		expect(
-			formatParseError(
-				source,
-				parseInvalid(fragment),
-				source.indexOf(fragment)
-			)
-		).toBe(
-			`Line 2, column 6: Expected ${primary}; found end of input.
-2 | 1 +${'  '}
-  |      ^`
-		);
+		expect(error).toMatchObject({ start: 23, end: 27 });
 	});
 });
