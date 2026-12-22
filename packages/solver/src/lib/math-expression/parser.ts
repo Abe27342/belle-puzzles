@@ -1,5 +1,75 @@
-import { MathExpression } from './ast.js';
-import { createLexer, EOF, peekResultToString } from './lexer.js';
+import { BinaryOperator, MathExpression } from './ast.js';
+import { createLexer, type Lexer, peekResultToString } from './lexer.js';
+
+/**
+ * Represents a chain of operands separated by operators.
+ * E.g. "a+b-c+d" puts operands ["a", "b", "c", "d"] and operators ["+", "-", "+"].
+ */
+interface Chain<T> {
+	operands: T[];
+	operators: string[];
+}
+
+function parseChain<T>(
+	lexer: Lexer,
+	parseOperand: () => T,
+	operators: readonly string[]
+): Chain<T> {
+	const operands: T[] = [];
+	const outputOperators: string[] = [];
+	operands.push(parseOperand());
+	let matched = true;
+	while (matched) {
+		matched = false;
+		for (const op of operators) {
+			if (lexer.match(op)) {
+				outputOperators.push(op);
+				operands.push(parseOperand());
+				matched = true;
+				break;
+			}
+		}
+	}
+	return { operands, operators: outputOperators };
+}
+
+function foldLeft<T>(
+	{ operands, operators }: Chain<T>,
+	combine: (lhs: T, op: string, rhs: T) => T
+): T {
+	return operators.reduce(
+		(acc, op, i) => combine(acc, op, operands[i + 1]),
+		operands[0]
+	);
+}
+
+function foldRight<T>(
+	{ operands, operators }: Chain<T>,
+	combine: (lhs: T, op: string, rhs: T) => T
+): T {
+	return operators.reduceRight(
+		(acc, op, i) => combine(operands[i], op, acc),
+		operands[operands.length - 1]
+	);
+}
+
+const binaryOperationsMap: Record<string, BinaryOperator> = {
+	'+': 'add',
+	'-': 'subtract',
+	'*': 'multiply',
+	'/': 'divide',
+	'%': 'mod',
+	'^': 'pow',
+	'=': 'equals',
+};
+
+function getBinaryOperator(op: string): BinaryOperator {
+	const result = binaryOperationsMap[op];
+	if (!result) {
+		throw new Error(`Unknown operator: ${op}`);
+	}
+	return result;
+}
 
 /**
  * Parses mathematical expressions which follow this EBNF grammar:
@@ -8,7 +78,7 @@ import { createLexer, EOF, peekResultToString } from './lexer.js';
  * equation = sum [ "=" sum ]
  * sum     = product { ("+" | "-") product }
  * product = power   { ("*" | "/" | "%") power }
- * power   = primary [ "^" power ]
+ * power   = primary { "^" power }
  * primary = NUMBER | IDENTIFIER | "(" sum ")"
  *
  * - Numbers with leading zeros are allowed.
@@ -34,48 +104,41 @@ export function parseExpression(input: string): MathExpression {
 		return cur;
 	}
 
+	// Common conversion of binary operations to MathExpression objects, to be used
+	// in foldLeft and foldRight.
+	function toBinaryExpression(
+		lhs: MathExpression,
+		op: string,
+		rhs: MathExpression
+	): MathExpression {
+		return {
+			type: 'binary',
+			op: getBinaryOperator(op),
+			lhs,
+			rhs,
+		};
+	}
+
 	function parseSum(): MathExpression {
-		let first: MathExpression = parseProduct();
-		while (true) {
-			if (lexer.match('+')) {
-				const rhs = parseProduct();
-				first = { type: 'binary', op: 'add', lhs: first, rhs };
-			} else if (lexer.match('-')) {
-				const rhs = parseProduct();
-				first = { type: 'binary', op: 'subtract', lhs: first, rhs };
-			} else {
-				break;
-			}
-		}
-		return first;
+		return foldLeft(
+			parseChain(lexer, parseProduct, ['+', '-']),
+			toBinaryExpression
+		);
 	}
 
 	function parseProduct(): MathExpression {
-		let first: MathExpression = parsePower();
-		while (true) {
-			if (lexer.match('*')) {
-				const rhs = parsePower();
-				first = { type: 'binary', op: 'multiply', lhs: first, rhs };
-			} else if (lexer.match('/')) {
-				const rhs = parsePower();
-				first = { type: 'binary', op: 'divide', lhs: first, rhs };
-			} else if (lexer.match('%')) {
-				const rhs = parsePower();
-				first = { type: 'binary', op: 'mod', lhs: first, rhs };
-			} else {
-				break;
-			}
-		}
-		return first;
+		return foldLeft(
+			parseChain(lexer, parsePower, ['*', '/', '%']),
+			toBinaryExpression
+		);
 	}
 
 	function parsePower(): MathExpression {
-		const first = parsePrimary();
-		if (lexer.match('^')) {
-			const exponent = parsePower();
-			return { type: 'binary', op: 'pow', lhs: first, rhs: exponent };
-		}
-		return first;
+		// foldRight as exponentiation is right-associative.
+		return foldRight(
+			parseChain(lexer, parsePrimary, ['^']),
+			toBinaryExpression
+		);
 	}
 
 	function parsePrimary(): MathExpression {

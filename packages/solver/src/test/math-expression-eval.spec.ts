@@ -15,6 +15,7 @@ describe('evaluating math expressions from text', () => {
 		['(2 ^ 3) ^ 2', 64],
 		['3 ^ 2 + 4 ^ 2 = 5 ^ 2', 1],
 		['2 + 3 * 4 = 20', 0],
+		['2^3*5+1', 41],
 	] as const)('%s => %s', (expression, expected) => {
 		expect(evaluate(parseExpression(expression), {})).toBe(expected);
 	});
