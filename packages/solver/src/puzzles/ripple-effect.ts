@@ -1,6 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	createFaceValueModel,
+	setFixedFaceValue,
 	FaceValueModel,
 	FaceValueSolution,
 } from '../lib/face-value-model.js';
@@ -8,7 +9,6 @@ import {
 	CartesianGridPuzzle,
 	createPolyominoRooms,
 	parsePolyominoBoard,
-	numericTile,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
@@ -18,11 +18,6 @@ import {
 } from '../lib/index.js';
 
 export type RippleEffectPuzzleProps = PolyominoBoardSpec;
-
-interface Given {
-	face: GridFace;
-	value: number;
-}
 
 export class RippleEffectPuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<number>
@@ -59,17 +54,16 @@ AAAABBBAA
 		});
 	}
 
-	#givens: Given[];
+	readonly #givens = new Map<GridFace, number>();
 
 	#partition: PolyominoRooms;
 
 	constructor(props: RippleEffectPuzzleProps) {
 		super(props);
 
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			value: p.value,
-		}));
+		for (const { coord, value } of props.givens) {
+			setFixedFaceValue(this.#givens, this.grid.getFace(coord), value);
+		}
 
 		this.#partition = createPolyominoRooms(
 			this.grid,
@@ -89,15 +83,8 @@ AAAABBBAA
 		const { Distinct, Implies, None } = context;
 		// Number assigned to each face in the grid.
 		const model = createFaceValueModel(context, solver, this, {
-			scene: {
-				rooms: this.#partition,
-				givens: new Map(
-					this.#givens.map(({ face, value }) => [
-						face,
-						[numericTile(value)],
-					])
-				),
-			},
+			fixedValues: this.#givens.entries(),
+			scene: { rooms: this.#partition },
 			values: Array.from(
 				{ length: this.grid.faceWidth * this.grid.faceHeight },
 				(_, i) => i + 1
@@ -105,11 +92,6 @@ AAAABBBAA
 		});
 
 		const { variables } = model;
-
-		// Numbers assigned must agree with the givens.
-		for (const given of this.#givens) {
-			solver.add(variables.forceGet(given.face).eq(given.value));
-		}
 
 		// Each tile must have unique numbers within its polyomino.
 		for (const faces of this.#partition.rooms) {

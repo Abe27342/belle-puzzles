@@ -4,7 +4,7 @@ import {
 	createFaceSceneRenderer,
 	type FaceSceneOptions,
 } from './scene/face-scene.js';
-import { tileGlyph } from './scene/scene.js';
+import { numericTile, tileGlyph } from './scene/scene.js';
 import {
 	createValueModel,
 	GridValueModelProps,
@@ -20,8 +20,29 @@ export type FaceValueModel<T extends number> = ValueModel<
 	CartesianGraphTypes
 >;
 
+/** Record a given without letting a later clue overwrite a different value. */
+export function setFixedFaceValue(
+	givens: Map<GridFace, number>,
+	face: GridFace,
+	value: number
+): void {
+	const previous = givens.get(face);
+	if (previous !== undefined && previous !== value) {
+		throw new Error(
+			`Conflicting givens at ${face.coord()}: ${previous} and ${value}`
+		);
+	}
+	givens.set(face, value);
+}
+
 export interface FaceValueOptions<T extends number> {
 	values: readonly T[];
+	/**
+	 * Fix each face's solution variable to the supplied number. A value outside
+	 * the domain makes the puzzle unsatisfiable. Fixed faces render as numeric
+	 * givens unless `scene.givens` supplies tiles for that face.
+	 */
+	fixedValues?: Iterable<readonly [GridFace, number]>;
 	/**
 	 * Overrides how decoded values appear in text output only; diagram tiles are unchanged.
 	 * @default Uses the text glyph for `scene.tile(value)` if configured, otherwise the numeric value as text.
@@ -62,8 +83,19 @@ export function createFaceValueModel<const T extends number>(
 			glyphs: glyphs === undefined ? undefined : () => glyphs,
 		}
 	);
-	if (options.scene) {
-		model.renderScene = createFaceSceneRenderer(props.grid, options.scene);
+	let scene = options.scene;
+	if (options.fixedValues) {
+		const givens = new Map(scene?.givens);
+		for (const [face, value] of options.fixedValues) {
+			solver.add(model.variables.forceGet(face).eq(value));
+			if (!givens.has(face)) {
+				givens.set(face, [numericTile(value)]);
+			}
+		}
+		scene = { ...scene, givens };
+	}
+	if (scene) {
+		model.renderScene = createFaceSceneRenderer(props.grid, scene);
 	}
 	return model;
 }

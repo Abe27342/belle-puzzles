@@ -3,6 +3,7 @@ import {
 	CartesianGridPuzzle,
 	constant,
 	createFaceValueModel,
+	setFixedFaceValue,
 	createPolyominoRooms,
 	parseNumber,
 	parseTextGrids,
@@ -16,7 +17,6 @@ import {
 	type Solver,
 	type FaceValueSolution,
 	outputFactories,
-	numericTile,
 } from '../lib/index.js';
 
 export interface SudokuPuzzleProps extends FaceGridSizeProps {
@@ -85,7 +85,7 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		});
 	}
 
-	#givens: { face: GridFace; value: number }[];
+	readonly #givens = new Map<GridFace, number>();
 	#blocks: PolyominoRooms;
 
 	constructor(props: SudokuPuzzleProps) {
@@ -97,14 +97,12 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		}
 		this.#blocks = createPolyominoRooms(this.grid, blockLabels);
 
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			value: p.value,
-		}));
-		for (const given of this.#givens) {
-			if (!given.face.isInBounds()) {
-				throw new Error(`Given at ${given.face} is out of bounds`);
+		for (const { coord, value } of props.givens) {
+			const face = this.grid.getFace(coord);
+			if (!face.isInBounds()) {
+				throw new Error(`Given at ${face} is out of bounds`);
 			}
+			setFixedFaceValue(this.#givens, face, value);
 		}
 	}
 
@@ -120,23 +118,13 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 	public override build(context: Context<string>, solver: Solver<string>) {
 		const model = createFaceValueModel(context, solver, this, {
 			values: [1, 2, 3, 4, 5, 6, 7, 8, 9] as const,
-			scene: {
-				givens: new Map(
-					this.#givens.map(({ face, value }) => [
-						face,
-						[numericTile(value)],
-					])
-				),
-				rooms: this.#blocks,
-			},
+			fixedValues: this.#givens.entries(),
+			scene: { rooms: this.#blocks },
 		});
 
 		const variables = model.variables;
 
 		const { Distinct } = context;
-		for (const given of this.#givens) {
-			solver.add(variables.forceGet(given.face).eq(given.value));
-		}
 
 		for (const group of [
 			...this.grid.faceRows(),
