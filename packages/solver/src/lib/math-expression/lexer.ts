@@ -1,4 +1,5 @@
 import { tokenize, type ScannedToken } from './tokenizer.js';
+import { ParseError } from './parse-error.js';
 
 export const EOF = Symbol('EOF');
 
@@ -25,13 +26,8 @@ export interface Lexer {
 	 * Checks that the lexer has reached the end of input and throws an error if not.
 	 */
 	expectEnd(): void;
-}
-
-export function peekResultToString(token: Token | typeof EOF): string {
-	if (token === EOF) {
-		return 'EOF';
-	}
-	return token;
+	/** Report a syntax error at the current token without advancing. */
+	expected(description: string): never;
 }
 
 export function createLexer(input: string): Lexer {
@@ -48,11 +44,12 @@ export function createLexer(input: string): Lexer {
 			return this.#tokens[this.#position]?.text ?? EOF;
 		}
 		consume(): Exclude<Token, typeof EOF> {
-			const token = this.#tokens[this.#position++]?.text;
+			const token = this.#tokens[this.#position];
 			if (token === undefined) {
-				throw new Error('Unexpected end of input');
+				this.expected('a token');
 			}
-			return token;
+			this.#position++;
+			return token.text;
 		}
 		match(literal: string) {
 			if (this.peek() === literal) {
@@ -62,43 +59,25 @@ export function createLexer(input: string): Lexer {
 			return false;
 		}
 		expect(literal: string) {
-			const token = this.peek();
-			if (token !== literal) {
-				this.#error(
-					`Expected token "${peekResultToString(
-						literal
-					)}", but got "${peekResultToString(token)}"`
-				);
+			if (this.peek() !== literal) {
+				this.expected(JSON.stringify(literal));
 			}
 			return this.consume();
 		}
 		expectEnd(): void {
-			const token = this.peek();
-			if (token !== EOF) {
-				this.#error(
-					`Expected end of input, but got "${peekResultToString(
-						token
-					)}"`
-				);
+			if (this.peek() !== EOF) {
+				this.expected('end of input');
 			}
 		}
 
-		#error(message: string): never {
+		expected(description: string): never {
 			const token = this.#tokens[this.#position];
-			let row = 0;
-			let col = 0;
-			const start = token?.start ?? input.length;
-			for (let i = 0; i < start; i++) {
-				const char = input[i];
-				if (char === '\n') {
-					row++;
-					col = 0;
-				} else {
-					col++;
-				}
-			}
-			throw new Error(
-				`${message}\nAt position ${start} (row ${row}, col ${col})`
+			const found = token ? JSON.stringify(token.text) : 'end of input';
+			throw new ParseError(
+				input,
+				`Expected ${description}; found ${found}.`,
+				token?.start ?? input.length,
+				token?.end ?? input.length
 			);
 		}
 	}

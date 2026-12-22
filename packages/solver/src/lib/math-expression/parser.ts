@@ -1,5 +1,5 @@
 import { BinaryOperator, MathExpression } from './ast.js';
-import { createLexer, type Lexer, peekResultToString } from './lexer.js';
+import { createLexer, EOF, type Lexer } from './lexer.js';
 
 /**
  * Represents a chain of operands separated by operators.
@@ -85,6 +85,8 @@ function getBinaryOperator(op: string): BinaryOperator {
  * - Identifiers must start with a letter or underscore and can contain letters, digits, and underscores.
  * See:
  * https://en.wikipedia.org/wiki/Extended_Backus%E2%80%93Naur_form
+ *
+ * @throws ParseError on invalid input, with the offending source span.
  */
 export function parseExpression(input: string): MathExpression {
 	const lexer = createLexer(input);
@@ -147,14 +149,16 @@ export function parseExpression(input: string): MathExpression {
 			lexer.expect(')');
 			return expr;
 		}
-		const token = lexer.consume();
-		if (/^[0-9]+$/.test(token)) {
-			return { type: 'literal', value: Number(token) };
+		const token = lexer.peek();
+		if (token !== EOF) {
+			if (/^[0-9]+$/.test(token)) {
+				return { type: 'literal', value: Number(lexer.consume()) };
+			}
+			if (/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(token)) {
+				return { type: 'variable', name: lexer.consume() };
+			}
 		}
-		if (/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(token)) {
-			return { type: 'variable', name: token };
-		}
-		throw new Error(`Unexpected token: ${peekResultToString(token)}`);
+		return lexer.expected('a number, a variable, or "("');
 	}
 
 	return parseInput();

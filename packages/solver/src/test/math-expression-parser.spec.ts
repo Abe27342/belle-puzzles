@@ -4,6 +4,7 @@ import type {
 	MathExpression,
 } from '../lib/math-expression/ast.js';
 import { parseExpression } from '../lib/math-expression/parser.js';
+import { ParseError } from '../lib/math-expression/parse-error.js';
 
 const num = (value: number): MathExpression => ({ type: 'literal', value });
 const variable = (name: string): MathExpression => ({ type: 'variable', name });
@@ -84,13 +85,30 @@ describe('parseExpression', () => {
 });
 
 describe('parser diagnostics', () => {
+	function parseInvalid(text: string): ParseError {
+		try {
+			parseExpression(text);
+		} catch (error) {
+			if (error instanceof ParseError) {
+				return error;
+			}
+			throw error;
+		}
+		throw new Error('Expected parsing to fail');
+	}
+
+	const primary = 'a number, a variable, or "("';
 	it.each([
 		['empty input', ''],
 		['whitespace only', ' \t\n'],
 		['missing operand', '1 + '],
 		['missing right side of equality', '1 ='],
 	])('rejects %s', (_name, text) => {
-		expect(() => parseExpression(text)).toThrow('Unexpected end of input');
+		expect(parseInvalid(text)).toMatchObject({
+			reason: `Expected ${primary}; found end of input.`,
+			start: text.length,
+			end: text.length,
+		});
 	});
 
 	it.each([
@@ -99,38 +117,70 @@ describe('parser diagnostics', () => {
 		['consecutive operators', '1 + * 2', '*'],
 		['unary minus outside the grammar', '-1', '-'],
 	])('rejects %s', (_name, text, token) => {
-		expect(() => parseExpression(text)).toThrow(
-			`Unexpected token: ${token}`
-		);
+		const start = text.indexOf(token);
+		expect(parseInvalid(text)).toMatchObject({
+			reason: `Expected ${primary}; found "${token}".`,
+			start,
+			end: start + token.length,
+		});
 	});
 
 	it.each([
 		[
 			'chained equality',
 			'1=2=3',
-			'Expected end of input, but got "="\nAt position 3 (row 0, col 3)',
+			`Line 1, column 4: Expected end of input; found "=".
+1 | 1=2=3
+  |    ^`,
 		],
 		[
 			'equality inside parentheses',
 			'(1=2)',
-			'Expected token ")", but got "="\nAt position 2 (row 0, col 2)',
+			`Line 1, column 3: Expected ")"; found "=".
+1 | (1=2)
+  |   ^`,
 		],
 		[
 			'extra closing parenthesis',
 			'1)',
-			'Expected end of input, but got ")"\nAt position 1 (row 0, col 1)',
+			`Line 1, column 2: Expected end of input; found ")".
+1 | 1)
+  |  ^`,
 		],
 		[
 			'adjacent operands on separate lines',
-			'12\n  34',
-			'Expected end of input, but got "34"\nAt position 5 (row 1, col 2)',
+			`12
+  34`,
+			`Line 2, column 3: Expected end of input; found "34".
+2 |   34
+  |   ^^`,
 		],
 		[
 			'unclosed group at end of input',
 			'(12 + 3 ',
-			'Expected token ")", but got "EOF"\nAt position 8 (row 0, col 8)',
+			`Line 1, column 9: Expected ")"; found end of input.
+1 | (12 + 3${' '}
+  |         ^`,
+		],
+		[
+			'final empty line',
+			'1 +\r\n',
+			`Line 2, column 1: Expected ${primary}; found end of input.
+2 |${' '}
+  | ^`,
 		],
 	])('reports the source location for %s', (_name, text, message) => {
-		expect(() => parseExpression(text)).toThrow(new Error(message));
+		expect(parseInvalid(text).message).toBe(message);
+	});
+
+	it('aligns the underline after a tab on a two-digit line number', () => {
+		const source = '\r\n'.repeat(9) + 'SEND\tMORE';
+		const error = parseInvalid(source);
+		expect(error.message).toBe(
+			`Line 10, column 6: Expected end of input; found "MORE".
+10 | SEND\tMORE
+   |     \t^^^^`
+		);
+		expect(error).toMatchObject({ start: 23, end: 27 });
 	});
 });

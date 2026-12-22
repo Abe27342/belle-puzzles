@@ -5,7 +5,8 @@ import { tokenize } from '../lib/math-expression/tokenizer.js';
 vi.mock('../lib/math-expression/tokenizer.js');
 
 describe('lexer cursor', () => {
-	const source = ' 123\n  + 4';
+	const source = ` 123
+  + 4`;
 	beforeEach(() => {
 		vi.mocked(tokenize).mockReturnValue([
 			{ text: '123', start: 1, end: 4 },
@@ -26,7 +27,6 @@ describe('lexer cursor', () => {
 
 	it('does not advance on a mismatch and consumes a successful match', () => {
 		const lexer = createLexer(source);
-		expect(lexer.match(EOF)).toBe(false);
 		expect(lexer.match('+')).toBe(false);
 		expect(lexer.match('123')).toBe(true);
 		expect(lexer.expect('+')).toBe('+');
@@ -35,19 +35,22 @@ describe('lexer cursor', () => {
 
 	it('leaves the cursor at the unexpected token after a failed expectation', () => {
 		const lexer = createLexer(source);
-		expect(() => lexer.expect('-')).toThrow(
-			'Expected token "-", but got "123"'
-		);
+		expect(() => lexer.expect('-')).toThrow('Expected "-"; found "123".');
 		expect(lexer.consume()).toBe('123');
 	});
 
-	it('reports a mismatched token at its source offset, row, and column', () => {
+	it('reports a mismatched token at its source span', () => {
 		const lexer = createLexer(source);
 		lexer.consume();
 		expect(() => lexer.expect('=')).toThrow(
-			new Error(
-				'Expected token "=", but got "+"\nAt position 7 (row 1, col 2)'
-			)
+			expect.objectContaining({
+				name: 'ParseError',
+				start: 7,
+				end: 8,
+				message: `Line 2, column 3: Expected "="; found "+".
+2 |   + 4
+  |   ^`,
+			})
 		);
 	});
 
@@ -55,7 +58,15 @@ describe('lexer cursor', () => {
 		vi.mocked(tokenize).mockReturnValue([]);
 		const lexer = createLexer('');
 		expect(lexer.peek()).toBe(EOF);
-		expect(() => lexer.consume()).toThrow('Unexpected end of input');
+		expect(() => lexer.consume()).toThrow(
+			expect.objectContaining({
+				start: 0,
+				end: 0,
+				message: `Line 1, column 1: Expected a token; found end of input.
+1 |${' '}
+  | ^`,
+			})
+		);
 	});
 
 	it('can expect EOF after the last token', () => {
@@ -67,7 +78,7 @@ describe('lexer cursor', () => {
 		expect(lexer.peek()).toBe(EOF);
 	});
 
-	it('can match EOF on empty input', () => {
+	it('does not match any literal at EOF', () => {
 		vi.mocked(tokenize).mockReturnValue([]);
 		const lexer = createLexer('');
 		expect(lexer.peek()).toBe(EOF);
@@ -80,9 +91,13 @@ describe('lexer cursor', () => {
 		vi.mocked(tokenize).mockReturnValue([]);
 		const lexer = createLexer(' \n  ');
 		expect(() => lexer.expect(')')).toThrow(
-			new Error(
-				'Expected token ")", but got "EOF"\nAt position 4 (row 1, col 2)'
-			)
+			expect.objectContaining({
+				start: 4,
+				end: 4,
+				message: `Line 2, column 3: Expected ")"; found end of input.
+2 | ${'  '}
+  |   ^`,
+			})
 		);
 	});
 });
