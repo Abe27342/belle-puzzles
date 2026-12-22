@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createLexer, EOF } from '../lib/math-expression/lexer.js';
+import { tokenize } from '../lib/math-expression/tokenizer.js';
+
+vi.mock('../lib/math-expression/tokenizer.js');
+
+describe('lexer cursor', () => {
+	const source = ' 123\n  + 4';
+	beforeEach(() => {
+		vi.mocked(tokenize).mockReturnValue([
+			{ text: '123', start: 1, end: 4 },
+			{ text: '+', start: 7, end: 8 },
+			{ text: '4', start: 9, end: 10 },
+		]);
+	});
+
+	it('peeks without advancing and consumes one whole token at a time', () => {
+		const lexer = createLexer(source);
+		expect(lexer.peek()).toBe('123');
+		expect(lexer.peek()).toBe('123');
+		expect(lexer.consume()).toBe('123');
+		expect(lexer.consume()).toBe('+');
+		expect(lexer.consume()).toBe('4');
+		expect(lexer.peek()).toBe(EOF);
+	});
+
+	it('does not advance on a mismatch and consumes a successful match', () => {
+		const lexer = createLexer(source);
+		expect(lexer.match(EOF)).toBe(false);
+		expect(lexer.match('+')).toBe(false);
+		expect(lexer.match('123')).toBe(true);
+		expect(lexer.expect('+')).toBe('+');
+		expect(lexer.peek()).toBe('4');
+	});
+
+	it('leaves the cursor at the unexpected token after a failed expectation', () => {
+		const lexer = createLexer(source);
+		expect(() => lexer.expect('-')).toThrow(
+			'Expected token "-", but got "123"'
+		);
+		expect(lexer.consume()).toBe('123');
+	});
+
+	it('reports a mismatched token at its source offset, row, and column', () => {
+		const lexer = createLexer(source);
+		lexer.consume();
+		expect(() => lexer.expect('=')).toThrow(
+			new Error(
+				'Expected token "=", but got "+"\nAt position 7 (row 1, col 2)'
+			)
+		);
+	});
+
+	it('rejects consuming a token from empty input', () => {
+		vi.mocked(tokenize).mockReturnValue([]);
+		const lexer = createLexer('');
+		expect(lexer.peek()).toBe(EOF);
+		expect(() => lexer.consume()).toThrow('Unexpected end of input');
+	});
+
+	it('can expect EOF after the last token', () => {
+		const lexer = createLexer(source);
+		lexer.consume();
+		lexer.consume();
+		lexer.consume();
+		lexer.expectEnd();
+		expect(lexer.peek()).toBe(EOF);
+	});
+
+	it('can match EOF on empty input', () => {
+		vi.mocked(tokenize).mockReturnValue([]);
+		const lexer = createLexer('');
+		expect(lexer.peek()).toBe(EOF);
+		expect(lexer.match('')).toBe(false);
+		expect(lexer.match('(')).toBe(false);
+		expect(lexer.peek()).toBe(EOF);
+	});
+
+	it('locates an expected token at EOF after trailing whitespace', () => {
+		vi.mocked(tokenize).mockReturnValue([]);
+		const lexer = createLexer(' \n  ');
+		expect(() => lexer.expect(')')).toThrow(
+			new Error(
+				'Expected token ")", but got "EOF"\nAt position 4 (row 1, col 2)'
+			)
+		);
+	});
+});
