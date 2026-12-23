@@ -9,7 +9,14 @@ import {
 	ParseError,
 	type ParseDiagnostic,
 } from '../lib/math-expression/parse-error.js';
-import { parseExpression } from '../lib/math-expression/parser.js';
+import {
+	addEquationConstraints,
+	equationLines,
+	expectedEquation,
+	parseEquation,
+	readEquations,
+	renderEquations,
+} from '../lib/math-expression/equations.js';
 import type { SourceSpan } from '../lib/math-expression/source-span.js';
 import type {
 	ContextExtended,
@@ -17,12 +24,10 @@ import type {
 	PuzzleModel,
 } from '../lib/puzzle.js';
 import { fold, noopHandler } from '../lib/math-expression/fold.js';
-import { stringifyExpressionHandler } from '../lib/math-expression/stringify.js';
 import { formatDigit, parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import { createForceGetMap } from '../lib/utils.js';
 
 const basePrefix = /^\s*base\s*:\s*/;
-const expectedEquation = 'Expected an equation (=, <, >, <=, or >=)';
 
 function isValidBase(base: number): boolean {
 	return Number.isSafeInteger(base) && base >= 2;
@@ -73,15 +78,15 @@ function decodeLiteral(
 }
 
 function parseComparison(line: string, base: number): MathExpression {
-	const expression = parseExpression(line);
-	if (!isComparison(expression)) {
+	if (basePrefix.test(line)) {
 		throw new ParseError(
 			line,
-			expectedEquation,
-			expression.span.start,
-			expression.span.end
+			'The base declaration must be the last nonblank line.',
+			0,
+			line.length
 		);
 	}
+	const expression = parseEquation(line);
 
 	fold(expression, {
 		...noopHandler,
@@ -177,11 +182,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	}
 
 	static fromText(source: string): VerbalArithmeticPuzzle {
-		const expressions: MathExpression[] = [];
-		const errors: ParseError[] = [];
-		const lines = Array.from(source.matchAll(/[^\r\n]+/g)).filter(
-			([line]) => line.trim()
-		);
+		const lines = equationLines(source);
 		const last = lines.at(-1);
 		const prefix = last && basePrefix.exec(last[0]);
 		let base = 10;
@@ -200,40 +201,11 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			}
 			base = parsed;
 		}
-		for (const { 0: line, index: start } of lines) {
-			if (basePrefix.test(line)) {
-				errors.push(
-					new ParseError(
-						source,
-						'The base declaration must be the last nonblank line.',
-						start,
-						start + line.length
-					)
-				);
-				continue;
-			}
-			try {
-				expressions.push(parseComparison(line, base));
-			} catch (error) {
-				if (!(error instanceof ParseError)) {
-					throw error;
-				}
-				errors.push(
-					new ParseError(
-						source,
-						error.reason,
-						start + error.start,
-						start + error.end
-					)
-				);
-			}
-		}
-		if (errors.length > 0) {
-			throw new AggregateError(
-				errors,
-				errors.map((error) => error.message).join('\n\n')
-			);
-		}
+		const expressions = readEquations(
+			source,
+			(line) => parseComparison(line, base),
+			lines
+		);
 		return new VerbalArithmeticPuzzle(expressions, base);
 	}
 
@@ -256,6 +228,9 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			if (s.length === 0) {
 				throw new Error('Expected non-empty string');
 			}
+			if (s.length > 1) {
+				solver.add(variables.forceGet(s[0]).gt(0));
+			}
 
 			let result: Arith<string> = Int.val(0);
 			for (const char of s) {
@@ -266,58 +241,12 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			return result;
 		}
 
-		for (const expression of this.expressions) {
-			// Parsed comparisons are top-level only; reject nested comparisons in hand-built ASTs too.
-			type Ret = Arith<string> | void;
-			const arithify =
-				(
-					cb: (
-						lhs: Arith<string>,
-						rhs: Arith<string>
-					) => Arith<string> | void
-				) =>
-				(lhs: Ret, rhs: Ret) => {
-					if (lhs === undefined || rhs === undefined) {
-						throw new Error('Expected arithmetic operands');
-					}
-					return cb(lhs as Arith<string>, rhs as Arith<string>);
-				};
-
-			fold<Ret>(expression, {
-				literal: (literal) => Int.val(literal.value),
-				add: arithify((lhs, rhs) => lhs.add(rhs)),
-				subtract: arithify((lhs, rhs) => lhs.sub(rhs)),
-				multiply: arithify((lhs, rhs) => lhs.mul(rhs)),
-				divide: arithify((lhs, rhs) => {
-					// z3 div performs integer division and rounds down, making
-					// this additional constraint necessary.
-					solver.add(lhs.mod(rhs).eq(0));
-					solver.add(rhs.neq(0));
-					return lhs.div(rhs);
-				}),
-				mod: arithify((lhs, rhs) => {
-					solver.add(rhs.neq(0));
-					return lhs.mod(rhs);
-				}),
-				pow: arithify((lhs, rhs) => lhs.pow(rhs)),
-				equals: arithify((lhs, rhs) => solver.add(lhs.eq(rhs))),
-				lessThan: arithify((lhs, rhs) => solver.add(lhs.lt(rhs))),
-				greaterThan: arithify((lhs, rhs) => solver.add(lhs.gt(rhs))),
-				lessThanOrEqual: arithify((lhs, rhs) =>
-					solver.add(lhs.le(rhs))
-				),
-				greaterThanOrEqual: arithify((lhs, rhs) =>
-					solver.add(lhs.ge(rhs))
-				),
-				variable: (variable) => {
-					if (variable.name.length > 1) {
-						// No leading zeros.
-						solver.add(variables.forceGet(variable.name[0]).gt(0));
-					}
-					return interpretDigitsAsVariables(variable.name);
-				},
-			});
-		}
+		addEquationConstraints(
+			context,
+			solver,
+			expressions,
+			interpretDigitsAsVariables
+		);
 
 		return {
 			keyAssignments: [...variables.values()],
@@ -340,17 +269,11 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 						)
 						.join('\n');
 
-					const expressionsStr = expressions
-						.map((exp) =>
-							fold(exp, {
-								...stringifyExpressionHandler,
-								literal: (literal) =>
-									formatNumeral(literal.value, base),
-								variable: (v) =>
-									Array.from(v.name, digitOf).join(''),
-							})
-						)
-						.join('\n');
+					const expressionsStr = renderEquations(
+						expressions,
+						(word) => Array.from(word, digitOf).join(''),
+						(value) => formatNumeral(value, base)
+					);
 
 					return `Assignments:\n${key}\n\nEquations:\n${expressionsStr}`;
 				},
