@@ -37,9 +37,9 @@ export function fold<TResult>(
 		case 'variable':
 			return handler.variable(node);
 		case 'binary':
-			const opVisiter = handler[node.op];
+			const opVisitor = handler[node.op];
 			const left = fold(node.lhs, handler);
 			const right = fold(node.rhs, handler);
-			return opVisiter(left, right);
+			return opVisitor(left, right);
 	}
 }
