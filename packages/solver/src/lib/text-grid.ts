@@ -1,4 +1,5 @@
 import { Point } from './graph/point.js';
+import { parseDecimalInteger } from './puzzle-numbers.js';
 import type {
 	FaceGridSizeProps,
 	VertexGridSizeProps,
@@ -50,10 +51,11 @@ export function isEmptyGridCharacter(value: string): boolean {
 
 /** Parse a nonnegative decimal integer, throwing with its grid coordinate otherwise. */
 export function parseNumber(value: string, coord: Point): number {
-	if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+	const number = parseDecimalInteger(value);
+	if (number === undefined) {
 		throw new Error(`Invalid number at ${coord}: ${JSON.stringify(value)}`);
 	}
-	return Number(value);
+	return number;
 }
 
 const validDirectionalGlyphs = {
