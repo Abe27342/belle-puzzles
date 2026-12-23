@@ -296,6 +296,8 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 							Number(model.eval(variable, true).toString())
 						);
 					}
+					const digitOf = (letter: string) =>
+						formatDigit(digits.forceGet(letter));
 					const key = [...digits]
 						.sort(([, a], [, b]) => a - b)
 						.map(
@@ -311,9 +313,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 								literal: (literal) =>
 									formatNumeral(literal.value, base),
 								variable: (v) =>
-									Array.from(v.name, (char) =>
-										formatDigit(digits.forceGet(char))
-									).join(''),
+									Array.from(v.name, digitOf).join(''),
 							})
 						)
 						.join('\n');
