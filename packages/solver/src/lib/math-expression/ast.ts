@@ -1,11 +1,27 @@
+import type { SourceSpan } from './source-span.js';
+
 export type MathExpression = Literal | Variable | BinaryExpression;
 
-export interface Literal {
+interface ExpressionNode {
+	/**
+	 * A leaf's span selects its token: in `(A)`, it selects just `A`.
+	 * A binary expression spans from its left operand's start to its right
+	 * operand's end, so the selected text need not have balanced parentheses.
+	 *
+	 * @remarks
+	 * Verbal arithmetic uses a variable's start offset to underline just the `0`
+	 * in `M0RE`. For a literal like `0011`, it can read the original digits as
+	 * binary (value 3) instead of relying on the parser's decimal value (11).
+	 */
+	readonly span: SourceSpan;
+}
+
+export interface Literal extends ExpressionNode {
 	type: 'literal';
 	value: number;
 }
 
-export interface Variable {
+export interface Variable extends ExpressionNode {
 	type: 'variable';
 	name: string;
 }
@@ -19,7 +35,7 @@ export type BinaryOperator =
 	| 'pow'
 	| 'equals';
 
-export interface BinaryExpression {
+export interface BinaryExpression extends ExpressionNode {
 	type: 'binary';
 	op: BinaryOperator;
 	lhs: MathExpression;

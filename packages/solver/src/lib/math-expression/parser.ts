@@ -98,12 +98,11 @@ export function parseExpression(input: string): MathExpression {
 	}
 
 	function parseEquation(): MathExpression {
-		let cur: MathExpression = parseSum();
+		const lhs = parseSum();
 		if (lexer.match('=')) {
-			const rhs = parseSum();
-			cur = { type: 'binary', op: 'equals', lhs: cur, rhs };
+			return toBinaryExpression(lhs, '=', parseSum());
 		}
-		return cur;
+		return lhs;
 	}
 
 	// Common conversion of binary operations to MathExpression objects, to be used
@@ -118,6 +117,7 @@ export function parseExpression(input: string): MathExpression {
 			op: getBinaryOperator(op),
 			lhs,
 			rhs,
+			span: { start: lhs.span.start, end: rhs.span.end },
 		};
 	}
 
@@ -145,17 +145,22 @@ export function parseExpression(input: string): MathExpression {
 
 	function parsePrimary(): MathExpression {
 		if (lexer.match('(')) {
-			const expr = parseSum();
+			const expression = parseSum();
 			lexer.expect(')');
-			return expr;
+			return expression;
 		}
 		const token = lexer.peek();
 		if (token !== EOF) {
+			const span = lexer.peekSpan();
 			if (/^[0-9]+$/.test(token)) {
-				return { type: 'literal', value: Number(lexer.consume()) };
+				return {
+					type: 'literal',
+					value: Number(lexer.consume()),
+					span,
+				};
 			}
 			if (/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(token)) {
-				return { type: 'variable', name: lexer.consume() };
+				return { type: 'variable', name: lexer.consume(), span };
 			}
 		}
 		return lexer.expected('a number, a variable, or "("');

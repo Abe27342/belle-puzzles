@@ -6,17 +6,31 @@ import type {
 import { parseExpression } from '../lib/math-expression/parser.js';
 import { ParseError } from '../lib/math-expression/parse-error.js';
 
-const num = (value: number): MathExpression => ({ type: 'literal', value });
-const variable = (name: string): MathExpression => ({ type: 'variable', name });
+const num = (
+	value: number,
+	start: number,
+	end = start + String(value).length
+): MathExpression => ({ type: 'literal', value, span: { start, end } });
+const variable = (name: string, start = 0): MathExpression => ({
+	type: 'variable',
+	name,
+	span: { start, end: start + name.length },
+});
 const bin = (
 	op: BinaryOperator,
 	lhs: MathExpression,
 	rhs: MathExpression
-): MathExpression => ({ type: 'binary', op, lhs, rhs });
+): MathExpression => ({
+	type: 'binary',
+	op,
+	lhs,
+	rhs,
+	span: { start: lhs.span.start, end: rhs.span.end },
+});
 
 describe('parseExpression', () => {
 	it('parses a decimal literal with leading zeros', () => {
-		expect(parseExpression('0042')).toEqual(num(42));
+		expect(parseExpression('0042')).toEqual(num(42, 0, 4));
 	});
 
 	it('preserves the spelling of an identifier, including underscores and digits', () => {
@@ -27,8 +41,8 @@ describe('parseExpression', () => {
 		expect(parseExpression('SEND + MORE = MONEY ')).toEqual(
 			bin(
 				'equals',
-				bin('add', variable('SEND'), variable('MORE')),
-				variable('MONEY')
+				bin('add', variable('SEND'), variable('MORE', 7)),
+				variable('MONEY', 14)
 			)
 		);
 	});
@@ -39,10 +53,14 @@ describe('parseExpression', () => {
 				'equals',
 				bin(
 					'add',
-					num(1),
-					bin('multiply', num(2), bin('pow', num(3), num(4)))
+					num(1, 0),
+					bin('multiply', num(2, 2), bin('pow', num(3, 4), num(4, 6)))
 				),
-				bin('subtract', num(5), bin('divide', num(6), num(7)))
+				bin(
+					'subtract',
+					num(5, 8),
+					bin('divide', num(6, 10), num(7, 12))
+				)
 			)
 		);
 	});
@@ -51,8 +69,12 @@ describe('parseExpression', () => {
 		expect(parseExpression('9-4-3+2')).toEqual(
 			bin(
 				'add',
-				bin('subtract', bin('subtract', num(9), num(4)), num(3)),
-				num(2)
+				bin(
+					'subtract',
+					bin('subtract', num(9, 0), num(4, 2)),
+					num(3, 4)
+				),
+				num(2, 6)
 			)
 		);
 	});
@@ -61,22 +83,33 @@ describe('parseExpression', () => {
 		expect(parseExpression('24/6%3*2')).toEqual(
 			bin(
 				'multiply',
-				bin('mod', bin('divide', num(24), num(6)), num(3)),
-				num(2)
+				bin('mod', bin('divide', num(24, 0), num(6, 3)), num(3, 5)),
+				num(2, 7)
 			)
 		);
 	});
 
 	it('groups powers from the right unless parentheses override them', () => {
 		expect(parseExpression('2^3^4')).toEqual(
-			bin('pow', num(2), bin('pow', num(3), num(4)))
+			bin('pow', num(2, 0), bin('pow', num(3, 2), num(4, 4)))
 		);
 	});
 
 	it('honors explicit grouping across whitespace and line breaks', () => {
 		expect(parseExpression(' \t((2 ^ 3) ^ (4 +\r\n 5)) ')).toEqual(
-			bin('pow', bin('pow', num(2), num(3)), bin('add', num(4), num(5)))
+			bin(
+				'pow',
+				bin('pow', num(2, 4), num(3, 8)),
+				bin('add', num(4, 14), num(5, 20))
+			)
 		);
+	});
+
+	it('keeps exact leaf spans inside redundant parentheses', () => {
+		expect(parseExpression(' ((A)) + (A) ')).toEqual(
+			bin('add', variable('A', 3), variable('A', 10))
+		);
+		expect(parseExpression('((007))')).toEqual(num(7, 2, 5));
 	});
 
 	it('parses an identifier with no trailing delimiter: parseExpression("SEND")', () => {

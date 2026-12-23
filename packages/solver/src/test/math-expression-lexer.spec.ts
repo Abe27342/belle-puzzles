@@ -17,12 +17,18 @@ describe('lexer cursor', () => {
 
 	it('peeks without advancing and consumes one whole token at a time', () => {
 		const lexer = createLexer(source);
+		expect(lexer.peekSpan()).toEqual({ start: 1, end: 4 });
 		expect(lexer.peek()).toBe('123');
 		expect(lexer.peek()).toBe('123');
 		expect(lexer.consume()).toBe('123');
+		expect(lexer.peekSpan()).toEqual({ start: 7, end: 8 });
 		expect(lexer.consume()).toBe('+');
 		expect(lexer.consume()).toBe('4');
 		expect(lexer.peek()).toBe(EOF);
+		expect(lexer.peekSpan()).toEqual({
+			start: source.length,
+			end: source.length,
+		});
 	});
 
 	it('does not advance on a mismatch and consumes a successful match', () => {

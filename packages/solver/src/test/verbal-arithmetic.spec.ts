@@ -17,8 +17,8 @@ it('parses equations in input order, ignoring only blank lines', () => {
 	2 * (A + 7) = B
 `);
 	expect(puzzle.expressions).toEqual([
-		parseExpression('SEND + MORE = MONEY'),
-		parseExpression('2 * (A + 7) = B'),
+		parseExpression('\t SEND + MORE = MONEY'),
+		parseExpression('\t2 * (A + 7) = B'),
 	]);
 });
 
@@ -41,6 +41,27 @@ it.each(['A1', 'B_C'])('rejects the nonletter in %s', (word) => {
 	expect(() => VerbalArithmeticPuzzle.fromText(`${word} = 23`)).toThrow(
 		`Invalid character "${word[1]}" in variable name: ${word}`
 	);
+	expect(
+		() => new VerbalArithmeticPuzzle([parseExpression(`${word} = 23`)])
+	).toThrow(`Invalid character "${word[1]}" in variable name: ${word}`);
+});
+
+it('rebases invalid-name spans and reports them alongside other bad lines', () => {
+	expect(() =>
+		VerbalArithmeticPuzzle.fromText(
+			'AB = 2\r\n\r\n  SEND + (M0RE) = MONEY\r\nA +\r\nB_C = A'
+		)
+	).toThrow(`Line 3, column 12: Invalid character "0" in variable name: M0RE
+3 |   SEND + (M0RE) = MONEY
+  |            ^
+
+Line 4, column 4: Expected a number, a variable, or "("; found end of input.
+4 | A +
+  |    ^
+
+Line 5, column 2: Invalid character "_" in variable name: B_C
+5 | B_C = A
+  |  ^`);
 });
 
 it.each([
@@ -158,6 +179,36 @@ base: 2`)
 	).toThrow(`Line 2, column 9: Digit 2 is not valid in base 2.
 2 | 10110 + 2 = B
   |         ^`);
+});
+
+it('preserves original spans even when a literal has a different width in decimal', () => {
+	const line = ' (0001011) + 01 = A';
+	const [eq] = VerbalArithmeticPuzzle.fromText(
+		`${line}\nbase: 2`
+	).expressions;
+	expect(eq).toMatchObject({
+		span: { start: 2, end: line.length },
+		lhs: {
+			lhs: { type: 'literal', value: 11, span: { start: 2, end: 9 } },
+			rhs: { type: 'literal', value: 1, span: { start: 13, end: 15 } },
+		},
+		rhs: { type: 'variable', name: 'A', span: { start: 18, end: 19 } },
+	});
+});
+
+it('decodes binary digits from source even when the decimal spelling would round', () => {
+	const bits = '1'.repeat(53);
+	const [eq] = VerbalArithmeticPuzzle.fromText(
+		`A = ${bits}\nbase: 2`
+	).expressions;
+	expect(eq).toMatchObject({ rhs: { value: Number.MAX_SAFE_INTEGER } });
+	expect(() =>
+		VerbalArithmeticPuzzle.fromText(`A = ${bits}0\nbase: 2`)
+	).toThrow(
+		`Line 1, column 5: Integer literal exceeds the safe integer range.
+1 | A = ${bits}0
+  |     ${'^'.repeat(54)}`
+	);
 });
 
 it.each(['1', '0', '-3', '2.5', 'six', '', '9007199254740992'])(

@@ -1,7 +1,7 @@
-export interface ScannedToken {
+import type { SourceSpan } from './source-span.js';
+
+export interface ScannedToken extends SourceSpan {
 	text: string;
-	start: number;
-	end: number;
 }
 
 export function tokenize(input: string): ScannedToken[] {
