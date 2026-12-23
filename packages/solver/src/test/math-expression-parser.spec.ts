@@ -19,10 +19,14 @@ const variable = (name: string, start = 0): MathExpression => ({
 const bin = (
 	op: BinaryOperator,
 	lhs: MathExpression,
-	rhs: MathExpression,
-	start = lhs.span.start,
-	end = rhs.span.end
-): MathExpression => ({ type: 'binary', op, lhs, rhs, span: { start, end } });
+	rhs: MathExpression
+): MathExpression => ({
+	type: 'binary',
+	op,
+	lhs,
+	rhs,
+	span: { start: lhs.span.start, end: rhs.span.end },
+});
 
 describe('parseExpression', () => {
 	it('parses a decimal literal with leading zeros', () => {
@@ -96,16 +100,14 @@ describe('parseExpression', () => {
 			bin(
 				'pow',
 				bin('pow', num(2, 4), num(3, 8)),
-				bin('add', num(4, 14), num(5, 20)),
-				3,
-				22
+				bin('add', num(4, 14), num(5, 20))
 			)
 		);
 	});
 
-	it('keeps exact leaf spans inside redundant parentheses and includes grouped operands in their parent', () => {
+	it('keeps exact leaf spans inside redundant parentheses', () => {
 		expect(parseExpression(' ((A)) + (A) ')).toEqual(
-			bin('add', variable('A', 3), variable('A', 10), 1, 12)
+			bin('add', variable('A', 3), variable('A', 10))
 		);
 		expect(parseExpression('((007))')).toEqual(num(7, 2, 5));
 	});

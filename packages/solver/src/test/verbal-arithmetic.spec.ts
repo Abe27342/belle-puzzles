@@ -187,7 +187,7 @@ it('preserves original spans even when a literal has a different width in decima
 		`${line}\nbase: 2`
 	).expressions;
 	expect(eq).toMatchObject({
-		span: { start: 1, end: line.length },
+		span: { start: 2, end: line.length },
 		lhs: {
 			lhs: { type: 'literal', value: 11, span: { start: 2, end: 9 } },
 			rhs: { type: 'literal', value: 1, span: { start: 13, end: 15 } },

@@ -1,16 +1,5 @@
 import { BinaryOperator, MathExpression } from './ast.js';
 import { createLexer, EOF, type Lexer } from './lexer.js';
-import type { SourceSpan } from './source-span.js';
-
-// Grouping belongs to the operand's extent, not to the inner AST node:
-// in `(A) + B`, the sum starts at `(`, but A's span still selects only `A`.
-type Operand =
-	| MathExpression
-	| { type: 'group'; expression: MathExpression; span: SourceSpan };
-
-function ungroup(operand: Operand): MathExpression {
-	return operand.type === 'group' ? operand.expression : operand;
-}
 
 /**
  * Represents a chain of operands separated by operators.
@@ -105,10 +94,10 @@ export function parseExpression(input: string): MathExpression {
 	function parseInput(): MathExpression {
 		const expr = parseEquation();
 		lexer.expectEnd();
-		return ungroup(expr);
+		return expr;
 	}
 
-	function parseEquation(): Operand {
+	function parseEquation(): MathExpression {
 		const lhs = parseSum();
 		if (lexer.match('=')) {
 			return toBinaryExpression(lhs, '=', parseSum());
@@ -119,34 +108,34 @@ export function parseExpression(input: string): MathExpression {
 	// Common conversion of binary operations to MathExpression objects, to be used
 	// in foldLeft and foldRight.
 	function toBinaryExpression(
-		lhs: Operand,
+		lhs: MathExpression,
 		op: string,
-		rhs: Operand
+		rhs: MathExpression
 	): MathExpression {
 		return {
 			type: 'binary',
 			op: getBinaryOperator(op),
-			lhs: ungroup(lhs),
-			rhs: ungroup(rhs),
+			lhs,
+			rhs,
 			span: { start: lhs.span.start, end: rhs.span.end },
 		};
 	}
 
-	function parseSum(): Operand {
+	function parseSum(): MathExpression {
 		return foldLeft(
 			parseChain(lexer, parseProduct, ['+', '-']),
 			toBinaryExpression
 		);
 	}
 
-	function parseProduct(): Operand {
+	function parseProduct(): MathExpression {
 		return foldLeft(
 			parseChain(lexer, parsePower, ['*', '/', '%']),
 			toBinaryExpression
 		);
 	}
 
-	function parsePower(): Operand {
+	function parsePower(): MathExpression {
 		// foldRight as exponentiation is right-associative.
 		return foldRight(
 			parseChain(lexer, parsePrimary, ['^']),
@@ -154,20 +143,15 @@ export function parseExpression(input: string): MathExpression {
 		);
 	}
 
-	function parsePrimary(): Operand {
-		const span = lexer.peekSpan();
+	function parsePrimary(): MathExpression {
 		if (lexer.match('(')) {
-			const expression = ungroup(parseSum());
-			const { end } = lexer.peekSpan();
+			const expression = parseSum();
 			lexer.expect(')');
-			return {
-				type: 'group',
-				expression,
-				span: { start: span.start, end },
-			};
+			return expression;
 		}
 		const token = lexer.peek();
 		if (token !== EOF) {
+			const span = lexer.peekSpan();
 			if (/^[0-9]+$/.test(token)) {
 				return {
 					type: 'literal',

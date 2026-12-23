@@ -4,9 +4,9 @@ export type MathExpression = Literal | Variable | BinaryExpression;
 
 interface ExpressionNode {
 	/**
-	 * `source.slice(span.start, span.end)` gives the original text for this node.
-	 * In `(A) + B`, the variable's span selects just `A`, while the sum's span
-	 * selects the whole `(A) + B`, including the parentheses around its operand.
+	 * A leaf's span selects its token: in `(A)`, it selects just `A`.
+	 * A binary expression spans from its left operand's start to its right
+	 * operand's end, so the selected text need not have balanced parentheses.
 	 *
 	 * @remarks
 	 * Verbal arithmetic uses a variable's start offset to underline just the `0`
