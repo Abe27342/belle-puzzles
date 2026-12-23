@@ -239,9 +239,15 @@ export function SolverRoute({
 	prepareWorker?: () => PreparedSolverWorker;
 }) {
 	const { hash } = useLocation();
-	React.useEffect(preparePenpaRenderer, []);
 	const { puzzleType: puzzleRouteParam } = useParams();
 	const puzzleType = puzzleTypeFromRouteParam(puzzleRouteParam);
+	const plainText =
+		puzzleTypes[puzzleType ?? '']?.gridFormat === 'plain-text';
+	React.useEffect(() => {
+		if (!plainText) {
+			return preparePenpaRenderer();
+		}
+	}, [plainText]);
 	const [text, setText] = React.useState('');
 	const prepared = React.useRef<PreparedSolverWorker>();
 	const stopPreparing = React.useCallback(() => {
@@ -400,6 +406,7 @@ export function SolverPage({
 	createClient?: typeof createSolverClient;
 }) {
 	const definition = puzzleTypes[puzzleType];
+	const plainText = definition.gridFormat === 'plain-text';
 	const { example } = definition.parser;
 	const preferredFormat = useAppSelector((state) => state.solutionFormat);
 	const [text, setText] = React.useState(initialText);
@@ -566,7 +573,7 @@ export function SolverPage({
 				<h1 id="puzzle-title">{definition.name}</h1>
 				<p id="input-help">
 					{definition.instructions}
-					{definition.gridFormat === 'clue-lists'
+					{definition.gridFormat === 'clue-lists' || plainText
 						? null
 						: definition.gridFormat === 'double-resolution'
 						? ' Enter the puzzle in a doubled-resolution grid. Use "#" for empty faces, "-" for empty horizontal edges, "|" for empty vertical edges, and "·" or "." for empty vertices. Whitespace other than line endings is ignored.'
@@ -645,16 +652,18 @@ export function SolverPage({
 			>
 				<h2 id="solutions-title">Solutions</h2>
 				<div>
-					{(solutions.length === 0 ||
-						solutions.some((s) => s.scene)) && (
-						<PreferredFormatSelector format={preferredFormat} />
-					)}
+					{!plainText &&
+						(solutions.length === 0 ||
+							solutions.some((s) => s.scene)) && (
+							<PreferredFormatSelector format={preferredFormat} />
+						)}
 					{solutions.map((solution, index) => (
 						<SolutionView
 							key={index}
 							number={index + 1}
 							solution={solution}
 							format={preferredFormat}
+							plainText={plainText}
 						/>
 					))}
 					{uniqueness === 'multiple' && !exhausted && (
@@ -708,7 +717,13 @@ export function SolverPage({
 				</div>
 				{error && (
 					<ErrorMessage id="solver-error">
-						{error.message}
+						{plainText && error.invalidInput ? (
+							<samp className="solver-parse-diagnostic">
+								{error.message}
+							</samp>
+						) : (
+							error.message
+						)}
 					</ErrorMessage>
 				)}
 			</section>

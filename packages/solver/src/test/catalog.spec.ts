@@ -17,9 +17,17 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 		expect(isPuzzleType(type)).toBe(true);
 		expect(definition.name).not.toBe('');
 		expect(definition.instructions).not.toBe('');
-		const puzzle = definition.parser.fromText(definition.parser.example);
-		expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
-		expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
+		if (definition.gridFormat === 'plain-text') {
+			expect(
+				definition.parser.fromText(definition.parser.example).build
+			).toBeTypeOf('function');
+		} else {
+			const puzzle = definition.parser.fromText(
+				definition.parser.example
+			);
+			expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
+			expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
+		}
 	}
 	expect(isPuzzleType('missing')).toBe(false);
 	expect(isPuzzleType('toString')).toBe(false);

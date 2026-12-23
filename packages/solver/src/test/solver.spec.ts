@@ -16,6 +16,8 @@ import {
 	variable,
 } from '../index.js';
 import type {
+	CartesianGraphTypes,
+	GraphDisplay,
 	GridEdge,
 	GridFace,
 	GridVertex,
@@ -311,14 +313,17 @@ it('renders mixed graph bindings and enumerates only solution-defining assignmen
 	const left = grid.getEdge(vertex, vertex.down);
 	const face = grid.getFace([0, 0]);
 	let builds = 0;
-	const puzzle: PuzzleDefinition<number> = {
+	const puzzle: PuzzleDefinition<
+		GraphDisplay<CartesianGraphTypes>,
+		number
+	> = {
 		build(context, solver) {
 			builds++;
 			const value = context.Int.const('value');
 			const auxiliary = context.Int.const('auxiliary');
 			solver.add(value.ge(0), value.le(1));
 			solver.add(auxiliary.ge(0), auxiliary.le(2));
-			const output = createGraphOutput();
+			const output = createGraphOutput<CartesianGraphTypes>();
 			const decodeValue = createValueDecoder([0, 1] as const);
 			const decodeCount = createValueDecoder([1, 2] as const);
 			output.vertices.set(vertex, variable(value, decodeValue));
@@ -387,6 +392,32 @@ it('supports display-only models and treats empty keys as one solution', async (
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 }, 15000);
 
+it('enumerates plain-text results without a graph or scene', async () => {
+	const puzzle: PuzzleDefinition<string> = {
+		build(context) {
+			const flag = context.Bool.const('flag');
+			return {
+				keyAssignments: [flag],
+				output: variable(flag),
+				decodeSolution: (_model, text) => text,
+			};
+		},
+	};
+	const session = new SolverSession(puzzle);
+	const outputs = new Set<string>();
+	for (let i = 0; i < 2; i++) {
+		const result = await session.nextSolution();
+		if (result.status !== 'sat') {
+			throw new Error('Expected a Boolean solution');
+		}
+		outputs.add(result.output);
+		expect(result.solution).toBe(result.output);
+		expect(result.scene).toBeUndefined();
+	}
+	expect(outputs).toEqual(new Set(['false', 'true']));
+	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
+});
+
 it('renders and enumerates vertex values while preserving other output bindings', async () => {
 	const grid = new CartesianGridGraph({
 		vertexWidth: 2,
@@ -396,7 +427,10 @@ it('renders and enumerates vertex values while preserving other output bindings'
 	const output = createGraphOutput();
 	output.edges.set(grid.getEdge(vertex, vertex.right), constant('-'));
 	output.faces.set(grid.getFace([0, 0]), constant('F'));
-	const puzzle: PuzzleDefinition<VertexValueSolution<1 | 2>> = {
+	const puzzle: PuzzleDefinition<
+		GraphDisplay<CartesianGraphTypes>,
+		VertexValueSolution<1 | 2>
+	> = {
 		build(context, solver) {
 			const model = createVertexValueModel(
 				context,

@@ -70,10 +70,12 @@ export function SolutionView({
 	number,
 	solution: { output, scene },
 	format,
+	plainText,
 }: {
 	number: number;
 	solution: SolverSolution;
 	format: SolutionFormat;
+	plainText: boolean;
 }) {
 	const label = `Solution ${number}`;
 	const id = React.useId();
@@ -156,7 +158,11 @@ export function SolutionView({
 					)}
 				</span>
 			</div>
-			{!diagram && <pre aria-label={`${label} grid`}>{output}</pre>}
+			{!diagram && (
+				<pre aria-label={`${label} ${plainText ? 'text' : 'grid'}`}>
+					{output}
+				</pre>
+			)}
 			{scene && (diagram || requested) && (
 				<div hidden={!diagram}>
 					<Diagram scene={scene} label={label} />

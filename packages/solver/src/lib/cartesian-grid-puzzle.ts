@@ -68,7 +68,7 @@ export const outputFactories = {
  */
 export abstract class CartesianGridPuzzle<
 	TSolution = GraphDisplay<CartesianGraphTypes>
-> implements PuzzleDefinition<CartesianGraphTypes, TSolution>
+> implements PuzzleDefinition<GraphDisplay<CartesianGraphTypes>, TSolution>
 {
 	public readonly grid: CartesianGridGraph;
 	public readonly output: GraphOutput<CartesianGraphTypes>;

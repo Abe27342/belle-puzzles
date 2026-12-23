@@ -35,15 +35,21 @@ export function formatSolverError(
 	stage: SolverErrorStage,
 	puzzleType?: string
 ): string {
-	const name =
+	const definition =
 		puzzleType && isPuzzleType(puzzleType)
-			? puzzleTypes[puzzleType].name
-			: 'logic';
+			? puzzleTypes[puzzleType]
+			: undefined;
+	const name = definition?.name ?? 'logic';
+	const plainText = definition?.gridFormat === 'plain-text';
 	const guidance: Record<SolverErrorStage, string> = {
 		runtime:
 			'The solver could not start. Reload the page and try again. Check your connection if it still fails.',
-		parse: `Could not parse this ${name} puzzle. Check the format instructions and the indicated row or clue, or load an example.`,
-		build: `Could not build this ${name} puzzle. Check the clues and grid dimensions, then try again.`,
+		parse: plainText
+			? `Could not parse this ${name} puzzle.`
+			: `Could not parse this ${name} puzzle. Check the format instructions and the indicated row or clue, or load an example.`,
+		build: plainText
+			? `Could not build this ${name} puzzle.`
+			: `Could not build this ${name} puzzle. Check the clues and grid dimensions, then try again.`,
 		solve: `The solver could not finish this ${name} puzzle.`,
 		render: 'The solution could not be displayed.',
 		cleanup:
@@ -53,6 +59,9 @@ export function formatSolverError(
 		return guidance[stage];
 	}
 	const detail = errorMessage(error);
+	if (plainText && detail) {
+		return `${guidance[stage]}\n\n${detail}`;
+	}
 	const coordinate =
 		stage === 'parse' ? /\bat (\d+),(\d+)\b/.exec(detail) : null;
 	const location = coordinate

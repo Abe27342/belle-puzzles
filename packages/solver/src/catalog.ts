@@ -1,21 +1,26 @@
 import type { CartesianGridPuzzle } from './lib/cartesian-grid-puzzle.js';
+import type { PuzzleDefinition } from './lib/puzzle.js';
 
-export interface PuzzleParser {
+export interface PuzzleParser<TPuzzle = CartesianGridPuzzle<unknown>> {
 	/** Example input shared by the catalog and the parser's solver test suite. */
 	readonly example: string;
-	fromText(text: string): CartesianGridPuzzle<unknown>;
+	fromText(text: string): TPuzzle;
 }
 
-export interface PuzzleRegistration {
+export type PuzzleRegistration = {
 	name: string;
 	instructions: string;
-	gridFormat?: 'double-resolution' | 'clue-lists';
-	parser: PuzzleParser;
-}
+} & (
+	| { gridFormat?: 'double-resolution' | 'clue-lists'; parser: PuzzleParser }
+	| {
+			gridFormat: 'plain-text';
+			parser: PuzzleParser<PuzzleDefinition<string, unknown>>;
+	  }
+);
 
-export interface AliasedPuzzleRegistration extends PuzzleRegistration {
+export type AliasedPuzzleRegistration = PuzzleRegistration & {
 	aliases?: string[];
-}
+};
 
 const registrations: Record<string, PuzzleRegistration> = {};
 

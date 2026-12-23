@@ -9,7 +9,11 @@ describeSuiteFromTestData(CavePuzzle);
 it.each(['Bag', 'Corral'])(
 	'%s draws the cave boundary instead of shading the exterior',
 	async (name) => {
-		const result = await solve(puzzleTypes[name].parser.fromText('.1.'));
+		const definition = puzzleTypes[name];
+		if (definition.gridFormat === 'plain-text') {
+			throw new Error('Expected a grid puzzle');
+		}
+		const result = await solve(definition.parser.fromText('.1.'));
 		if (result.status !== 'sat' || !result.scene) {
 			throw new Error('Expected diagram');
 		}

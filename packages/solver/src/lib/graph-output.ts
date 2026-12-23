@@ -8,20 +8,21 @@ import type {
 } from './graph/index.js';
 
 /**
- * Represents a binding that can be resolved to a string for some Z3 model at display time.
+ * Resolves a Z3 model to a display value, usually text, at display time.
  *
  * @remarks
  * Use {@link constant} to create a binding with a fixed string value,
  * or {@link variable} to create a binding based on a Z3 expression.
  */
-export interface RenderBinding {
-	resolve(model: Model<string>): string;
+export interface RenderBinding<TDisplay = string> {
+	resolve(model: Model<string>): TDisplay;
 }
 
 /**
  * Maps each grid vertex/edge/face to a {@link RenderBinding} for display purposes.
  */
-export interface GraphOutput<TConcrete extends ConcreteGraphTypes<TConcrete>> {
+export interface GraphOutput<TConcrete extends ConcreteGraphTypes<TConcrete>>
+	extends RenderBinding<GraphDisplay<TConcrete>> {
 	vertices: Map<TConcrete['vertex'], RenderBinding>;
 	edges: Map<TConcrete['edge'], RenderBinding>;
 	faces: Map<TConcrete['face'], RenderBinding>;
@@ -44,6 +45,9 @@ export function createGraphOutput<
 	TConcrete extends ConcreteGraphTypes<TConcrete>
 >(source?: GraphOutput<TConcrete>): GraphOutput<TConcrete> {
 	return {
+		resolve(model) {
+			return resolveGraphOutput(this, model);
+		},
 		vertices: new Map(source?.vertices),
 		edges: new Map(source?.edges),
 		faces: new Map(source?.faces),

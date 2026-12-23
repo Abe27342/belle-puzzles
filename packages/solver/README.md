@@ -24,6 +24,21 @@ Z3. Execution helpers live in `@belle-puzzles/solver/runtime`, which initializes
 shared runtime using top-level await. Initialization failures reject the import;
 an ESM environment with top-level await support is required.
 
+### Verbal arithmetic
+
+`VerbalArithmeticPuzzle.fromText` parses one expression or equation per nonblank
+line. Its `expressions` array contains the ASTs in input order. At least one
+expression is required. If several lines are invalid, the parser throws one
+`AggregateError` with a diagnostic for each invalid line in the original input.
+
+The puzzle's `build` method is the extension point for constraints. It currently
+throws rather than returning an unconstrained solution. A plain-text puzzle
+model supplies `keyAssignments` for solution enumeration, an `output` binding
+that resolves the Z3 model to text, and `decodeSolution` for programmatic use.
+It needs neither a grid nor a Penpa scene.
+
+### Direct Z3 usage
+
 For direct Z3 modeling with your own runtime, use the upstream API. For example,
 this Node.js program finds two distinct digits with a sum of three:
 

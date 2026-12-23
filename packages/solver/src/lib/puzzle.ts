@@ -1,5 +1,9 @@
 import type { Solver, Context, Expr, Model, Arith, Bool } from 'z3-solver';
-import type { GraphOutput, GraphDisplay } from './graph-output.js';
+import type {
+	GraphOutput,
+	GraphDisplay,
+	RenderBinding,
+} from './graph-output.js';
 import type { PuzzleScene } from './scene/scene.js';
 import { ForceGetMap } from './utils.js';
 import {
@@ -8,14 +12,11 @@ import {
 	PlanarGraph,
 } from './graph/index.js';
 
-export interface PuzzleDefinition<
-	TGraph extends ConcreteGraphTypes<TGraph>,
-	TSolution = GraphDisplay<TGraph>
-> {
+export interface PuzzleDefinition<TDisplay, TSolution = TDisplay> {
 	build(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): BuiltPuzzle<TGraph, TSolution>;
+	): PuzzleModel<TDisplay, TSolution>;
 }
 
 /**
@@ -223,11 +224,8 @@ export interface GraphConstraintExtensions<
 	};
 }
 
-export interface BuiltPuzzle<
-	TGraph extends ConcreteGraphTypes<TGraph>,
-	TSolution = GraphDisplay<TGraph>
-> {
-	output: GraphOutput<TGraph>;
+export interface PuzzleModel<TDisplay, TSolution = TDisplay> {
+	output: RenderBinding<TDisplay>;
 	/**
 	 * Assignments that distinguish puzzle solutions. Exclude auxiliary variables
 	 * such as connectivity ranks, even when they have multiple valid assignments.
@@ -236,10 +234,15 @@ export interface BuiltPuzzle<
 	 */
 	keyAssignments: readonly Expr<string>[];
 	renderScene?(solution: TSolution): PuzzleScene;
-	decodeSolution(
-		model: Model<string>,
-		output: GraphDisplay<TGraph>
-	): TSolution;
+	decodeSolution(model: Model<string>, output: TDisplay): TSolution;
+}
+
+/** A puzzle model whose output bindings are laid out on a graph. */
+export interface BuiltPuzzle<
+	TGraph extends ConcreteGraphTypes<TGraph>,
+	TSolution = GraphDisplay<TGraph>
+> extends PuzzleModel<GraphDisplay<TGraph>, TSolution> {
+	output: GraphOutput<TGraph>;
 }
 
 /** Default model for puzzles whose resolved display is their desired output. */
@@ -254,11 +257,11 @@ export function createGraphModel<TGraph extends ConcreteGraphTypes<TGraph>>(
 	};
 }
 
-export type SolveResult<TGraph extends ConcreteGraphTypes<TGraph>, TSolution> =
+export type SolveResult<TDisplay, TSolution> =
 	| {
 			status: 'sat';
 			solution: TSolution;
-			output: GraphDisplay<TGraph>;
+			output: TDisplay;
 			scene?: PuzzleScene;
 	  }
 	| { status: 'unsat' | 'unknown' };
