@@ -10,6 +10,10 @@ export const stringifyExpressionHandler: ExpressionHandler<string> = {
 	mod: (lhs, rhs) => `(${lhs} % ${rhs})`,
 	pow: (lhs, rhs) => `(${lhs} ^ ${rhs})`,
 	equals: (lhs, rhs) => `(${lhs} = ${rhs})`,
+	lessThan: (lhs, rhs) => `(${lhs} < ${rhs})`,
+	greaterThan: (lhs, rhs) => `(${lhs} > ${rhs})`,
+	lessThanOrEqual: (lhs, rhs) => `(${lhs} <= ${rhs})`,
+	greaterThanOrEqual: (lhs, rhs) => `(${lhs} >= ${rhs})`,
 	variable: (variable) => variable.name,
 };
 

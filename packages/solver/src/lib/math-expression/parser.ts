@@ -1,8 +1,14 @@
-import type { BinaryOperator, MathExpression } from './ast.js';
+import {
+	comparisonOperators,
+	type ArithmeticOperator,
+	type BinaryOperator,
+	type ComparisonOperator,
+	type MathExpression,
+} from './ast.js';
 import { createLexer, EOF, type Lexer } from './lexer.js';
 
 interface InfixOperator {
-	op: Exclude<BinaryOperator, 'equals'>;
+	op: ArithmeticOperator;
 	precedence: number;
 	associativity: 'left' | 'right';
 }
@@ -15,6 +21,9 @@ const arithmeticOperators = new Map<string, InfixOperator>([
 	['%', { op: 'mod', precedence: 2, associativity: 'left' }],
 	['^', { op: 'pow', precedence: 3, associativity: 'right' }],
 ]);
+const comparisonByToken = new Map<string, ComparisonOperator>(
+	comparisonOperators
+);
 
 function binary(
 	op: BinaryOperator,
@@ -77,8 +86,8 @@ function arithmetic(lexer: Lexer, minPrecedence = 0): MathExpression {
 /**
  * Parses mathematical expressions which follow this EBNF grammar:
  *
- * input   = equation EOF
- * equation = arithmetic [ "=" arithmetic ]
+ * input = arithmetic [ comparison arithmetic ] EOF
+ * comparison = "=" | "<" | ">" | "<=" | ">="
  * arithmetic = primary { operator primary }
  * primary = NUMBER | IDENTIFIER | "(" arithmetic ")"
  *
@@ -93,9 +102,13 @@ function arithmetic(lexer: Lexer, minPrecedence = 0): MathExpression {
 export function parseExpression(input: string): MathExpression {
 	const lexer = createLexer(input);
 	const lhs = arithmetic(lexer);
-	const expression = lexer.match('=')
-		? binary('equals', lhs, arithmetic(lexer))
-		: lhs;
+	const token = lexer.peek();
+	const comparison = token === EOF ? undefined : comparisonByToken.get(token);
+	let expression = lhs;
+	if (comparison !== undefined) {
+		lexer.consume();
+		expression = binary(comparison, lhs, arithmetic(lexer));
+	}
 	lexer.expectEnd();
 	return expression;
 }

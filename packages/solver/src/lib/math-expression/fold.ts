@@ -25,6 +25,10 @@ export const noopHandler: ExpressionHandler<void> = {
 	mod: () => {},
 	pow: () => {},
 	equals: () => {},
+	lessThan: () => {},
+	greaterThan: () => {},
+	lessThanOrEqual: () => {},
+	greaterThanOrEqual: () => {},
 };
 
 export function fold<TResult>(
