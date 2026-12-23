@@ -3,7 +3,16 @@ import type { SourceSpan } from './source-span.js';
 export type MathExpression = Literal | Variable | BinaryExpression;
 
 interface ExpressionNode {
-	/** Leaves cover exactly their token; a binary expression covers both operands, including their grouping. */
+	/**
+	 * `source.slice(span.start, span.end)` gives the original text for this node.
+	 * In `(A) + B`, the variable's span selects just `A`, while the sum's span
+	 * selects the whole `(A) + B`, including the parentheses around its operand.
+	 *
+	 * @remarks
+	 * Verbal arithmetic uses a variable's start offset to underline just the `0`
+	 * in `M0RE`. For a literal like `0011`, it can read the original digits as
+	 * binary (value 3) instead of relying on the parser's decimal value (11).
+	 */
 	readonly span: SourceSpan;
 }
 
