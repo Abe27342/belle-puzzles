@@ -26,16 +26,14 @@ an ESM environment with top-level await support is required.
 
 ### Verbal arithmetic
 
-`VerbalArithmeticPuzzle.fromText` parses one expression or equation per nonblank
-line. Its `expressions` array contains the ASTs in input order. At least one
-expression is required. If several lines are invalid, the parser throws one
-`AggregateError` with a diagnostic for each invalid line in the original input.
+`VerbalArithmeticPuzzle.fromText` requires at least one equation and parses one
+equation per nonblank line. Syntax errors and missing equalities are reported
+together, with positions in the original input. Words use the letters A-Z and
+a-z. Each distinct letter represents a different decimal digit; a multi-letter
+word cannot begin with zero.
 
-The puzzle's `build` method is the extension point for constraints. It currently
-throws rather than returning an unconstrained solution. A plain-text puzzle
-model supplies `keyAssignments` for solution enumeration, an `output` binding
-that resolves the Z3 model to text, and `decodeSolution` for programmatic use.
-It needs neither a grid nor a Penpa scene.
+Each solution displays the letter assignments and the equations with their
+digits substituted. It needs neither a grid nor a Penpa scene.
 
 ### Direct Z3 usage
 

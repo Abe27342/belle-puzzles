@@ -1,4 +1,4 @@
-import type { Solver } from 'z3-solver';
+import type { Arith, Solver } from 'z3-solver';
 import { registerPuzzle } from '../catalog.js';
 import type { MathExpression } from '../lib/math-expression/ast.js';
 import { ParseError } from '../lib/math-expression/parse-error.js';
@@ -8,6 +8,15 @@ import type {
 	PuzzleDefinition,
 	PuzzleModel,
 } from '../lib/puzzle.js';
+import { fold, noopHandler } from '../lib/math-expression/fold.js';
+import { stringifyExpressionHandler } from '../lib/math-expression/stringify.js';
+
+// TODO: Support custom bases, supplied at parse time.
+const base = 10;
+
+function isEquation(expression: MathExpression): boolean {
+	return expression.type === 'binary' && expression.op === 'equals';
+}
 
 export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	static readonly example = 'SEND + MORE = MONEY';
@@ -15,16 +24,53 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	static {
 		registerPuzzle({
 			name: 'Verbal Arithmetic',
+			aliases: [
+				'Cryptarithmetic',
+				'Alphametics',
+				'Cryptarithm',
+				'Word Addition',
+			],
 			gridFormat: 'plain-text',
 			instructions:
-				'Enter one arithmetic expression or equation per line. Blank lines are ignored.',
+				'Enter one equation per line. Use letters A-Z or a-z for words. Blank lines are ignored.',
 			parser: VerbalArithmeticPuzzle,
 		});
 	}
 
+	#letters: Set<string>;
+
 	constructor(readonly expressions: readonly MathExpression[]) {
 		if (expressions.length === 0) {
 			throw new Error('Enter at least one expression.');
+		}
+
+		this.#letters = new Set<string>();
+		for (const expression of this.expressions) {
+			if (!isEquation(expression)) {
+				throw new Error('Expected an equation');
+			}
+			fold(expression, {
+				...noopHandler,
+				variable: (variable) => {
+					for (const char of variable.name) {
+						if (/[a-zA-Z]/.test(char)) {
+							this.#letters.add(char);
+						} else {
+							throw new Error(
+								`Invalid character ${JSON.stringify(
+									char
+								)} in variable name: ${variable.name}`
+							);
+						}
+					}
+				},
+			});
+		}
+
+		if (this.#letters.size > base) {
+			throw new Error(
+				`Too many distinct letters. Maximum allowed is ${base}.`
+			);
 		}
 	}
 
@@ -36,7 +82,19 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 				continue;
 			}
 			try {
-				expressions.push(parseExpression(line));
+				const expression = parseExpression(line);
+				if (isEquation(expression)) {
+					expressions.push(expression);
+				} else {
+					errors.push(
+						new ParseError(
+							source,
+							'Expected an equation',
+							start,
+							start + line.length
+						)
+					);
+				}
 			} catch (error) {
 				if (!(error instanceof ParseError)) {
 					throw error;
@@ -61,12 +119,110 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	}
 
 	build(
-		_context: ContextExtended<string>,
-		_solver: Solver<string>
+		context: ContextExtended<string>,
+		solver: Solver<string>
 	): PuzzleModel<string> {
-		// TODO: Use this.expressions to build constraints and bind the text output.
-		throw new Error(
-			'Verbal arithmetic constraints are not implemented yet.'
-		);
+		const { Distinct, Int } = context;
+		const variables = context.ints(this.#letters, {
+			min: 0,
+			max: base - 1,
+		});
+
+		if (this.#letters.size > 1) {
+			solver.add(Distinct(...variables.values()));
+		}
+
+		function interpretDigitsAsVariables(s: string): Arith<string> {
+			if (s.length === 0) {
+				throw new Error('Expected non-empty string');
+			}
+
+			let result: Arith<string> = Int.val(0);
+			for (const char of s) {
+				const digit = variables.forceGet(char);
+				result = result.mul(base).add(digit);
+			}
+
+			return result;
+		}
+
+		for (const expression of this.expressions) {
+			// There are other better guardrails (e.g. at parse time by grammar design) to guard against
+			// multiple "=" signs or them not appearing at the top level, but this provides a final reasonable
+			// check.
+			type Ret = Arith<string> | void;
+			const arithify =
+				(
+					cb: (
+						lhs: Arith<string>,
+						rhs: Arith<string>
+					) => Arith<string> | void
+				) =>
+				(lhs: Ret, rhs: Ret) => {
+					if (lhs === undefined || rhs === undefined) {
+						throw new Error('Expected arithmetic operands');
+					}
+					return cb(lhs as Arith<string>, rhs as Arith<string>);
+				};
+
+			fold<Ret>(expression, {
+				literal: (literal) => Int.val(literal.value),
+				add: arithify((lhs, rhs) => lhs.add(rhs)),
+				subtract: arithify((lhs, rhs) => lhs.sub(rhs)),
+				multiply: arithify((lhs, rhs) => lhs.mul(rhs)),
+				divide: arithify((lhs, rhs) => {
+					// z3 div performs integer division and rounds down, making
+					// this additional constraint necessary.
+					solver.add(lhs.mod(rhs).eq(0));
+					solver.add(rhs.neq(0));
+					return lhs.div(rhs);
+				}),
+				mod: arithify((lhs, rhs) => {
+					solver.add(rhs.neq(0));
+					return lhs.mod(rhs);
+				}),
+				pow: arithify((lhs, rhs) => lhs.pow(rhs)),
+				equals: arithify((lhs, rhs) => {
+					solver.add(lhs.eq(rhs));
+				}),
+				variable: (variable) => {
+					if (variable.name.length > 1) {
+						// No leading zeros.
+						solver.add(variables.forceGet(variable.name[0]).gt(0));
+					}
+					return interpretDigitsAsVariables(variable.name);
+				},
+			});
+		}
+
+		const expressions = this.expressions;
+		return {
+			keyAssignments: [...variables.values()],
+			output: {
+				resolve(model) {
+					const digitOf = (char: string) =>
+						model.eval(variables.forceGet(char), true);
+					const key = Array.from(
+						variables,
+						([letter]) => `${letter} = ${digitOf(letter)}`
+					)
+						.sort((a, b) => a.at(-1)!.localeCompare(b.at(-1)!))
+						.join('\n');
+
+					const expressionsStr = expressions
+						.map((exp) =>
+							fold(exp, {
+								...stringifyExpressionHandler,
+								variable: (v) =>
+									v.name.split('').map(digitOf).join(''),
+							})
+						)
+						.join('\n');
+
+					return `Assignments:\n${key}\n\nEquations:\n${expressionsStr}`;
+				},
+			},
+			decodeSolution: (_model, text) => text,
+		};
 	}
 }
