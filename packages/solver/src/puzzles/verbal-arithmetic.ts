@@ -1,8 +1,12 @@
 import type { Arith, Solver } from 'z3-solver';
 import { registerPuzzle } from '../catalog.js';
-import type { MathExpression } from '../lib/math-expression/ast.js';
-import { ParseError } from '../lib/math-expression/parse-error.js';
+import type { MathExpression, Variable } from '../lib/math-expression/ast.js';
+import {
+	ParseError,
+	type ParseDiagnostic,
+} from '../lib/math-expression/parse-error.js';
 import { parseExpression } from '../lib/math-expression/parser.js';
+import type { SourceSpan } from '../lib/math-expression/source-span.js';
 import type {
 	ContextExtended,
 	PuzzleDefinition,
@@ -10,7 +14,6 @@ import type {
 } from '../lib/puzzle.js';
 import { fold, noopHandler } from '../lib/math-expression/fold.js';
 import { stringifyExpressionHandler } from '../lib/math-expression/stringify.js';
-import { tokenize } from '../lib/math-expression/tokenizer.js';
 import { formatDigit, parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import { createForceGetMap } from '../lib/utils.js';
 
@@ -20,40 +23,81 @@ function isValidBase(base: number): boolean {
 	return Number.isSafeInteger(base) && base >= 2;
 }
 
-function parseInBase(line: string, base: number): MathExpression {
-	// Check the original spelling first so syntax diagnostics always point at the user's text.
-	const expression = parseExpression(line);
-	if (base === 10 || !/[0-9]/.test(line)) {
-		return expression;
+function invalidLetter(variable: Variable): ParseDiagnostic | undefined {
+	const match = /[^a-zA-Z]/u.exec(variable.name);
+	if (!match) {
+		return undefined;
 	}
-	const decimalTokens = tokenize(line).map(({ text, start, end }) => {
-		if (!/^[0-9]/.test(text)) {
-			return text;
+	const start = variable.span.start + match.index;
+	return {
+		reason: `Invalid character ${JSON.stringify(
+			match[0]
+		)} in variable name: ${variable.name}`,
+		start,
+		end: start + match[0].length,
+	};
+}
+
+function decodeLiteral(
+	line: string,
+	{ start, end }: SourceSpan,
+	base: number
+): number {
+	let value = 0;
+	for (let i = start; i < end; i++) {
+		const digit = Number(line[i]);
+		if (digit >= base) {
+			throw new ParseError(
+				line,
+				`Digit ${digit} is not valid in base ${base}.`,
+				i,
+				i + 1
+			);
 		}
-		let value = 0;
-		for (const [i, char] of Array.from(text).entries()) {
-			const digit = Number(char);
-			if (digit >= base) {
+		value = value * base + digit;
+		if (!Number.isSafeInteger(value)) {
+			throw new ParseError(
+				line,
+				'Integer literal exceeds the safe integer range.',
+				start,
+				end
+			);
+		}
+	}
+	return value;
+}
+
+function parseEquation(line: string, base: number): MathExpression {
+	const expression = parseExpression(line);
+	if (!isEquation(expression)) {
+		throw new ParseError(
+			line,
+			'Expected an equation',
+			expression.span.start,
+			expression.span.end
+		);
+	}
+
+	fold(expression, {
+		...noopHandler,
+		variable(node) {
+			const error = invalidLetter(node);
+			if (error) {
 				throw new ParseError(
 					line,
-					`Digit ${digit} is not valid in base ${base}.`,
-					start + i,
-					start + i + 1
+					error.reason,
+					error.start,
+					error.end
 				);
 			}
-			value = value * base + digit;
-			if (!Number.isSafeInteger(value)) {
-				throw new ParseError(
-					line,
-					'Integer literal exceeds the safe integer range.',
-					start,
-					end
-				);
+		},
+		literal(node) {
+			if (base !== 10) {
+				node.value = decodeLiteral(line, node.span, base);
 			}
-		}
-		return String(value);
+		},
 	});
-	return parseExpression(decimalTokens.join(' '));
+	return expression;
 }
 
 function formatNumeral(value: number, base: number): string {
@@ -94,6 +138,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	#letters: Set<string>;
 
 	constructor(
+		/** For text input, each equation's spans are relative to its untrimmed line. */
 		readonly expressions: readonly MathExpression[],
 		readonly base = 10
 	) {
@@ -112,16 +157,12 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			fold(expression, {
 				...noopHandler,
 				variable: (variable) => {
+					const error = invalidLetter(variable);
+					if (error) {
+						throw new Error(error.reason);
+					}
 					for (const char of variable.name) {
-						if (/[a-zA-Z]/.test(char)) {
-							this.#letters.add(char);
-						} else {
-							throw new Error(
-								`Invalid character ${JSON.stringify(
-									char
-								)} in variable name: ${variable.name}`
-							);
-						}
+						this.#letters.add(char);
 					}
 				},
 			});
@@ -171,19 +212,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 				continue;
 			}
 			try {
-				const expression = parseInBase(line, base);
-				if (isEquation(expression)) {
-					expressions.push(expression);
-				} else {
-					errors.push(
-						new ParseError(
-							source,
-							'Expected an equation',
-							start,
-							start + line.length
-						)
-					);
-				}
+				expressions.push(parseEquation(line, base));
 			} catch (error) {
 				if (!(error instanceof ParseError)) {
 					throw error;

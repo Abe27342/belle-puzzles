@@ -1,8 +1,7 @@
-/** A syntax failure with half-open UTF-16 offsets into the parsed string. */
-export interface ParseDiagnostic {
+import type { SourceSpan } from './source-span.js';
+
+export interface ParseDiagnostic extends SourceSpan {
 	readonly reason: string;
-	readonly start: number;
-	readonly end: number;
 }
 
 export class ParseError extends SyntaxError implements ParseDiagnostic {

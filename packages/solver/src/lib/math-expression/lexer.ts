@@ -1,5 +1,6 @@
 import { tokenize, type ScannedToken } from './tokenizer.js';
 import { ParseError } from './parse-error.js';
+import type { SourceSpan } from './source-span.js';
 
 export const EOF = Symbol('EOF');
 
@@ -7,6 +8,8 @@ export type Token = string;
 
 export interface Lexer {
 	peek(): Token | typeof EOF;
+	/** Span of the current token, or the insertion point at EOF. */
+	peekSpan(): SourceSpan;
 	/**
 	 * Advances the cursor and returns the next token. Throws on EOF.
 	 */
@@ -43,6 +46,13 @@ export function createLexer(input: string): Lexer {
 		peek(): Token | typeof EOF {
 			return this.#tokens[this.#position]?.text ?? EOF;
 		}
+		peekSpan(): SourceSpan {
+			const token = this.#tokens[this.#position];
+			return {
+				start: token?.start ?? input.length,
+				end: token?.end ?? input.length,
+			};
+		}
 		consume(): Exclude<Token, typeof EOF> {
 			const token = this.#tokens[this.#position];
 			if (token === undefined) {
@@ -73,11 +83,12 @@ export function createLexer(input: string): Lexer {
 		expected(description: string): never {
 			const token = this.#tokens[this.#position];
 			const found = token ? JSON.stringify(token.text) : 'end of input';
+			const { start, end } = this.peekSpan();
 			throw new ParseError(
 				input,
 				`Expected ${description}; found ${found}.`,
-				token?.start ?? input.length,
-				token?.end ?? input.length
+				start,
+				end
 			);
 		}
 	}
