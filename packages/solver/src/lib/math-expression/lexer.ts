@@ -6,6 +6,19 @@ export const EOF = Symbol('EOF');
 
 export type Token = string;
 
+/** An unmet token expectation, distinct from a semantic error at the same span. */
+export class TokenMismatch extends ParseError {
+	constructor(
+		input: string,
+		readonly expectation: string,
+		token: Token | typeof EOF,
+		{ start, end }: SourceSpan
+	) {
+		const found = token === EOF ? 'end of input' : JSON.stringify(token);
+		super(input, `Expected ${expectation}; found ${found}.`, start, end);
+	}
+}
+
 export interface Lexer {
 	peek(): Token | typeof EOF;
 	/** Span of the current token, or the insertion point at EOF. */
@@ -81,14 +94,11 @@ export function createLexer(input: string): Lexer {
 		}
 
 		expected(description: string): never {
-			const token = this.#tokens[this.#position];
-			const found = token ? JSON.stringify(token.text) : 'end of input';
-			const { start, end } = this.peekSpan();
-			throw new ParseError(
+			throw new TokenMismatch(
 				input,
-				`Expected ${description}; found ${found}.`,
-				start,
-				end
+				description,
+				this.peek(),
+				this.peekSpan()
 			);
 		}
 	}

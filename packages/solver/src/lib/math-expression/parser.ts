@@ -1,75 +1,99 @@
-import { BinaryOperator, MathExpression } from './ast.js';
-import { createLexer, EOF, type Lexer } from './lexer.js';
+import type { BinaryOperator, MathExpression } from './ast.js';
+import { createLexer, EOF } from './lexer.js';
+import {
+	between,
+	chainLeft,
+	chainRight,
+	constant,
+	labeled,
+	map,
+	oneOf,
+	optional,
+	sequence,
+	type BinaryOp,
+	type Parser,
+} from './parser-utilities.js';
+import type { SourceSpan } from './source-span.js';
 
-/**
- * Represents a chain of operands separated by operators.
- * E.g. "a+b-c+d" puts operands ["a", "b", "c", "d"] and operators ["+", "-", "+"].
- */
-interface Chain<T> {
-	operands: T[];
-	operators: string[];
+function operator(
+	token: string,
+	op: BinaryOperator
+): Parser<BinaryOp<MathExpression>> {
+	const build: BinaryOp<MathExpression> = (lhs, rhs) => ({
+		type: 'binary',
+		op,
+		lhs,
+		rhs,
+		span: { start: lhs.span.start, end: rhs.span.end },
+	});
+	return map(constant(token), () => build);
 }
 
-function parseChain<T>(
-	lexer: Lexer,
-	parseOperand: () => T,
-	operators: readonly string[]
-): Chain<T> {
-	const operands: T[] = [];
-	const outputOperators: string[] = [];
-	operands.push(parseOperand());
-	let matched = true;
-	while (matched) {
-		matched = false;
-		for (const op of operators) {
-			if (lexer.match(op)) {
-				outputOperators.push(op);
-				operands.push(parseOperand());
-				matched = true;
-				break;
-			}
+function leaf(
+	description: string,
+	pattern: RegExp,
+	build: (text: string, span: SourceSpan) => MathExpression
+): Parser<MathExpression> {
+	return (lexer) => {
+		const token = lexer.peek();
+		if (token === EOF || !pattern.test(token)) {
+			return lexer.expected(description);
 		}
-	}
-	return { operands, operators: outputOperators };
+		const span = lexer.peekSpan();
+		return build(lexer.consume(), span);
+	};
 }
 
-function foldLeft<T>(
-	{ operands, operators }: Chain<T>,
-	combine: (lhs: T, op: string, rhs: T) => T
-): T {
-	return operators.reduce(
-		(acc, op, i) => combine(acc, op, operands[i + 1]),
-		operands[0]
-	);
-}
-
-function foldRight<T>(
-	{ operands, operators }: Chain<T>,
-	combine: (lhs: T, op: string, rhs: T) => T
-): T {
-	return operators.reduceRight(
-		(acc, op, i) => combine(operands[i], op, acc),
-		operands[operands.length - 1]
-	);
-}
-
-const binaryOperationsMap: Record<string, BinaryOperator> = {
-	'+': 'add',
-	'-': 'subtract',
-	'*': 'multiply',
-	'/': 'divide',
-	'%': 'mod',
-	'^': 'pow',
-	'=': 'equals',
-};
-
-function getBinaryOperator(op: string): BinaryOperator {
-	const result = binaryOperationsMap[op];
-	if (!result) {
-		throw new Error(`Unknown operator: ${op}`);
-	}
-	return result;
-}
+const literal = leaf('a number', /^[0-9]+$/, (text, span) => ({
+	type: 'literal',
+	value: Number(text),
+	span,
+}));
+const variable = leaf(
+	'a variable',
+	/^[a-zA-Z_][a-zA-Z_0-9]*$/,
+	(name, span) => ({
+		type: 'variable',
+		name,
+		span,
+	})
+);
+// Defer the recursive reference to sum until after reading "(".
+const parenthesized = between(
+	constant('('),
+	(lexer) => sum(lexer),
+	constant(')')
+);
+const primary = labeled(
+	'a number, a variable, or "("',
+	oneOf(literal, variable, parenthesized)
+);
+const power = chainRight(primary, operator('^', 'pow'));
+const product = chainLeft(
+	power,
+	oneOf(
+		operator('*', 'multiply'),
+		operator('/', 'divide'),
+		operator('%', 'mod')
+	)
+);
+const sum: Parser<MathExpression> = chainLeft(
+	product,
+	oneOf(operator('+', 'add'), operator('-', 'subtract'))
+);
+const equalsSuffix = map(
+	sequence(operator('=', 'equals'), sum),
+	([equals, rhs]) =>
+		(lhs: MathExpression) =>
+			equals(lhs, rhs)
+);
+const equation = map(
+	sequence(
+		sum,
+		optional(equalsSuffix, (lhs) => lhs)
+	),
+	([lhs, finish]) => finish(lhs)
+);
 
 /**
  * Parses mathematical expressions which follow this EBNF grammar:
@@ -90,81 +114,7 @@ function getBinaryOperator(op: string): BinaryOperator {
  */
 export function parseExpression(input: string): MathExpression {
 	const lexer = createLexer(input);
-
-	function parseInput(): MathExpression {
-		const expr = parseEquation();
-		lexer.expectEnd();
-		return expr;
-	}
-
-	function parseEquation(): MathExpression {
-		const lhs = parseSum();
-		if (lexer.match('=')) {
-			return toBinaryExpression(lhs, '=', parseSum());
-		}
-		return lhs;
-	}
-
-	// Common conversion of binary operations to MathExpression objects, to be used
-	// in foldLeft and foldRight.
-	function toBinaryExpression(
-		lhs: MathExpression,
-		op: string,
-		rhs: MathExpression
-	): MathExpression {
-		return {
-			type: 'binary',
-			op: getBinaryOperator(op),
-			lhs,
-			rhs,
-			span: { start: lhs.span.start, end: rhs.span.end },
-		};
-	}
-
-	function parseSum(): MathExpression {
-		return foldLeft(
-			parseChain(lexer, parseProduct, ['+', '-']),
-			toBinaryExpression
-		);
-	}
-
-	function parseProduct(): MathExpression {
-		return foldLeft(
-			parseChain(lexer, parsePower, ['*', '/', '%']),
-			toBinaryExpression
-		);
-	}
-
-	function parsePower(): MathExpression {
-		// foldRight as exponentiation is right-associative.
-		return foldRight(
-			parseChain(lexer, parsePrimary, ['^']),
-			toBinaryExpression
-		);
-	}
-
-	function parsePrimary(): MathExpression {
-		if (lexer.match('(')) {
-			const expression = parseSum();
-			lexer.expect(')');
-			return expression;
-		}
-		const token = lexer.peek();
-		if (token !== EOF) {
-			const span = lexer.peekSpan();
-			if (/^[0-9]+$/.test(token)) {
-				return {
-					type: 'literal',
-					value: Number(lexer.consume()),
-					span,
-				};
-			}
-			if (/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(token)) {
-				return { type: 'variable', name: lexer.consume(), span };
-			}
-		}
-		return lexer.expected('a number, a variable, or "("');
-	}
-
-	return parseInput();
+	const expr = equation(lexer);
+	lexer.expectEnd();
+	return expr;
 }
