@@ -22,19 +22,19 @@ it('parses equations in input order, ignoring only blank lines', () => {
 	]);
 });
 
-it('requires at least one expression at puzzle construction', () => {
+it('requires at least one equation at puzzle construction', () => {
 	expect(() => new VerbalArithmeticPuzzle([])).toThrow(
-		'Enter at least one expression.'
+		'Enter at least one equation.'
 	);
 	expect(() => VerbalArithmeticPuzzle.fromText(' \r\n\t\r')).toThrow(
-		'Enter at least one expression.'
+		'Enter at least one equation.'
 	);
 });
 
 it('requires a comparison even when constructed directly from ASTs', () => {
 	expect(
 		() => new VerbalArithmeticPuzzle([parseExpression('A + B')])
-	).toThrow('Expected a comparison');
+	).toThrow('Expected an equation');
 });
 
 it.each(['A1', 'B_C'])('rejects the nonletter in %s', (word) => {
@@ -122,7 +122,7 @@ Line 5, column 6: Expected a number, a variable, or "("; found end of input.
 5 | D +${'  '}
   |      ^
 
-Line 6, column 1: Expected a comparison (=, <, >, <=, or >=)
+Line 6, column 1: Expected an equation (=, <, >, <=, or >=)
 6 | E + F
   | ^^^^^`);
 });
@@ -181,7 +181,7 @@ base: 12`)
 B = 1
 A = [11]
 
-Comparisons:
+Equations:
 ([11] > 9)
 ([11] < 10)
 ((2 * 1) >= 2)

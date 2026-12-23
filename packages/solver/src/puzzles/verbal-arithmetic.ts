@@ -22,7 +22,7 @@ import { formatDigit, parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import { createForceGetMap } from '../lib/utils.js';
 
 const basePrefix = /^\s*base\s*:\s*/;
-const expectedComparison = 'Expected a comparison (=, <, >, <=, or >=)';
+const expectedEquation = 'Expected an equation (=, <, >, <=, or >=)';
 
 function isValidBase(base: number): boolean {
 	return Number.isSafeInteger(base) && base >= 2;
@@ -77,7 +77,7 @@ function parseComparison(line: string, base: number): MathExpression {
 	if (!isComparison(expression)) {
 		throw new ParseError(
 			line,
-			expectedComparison,
+			expectedEquation,
 			expression.span.start,
 			expression.span.end
 		);
@@ -131,7 +131,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			],
 			gridFormat: 'plain-text',
 			instructions:
-				'Enter one comparison per line. Use =, <, >, <=, or >= between two arithmetic expressions. Use letters A-Z or a-z for words. Blank lines are ignored. Optionally end with a decimal base declaration, e.g. "base: 12" (default: 10). Numbers use that base. A letter may represent a digit above 9; solutions display it as [10], [11], etc. Brackets are not accepted in input.',
+				'Enter one equation per line. Use =, <, >, <=, or >= between two arithmetic expressions. Use letters A-Z or a-z for words. Blank lines are ignored. Optionally end with a decimal base declaration, e.g. "base: 12" (default: 10). Numbers use that base. A letter may represent a digit above 9; solutions display it as [10], [11], etc. Brackets are not accepted in input.',
 			parser: VerbalArithmeticPuzzle,
 		});
 	}
@@ -147,13 +147,13 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			throw new RangeError('Base must be a safe integer of at least 2.');
 		}
 		if (expressions.length === 0) {
-			throw new Error('Enter at least one expression.');
+			throw new Error('Enter at least one equation.');
 		}
 
 		this.#letters = new Set<string>();
 		for (const expression of this.expressions) {
 			if (!isComparison(expression)) {
-				throw new Error(expectedComparison);
+				throw new Error(expectedEquation);
 			}
 			fold(expression, {
 				...noopHandler,
@@ -352,12 +352,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 						)
 						.join('\n');
 
-					const heading = expressions.every(
-						(exp) => exp.type === 'binary' && exp.op === 'equals'
-					)
-						? 'Equations'
-						: 'Comparisons';
-					return `Assignments:\n${key}\n\n${heading}:\n${expressionsStr}`;
+					return `Assignments:\n${key}\n\nEquations:\n${expressionsStr}`;
 				},
 			},
 			decodeSolution: (_model, text) => text,
