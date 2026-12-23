@@ -6,6 +6,11 @@
 	font-display: swap;
 }
 
+.solver-parse-diagnostic {
+	white-space: pre-wrap;
+	font-family: 'Monaspace Neon', monospace;
+}
+
 .solver-site-layout {
 	display: grid;
 	grid-template-rows: auto minmax(0, 1fr);

@@ -16,6 +16,7 @@ import { puzzleTypes } from '@belle-puzzles/solver';
 import type { SolverResponse } from './protocol';
 import { SolverPageSkeleton } from './solverSkeleton';
 import { puzzleRouteName } from './routes';
+import { formatSolverError } from './errors';
 import { Provider } from 'react-redux';
 import { persistor, store } from '../store/store';
 import { setSolutionFormat } from '../store/solutionFormat';
@@ -75,6 +76,41 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
+	it('shows all verbal arithmetic diagnostics in one alert without offering grid or diagram controls', () => {
+		const type = 'Verbal Arithmetic';
+		const input = `A +
+
+   B C`;
+		render(<SolverPage puzzleType={type} initialText={input} />);
+		expect(
+			screen.queryByRole('radio', { name: 'Diagram (Penpa)' })
+		).not.toBeInTheDocument();
+		expect(screen.queryByText(/empty position/)).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		try {
+			puzzleTypes[type].parser.fromText(input);
+		} catch (error) {
+			send({
+				type: 'error',
+				stage: 'parse',
+				message: formatSolverError(error, 'parse', type),
+			});
+		}
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent)
+			.toContain(`Line 1, column 4: Expected a number, a variable, or "("; found end of input.
+1 | A +
+  |    ^
+
+Line 3, column 6: Expected end of input; found "C".
+3 |    B C
+  |      ^`);
+		expect(screen.getByLabelText('Puzzle text')).toHaveAttribute(
+			'aria-invalid',
+			'true'
+		);
+	});
+
 	it('shares the canonical draft URL from the isolated page without leaving it or solving', async ({
 		onTestFinished,
 	}) => {
@@ -845,7 +881,8 @@ describe('solver page', () => {
 				screen.getByRole('button', { name: 'Solve' })
 			).toBeDisabled();
 			const formatInstructions =
-				puzzleTypes[type].gridFormat === 'clue-lists'
+				puzzleTypes[type].gridFormat === 'clue-lists' ||
+				puzzleTypes[type].gridFormat === 'plain-text'
 					? ''
 					: puzzleTypes[type].gridFormat === 'double-resolution'
 					? ' Enter the puzzle in a doubled-resolution grid. Use "#" for empty faces, "-" for empty horizontal edges, "|" for empty vertical edges, and "·" or "." for empty vertices. Whitespace other than line endings is ignored.'

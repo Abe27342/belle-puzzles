@@ -15,6 +15,18 @@ export interface ExpressionHandler<TResult> extends OperationHandler<TResult> {
 	variable(variable: Variable): TResult;
 }
 
+export const noopHandler: ExpressionHandler<void> = {
+	literal: () => {},
+	variable: () => {},
+	add: () => {},
+	subtract: () => {},
+	multiply: () => {},
+	divide: () => {},
+	mod: () => {},
+	pow: () => {},
+	equals: () => {},
+};
+
 export function fold<TResult>(
 	node: MathExpression,
 	handler: ExpressionHandler<TResult>

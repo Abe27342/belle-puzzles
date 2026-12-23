@@ -2,8 +2,7 @@ import {
 	isPuzzleType,
 	puzzleTypes,
 	renderCartesianGrid,
-	type CartesianGridPuzzle,
-	type CartesianGraphTypes,
+	type PuzzleDefinition,
 } from '@belle-puzzles/solver';
 import {
 	SolverSession,
@@ -12,13 +11,43 @@ import {
 import type { SolverRequest, SolverResponse } from './protocol';
 import { errorMessage, type SolverErrorStage } from './errors';
 
-let puzzle: CartesianGridPuzzle<unknown>;
-let session: SolverSession<CartesianGraphTypes, unknown>;
+let next: (() => Promise<void>) | undefined;
 let busy = false;
 let disposing = false;
 
 function send(response: SolverResponse) {
 	self.postMessage(response);
+}
+
+function startSession<TDisplay>(
+	puzzle: PuzzleDefinition<TDisplay, unknown>,
+	render: (output: TDisplay) => string
+): () => Promise<void> {
+	const session = new SolverSession(puzzle);
+	return async () => {
+		const result = await session.nextSolution();
+		if (disposing) {
+			return;
+		}
+		if (result.status !== 'sat') {
+			send({ type: 'terminal', status: result.status });
+			return;
+		}
+		try {
+			send({
+				type: 'solution',
+				output: render(result.output),
+				...(result.scene && { scene: result.scene }),
+			});
+		} catch (error) {
+			console.log(error);
+			send({
+				type: 'error',
+				stage: 'render',
+				message: errorMessage(error),
+			});
+		}
+	};
 }
 
 self.onmessage = async ({ data }: MessageEvent<SolverRequest>) => {
@@ -47,35 +76,27 @@ self.onmessage = async ({ data }: MessageEvent<SolverRequest>) => {
 			if (!isPuzzleType(data.puzzleType)) {
 				throw new Error(`Unknown puzzle type "${data.puzzleType}".`);
 			}
-			puzzle = puzzleTypes[data.puzzleType].parser.fromText(data.text);
+			const puzzle = puzzleTypes[data.puzzleType].parser.fromText(
+				data.text
+			);
 			stage = 'build';
-			session = new SolverSession(puzzle);
+			next =
+				'grid' in puzzle
+					? startSession(puzzle, (output) =>
+							renderCartesianGrid(puzzle.grid, output)
+					  )
+					: startSession(puzzle, (text) => text);
 		}
-		if (!session) {
+		if (!next) {
 			throw new Error(
 				'Start a puzzle before requesting another solution.'
 			);
 		}
 		stage = 'solve';
-		const result = await session.nextSolution();
-		if (!disposing) {
-			stage = 'render';
-			send(
-				result.status === 'sat'
-					? {
-							type: 'solution',
-							output: renderCartesianGrid(
-								puzzle.grid,
-								result.output
-							),
-							...(result.scene && { scene: result.scene }),
-					  }
-					: { type: 'terminal', status: result.status }
-			);
-		}
+		await next();
 	} catch (error) {
 		if (!disposing) {
-			if (stage === 'solve' || stage === 'render') {
+			if (stage === 'solve') {
 				console.log(error);
 			}
 			send({

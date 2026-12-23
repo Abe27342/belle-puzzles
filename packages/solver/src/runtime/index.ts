@@ -1,33 +1,28 @@
 import type { Context, Expr, Solver } from 'z3-solver';
-import { resolveGraphOutput } from '../lib/graph-output.js';
 import type {
-	BuiltPuzzle,
 	ContextExtended,
 	PuzzleDefinition,
+	PuzzleModel,
 	SolveResult,
 } from '../lib/puzzle.js';
 import { z3 } from './z3.js';
 import { createConstraintExtensions } from '../lib/constraint-utils.js';
-import { ConcreteGraphTypes } from '../index.js';
 
 export { shutdownSolverRuntime, z3 } from './z3.js';
 
 /**
  * Builds a puzzle once and allows enumeration of unique solutions to the puzzle.
  */
-export class SolverSession<
-	TGraph extends ConcreteGraphTypes<TGraph>,
-	TSolution
-> {
+export class SolverSession<TDisplay, TSolution> {
 	readonly #context: ContextExtended<string>;
 	readonly #solver: Solver<string>;
-	readonly #puzzle: BuiltPuzzle<TGraph, TSolution>;
+	readonly #puzzle: PuzzleModel<TDisplay, TSolution>;
 	readonly #keys: readonly Expr<string>[];
 	#previous: Expr<string>[] | undefined;
 	#terminal: 'unsat' | 'unknown' | undefined;
 	#running = false;
 
-	constructor(puzzle: PuzzleDefinition<TGraph, TSolution>) {
+	constructor(puzzle: PuzzleDefinition<TDisplay, TSolution>) {
 		const context = new z3.Context<string>('puzzle');
 		this.#solver = new context.Solver();
 		this.#context = createConstraintExtensions(context, this.#solver);
@@ -35,7 +30,7 @@ export class SolverSession<
 		this.#keys = [...this.#puzzle.keyAssignments];
 	}
 
-	public async nextSolution(): Promise<SolveResult<TGraph, TSolution>> {
+	public async nextSolution(): Promise<SolveResult<TDisplay, TSolution>> {
 		if (this.#running) {
 			throw new Error('A solve is already in progress for this session');
 		}
@@ -64,7 +59,7 @@ export class SolverSession<
 			}
 
 			const model = this.#solver.model();
-			const output = resolveGraphOutput(this.#puzzle.output, model);
+			const output = this.#puzzle.output.resolve(model);
 			const solution = this.#puzzle.decodeSolution(model, output);
 			this.#previous = this.#keys.map((key) => model.eval(key, true));
 			const scene = this.#puzzle.renderScene?.(solution);
@@ -78,8 +73,8 @@ export class SolverSession<
 }
 
 /** Convenience entry point when only the first solution is needed. */
-export function solve<TGraph extends ConcreteGraphTypes<TGraph>, TSolution>(
-	puzzle: PuzzleDefinition<TGraph, TSolution>
-): Promise<SolveResult<TGraph, TSolution>> {
-	return new SolverSession<TGraph, TSolution>(puzzle).nextSolution();
+export function solve<TDisplay, TSolution>(
+	puzzle: PuzzleDefinition<TDisplay, TSolution>
+): Promise<SolveResult<TDisplay, TSolution>> {
+	return new SolverSession(puzzle).nextSolution();
 }
