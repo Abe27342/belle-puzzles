@@ -79,11 +79,12 @@ export function labeled<T>(description: string, parser: Parser<T>): Parser<T> {
 	};
 }
 
-export function optional<T>(parser: Parser<T>, fallback: T): Parser<T> {
+/** Absence succeeds without consuming input; a mismatch after a partial match still fails. */
+export function optional<T>(parser: Parser<T>): Parser<T | undefined> {
 	return (lexer) => {
 		const start = lexer.peekSpan().start;
 		const result = parser(lexer);
-		return !result.ok && result.start === start ? match(fallback) : result;
+		return !result.ok && result.start === start ? match(undefined) : result;
 	};
 }
 

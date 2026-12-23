@@ -47,16 +47,12 @@ describe('parser utilities', () => {
 		expect(lexer.peek()).toBe('+');
 	});
 
-	it('returns function values unchanged, including the optional fallback', () => {
-		const identity = (n: number) => n;
-		const twice = (n: number) => n * 2;
-		const rule = optional(
-			map(constant('*'), () => twice),
-			identity
-		);
+	it('returns the optional token when present, or undefined without advancing', () => {
+		const rule = optional(constant('*'));
+		expectTypeOf(rule).toEqualTypeOf<Parser<'*' | undefined>>();
 		const lexer = createLexer('* /');
-		expect(rule(lexer)).toEqual(match(twice));
-		expect(rule(lexer)).toEqual(match(identity));
+		expect(rule(lexer)).toEqual(match('*'));
+		expect(rule(lexer)).toEqual(match(undefined));
 		expect(lexer.peek()).toBe('/');
 	});
 
@@ -73,7 +69,7 @@ describe('parser utilities', () => {
 		const pair = sequence(constant('='), constant('A'));
 		for (const rule of [
 			oneOf(pair, constant('=')),
-			optional(pair, ['=', 'A']),
+			optional(pair),
 			many(pair),
 		]) {
 			expect(rule(createLexer('='))).toEqual({
@@ -91,7 +87,7 @@ describe('parser utilities', () => {
 		};
 		for (const rule of [
 			oneOf(invalid, constant('A')),
-			optional(invalid, ''),
+			optional(invalid),
 			many(invalid),
 		]) {
 			expect(() => rule(createLexer('A'))).toThrow(error);
@@ -99,7 +95,7 @@ describe('parser utilities', () => {
 	});
 
 	it('rejects a repeated parser that succeeds without advancing', () => {
-		const rule = many(optional(constant('+'), '+'));
+		const rule = many(optional(constant('+')));
 		expect(() => rule(createLexer('+'))).toThrow(
 			'consumes a token on success'
 		);

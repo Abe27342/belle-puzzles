@@ -83,18 +83,15 @@ const sum: Parser<MathExpression> = chainLeft(
 	product,
 	oneOf(operator('+', 'add'), operator('-', 'subtract'))
 );
-const equalsSuffix = map(
-	sequence(operator('=', 'equals'), sum),
-	([equals, rhs]) =>
-		(lhs: MathExpression) =>
-			equals(lhs, rhs)
-);
 const equation = map(
-	sequence(
-		sum,
-		optional(equalsSuffix, (lhs) => lhs)
-	),
-	([lhs, finish]) => finish(lhs)
+	sequence(sum, optional(sequence(operator('=', 'equals'), sum))),
+	([lhs, suffix]) => {
+		if (suffix === undefined) {
+			return lhs;
+		}
+		const [equals, rhs] = suffix;
+		return equals(lhs, rhs);
+	}
 );
 
 /**
