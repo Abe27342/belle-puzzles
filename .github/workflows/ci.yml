@@ -7,7 +7,17 @@ on:
     pull_request:
         types: [opened, synchronize, reopened]
 
+permissions:
+    contents: read
+
 jobs:
+    build-bot-container:
+        name: Build bot container
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v3
+            - run: docker build --progress=plain --tag belle-bot:ci .
+
     install-build-test:
         name: Install, Build, and Test
         runs-on: ubuntu-latest
@@ -24,21 +34,25 @@ jobs:
               with:
                   submodules: true
 
-            - name: Install Node.js
+            - &setup-node
+              name: Install Node.js
               uses: actions/setup-node@v3
               with:
                   node-version: 22
 
-            - name: Enable corepack
+            - &enable-corepack
+              name: Enable corepack
               run: corepack enable
 
-            - name: Get pnpm store directory
+            - &get-store
+              name: Get pnpm store directory
               id: pnpm-cache
               shell: bash
               run: |
                   echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
 
-            - uses: actions/cache@v3
+            - &cache-store
+              uses: actions/cache@v3
               name: Setup pnpm cache
               with:
                   path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
@@ -58,13 +72,25 @@ jobs:
             - name: Check lint rules
               run: pnpm run lint
 
-            - name: Build bot container
-              run: docker build --progress=plain --tag belle-bot:ci .
-
             - name: Run tests
               run: npm run test
               env:
                   BELLE_CHROMIUM: /usr/bin/microsoft-edge
+
+    register-commands:
+        name: Register Discord commands
+        needs: [install-build-test, build-bot-container]
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v3
+            - *setup-node
+            - *enable-corepack
+            - *get-store
+            - *cache-store
+            - name: Prepare bot for registration
+              run: |
+                  pnpm --filter '@belle-puzzles/bot...' install --frozen-lockfile
+                  pnpm --filter '@belle-puzzles/bot...' build
 
             - name: Deploy commands to production
               run: pnpm run --filter=@belle-puzzles/bot update-commands:prod
