@@ -81,8 +81,9 @@ export function createLexer(input: string): Lexer {
 		}
 
 		expected(description: string): never {
-			const token = this.#tokens[this.#position];
-			const found = token ? JSON.stringify(token.text) : 'end of input';
+			const token = this.peek();
+			const found =
+				token === EOF ? 'end of input' : JSON.stringify(token);
 			const { start, end } = this.peekSpan();
 			throw new ParseError(
 				input,

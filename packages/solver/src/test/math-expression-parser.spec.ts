@@ -136,6 +136,10 @@ describe('parser diagnostics', () => {
 		['whitespace only', ' \t\n'],
 		['missing operand', '1 + '],
 		['missing right side of equality', '1 ='],
+		[
+			'missing operand in a power on the right side of equality',
+			'A = B*C^',
+		],
 	])('rejects %s', (_name, text) => {
 		expect(parseInvalid(text)).toMatchObject({
 			reason: `Expected ${primary}; found end of input.`,
