@@ -10,9 +10,63 @@ import type {
 } from '../lib/puzzle.js';
 import { fold, noopHandler } from '../lib/math-expression/fold.js';
 import { stringifyExpressionHandler } from '../lib/math-expression/stringify.js';
+import { tokenize } from '../lib/math-expression/tokenizer.js';
+import { formatDigit, parseDecimalInteger } from '../lib/puzzle-numbers.js';
+import { createForceGetMap } from '../lib/utils.js';
 
-// TODO: Support custom bases, supplied at parse time.
-const base = 10;
+const basePrefix = /^\s*base\s*:\s*/;
+
+function isValidBase(base: number): boolean {
+	return Number.isSafeInteger(base) && base >= 2;
+}
+
+function parseInBase(line: string, base: number): MathExpression {
+	// Check the original spelling first so syntax diagnostics always point at the user's text.
+	const expression = parseExpression(line);
+	if (base === 10 || !/[0-9]/.test(line)) {
+		return expression;
+	}
+	const decimalTokens = tokenize(line).map(({ text, start, end }) => {
+		if (!/^[0-9]/.test(text)) {
+			return text;
+		}
+		let value = 0;
+		for (const [i, char] of Array.from(text).entries()) {
+			const digit = Number(char);
+			if (digit >= base) {
+				throw new ParseError(
+					line,
+					`Digit ${digit} is not valid in base ${base}.`,
+					start + i,
+					start + i + 1
+				);
+			}
+			value = value * base + digit;
+			if (!Number.isSafeInteger(value)) {
+				throw new ParseError(
+					line,
+					'Integer literal exceeds the safe integer range.',
+					start,
+					end
+				);
+			}
+		}
+		return String(value);
+	});
+	return parseExpression(decimalTokens.join(' '));
+}
+
+function formatNumeral(value: number, base: number): string {
+	if (base === 10) {
+		return String(value);
+	}
+	const digits: string[] = [];
+	do {
+		digits.push(formatDigit(value % base));
+		value = Math.floor(value / base);
+	} while (value > 0);
+	return digits.reverse().join('');
+}
 
 function isEquation(expression: MathExpression): boolean {
 	return expression.type === 'binary' && expression.op === 'equals';
@@ -32,14 +86,20 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			],
 			gridFormat: 'plain-text',
 			instructions:
-				'Enter one equation per line. Use letters A-Z or a-z for words. Blank lines are ignored.',
+				'Enter one equation per line. Use letters A-Z or a-z for words. Blank lines are ignored. Optionally end with a decimal base declaration, e.g. "base: 12" (default: 10). Numbers in equations use that base. A letter may represent a digit above 9; solutions display it as [10], [11], etc. Brackets are not accepted in input.',
 			parser: VerbalArithmeticPuzzle,
 		});
 	}
 
 	#letters: Set<string>;
 
-	constructor(readonly expressions: readonly MathExpression[]) {
+	constructor(
+		readonly expressions: readonly MathExpression[],
+		readonly base = 10
+	) {
+		if (!isValidBase(base)) {
+			throw new RangeError('Base must be a safe integer of at least 2.');
+		}
 		if (expressions.length === 0) {
 			throw new Error('Enter at least one expression.');
 		}
@@ -77,12 +137,41 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	static fromText(source: string): VerbalArithmeticPuzzle {
 		const expressions: MathExpression[] = [];
 		const errors: ParseError[] = [];
-		for (const { 0: line, index: start } of source.matchAll(/[^\r\n]+/g)) {
-			if (!line.trim()) {
+		const lines = Array.from(source.matchAll(/[^\r\n]+/g)).filter(
+			([line]) => line.trim()
+		);
+		const last = lines.at(-1);
+		const prefix = last && basePrefix.exec(last[0]);
+		let base = 10;
+		if (last && prefix) {
+			lines.pop();
+			const raw = last[0].slice(prefix[0].length).trimEnd();
+			const parsed = parseDecimalInteger(raw);
+			if (parsed === undefined || !isValidBase(parsed)) {
+				const start = last.index + prefix[0].length;
+				throw new ParseError(
+					source,
+					'Expected a decimal base of at least 2 within the safe integer range.',
+					start,
+					start + raw.length
+				);
+			}
+			base = parsed;
+		}
+		for (const { 0: line, index: start } of lines) {
+			if (basePrefix.test(line)) {
+				errors.push(
+					new ParseError(
+						source,
+						'The base declaration must be the last nonblank line.',
+						start,
+						start + line.length
+					)
+				);
 				continue;
 			}
 			try {
-				const expression = parseExpression(line);
+				const expression = parseInBase(line, base);
 				if (isEquation(expression)) {
 					expressions.push(expression);
 				} else {
@@ -115,7 +204,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 				errors.map((error) => error.message).join('\n\n')
 			);
 		}
-		return new VerbalArithmeticPuzzle(expressions);
+		return new VerbalArithmeticPuzzle(expressions, base);
 	}
 
 	build(
@@ -123,6 +212,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 		solver: Solver<string>
 	): PuzzleModel<string> {
 		const { Distinct, Int } = context;
+		const { base, expressions } = this;
 		const variables = context.ints(this.#letters, {
 			min: 0,
 			max: base - 1,
@@ -195,26 +285,35 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			});
 		}
 
-		const expressions = this.expressions;
 		return {
 			keyAssignments: [...variables.values()],
 			output: {
 				resolve(model) {
-					const digitOf = (char: string) =>
-						model.eval(variables.forceGet(char), true);
-					const key = Array.from(
-						variables,
-						([letter]) => `${letter} = ${digitOf(letter)}`
-					)
-						.sort((a, b) => a.at(-1)!.localeCompare(b.at(-1)!))
+					const digits = createForceGetMap<string, number>();
+					for (const [letter, variable] of variables) {
+						digits.set(
+							letter,
+							Number(model.eval(variable, true).toString())
+						);
+					}
+					const digitOf = (letter: string) =>
+						formatDigit(digits.forceGet(letter));
+					const key = [...digits]
+						.sort(([, a], [, b]) => a - b)
+						.map(
+							([letter, digit]) =>
+								`${letter} = ${formatDigit(digit)}`
+						)
 						.join('\n');
 
 					const expressionsStr = expressions
 						.map((exp) =>
 							fold(exp, {
 								...stringifyExpressionHandler,
+								literal: (literal) =>
+									formatNumeral(literal.value, base),
 								variable: (v) =>
-									v.name.split('').map(digitOf).join(''),
+									Array.from(v.name, digitOf).join(''),
 							})
 						)
 						.join('\n');

@@ -1,4 +1,5 @@
 import type { Point } from '../graph/index.js';
+import { formatDigit } from '../puzzle-numbers.js';
 
 /**
  * Describes what to draw on a solved square grid without requiring puzzle code
@@ -95,11 +96,7 @@ export function tileGlyph(tile: FaceTile): string {
 				return `[${tile.down}\\${tile.across}]`;
 			}
 			const sum = tile.down ?? tile.across;
-			return sum === undefined
-				? '#'
-				: sum >= 10
-				? `[${sum}]`
-				: String(sum);
+			return sum === undefined ? '#' : formatDigit(sum);
 		}
 		case 'label':
 			return tile.value;
