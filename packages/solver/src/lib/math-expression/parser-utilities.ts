@@ -3,7 +3,20 @@ import type { Lexer } from './lexer.js';
 type Match<T> = { ok: true; value: T };
 type Mismatch = { ok: false; start: number; expected: string };
 
-/** A mismatch leaves the cursor at the unexpected token; no parser rewinds it. */
+/**
+ * @remarks
+ * These parser utilities are useful for a more functional style of writing a parser.
+ * I've opted to retain them in case they're later useful, though the current precedence climbing parser doesn't use most of them.
+ */
+
+/**
+ * Functional-style parser representation that's suitable for building up larger parsers using smaller ones and combinators.
+ * @remarks
+ * As the lexer is stateful, this is not a purely functional parser. Literature typically represents the return type as a
+ * combination of the parsed value and the remaining input.
+ *
+ * Parsed values are expected to consume tokens from the lexer on match, and leave the lexer's cursor in place on mismatch.
+ */
 export type Parser<T> = (lexer: Lexer) => Match<T> | Mismatch;
 
 export function match<T>(value: T): Match<T> {
