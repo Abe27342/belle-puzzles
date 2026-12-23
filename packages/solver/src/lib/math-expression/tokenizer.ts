@@ -40,8 +40,15 @@ export function tokenize(input: string): ScannedToken[] {
 			});
 			continue;
 		}
-		tokens.push({ text: char, start: position, end: position + 1 });
-		position++;
+		const start = position++;
+		if ((char === '<' || char === '>') && input[position] === '=') {
+			position++;
+		}
+		tokens.push({
+			text: input.slice(start, position),
+			start,
+			end: position,
+		});
 	}
 	position = 0;
 	return tokens;

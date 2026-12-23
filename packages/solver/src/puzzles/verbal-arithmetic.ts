@@ -1,6 +1,10 @@
 import type { Arith, Solver } from 'z3-solver';
 import { registerPuzzle } from '../catalog.js';
-import type { MathExpression, Variable } from '../lib/math-expression/ast.js';
+import {
+	isComparison,
+	type MathExpression,
+	type Variable,
+} from '../lib/math-expression/ast.js';
 import {
 	ParseError,
 	type ParseDiagnostic,
@@ -18,6 +22,7 @@ import { formatDigit, parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import { createForceGetMap } from '../lib/utils.js';
 
 const basePrefix = /^\s*base\s*:\s*/;
+const expectedEquation = 'Expected an equation (=, <, >, <=, or >=)';
 
 function isValidBase(base: number): boolean {
 	return Number.isSafeInteger(base) && base >= 2;
@@ -67,12 +72,12 @@ function decodeLiteral(
 	return value;
 }
 
-function parseEquation(line: string, base: number): MathExpression {
+function parseComparison(line: string, base: number): MathExpression {
 	const expression = parseExpression(line);
-	if (!isEquation(expression)) {
+	if (!isComparison(expression)) {
 		throw new ParseError(
 			line,
-			'Expected an equation',
+			expectedEquation,
 			expression.span.start,
 			expression.span.end
 		);
@@ -112,10 +117,6 @@ function formatNumeral(value: number, base: number): string {
 	return digits.reverse().join('');
 }
 
-function isEquation(expression: MathExpression): boolean {
-	return expression.type === 'binary' && expression.op === 'equals';
-}
-
 export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	static readonly example = 'SEND + MORE = MONEY';
 
@@ -130,7 +131,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			],
 			gridFormat: 'plain-text',
 			instructions:
-				'Enter one equation per line. Use letters A-Z or a-z for words. Blank lines are ignored. Optionally end with a decimal base declaration, e.g. "base: 12" (default: 10). Numbers in equations use that base. A letter may represent a digit above 9; solutions display it as [10], [11], etc. Brackets are not accepted in input.',
+				'Enter one equation per line. Use =, <, >, <=, or >= between two arithmetic expressions. Use letters A-Z or a-z for words. Blank lines are ignored. Optionally end with a decimal base declaration, e.g. "base: 12" (default: 10). Numbers use that base. A letter may represent a digit above 9; solutions display it as [10], [11], etc. Brackets are not accepted in input.',
 			parser: VerbalArithmeticPuzzle,
 		});
 	}
@@ -138,7 +139,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 	#letters: Set<string>;
 
 	constructor(
-		/** For text input, each equation's spans are relative to its untrimmed line. */
+		/** For text input, each comparison's spans are relative to its untrimmed line. */
 		readonly expressions: readonly MathExpression[],
 		readonly base = 10
 	) {
@@ -146,13 +147,13 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			throw new RangeError('Base must be a safe integer of at least 2.');
 		}
 		if (expressions.length === 0) {
-			throw new Error('Enter at least one expression.');
+			throw new Error('Enter at least one equation.');
 		}
 
 		this.#letters = new Set<string>();
 		for (const expression of this.expressions) {
-			if (!isEquation(expression)) {
-				throw new Error('Expected an equation');
+			if (!isComparison(expression)) {
+				throw new Error(expectedEquation);
 			}
 			fold(expression, {
 				...noopHandler,
@@ -212,7 +213,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 				continue;
 			}
 			try {
-				expressions.push(parseEquation(line, base));
+				expressions.push(parseComparison(line, base));
 			} catch (error) {
 				if (!(error instanceof ParseError)) {
 					throw error;
@@ -266,9 +267,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 		}
 
 		for (const expression of this.expressions) {
-			// There are other better guardrails (e.g. at parse time by grammar design) to guard against
-			// multiple "=" signs or them not appearing at the top level, but this provides a final reasonable
-			// check.
+			// Parsed comparisons are top-level only; reject nested comparisons in hand-built ASTs too.
 			type Ret = Arith<string> | void;
 			const arithify =
 				(
@@ -301,9 +300,15 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 					return lhs.mod(rhs);
 				}),
 				pow: arithify((lhs, rhs) => lhs.pow(rhs)),
-				equals: arithify((lhs, rhs) => {
-					solver.add(lhs.eq(rhs));
-				}),
+				equals: arithify((lhs, rhs) => solver.add(lhs.eq(rhs))),
+				lessThan: arithify((lhs, rhs) => solver.add(lhs.lt(rhs))),
+				greaterThan: arithify((lhs, rhs) => solver.add(lhs.gt(rhs))),
+				lessThanOrEqual: arithify((lhs, rhs) =>
+					solver.add(lhs.le(rhs))
+				),
+				greaterThanOrEqual: arithify((lhs, rhs) =>
+					solver.add(lhs.ge(rhs))
+				),
 				variable: (variable) => {
 					if (variable.name.length > 1) {
 						// No leading zeros.

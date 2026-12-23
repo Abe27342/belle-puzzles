@@ -44,6 +44,16 @@ describe('tokenize', () => {
 		]);
 	});
 
+	it('only joins an angle bracket and equals sign when adjacent', () => {
+		expect(tokenize('<= >= < = >')).toEqual([
+			{ text: '<=', start: 0, end: 2 },
+			{ text: '>=', start: 3, end: 5 },
+			{ text: '<', start: 6, end: 7 },
+			{ text: '=', start: 8, end: 9 },
+			{ text: '>', start: 10, end: 11 },
+		]);
+	});
+
 	it('ends an identifier at the end of the source', () => {
 		expect(tokenize('SEND')).toEqual([{ text: 'SEND', start: 0, end: 4 }]);
 	});

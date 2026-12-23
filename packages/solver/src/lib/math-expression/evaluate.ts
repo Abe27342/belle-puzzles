@@ -23,5 +23,9 @@ export function evaluate(
 		mod: (lhs, rhs) => lhs % rhs,
 		pow: (lhs, rhs) => Math.pow(lhs, rhs),
 		equals: (lhs, rhs) => (lhs === rhs ? 1 : 0),
+		lessThan: (lhs, rhs) => (lhs < rhs ? 1 : 0),
+		greaterThan: (lhs, rhs) => (lhs > rhs ? 1 : 0),
+		lessThanOrEqual: (lhs, rhs) => (lhs <= rhs ? 1 : 0),
+		greaterThanOrEqual: (lhs, rhs) => (lhs >= rhs ? 1 : 0),
 	});
 }

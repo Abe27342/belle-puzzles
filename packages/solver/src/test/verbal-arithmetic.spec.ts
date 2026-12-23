@@ -22,16 +22,16 @@ it('parses equations in input order, ignoring only blank lines', () => {
 	]);
 });
 
-it('requires at least one expression at puzzle construction', () => {
+it('requires at least one equation at puzzle construction', () => {
 	expect(() => new VerbalArithmeticPuzzle([])).toThrow(
-		'Enter at least one expression.'
+		'Enter at least one equation.'
 	);
 	expect(() => VerbalArithmeticPuzzle.fromText(' \r\n\t\r')).toThrow(
-		'Enter at least one expression.'
+		'Enter at least one equation.'
 	);
 });
 
-it('requires equations even when constructed directly from ASTs', () => {
+it('requires a comparison even when constructed directly from ASTs', () => {
 	expect(
 		() => new VerbalArithmeticPuzzle([parseExpression('A + B')])
 	).toThrow('Expected an equation');
@@ -82,6 +82,10 @@ A % 3 = 1`,
 	],
 	['2 + 3 = 5', 'sat'],
 	['2 + 3 = 6', 'unsat'],
+	['3 < 3', 'unsat'],
+	['3 > 3', 'unsat'],
+	['3 <= 2', 'unsat'],
+	['2 >= 3', 'unsat'],
 ])('%s is %s', async (text, status) => {
 	const result = await solve(VerbalArithmeticPuzzle.fromText(text));
 	expect(result.status).toBe(status);
@@ -118,7 +122,7 @@ Line 5, column 6: Expected a number, a variable, or "("; found end of input.
 5 | D +${'  '}
   |      ^
 
-Line 6, column 1: Expected an equation
+Line 6, column 1: Expected an equation (=, <, >, <=, or >=)
 6 | E + F
   | ^^^^^`);
 });
@@ -160,6 +164,31 @@ Equations:
 ((${assignedDigit} + ${assignedDigit}) = 10)`,
 		});
 	}
+});
+
+it('solves and renders equalities and inequalities together in the selected base', async () => {
+	const session = new SolverSession(
+		VerbalArithmeticPuzzle.fromText(`A > 9
+A < 10
+2 * B >= 2
+B <= 1
+A + B = 10
+base: 12`)
+	);
+	expect(await session.nextSolution()).toMatchObject({
+		status: 'sat',
+		output: `Assignments:
+B = 1
+A = [11]
+
+Equations:
+([11] > 9)
+([11] < 10)
+((2 * 1) >= 2)
+(1 <= 1)
+(([11] + 1) = 10)`,
+	});
+	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });
 
 it.each(['A = [11]', 'SEND + MORE = [11]58EF'])(

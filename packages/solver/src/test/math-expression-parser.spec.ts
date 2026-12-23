@@ -65,6 +65,25 @@ describe('parseExpression', () => {
 		);
 	});
 
+	it.each([
+		['<', 'lessThan'],
+		['>', 'greaterThan'],
+		['<=', 'lessThanOrEqual'],
+		['>=', 'greaterThanOrEqual'],
+	] as const)(
+		'parses %s between complete arithmetic operands',
+		(token, op) => {
+			const right = 3 + token.length;
+			expect(parseExpression(`A+1${token}2*B`)).toEqual(
+				bin(
+					op,
+					bin('add', variable('A'), num(1, 2)),
+					bin('multiply', num(2, right), variable('B', right + 2))
+				)
+			);
+		}
+	);
+
 	it('groups addition and subtraction from the left', () => {
 		expect(parseExpression('9-4-3+2')).toEqual(
 			bin(
@@ -136,6 +155,7 @@ describe('parser diagnostics', () => {
 		['whitespace only', ' \t\n'],
 		['missing operand', '1 + '],
 		['missing right side of equality', '1 ='],
+		['missing right side of inequality', '1 >= '],
 		[
 			'missing operand in a power on the right side of equality',
 			'A = B*C^',
@@ -149,10 +169,24 @@ describe('parser diagnostics', () => {
 	});
 
 	it.each([
+		['A<B<C', 3, '<'],
+		['A<=B>=C', 4, '>='],
+		['A=B<C', 3, '<'],
+		['A>B=C', 3, '='],
+	] as const)('rejects a second comparison in %s', (input, start, token) => {
+		expect(parseInvalid(input)).toMatchObject({
+			reason: `Expected end of input; found "${token}".`,
+			start,
+			end: start + token.length,
+		});
+	});
+
+	it.each([
 		['empty parentheses', '()', ')'],
 		['unknown operand', '1 + @', '@'],
 		['consecutive operators', '1 + * 2', '*'],
 		['unary minus outside the grammar', '-1', '-'],
+		['space inside a comparison token', '1 < = 2', '='],
 	])('rejects %s', (_name, text, token) => {
 		const start = text.indexOf(token);
 		expect(parseInvalid(text)).toMatchObject({
@@ -176,6 +210,13 @@ describe('parser diagnostics', () => {
 			`Line 1, column 3: Expected ")"; found "=".
 1 | (1=2)
   |   ^`,
+		],
+		[
+			'inequality inside parentheses',
+			'A+(B<=C)',
+			`Line 1, column 5: Expected ")"; found "<=".
+1 | A+(B<=C)
+  |     ^^`,
 		],
 		[
 			'extra closing parenthesis',

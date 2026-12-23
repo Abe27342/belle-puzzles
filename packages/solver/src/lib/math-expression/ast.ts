@@ -26,14 +26,30 @@ export interface Variable extends ExpressionNode {
 	name: string;
 }
 
-export type BinaryOperator =
+export const comparisonOperators = [
+	['=', 'equals'],
+	['<', 'lessThan'],
+	['>', 'greaterThan'],
+	['<=', 'lessThanOrEqual'],
+	['>=', 'greaterThanOrEqual'],
+] as const;
+
+export type ComparisonOperator = (typeof comparisonOperators)[number][1];
+export type ArithmeticOperator =
 	| 'add'
 	| 'subtract'
 	| 'multiply'
 	| 'divide'
 	| 'mod'
-	| 'pow'
-	| 'equals';
+	| 'pow';
+export type BinaryOperator = ArithmeticOperator | ComparisonOperator;
+
+export function isComparison(expression: MathExpression): boolean {
+	return (
+		expression.type === 'binary' &&
+		comparisonOperators.some(([, op]) => expression.op === op)
+	);
+}
 
 export interface BinaryExpression extends ExpressionNode {
 	type: 'binary';
