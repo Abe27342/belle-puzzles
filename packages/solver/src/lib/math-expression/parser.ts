@@ -7,6 +7,8 @@ import {
 	constant,
 	labeled,
 	map,
+	match,
+	mismatch,
 	oneOf,
 	optional,
 	sequence,
@@ -37,10 +39,10 @@ function leaf(
 	return (lexer) => {
 		const token = lexer.peek();
 		if (token === EOF || !pattern.test(token)) {
-			return lexer.expected(description);
+			return mismatch(lexer, description);
 		}
 		const span = lexer.peekSpan();
-		return build(lexer.consume(), span);
+		return match(build(lexer.consume(), span));
 	};
 }
 
@@ -115,6 +117,9 @@ const equation = map(
 export function parseExpression(input: string): MathExpression {
 	const lexer = createLexer(input);
 	const expr = equation(lexer);
+	if (!expr.ok) {
+		return lexer.expected(expr.expected);
+	}
 	lexer.expectEnd();
-	return expr;
+	return expr.value;
 }

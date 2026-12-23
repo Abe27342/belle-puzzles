@@ -7,6 +7,7 @@ import {
 	constant,
 	many,
 	map,
+	match,
 	oneOf,
 	optional,
 	sequence,
@@ -21,7 +22,7 @@ describe('parser utilities', () => {
 		const rule = sequence(operator, map(constant('42'), Number));
 		expectTypeOf(rule).toEqualTypeOf<Parser<['*' | '/' | '%', number]>>();
 		const lexer = createLexer('% 42 +');
-		expect(rule(lexer)).toEqual(['%', 42]);
+		expect(rule(lexer)).toEqual(match(['%', 42]));
 		expect(lexer.peek()).toBe('+');
 	});
 
@@ -32,19 +33,17 @@ describe('parser utilities', () => {
 		);
 		expectTypeOf(rule).toEqualTypeOf<Parser<number | ['A', 'B']>>();
 		const lexer = createLexer('A B');
-		expect(rule(lexer)).toBe(1);
+		expect(rule(lexer)).toEqual(match(1));
 		expect(lexer.peek()).toBe('B');
 	});
 
 	it('reports all alternatives at the unexpected token without consuming it', () => {
 		const lexer = createLexer('  +');
-		expect(() => operator(lexer)).toThrow(
-			expect.objectContaining({
-				reason: 'Expected "*" or "/" or "%"; found "+".',
-				start: 2,
-				end: 3,
-			})
-		);
+		expect(operator(lexer)).toEqual({
+			ok: false,
+			start: 2,
+			expected: '"*" or "/" or "%"',
+		});
 		expect(lexer.peek()).toBe('+');
 	});
 
@@ -56,18 +55,18 @@ describe('parser utilities', () => {
 			identity
 		);
 		const lexer = createLexer('* /');
-		expect(rule(lexer)).toBe(twice);
-		expect(rule(lexer)).toBe(identity);
+		expect(rule(lexer)).toEqual(match(twice));
+		expect(rule(lexer)).toEqual(match(identity));
 		expect(lexer.peek()).toBe('/');
 	});
 
 	it('stops repetition on a mismatch or EOF, including after zero matches', () => {
 		const rule = many(operator);
 		const lexer = createLexer('/ % * +');
-		expect(rule(lexer)).toEqual(['/', '%', '*']);
-		expect(rule(lexer)).toEqual([]);
+		expect(rule(lexer)).toEqual(match(['/', '%', '*']));
+		expect(rule(lexer)).toEqual(match([]));
 		expect(lexer.consume()).toBe('+');
-		expect(rule(lexer)).toEqual([]);
+		expect(rule(lexer)).toEqual(match([]));
 	});
 
 	it('does not retry a choice or finish an optional or repetition after a partial match', () => {
@@ -77,13 +76,11 @@ describe('parser utilities', () => {
 			optional(pair, ['=', 'A']),
 			many(pair),
 		]) {
-			expect(() => rule(createLexer('='))).toThrow(
-				expect.objectContaining({
-					reason: 'Expected "A"; found end of input.',
-					start: 1,
-					end: 1,
-				})
-			);
+			expect(rule(createLexer('='))).toEqual({
+				ok: false,
+				start: 1,
+				expected: '"A"',
+			});
 		}
 	});
 
@@ -121,16 +118,18 @@ describe('infix chains', () => {
 	const right = chainRight<string>(operand, operator);
 
 	it('uses each operator with the correct operands in both fold directions', () => {
-		expect(left(createLexer('A - B + C'))).toBe('((A-B)+C)');
-		expect(right(createLexer('A - B + C'))).toBe('(A-(B+C))');
+		expect(left(createLexer('A - B + C'))).toEqual(match('((A-B)+C)'));
+		expect(right(createLexer('A - B + C'))).toEqual(match('(A-(B+C))'));
 	});
 
 	it('returns a lone operand and rejects a trailing operator', () => {
 		for (const rule of [left, right]) {
-			expect(rule(createLexer('A'))).toBe('A');
-			expect(() => rule(createLexer('A -'))).toThrow(
-				'Expected "A" or "B" or "C"; found end of input.'
-			);
+			expect(rule(createLexer('A'))).toEqual(match('A'));
+			expect(rule(createLexer('A -'))).toEqual({
+				ok: false,
+				start: 3,
+				expected: '"A" or "B" or "C"',
+			});
 		}
 	});
 });
