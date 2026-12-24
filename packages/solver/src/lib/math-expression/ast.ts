@@ -1,4 +1,7 @@
+import { operatorByName, type BinaryOperator } from './operators.js';
 import type { SourceSpan } from './source-span.js';
+
+export type { BinaryOperator } from './operators.js';
 
 export type MathExpression =
 	| Literal
@@ -37,28 +40,10 @@ export interface UnaryExpression extends ExpressionNode {
 	operand: MathExpression;
 }
 
-export const comparisonOperators = [
-	['=', 'equals'],
-	['<', 'lessThan'],
-	['>', 'greaterThan'],
-	['<=', 'lessThanOrEqual'],
-	['>=', 'greaterThanOrEqual'],
-] as const;
-
-export type ComparisonOperator = (typeof comparisonOperators)[number][1];
-export type ArithmeticOperator =
-	| 'add'
-	| 'subtract'
-	| 'multiply'
-	| 'divide'
-	| 'mod'
-	| 'pow';
-export type BinaryOperator = ArithmeticOperator | ComparisonOperator;
-
 export function isComparison(expression: MathExpression): boolean {
 	return (
 		expression.type === 'binary' &&
-		comparisonOperators.some(([, op]) => expression.op === op)
+		operatorByName.forceGet(expression.op).associativity === 'none'
 	);
 }
 

@@ -16,11 +16,7 @@ it('solves the registered example using whole names, not digits', async () => {
 		status: 'sat',
 		output: `Assignments:
 apples = 20
-pears = 10
-
-Equations:
-((20 + 10) = 30)
-(20 = (2 * 10))`,
+pears = 10`,
 	});
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });
@@ -34,12 +30,7 @@ big = 9007199254740991 * 2 + 1`);
 		output: `Assignments:
 x_1 = -7
 X_1 = -7
-big = 18014398509481983
-
-Equations:
-((-7 + 7) = 0)
-(-7 = -7)
-(18014398509481983 = ((9007199254740991 * 2) + 1))`,
+big = 18014398509481983`,
 	});
 });
 
@@ -54,7 +45,7 @@ y = x`)
 		const result = await session.nextSolution();
 		expect(result.status).toBe('sat');
 		if (result.status === 'sat') {
-			outputs.add(result.output.split('\n\n')[0]);
+			outputs.add(result.output);
 		}
 	}
 	expect(outputs).toEqual(
@@ -63,21 +54,14 @@ y = x`)
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });
 
-it('accepts negative bounds and preserves signs when rendering substituted values', async () => {
+it('accepts negative bounds and prints the signed assignment', async () => {
 	const puzzle = SystemOfEquationsPuzzle.fromText(`x >= -3
 x < -2
 -x = 3
 x^2 = 9`);
 	expect(await solve(puzzle)).toMatchObject({
 		status: 'sat',
-		output: `Assignments:
-x = -3
-
-Equations:
-(-3 >= (-3))
-(-3 < (-2))
-((-(-3)) = 3)
-(((-3) ^ 2) = 9)`,
+		output: 'Assignments:\nx = -3',
 	});
 });
 
@@ -96,7 +80,7 @@ it('counts a true constant-only system as one empty assignment', async () => {
 	);
 	expect(await session.nextSolution()).toMatchObject({
 		status: 'sat',
-		output: 'Assignments:\n(none)\n\nEquations:\n((12 / 2) = 6)',
+		output: 'Assignments:\n(none)',
 	});
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });

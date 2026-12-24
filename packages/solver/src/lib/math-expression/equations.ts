@@ -4,7 +4,7 @@ import { isComparison, type MathExpression } from './ast.js';
 import { fold, type ExpressionHandler } from './fold.js';
 import { ParseError } from './parse-error.js';
 import { parseExpression } from './parser.js';
-import { stringifyExpressionHandler } from './stringify.js';
+import { stringifyExpression } from './stringify.js';
 
 export const expectedEquation = 'Expected an equation (=, <, >, <=, or >=)';
 
@@ -117,12 +117,6 @@ export function renderEquations(
 	literal: (value: number) => string = String
 ): string {
 	return expressions
-		.map((expression) =>
-			fold(expression, {
-				...stringifyExpressionHandler,
-				variable: (node) => variable(node.name),
-				literal: (node) => literal(node.value),
-			})
-		)
+		.map((expression) => stringifyExpression(expression, variable, literal))
 		.join('\n');
 }

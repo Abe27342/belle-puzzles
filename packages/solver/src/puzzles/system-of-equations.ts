@@ -5,7 +5,6 @@ import {
 	addEquationConstraints,
 	parseEquation,
 	readEquations,
-	renderEquations,
 } from '../lib/math-expression/equations.js';
 import { fold, noopHandler } from '../lib/math-expression/fold.js';
 import { ParseError } from '../lib/math-expression/parse-error.js';
@@ -14,7 +13,7 @@ import type {
 	PuzzleDefinition,
 	PuzzleModel,
 } from '../lib/puzzle.js';
-import { createForceGetMap, getOrCreate } from '../lib/utils.js';
+import { getOrCreate } from '../lib/utils.js';
 
 export class SystemOfEquationsPuzzle implements PuzzleDefinition<string> {
 	static readonly example = `apples + pears = 30
@@ -66,7 +65,7 @@ apples = 2 * pears`;
 			keyAssignments: [...variables.values()],
 			output: {
 				resolve(model) {
-					const values = createForceGetMap<string, string>();
+					const assignments: string[] = [];
 					for (const [name, variable] of variables) {
 						const value = model.eval(variable, true);
 						if (!context.isIntVal(value)) {
@@ -74,17 +73,11 @@ apples = 2 * pears`;
 								`Expected an integer value for ${name}.`
 							);
 						}
-						values.set(name, value.value().toString());
+						assignments.push(`${name} = ${value.value()}`);
 					}
-					const assignments = [...values]
-						.map(([name, value]) => `${name} = ${value}`)
-						.join('\n');
-					const equations = renderEquations(expressions, (name) =>
-						values.forceGet(name)
-					);
 					return `Assignments:\n${
-						assignments || '(none)'
-					}\n\nEquations:\n${equations}`;
+						assignments.join('\n') || '(none)'
+					}`;
 				},
 			},
 			decodeSolution: (_model, text) => text,
