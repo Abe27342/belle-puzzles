@@ -13,11 +13,13 @@ export type OperationHandler<TResult> = Record<
 export interface ExpressionHandler<TResult> extends OperationHandler<TResult> {
 	literal(literal: Literal): TResult;
 	variable(variable: Variable): TResult;
+	negate(operand: TResult): TResult;
 }
 
 export const noopHandler: ExpressionHandler<void> = {
 	literal: () => {},
 	variable: () => {},
+	negate: () => {},
 	add: () => {},
 	subtract: () => {},
 	multiply: () => {},
@@ -40,6 +42,8 @@ export function fold<TResult>(
 			return handler.literal(node);
 		case 'variable':
 			return handler.variable(node);
+		case 'unary':
+			return handler[node.op](fold(node.operand, handler));
 		case 'binary':
 			const opVisitor = handler[node.op];
 			const left = fold(node.lhs, handler);

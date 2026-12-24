@@ -1,12 +1,17 @@
 import type { SourceSpan } from './source-span.js';
 
-export type MathExpression = Literal | Variable | BinaryExpression;
+export type MathExpression =
+	| Literal
+	| Variable
+	| UnaryExpression
+	| BinaryExpression;
 
 interface ExpressionNode {
 	/**
 	 * A leaf's span selects its token: in `(A)`, it selects just `A`.
-	 * A binary expression spans from its left operand's start to its right
-	 * operand's end, so the selected text need not have balanced parentheses.
+	 * A unary expression starts at its sign; a binary expression starts at its
+	 * left operand. Both end at their last operand's end, so the selected text
+	 * need not have balanced parentheses.
 	 *
 	 * @remarks
 	 * Verbal arithmetic uses a variable's start offset to underline just the `0`
@@ -24,6 +29,12 @@ export interface Literal extends ExpressionNode {
 export interface Variable extends ExpressionNode {
 	type: 'variable';
 	name: string;
+}
+
+export interface UnaryExpression extends ExpressionNode {
+	type: 'unary';
+	op: 'negate';
+	operand: MathExpression;
 }
 
 export const comparisonOperators = [

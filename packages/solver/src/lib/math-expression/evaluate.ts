@@ -16,6 +16,7 @@ export function evaluate(
 			}
 			return result;
 		},
+		negate: (operand) => -operand,
 		add: (lhs, rhs) => lhs + rhs,
 		multiply: (lhs, rhs) => lhs * rhs,
 		subtract: (lhs, rhs) => lhs - rhs,

@@ -98,7 +98,7 @@ describe('solver page', () => {
 		}
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent)
-			.toContain(`Line 1, column 4: Expected a number, a variable, or "("; found end of input.
+			.toContain(`Line 1, column 4: Expected a number, a variable, "-", or "("; found end of input.
 1 | A +
   |    ^
 

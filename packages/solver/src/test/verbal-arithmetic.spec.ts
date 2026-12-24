@@ -55,7 +55,7 @@ it('rebases invalid-name spans and reports them alongside other bad lines', () =
 3 |   SEND + (M0RE) = MONEY
   |            ^
 
-Line 4, column 4: Expected a number, a variable, or "("; found end of input.
+Line 4, column 4: Expected a number, a variable, "-", or "("; found end of input.
 4 | A +
   |    ^
 
@@ -118,7 +118,7 @@ it('reports each bad line against the original source, not the trimmed or filter
 2 | \tA B
   | \t  ^
 
-Line 5, column 6: Expected a number, a variable, or "("; found end of input.
+Line 5, column 6: Expected a number, a variable, "-", or "("; found end of input.
 5 | D +${'  '}
   |      ^
 
@@ -189,6 +189,14 @@ Equations:
 (([11] + 1) = 10)`,
 	});
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
+});
+
+it('negates the value of a whole word or base-specific literal, not its digits', async () => {
+	const puzzle = VerbalArithmeticPuzzle.fromText('-AB = -0010\nbase: 2');
+	expect(await solve(puzzle)).toMatchObject({
+		status: 'sat',
+		output: 'Assignments:\nB = 0\nA = 1\n\nEquations:\n((-10) = (-10))',
+	});
 });
 
 it.each(['A = [11]', 'SEND + MORE = [11]58EF'])(

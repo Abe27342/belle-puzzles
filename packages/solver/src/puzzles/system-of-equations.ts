@@ -25,7 +25,7 @@ apples = 2 * pears`;
 			name: 'System of Equations',
 			gridFormat: 'plain-text',
 			instructions:
-				'Enter one equation per line using =, <, >, <=, or >=. Each name is a separate integer variable; different names can have the same value. There are no default bounds. Add inequalities to limit the solutions. Use decimal whole-number literals up to 9007199254740991; write negative bounds as 0 - 5. Division must be exact.',
+				'Enter one equation per line using =, <, >, <=, or >=. Each name is a separate integer variable; different names can have the same value. There are no default bounds. Add inequalities such as x >= -5 to limit the solutions. Use decimal whole-number literals up to 9007199254740991. Powers bind before unary minus: -2^2 is -4, but (-2)^2 is 4. Division must be exact.',
 			parser: SystemOfEquationsPuzzle,
 		});
 	}
