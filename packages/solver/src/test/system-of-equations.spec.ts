@@ -63,6 +63,24 @@ y = x`)
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });
 
+it('accepts negative bounds and preserves signs when rendering substituted values', async () => {
+	const puzzle = SystemOfEquationsPuzzle.fromText(`x >= -3
+x < -2
+-x = 3
+x^2 = 9`);
+	expect(await solve(puzzle)).toMatchObject({
+		status: 'sat',
+		output: `Assignments:
+x = -3
+
+Equations:
+(-3 >= (-3))
+(-3 < (-2))
+((-(-3)) = 3)
+(((-3) ^ 2) = 9)`,
+	});
+});
+
 it.each(['x > 0\nx <= 0', 'x = 7 / 2', 'x = 0 / 0', 'x = 1 % 0'])(
 	'rejects inconsistent or undefined arithmetic: %s',
 	async (text) => {

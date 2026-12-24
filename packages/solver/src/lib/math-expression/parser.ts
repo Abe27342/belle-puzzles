@@ -13,13 +13,14 @@ interface InfixOperator {
 	associativity: 'left' | 'right';
 }
 
+const powerPrecedence = 3;
 const arithmeticOperators = new Map<string, InfixOperator>([
 	['+', { op: 'add', precedence: 1, associativity: 'left' }],
 	['-', { op: 'subtract', precedence: 1, associativity: 'left' }],
 	['*', { op: 'multiply', precedence: 2, associativity: 'left' }],
 	['/', { op: 'divide', precedence: 2, associativity: 'left' }],
 	['%', { op: 'mod', precedence: 2, associativity: 'left' }],
-	['^', { op: 'pow', precedence: 3, associativity: 'right' }],
+	['^', { op: 'pow', precedence: powerPrecedence, associativity: 'right' }],
 ]);
 const comparisonByToken = new Map<string, ComparisonOperator>(
 	comparisonOperators
@@ -39,7 +40,19 @@ function binary(
 	};
 }
 
-function readPrimary(lexer: Lexer): MathExpression {
+function readOperand(lexer: Lexer): MathExpression {
+	if (lexer.peek() === '-') {
+		const { start } = lexer.peekSpan();
+		lexer.consume();
+		// Include powers in the operand of "-" but leave products to the infix loop.
+		const operand = arithmetic(lexer, powerPrecedence);
+		return {
+			type: 'unary',
+			op: 'negate',
+			operand,
+			span: { start, end: operand.span.end },
+		};
+	}
 	if (lexer.match('(')) {
 		const expression = arithmetic(lexer);
 		lexer.expect(')');
@@ -55,7 +68,7 @@ function readPrimary(lexer: Lexer): MathExpression {
 			return { type: 'variable', name: lexer.consume(), span };
 		}
 	}
-	return lexer.expected('a number, a variable, or "("');
+	return lexer.expected('a number, a variable, "-", or "("');
 }
 
 /**
@@ -64,7 +77,7 @@ function readPrimary(lexer: Lexer): MathExpression {
  * for a good exposition.
  */
 function arithmetic(lexer: Lexer, minPrecedence = 0): MathExpression {
-	let lhs = readPrimary(lexer);
+	let lhs = readOperand(lexer);
 	for (;;) {
 		const token = lexer.peek();
 		const operator =
@@ -88,10 +101,12 @@ function arithmetic(lexer: Lexer, minPrecedence = 0): MathExpression {
  *
  * input = arithmetic [ comparison arithmetic ] EOF
  * comparison = "=" | "<" | ">" | "<=" | ">="
- * arithmetic = primary { operator primary }
+ * arithmetic = operand { operator operand }
+ * operand = { "-" } primary
  * primary = NUMBER | IDENTIFIER | "(" arithmetic ")"
  *
- * The arithmeticOperators table defines the operators, their precedence, and their associativity.
+ * The arithmeticOperators table defines infix precedence and associativity.
+ * Prefix "-" binds less tightly than "^" but more tightly than "*", "/", and "%".
  * - Numbers with leading zeros are allowed.
  * - Identifiers must start with a letter or underscore and can contain letters, digits, and underscores.
  * See:

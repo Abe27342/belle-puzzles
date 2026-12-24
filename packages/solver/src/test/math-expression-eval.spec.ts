@@ -12,6 +12,9 @@ describe('evaluating math expressions from text', () => {
 		['17 % 5 * 3', 6],
 		['2 * 3 ^ 2', 18],
 		['2 ^ 3 ^ 2', 512],
+		['-2^2', -4],
+		['(-2)^2', 4],
+		['2^-3', 0.125],
 		['(2 ^ 3) ^ 2', 64],
 		['3 ^ 2 + 4 ^ 2 = 5 ^ 2', 1],
 		['2 + 3 * 4 = 20', 0],
@@ -30,6 +33,8 @@ describe('evaluating math expressions from text', () => {
 
 	it.each([
 		['X * (X + 1)', { X: 4 }, 20],
+		['X--X', { X: 4 }, 8],
+		['X * -(X + 1)', { X: 4 }, -20],
 		['X + Y = Y', { X: 0, Y: 7 }, 1],
 		['SEND + MORE = MONEY', { SEND: 9567, MORE: 1085, MONEY: 10652 }, 1],
 		['SEND + MORE = MONEY', { SEND: 9567, MORE: 1085, MONEY: 10653 }, 0],

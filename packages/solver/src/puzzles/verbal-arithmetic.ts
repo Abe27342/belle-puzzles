@@ -136,7 +136,7 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 			],
 			gridFormat: 'plain-text',
 			instructions:
-				'Enter one equation per line. Use =, <, >, <=, or >= between two arithmetic expressions. Use letters A-Z or a-z for words. Blank lines are ignored. Optionally end with a decimal base declaration, e.g. "base: 12" (default: 10). Numbers use that base. A letter may represent a digit above 9; solutions display it as [10], [11], etc. Brackets are not accepted in input.',
+				'Enter one equation per line using =, <, >, <=, or >=. Use letters A-Z or a-z for words. Numbers are decimal unless the last line sets a different base, e.g. "base: 12". Solutions display digits above 9 as [10], [11], etc. Brackets are not accepted in input.',
 			parser: VerbalArithmeticPuzzle,
 		});
 	}

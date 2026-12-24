@@ -16,6 +16,12 @@ const variable = (name: string, start = 0): MathExpression => ({
 	name,
 	span: { start, end: start + name.length },
 });
+const neg = (start: number, operand: MathExpression): MathExpression => ({
+	type: 'unary',
+	op: 'negate',
+	operand,
+	span: { start, end: operand.span.end },
+});
 const bin = (
 	op: BinaryOperator,
 	lhs: MathExpression,
@@ -114,6 +120,28 @@ describe('parseExpression', () => {
 		);
 	});
 
+	it('binds unary minus outside powers but inside products', () => {
+		expect(parseExpression('-2^2*3')).toEqual(
+			bin('multiply', neg(0, bin('pow', num(2, 1), num(2, 3))), num(3, 5))
+		);
+		expect(parseExpression('(-2)^2')).toEqual(
+			bin('pow', neg(1, num(2, 2)), num(2, 5))
+		);
+		expect(parseExpression('x^-y^z')).toEqual(
+			bin(
+				'pow',
+				variable('x'),
+				neg(2, bin('pow', variable('y', 3), variable('z', 5)))
+			)
+		);
+	});
+
+	it('disambiguates adjacent minus signs and keeps the original leaf span', () => {
+		expect(parseExpression('x-- -(0011)')).toEqual(
+			bin('subtract', variable('x'), neg(2, neg(4, num(11, 6, 10))))
+		);
+	});
+
 	it('honors explicit grouping across whitespace and line breaks', () => {
 		expect(parseExpression(' \t((2 ^ 3) ^ (4 +\r\n 5)) ')).toEqual(
 			bin(
@@ -149,11 +177,12 @@ describe('parser diagnostics', () => {
 		throw new Error('Expected parsing to fail');
 	}
 
-	const primary = 'a number, a variable, or "("';
+	const operand = 'a number, a variable, "-", or "("';
 	it.each([
 		['empty input', ''],
 		['whitespace only', ' \t\n'],
 		['missing operand', '1 + '],
+		['missing operand after unary minus', '1 * - '],
 		['missing right side of equality', '1 ='],
 		['missing right side of inequality', '1 >= '],
 		[
@@ -162,7 +191,7 @@ describe('parser diagnostics', () => {
 		],
 	])('rejects %s', (_name, text) => {
 		expect(parseInvalid(text)).toMatchObject({
-			reason: `Expected ${primary}; found end of input.`,
+			reason: `Expected ${operand}; found end of input.`,
 			start: text.length,
 			end: text.length,
 		});
@@ -185,12 +214,13 @@ describe('parser diagnostics', () => {
 		['empty parentheses', '()', ')'],
 		['unknown operand', '1 + @', '@'],
 		['consecutive operators', '1 + * 2', '*'],
-		['unary minus outside the grammar', '-1', '-'],
+		['missing operand before comparison', 'x < - = 2', '='],
+		['unsupported unary plus', '+1', '+'],
 		['space inside a comparison token', '1 < = 2', '='],
 	])('rejects %s', (_name, text, token) => {
 		const start = text.indexOf(token);
 		expect(parseInvalid(text)).toMatchObject({
-			reason: `Expected ${primary}; found "${token}".`,
+			reason: `Expected ${operand}; found "${token}".`,
 			start,
 			end: start + token.length,
 		});
@@ -243,7 +273,7 @@ describe('parser diagnostics', () => {
 		[
 			'final empty line',
 			'1 +\r\n',
-			`Line 2, column 1: Expected ${primary}; found end of input.
+			`Line 2, column 1: Expected ${operand}; found end of input.
 2 |${' '}
   | ^`,
 		],

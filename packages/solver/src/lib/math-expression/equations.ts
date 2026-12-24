@@ -73,17 +73,20 @@ export function addEquationConstraints(
 	// A comparison adds a constraint rather than returning an arithmetic term.
 	// Don't allow a hand-built AST to use one as an operand of another operation.
 	type Term = Arith<string> | void;
+	function requireOperand(term: Term): Arith<string> {
+		if (!term) {
+			throw new Error('Expected arithmetic operands');
+		}
+		return term;
+	}
 	const operands =
 		(op: (lhs: Arith<string>, rhs: Arith<string>) => Term) =>
-		(lhs: Term, rhs: Term) => {
-			if (!lhs || !rhs) {
-				throw new Error('Expected arithmetic operands');
-			}
-			return op(lhs, rhs);
-		};
+		(lhs: Term, rhs: Term) =>
+			op(requireOperand(lhs), requireOperand(rhs));
 	const handler: ExpressionHandler<Term> = {
 		literal: ({ value }) => context.Int.val(value),
 		variable: ({ name }) => resolveVariable(name),
+		negate: (operand) => requireOperand(operand).neg(),
 		add: operands((a, b) => a.add(b)),
 		subtract: operands((a, b) => a.sub(b)),
 		multiply: operands((a, b) => a.mul(b)),
