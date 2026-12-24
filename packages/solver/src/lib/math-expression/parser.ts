@@ -1,30 +1,6 @@
-import {
-	comparisonOperators,
-	type ArithmeticOperator,
-	type BinaryOperator,
-	type ComparisonOperator,
-	type MathExpression,
-} from './ast.js';
+import type { BinaryOperator, MathExpression } from './ast.js';
 import { createLexer, EOF, type Lexer } from './lexer.js';
-
-interface InfixOperator {
-	op: ArithmeticOperator;
-	precedence: number;
-	associativity: 'left' | 'right';
-}
-
-const powerPrecedence = 3;
-const arithmeticOperators = new Map<string, InfixOperator>([
-	['+', { op: 'add', precedence: 1, associativity: 'left' }],
-	['-', { op: 'subtract', precedence: 1, associativity: 'left' }],
-	['*', { op: 'multiply', precedence: 2, associativity: 'left' }],
-	['/', { op: 'divide', precedence: 2, associativity: 'left' }],
-	['%', { op: 'mod', precedence: 2, associativity: 'left' }],
-	['^', { op: 'pow', precedence: powerPrecedence, associativity: 'right' }],
-]);
-const comparisonByToken = new Map<string, ComparisonOperator>(
-	comparisonOperators
-);
+import { operatorByName, operatorByToken, rhsPrecedence } from './operators.js';
 
 function binary(
 	op: BinaryOperator,
@@ -45,7 +21,10 @@ function readOperand(lexer: Lexer): MathExpression {
 		const { start } = lexer.peekSpan();
 		lexer.consume();
 		// Include powers in the operand of "-" but leave products to the infix loop.
-		const operand = arithmetic(lexer, powerPrecedence);
+		const operand = arithmetic(
+			lexer,
+			operatorByName.forceGet('pow').precedence
+		);
 		return {
 			type: 'unary',
 			op: 'negate',
@@ -80,18 +59,17 @@ function arithmetic(lexer: Lexer, minPrecedence = 0): MathExpression {
 	let lhs = readOperand(lexer);
 	for (;;) {
 		const token = lexer.peek();
-		const operator =
-			token === EOF ? undefined : arithmeticOperators.get(token);
-		if (!operator || operator.precedence < minPrecedence) {
+		const operator = token === EOF ? undefined : operatorByToken.get(token);
+		if (
+			!operator ||
+			operator.associativity === 'none' ||
+			operator.precedence < minPrecedence
+		) {
 			return lhs;
 		}
 		lexer.consume();
 		// In A^B^C the second ^ belongs to the RHS; in A-B-C the second - stays in this loop.
-		const rhsMin =
-			operator.associativity === 'left'
-				? operator.precedence + 1
-				: operator.precedence;
-		const rhs = arithmetic(lexer, rhsMin);
+		const rhs = arithmetic(lexer, rhsPrecedence(operator));
 		lhs = binary(operator.op, lhs, rhs);
 	}
 }
@@ -105,7 +83,7 @@ function arithmetic(lexer: Lexer, minPrecedence = 0): MathExpression {
  * operand = { "-" } primary
  * primary = NUMBER | IDENTIFIER | "(" arithmetic ")"
  *
- * The arithmeticOperators table defines infix precedence and associativity.
+ * The shared operator table defines infix precedence and associativity.
  * Prefix "-" binds less tightly than "^" but more tightly than "*", "/", and "%".
  * - Numbers with leading zeros are allowed.
  * - Identifiers must start with a letter or underscore and can contain letters, digits, and underscores.
@@ -118,11 +96,11 @@ export function parseExpression(input: string): MathExpression {
 	const lexer = createLexer(input);
 	const lhs = arithmetic(lexer);
 	const token = lexer.peek();
-	const comparison = token === EOF ? undefined : comparisonByToken.get(token);
+	const comparison = token === EOF ? undefined : operatorByToken.get(token);
 	let expression = lhs;
-	if (comparison !== undefined) {
+	if (comparison?.associativity === 'none') {
 		lexer.consume();
-		expression = binary(comparison, lhs, arithmetic(lexer));
+		expression = binary(comparison.op, lhs, arithmetic(lexer));
 	}
 	lexer.expectEnd();
 	return expression;

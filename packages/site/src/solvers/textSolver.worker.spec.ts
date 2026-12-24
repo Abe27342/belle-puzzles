@@ -43,7 +43,7 @@ R = 8
 S = 9
 
 Equations:
-((9567 + 1085) = 10652)`,
+9567 + 1085 = 10652`,
 	});
 	await request({ type: 'next' });
 	expect(scope.postMessage).toHaveBeenLastCalledWith({

@@ -140,7 +140,7 @@ B = 1
 A = [11]
 
 Equations:
-(([11][11] + 1) = 100)`,
+[11][11] + 1 = 100`,
 	});
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });
@@ -161,7 +161,7 @@ it('interprets ordinary input digits in the selected base, retaining decimal as 
 A = ${assignedDigit}
 
 Equations:
-((${assignedDigit} + ${assignedDigit}) = 10)`,
+${assignedDigit} + ${assignedDigit} = 10`,
 		});
 	}
 });
@@ -182,11 +182,11 @@ B = 1
 A = [11]
 
 Equations:
-([11] > 9)
-([11] < 10)
-((2 * 1) >= 2)
-(1 <= 1)
-(([11] + 1) = 10)`,
+[11] > 9
+[11] < 10
+2 * 1 >= 2
+1 <= 1
+[11] + 1 = 10`,
 	});
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });
@@ -195,7 +195,7 @@ it('negates the value of a whole word or base-specific literal, not its digits',
 	const puzzle = VerbalArithmeticPuzzle.fromText('-AB = -0010\nbase: 2');
 	expect(await solve(puzzle)).toMatchObject({
 		status: 'sat',
-		output: 'Assignments:\nB = 0\nA = 1\n\nEquations:\n((-10) = (-10))',
+		output: 'Assignments:\nB = 0\nA = 1\n\nEquations:\n-10 = -10',
 	});
 });
 
