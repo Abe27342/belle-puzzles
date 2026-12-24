@@ -13,6 +13,7 @@ import { useHuntEditing } from './huntEditing';
 import { useHuntSession } from './huntSession';
 import { HuntTree } from './huntTree';
 import { HuntIcon } from './huntIcon';
+import { ShowSolvedPuzzles, useShowSolvedPuzzles } from './showSolvedPuzzles';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
 import type { HuntTreeView } from './huntTreeProjection';
 import { HuntStatus } from './huntStatus';
@@ -70,6 +71,7 @@ function HuntOverview({
 	const { guildId } = puzzlehunt;
 	const { name, googleFolderId } = useHuntSession();
 	const [view, setView] = React.useState<HuntTreeView>('tree');
+	const showSolved = useShowSolvedPuzzles();
 	const compact = useMediaQuery('(max-width: 48rem)');
 	const [optionsOpen, setOptionsOpen] = React.useState(false);
 	const optionsId = React.useId();
@@ -77,7 +79,8 @@ function HuntOverview({
 	const { filter, ...tree } = useHuntTreeSearch(
 		snapshot,
 		view,
-		initialRoundId
+		initialRoundId,
+		showSolved
 	);
 	const { overlay, openRootRound, ...menus } = useHuntEditing(
 		puzzlehunt,
@@ -166,6 +169,7 @@ function HuntOverview({
 					hidden={compact && !optionsOpen}
 				>
 					{compact && viewSwitch}
+					<ShowSolvedPuzzles checked={showSolved} />
 					<nav aria-label="Hunt resources">
 						<a
 							href={`https://drive.google.com/drive/folders/${googleFolderId}`}

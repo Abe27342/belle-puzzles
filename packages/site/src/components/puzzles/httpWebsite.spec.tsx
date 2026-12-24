@@ -1558,6 +1558,40 @@ describe('Changing parents and checking round capacity', () => {
 		return screen.getByRole('combobox', { name: 'Parent round' });
 	}
 
+	it('remembers Show solved puzzles across visits and keeps round actions when every puzzle is hidden', async ({
+		onTestFinished,
+	}) => {
+		onTestFinished(() =>
+			localStorage.removeItem('belle.hunt.showSolvedPuzzles')
+		);
+		const service = backend();
+		service.commit({
+			commandId: id(91),
+			command: {
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'answer',
+				value: 'BEES',
+			},
+		});
+		const { unmount } = showSite(store);
+		const toggle = { name: 'Show solved puzzles' };
+		expect(await screen.findByRole('checkbox', toggle)).toBeChecked();
+		expect(screen.getByRole('link', { name: 'Puzzle' })).toBeVisible();
+		fireEvent.click(screen.getByRole('checkbox', toggle));
+		expect(screen.queryByRole('link', { name: 'Puzzle' })).toBeNull();
+		expect(
+			screen.getByRole('button', { name: 'Actions for Root' })
+		).toBeVisible();
+		unmount();
+		showSite(store);
+		expect(await screen.findByRole('checkbox', toggle)).not.toBeChecked();
+		expect(screen.queryByRole('link', { name: 'Puzzle' })).toBeNull();
+		fireEvent.click(screen.getByRole('checkbox', toggle));
+		expect(screen.getByRole('link', { name: 'Puzzle' })).toBeVisible();
+		expect(service.commands).toHaveLength(0);
+	});
+
 	it('keeps search visible and puts secondary controls in Hunt options on narrow screens', async () => {
 		const media = window.matchMedia('(max-width: 48rem)');
 		vi.spyOn(window, 'matchMedia').mockReturnValue({
@@ -1578,10 +1612,14 @@ describe('Changing parents and checking round capacity', () => {
 			screen.queryByRole('navigation', { name: 'Hunt resources' })
 		).toBeNull();
 		expect(screen.queryByRole('group', { name: 'Puzzle view' })).toBeNull();
+		const solvedCheckbox = () =>
+			screen.queryByRole('checkbox', { name: 'Show solved puzzles' });
+		expect(solvedCheckbox()).toBeNull();
 		expect(add()).toBeNull();
 
 		fireEvent.change(search, { target: { value: 'Puzzle' } });
 		fireEvent.click(options);
+		expect(solvedCheckbox()).toBeChecked();
 		expect(
 			screen.getByRole('link', { name: 'Discord Server' })
 		).toBeVisible();
@@ -2195,15 +2233,7 @@ describe('Live website and settlement', () => {
 		});
 		await waitFor(() => expect(service.streams()).toHaveLength(1));
 		const reads = service.fetch.mock.calls.length;
-		// jsdom doesn't implement the native dialog's top layer or close event.
-		const dialog = document.querySelector('dialog');
-		dialog.showModal = () => {
-			dialog.open = true;
-		};
-		dialog.close = () => {
-			dialog.open = false;
-			fireEvent(dialog, new Event('close'));
-		};
+		const dialog = mockSwitcherDialog();
 		fireEvent.click(trigger);
 		expect(
 			screen.getByRole('dialog', { name: 'Switch puzzle' })
@@ -2249,10 +2279,7 @@ describe('Live website and settlement', () => {
 		// The host shortcut must still work with the new sheet's toolbar collapsed.
 		const handle = screen.getByLabelText('Belle workspace controls');
 		expect(handle.closest('details').open).toBe(false);
-		const nextDialog = document.querySelector('dialog');
-		nextDialog.showModal = () => {
-			nextDialog.open = true;
-		};
+		const nextDialog = mockSwitcherDialog();
 		fireEvent.keyDown(document, { key: 'k', metaKey: true });
 		expect(
 			screen.getByRole('dialog', { name: 'Switch puzzle' })
@@ -2262,10 +2289,6 @@ describe('Live website and settlement', () => {
 		expect(service.fetch).toHaveBeenCalledTimes(reads);
 		expect(service.streams()[0][1].signal.aborted).toBe(false);
 
-		nextDialog.close = () => {
-			nextDialog.open = false;
-			fireEvent(nextDialog, new Event('close'));
-		};
 		const user = userEvent.setup();
 		await user.pointer([
 			{ keys: '[MouseLeft>]', target: screen.getByRole('searchbox') },
@@ -2274,6 +2297,66 @@ describe('Live website and settlement', () => {
 		expect(nextDialog.open).toBe(true);
 		await user.click(nextDialog);
 		expect(nextDialog.open).toBe(false);
+	});
+
+	// jsdom doesn't implement the native dialog's top layer or close event.
+	function mockSwitcherDialog() {
+		const dialog = document.querySelector('dialog');
+		dialog.showModal = () => {
+			dialog.open = true;
+		};
+		dialog.close = () => {
+			dialog.open = false;
+			fireEvent(dialog, new Event('close'));
+		};
+		return dialog;
+	}
+
+	it('shares Show solved puzzles between the hunt overview and workspace search', async ({
+		onTestFinished,
+	}) => {
+		onTestFinished(() =>
+			localStorage.removeItem('belle.hunt.showSolvedPuzzles')
+		);
+		const service = backend();
+		service.commit({
+			commandId: id(10),
+			command: {
+				type: 'set-property',
+				nodeId: puzzleId,
+				property: 'answer',
+				value: 'BEES',
+			},
+		});
+		const { router } = showSite(store);
+		const toggle = { name: 'Show solved puzzles' };
+		fireEvent.click(await screen.findByRole('checkbox', toggle));
+		// A solved workspace can still be opened directly.
+		await act(() => router.navigate(`/hunt/${guildId}/puzzle/${puzzleId}`));
+		const trigger = await screen.findByRole('button', {
+			name: 'Switch puzzle',
+		});
+		const menu = within(mockSwitcherDialog());
+		fireEvent.click(trigger);
+		const checkbox = menu.getByRole('checkbox', toggle);
+		const search = menu.getByRole('searchbox');
+		expect(checkbox).not.toBeChecked();
+		expect(search).toHaveFocus();
+		fireEvent.change(search, { target: { value: 'Puzzle' } });
+		expect(menu.queryByRole('link', { name: 'Puzzle' })).toBeNull();
+		expect(search).not.toHaveAttribute('aria-activedescendant');
+
+		fireEvent.click(checkbox);
+		expect(search).toHaveValue('Puzzle');
+		expect(menu.getByRole('link', { name: 'Puzzle' })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		fireEvent.click(menu.getByRole('button', { name: 'Close' }));
+		fireEvent.click(screen.getByRole('link', { name: 'Back to hunt' }));
+		expect(await screen.findByRole('checkbox', toggle)).toBeChecked();
+		expect(screen.getByRole('link', { name: 'Puzzle' })).toBeVisible();
+		expect(service.commands).toHaveLength(0);
 	});
 
 	it('opens from a recent metadata response without fetching metadata again', async () => {

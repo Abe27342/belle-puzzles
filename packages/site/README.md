@@ -115,7 +115,11 @@ guild routing, the loopback database/service, and server-only credentials.
 Create the hunt through Discord `/create`. Use **Add top-level round** on the
 hunt overview (even when it is empty), or use `/add_round` in Discord. On
 narrow screens, **Hunt options** contains this action, the Drive and Discord
-links, and the switch between the round tree and recent status changes.
+links, the view switch, and the **Show solved puzzles** checkbox. The same
+checkbox is available in the workspace's **Switch puzzle** dialog. Uncheck it
+in either place to hide solved puzzles from both the overview and the switcher,
+including search results and recent status changes. Round rows remain available,
+and the browser remembers the setting.
 
 ### Refreshing and saving
 
