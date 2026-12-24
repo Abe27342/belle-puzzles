@@ -27,7 +27,8 @@ function initiallyExpanded(hunt: PuzzlehuntView, nodeId?: string) {
 export function useHuntTreeSearch(
 	hunt: PuzzlehuntView,
 	view: HuntTreeView,
-	initialNodeId?: string
+	initialNodeId?: string,
+	showSolved = true
 ) {
 	const [query, setQuery] = React.useState('');
 	const [expanded, setExpanded] = React.useState(() =>
@@ -43,8 +44,8 @@ export function useHuntTreeSearch(
 	const filtering = !!query.trim();
 
 	const results = React.useMemo(
-		() => projectHuntTree(hunt, query, view),
-		[hunt, query, view]
+		() => projectHuntTree(hunt, query, view, showSolved),
+		[hunt, query, view, showSolved]
 	);
 	const isExpanded = React.useCallback(
 		(id: string) =>

@@ -131,6 +131,17 @@ it('projects sorted roots once, retaining model child order and whole matching r
 	expect(view.rounds[1].children).toHaveLength(2);
 });
 
+it('excludes answered puzzles even when their round matches, in both overview views', () => {
+	const view = setup().hunt.view;
+	const tree = projectHuntTree(view, 'Inner', 'tree', false).entries;
+	expect(tree[0].children[0].children.map(({ node }) => node.name)).toEqual([
+		'Cipher',
+	]);
+	expect(projectHuntTree(view, 'Anagram', 'tree', false).entries).toEqual([]);
+	const recent = projectHuntTree(view, '', 'recent', false).entries;
+	expect(recent.map(({ node }) => node.name)).toEqual(['Cipher']);
+});
+
 it('uses real FAST arrow-key expansion and restores it even after no matches', async () => {
 	const { tree } = setup();
 	render(tree());

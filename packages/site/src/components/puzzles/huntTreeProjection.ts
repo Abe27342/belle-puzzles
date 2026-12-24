@@ -14,22 +14,28 @@ export type HuntTreeView = 'tree' | 'recent';
 export function projectHuntTree(
 	hunt: PuzzlehuntView,
 	query: string,
-	view: HuntTreeView
+	view: HuntTreeView,
+	showSolved = true
 ): { entries: HuntTreeEntry[]; emptyMessage?: string } {
 	const text = query.trim();
 	const needle = text.toLowerCase();
 	const matches = (node: Puzzle | Round) =>
 		node.name.toLowerCase().includes(needle);
+	const visible = (puzzle: Puzzle) => showSolved || !puzzle.answer;
 
 	if (!hunt.rounds.length) {
 		return { entries: [], emptyMessage: 'No puzzles yet!' };
 	}
 	if (view === 'recent') {
-		const recent = hunt.puzzles.filter((p) => p.status !== undefined);
+		const recent = hunt.puzzles.filter(
+			(p) => p.status !== undefined && visible(p)
+		);
 		if (!recent.length) {
 			return {
 				entries: [],
-				emptyMessage: 'No puzzles have status updates yet.',
+				emptyMessage: showSolved
+					? 'No puzzles have status updates yet.'
+					: 'No unsolved puzzles have status updates.',
 			};
 		}
 		const entries = recent
@@ -49,7 +55,7 @@ export function projectHuntTree(
 	function visit(node: Round | Puzzle, showAll: boolean): HuntTreeEntry[] {
 		const include = showAll || matches(node);
 		if (node.type === 'puzzle') {
-			return include ? [{ node }] : [];
+			return include && visible(node) ? [{ node }] : [];
 		}
 		const children = node.children.flatMap((child) =>
 			visit(child, include)

@@ -7,6 +7,7 @@ import { PuzzleFilter } from '../puzzleFilter';
 import { useBackdropDismissHandlers } from '../useBackdropDismissHandlers';
 import { usePuzzleSearchShortcut } from '../usePuzzleSearchShortcut';
 import { HuntTree } from './huntTree';
+import { ShowSolvedPuzzles, useShowSolvedPuzzles } from './showSolvedPuzzles';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
 import { HuntIcon } from './huntIcon';
 
@@ -110,11 +111,18 @@ function SwitcherTree({
 	puzzleId: string;
 	close(): void;
 }) {
-	const { filter, ...tree } = useHuntTreeSearch(hunt, 'tree', puzzleId);
+	const showSolved = useShowSolvedPuzzles();
+	const { filter, ...tree } = useHuntTreeSearch(
+		hunt,
+		'tree',
+		puzzleId,
+		showSolved
+	);
 	const input = React.useRef<HTMLInputElement>(null);
 	React.useLayoutEffect(() => input.current.focus(), []);
 	return (
 		<>
+			<ShowSolvedPuzzles checked={showSolved} />
 			<PuzzleFilter inputRef={input} {...filter} shortcutEnabled />
 			<HuntTree
 				{...tree}
