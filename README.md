@@ -1,33 +1,36 @@
 # Belle Puzzles
 
-This repository hosts packages for the [Belle Puzzles bot and website](https://aka.ms/libracomplexity).
+This repository hosts packages for the [Belle Puzzles bot and website](https://belle-puzzles.com).
 
-It uses [pnpm](https://pnpm.io/).
+See https://belle-puzzles.com/about for user-facing information.
 
-The [solver package](packages/solver/README.md) provides the foundation for logic
-puzzle solving with Z3.
+## Build from a clean checkout
 
-## Setup
+Use Node.js 22.13 or later on the 22.x line, as in CI. See [package.json](package.json)
+for other supported versions. From the repository root:
 
-1. Install [Node.js](https://nodejs.org/en/download/) 22.13+ on the 22.x line (as used in CI), 20.19+ on the 20.x line, or 24+. I recommend using [nvm](https://github.com/nvm-sh/nvm) ([windows link](https://github.com/coreybutler/nvm-windows)) to manage node versions.
-2. Enable corepack: `corepack enable`
-3. Install repo dependencies: `pnpm i`
-4. (Optional: only required if you want to render logic puzzle diagrams) Fetch the pinned Penpa renderer for the site: `git submodule update --init`
-5. Build: `npm run build`
+```sh
+corepack enable
+git submodule update --init # Only required if you need visual rendering of the logic puzzle solvers via penpa
+pnpm install
+pnpm build
+```
 
-We use [Prettier](https://prettier.io/) for code formatting. From the repository
-root, run `pnpm format` to apply it or `pnpm format:check` to run the same
-read-only check as CI.
+The site reads the pinned Penpa submodule when it starts, tests, or builds.
+You can skip it if you work only on the bot, document service, or solver package.
 
-After building the workspace, run `pnpm lint`. ESLint requires braces around
-control-flow bodies and checks for floating promises, async Promise executors,
-duplicate object keys, and unsafe control flow in `finally`. Await, return, or
-handle a promise; use `void` only for intentional background work.
+Run `pnpm format:check` to check formatting (`pnpm format` to apply it), then
+`pnpm lint` after building. `pnpm test` runs the workspace tests; the extension
+suite needs `BELLE_CHROMIUM` set to a Chromium or Edge executable that supports
+unpacked extensions. Each package guide also has a focused test command.
 
-## Bot Infrastructure
+## Where to start
 
-The discord bot is hosted on Azure using a container app. Deployment details can be found in the github workflows folder.
+-   [Website](packages/site/README.md): run the hunt workspace or public solvers locally.
+-   [Discord bot](packages/bot/README.md): run Belle on a test server and provision channels and sheets.
+-   [Puzzlehunt service](packages/puzzlehunt-service/README.md) and [document model](packages/puzzlehunt-model/README.md): run the PostgreSQL API or use it to read and edit hunts.
+-   [Solver](packages/solver/README.md): parse a puzzle and find solutions with Z3.
+-   [Chrome extension](packages/extension/README.md): switch between a workspace, its puzzle page, and its sheet.
 
-## Website Infrastructure
-
-The website is hosted with azure static web apps. Deployment details can be found in the github workflows folder.
+For deployment, see the [Azure deployment guide](infra/combined-host.md).
+The bot and document service share an Azure App Service; the website uses Azure Static Web Apps.

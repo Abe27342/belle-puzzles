@@ -41,3 +41,5 @@ To refresh the queue every five seconds, run:
 ```
 
 Press `Ctrl+C` to stop, then `\unset watch_seconds` to return to one-shot queries. Use `\q` to disconnect. For the table definitions, see the [PostgreSQL schema](../../packages/puzzlehunt-model/src/postgres/schema.sql).
+
+If the saved state looks right but Discord doesn't reflect it, use the [combined-host log queries](../telemetry.md) to check what the bot actually updated.

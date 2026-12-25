@@ -1,57 +1,50 @@
-# @belle-puzzles/puzzlehunt-model
+# Puzzlehunt document model
 
-This package hosts the document model for a puzzlehunt.
+`PuzzlehuntModel` represents one hunt: its rounds, puzzles, and edits. The
+website uses the browser-safe HTTP client; server-side code can use the
+PostgreSQL store against the same documents.
 
-The bot and website use the same `PuzzlehuntModel` (`/model`). The bot connects
-it to PostgreSQL through the `/postgres` store; the website uses the `/http`
-client to access the same documents through the puzzlehunt service.
+## Open and edit a hunt
 
-## Creating and selecting persisted hunts
-
-`HuntCollectionClient` (from the `/document` entry point) provides guild-level
-operations separate from an already-loaded `IPuzzlehuntModel`.
-`PostgresPuzzlehuntStore` (from `/postgres`) and `HttpHuntDocumentClient` (from
-`/http`) implement both this capability and the existing document client:
+Given the Discord server's `guildId` and a function that supplies a current
+Discord OAuth token, open the active hunt with the [document service](../puzzlehunt-service/README.md):
 
 ```ts
-const created = await client.create(guildId, {
-	name: 'Next hunt',
-	configuration: { googleFolderId: 'existing-folder-id' }, // optional
+import { HttpHuntDocumentClient } from '@belle-puzzles/puzzlehunt-model/http';
+import { PuzzlehuntModel } from '@belle-puzzles/puzzlehunt-model/model';
+
+const client = new HttpHuntDocumentClient({
+	baseUrl: 'http://localhost:3001',
+	getToken: getDiscordAccessToken,
 });
-const model = new PuzzlehuntModel(client, created);
-const listing = await client.list(guildId);
-const previous = listing.hunts.find((hunt) => !hunt.active);
-if (previous) {
-	await client.selectActive({
-		guildId: listing.guildId,
-		huntId: previous.huntId,
-	});
+const model = new PuzzlehuntModel(client, await client.readActive(guildId));
+const updates = client.syncModel(model, { onError: console.error });
+try {
+	model.addRound('Opening round', 'https://example.org/round');
+	await model.flush();
+} finally {
+	updates.close();
 }
 ```
 
-Creation atomically persists an empty, revision-zero hunt and selects it for the
-guild. Configuration uses the common `HuntConfiguration` schema; creation does not
-provision Discord channels, roles, or Google Drive resources. Listing returns
-`{ guildId, hunts: [{ huntId, name, active }] }`, including inactive hunts.
-Selecting a hunt validates guild ownership and changes only the active pointer.
-Previous documents, revisions, command receipts, and integration work remain
-stored. Existing models continue reading and editing their original hunt;
-selection does not retarget open models. Use `readActive(guildId)` to resolve the
-current selection and `PuzzlehuntModel.load(client, scope)` to reopen any listed hunt.
+Edits appear in the model before they are acknowledged. If an acknowledgement
+is lost, keep the model and use `retryPending()` to retry the original command,
+not a second `addRound`. Closing the subscription stops live updates; it does
+not flush edits.
 
-The PostgreSQL store assumes an initialized schema and caller-authorized guild
-access. The HTTP client uses the service's existing Bearer/Service authorization.
-Neither adapter automatically retries creation: an uncertain response may have
-committed an additional hunt. List hunts and inspect the active selection before
-retrying manually. Creation has no idempotency key.
+## Select a different hunt
 
-Only the native PostgreSQL store exposes `deleteHunt(scope): Promise<void>`.
-It permanently removes an inactive hunt's document, change history, receipts,
-and integration jobs and events in one transaction. It does not change the active
-selection or calls Discord or Google.
+Both the HTTP client and `PostgresPuzzlehuntStore` (`/postgres`) implement
+`HuntCollectionClient` (`/document`). Use `list(guildId)` to find the guild's
+hunts, `selectActive({ guildId, huntId })` to select an existing one, or
+`create(guildId, { name })` to create and select an empty document. Creating a
+document doesn't provision Discord or Drive resources. If creation returns an
+uncertain result, list the hunts before trying again; creation is not idempotent.
 
-## Testing
+Changing the selection doesn't retarget an open model. Reopen the active hunt
+or use `PuzzlehuntModel.load(client, { guildId, huntId })` for a particular hunt.
+
+## Tests
 
 Run `pnpm --filter @belle-puzzles/puzzlehunt-model test` from the repository
-root. The model contract and concurrency tests start their own disposable
-PostgreSQL instances; no separately running service is needed.
+root. The tests set up their own databases; no running document service is needed.
