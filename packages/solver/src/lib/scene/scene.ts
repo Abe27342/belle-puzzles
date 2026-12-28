@@ -11,6 +11,8 @@ import { formatDigit } from '../puzzle-numbers.js';
  */
 export type FaceTile =
 	| { kind: 'blank' }
+	/** A straight segment joining opposite edge midpoints of one cell. */
+	| { kind: 'bar'; vertical: boolean }
 	| { kind: 'number'; value: number; color?: string }
 	/** Small clue in the top-left corner, leaving the center free for an answer. */
 	| { kind: 'corner-number'; value: number }
@@ -88,6 +90,8 @@ export interface PuzzleScene {
 
 export function tileGlyph(tile: FaceTile): string {
 	switch (tile.kind) {
+		case 'bar':
+			return tile.vertical ? '|' : '-';
 		case 'number':
 		case 'corner-number':
 			return String(tile.value);

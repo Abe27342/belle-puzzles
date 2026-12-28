@@ -304,6 +304,17 @@ window.renderScene = async function (
 					SymbolPass.AboveGrid,
 				];
 				break;
+			case 'bar': {
+				const [dx, dy] = mark.vertical ? [0, 1] : [1, 0];
+				const start = penpaPoint(x - dx, y - dy);
+				const end = penpaPoint(x + dx, y + dy);
+				const key = `${start},${end}`;
+				layer.line[key] = EdgeStyle.Thick;
+				if (answer) {
+					pu.pu_a_col.line[key] = Color.BLUE_LIGHT;
+				}
+				break;
+			}
 			case 'path': {
 				const next =
 					mark.side === 'right'
