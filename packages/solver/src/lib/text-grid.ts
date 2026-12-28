@@ -83,6 +83,20 @@ export function parseDirection(
 	throw new Error(`Invalid direction at ${coord}: ${JSON.stringify(value)}`);
 }
 
+export function parseNumberedArrow(
+	[number, direction]: readonly string[],
+	coord: Point,
+	puzzleName: string
+) {
+	if (isEmptyGridCharacter(number) || isEmptyGridCharacter(direction)) {
+		throw new Error(
+			`${puzzleName} clue at ${coord} requires both a number and a direction`
+		);
+	}
+	const heading = parseDirection(direction, coord);
+	return { value: parseNumber(number, coord), heading };
+}
+
 /** Parse a B/W pearl color, case-insensitively, or throw with its coordinate. */
 export function parsePearlColor(
 	value: string,

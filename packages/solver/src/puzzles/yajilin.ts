@@ -6,9 +6,7 @@ import {
 	createValueModel,
 	Direction,
 	givenAt,
-	isEmptyGridCharacter,
-	parseDirection,
-	parseNumber,
+	parseNumberedArrow,
 	parseVertexClues,
 	sightLine,
 	type BuiltPuzzle,
@@ -23,10 +21,7 @@ import {
 } from '../lib/index.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 
-interface YajilinClue {
-	value: number;
-	heading: ReturnType<typeof parseDirection>;
-}
+type YajilinClue = ReturnType<typeof parseNumberedArrow>;
 
 export interface YajilinPuzzleProps extends VertexGridSizeProps {
 	clues: (YajilinClue & { coord: Point })[];
@@ -86,21 +81,7 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 	static fromText(text: string) {
 		const { givens, ...size } = parseVertexClues(
 			text,
-			([number, direction], coord) => {
-				if (
-					isEmptyGridCharacter(number) ||
-					isEmptyGridCharacter(direction)
-				) {
-					throw new Error(
-						`Yajilin clue at ${coord} requires both a number and a direction`
-					);
-				}
-				const heading = parseDirection(direction, coord);
-				return {
-					value: parseNumber(number, coord),
-					heading,
-				};
-			},
+			(values, coord) => parseNumberedArrow(values, coord, 'Yajilin'),
 			{ gridCount: 2 }
 		);
 		return new YajilinPuzzle({
