@@ -1,0 +1,53 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`NondangoPuzzle solver > should solve for input: example 1`] = `
+"
+AABBCDEEEF
+AGHHCDDEFF
+AGGIJDKKLL
+MGIIJNKKOO
+MPPPNNNQRR
+MMPSSSQQQR
+TTUUSVWWXR
+YYUUZVWXXa
+bbcZZdeeXa
+bcccZdffaa
+
+o..o..oo.o
+ooo.o.o.o.
+.o..ooo..o
+...oooo.o.
+o..o.o..o.
+.oo.o.oo.o
+.o.oooo...
+oo.o.o.o.o
+.oooo.oooo
+o.o..o.o..
+"
+`;
+
+exports[`NondangoPuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·-·-·-·-·-·
+|●  |  ●| | |○ ●  |●|
+· ·-·-·-· · ·-· ·-· ·
+|○|●|●  |●|  ●| |○  |
+· · ·-·-·-· ·-·-·-·-·
+| |○  | |○|○|●  |  ●|
+·-· ·-· · ·-· · ·-·-·
+| | |  ●|●|○|○  |●  |
+· ·-·-·-·-· ·-·-·-·-·
+|●|    ○|  ●  | |○  |
+· ·-· ·-·-·-·-· ·-· ·
+|  ○|●|  ●  |○ ●  |●|
+·-·-·-·-· ·-·-·-·-· ·
+|  ●|  ○|○|●|●  | | |
+·-·-· · ·-· · ·-· ·-·
+|○ ●|  ●| |○| |○  |○|
+·-·-·-·-· ·-·-·-· · ·
+|  ○|○|● ○| |● ○|●|●|
+· ·-· ·-· · ·-·-·-· ·
+|●|  ●  | |●|  ●|   |
+·-·-·-·-·-·-·-·-·-·-·
+"
+`;
