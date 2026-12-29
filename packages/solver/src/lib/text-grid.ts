@@ -12,36 +12,64 @@ export interface TextGridParseOptions {
 	gridCount?: number;
 }
 
-function parseGridRow(line: string, row: number): string[] {
-	const values: string[] = [];
+export interface GridToken {
+	value: string;
+	spelling: string;
+	line: number;
+	column: number;
+	endColumn: number;
+}
+
+/** One-based source positions, with an exclusive end column. */
+export function tokenizeGridRow(
+	source: string,
+	lineNumber: number,
+	location?: (slot: number, column: number) => string
+): GridToken[] {
+	const columns = Array.from(source.matchAll(/\S/g), (match) => match.index);
+	const line = columns.map((column) => source[column]).join('');
+	const values: GridToken[] = [];
 	const pairs: Record<string, string> = {
 		'{': '}',
 		'(': ')',
 		'[': ']',
 	};
 	for (let index = 0; index < line.length; index++) {
+		const start = index;
+		const column = columns[start] + 1;
+		const at = () =>
+			location?.(values.length, column) ??
+			`line ${lineNumber}, column ${column}`;
 		const character = line[index];
+		let value = character;
 		const closing = pairs[character];
 		if (closing !== undefined) {
 			const end = line.indexOf(closing, index + 1);
-			const value = line.slice(index + 1, end);
+			value = line.slice(index + 1, end);
 			if (end < 0 || value.length === 0 || /[{}()[\]]/.test(value)) {
-				throw new Error(
-					`Invalid bracketed clue at ${values.length},${row}`
-				);
+				throw new Error(`Invalid bracketed clue at ${at()}`);
 			}
-			values.push(value);
 			index = end;
 		} else {
 			if (/[})\]]/.test(character)) {
-				throw new Error(
-					`Unexpected closing bracket at ${values.length},${row}`
-				);
+				throw new Error(`Unexpected closing bracket at ${at()}`);
 			}
-			values.push(character);
 		}
+		values.push({
+			value,
+			spelling: line.slice(start, index + 1),
+			line: lineNumber,
+			column,
+			endColumn: columns[index] + 2,
+		});
 	}
 	return values;
+}
+
+function parseGridRow(line: string, row: number) {
+	return tokenizeGridRow(line, row + 1, (slot) => `${slot},${row}`).map(
+		(token) => token.value
+	);
 }
 
 /** Whether a grid character is an empty placeholder. */
@@ -148,9 +176,7 @@ export function parseTextGrids(
 	}
 	const grids = normalized
 		.split(/\n{2,}/)
-		.map((grid) =>
-			grid.split('\n').map((line, row) => parseGridRow(line, row))
-		);
+		.map((grid) => grid.split('\n').map(parseGridRow));
 	if (options.gridCount !== undefined && grids.length !== options.gridCount) {
 		throw new Error(
 			`Expected ${options.gridCount} text grids, received ${grids.length}`
