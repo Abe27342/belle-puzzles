@@ -7,6 +7,8 @@ import type {
 import type { PuzzleScene } from './scene/scene.js';
 import { ForceGetMap } from './utils.js';
 import {
+	CartesianGraphTypes,
+	CartesianGridGraph,
 	ConcreteGraphTypes,
 	HasNeighbors,
 	PlanarGraph,
@@ -112,6 +114,18 @@ export interface ContextExtended<Name extends string> extends Context<Name> {
 	graphConstraints: <TConcrete extends ConcreteGraphTypes<TConcrete>>(
 		graph: PlanarGraph<TConcrete>
 	) => GraphConstraintExtensions<TConcrete, Name>;
+
+	gridConstraints: (
+		grid: CartesianGridGraph
+	) => GridConstraintExtensions<Name>;
+}
+
+export interface GridConstraintExtensions<Name extends string> {
+	/** No complete 2x2 block may have all four cells satisfy the predicate. */
+	noTwoByTwoSatisfies<T extends 'face' | 'vertex'>(
+		type: T,
+		predicate: (cell: CartesianGraphTypes[T]) => Bool<Name>
+	): Bool<Name>;
 }
 
 export interface GraphConstraintExtensions<
