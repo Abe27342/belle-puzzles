@@ -43,6 +43,7 @@ export * from './puzzles/country-road.js';
 export * from './puzzles/kin-kon-kan.js';
 export * from './puzzles/light-up.js';
 export * from './puzzles/lits.js';
+export * from './puzzles/sto-stone.js';
 export * from './puzzles/mainarizumu.js';
 export * from './puzzles/yajilin.js';
 export * from './puzzles/yajisan-kazusan.js';

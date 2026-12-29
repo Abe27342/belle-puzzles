@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`StoStonePuzzle solver > should solve for input: example 1`] = `
+"
+AABBCC
+ADBBEE
+DDFBEE
+GDFEEE
+GGFFEE
+FFFFEE
+
+3.3...
+......
+2.....
+1..4..
+......
+3.....
+"
+`;
+
+exports[`StoStonePuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·-·
+|# #|. .|# #|
+· ·-· · ·-·-·
+|#|.|# #|. .|
+·-· ·-· · · ·
+|. #|.|#|. .|
+·-· · ·-· · ·
+|.|#|.|. # #|
+· ·-· ·-· · ·
+|# .|# .|# #|
+·-·-· · · · ·
+|. . # #|. .|
+·-·-·-·-·-·-·
+"
+`;
