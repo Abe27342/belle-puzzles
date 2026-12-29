@@ -10,8 +10,11 @@ import {
 	CartesianGraphTypes,
 	CartesianGridGraph,
 	ConcreteGraphTypes,
+	GridFace,
+	GridVertex,
 	HasNeighbors,
 	PlanarGraph,
+	Vector,
 } from './graph/index.js';
 
 export interface PuzzleDefinition<TDisplay, TSolution = TDisplay> {
@@ -121,6 +124,11 @@ export interface ContextExtended<Name extends string> extends Context<Name> {
 }
 
 export interface GridConstraintExtensions<Name extends string> {
+	/** In-bounds orthogonal and diagonal steps for {@link GraphConstraintExtensions.isConnected}. */
+	eightNeighbors<T extends GridFace | GridVertex>(cell: {
+		translate(direction: Vector): T;
+	}): Iterable<{ neighbor: T }>;
+
 	/** No complete 2x2 block may have all four cells satisfy the predicate. */
 	noTwoByTwoSatisfies<T extends 'face' | 'vertex'>(
 		type: T,

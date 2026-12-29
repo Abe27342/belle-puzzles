@@ -44,6 +44,31 @@ it('allows an unhinted component anywhere but not an empty or disconnected one',
 	expect(await solver.check(a.eq(1), b.eq(0), c.eq(1))).toBe('unsat');
 });
 
+it('connects diagonal vertices but cannot jump over a missing step', async () => {
+	const grid = new CartesianGridGraph({ vertexWidth: 3, vertexHeight: 3 });
+	const z = new z3.Context<string>('eight-neighbors');
+	const solver = new z.Solver();
+	const context = createConstraintExtensions(z, solver);
+	const enabled = context.bools(grid.vertices());
+	const { eightNeighbors } = context.gridConstraints(grid);
+	const start = grid.getVertex([0, 0]);
+	const end = grid.getVertex([2, 2]);
+	const middle = grid.getVertex([1, 1]);
+	solver.add(
+		context
+			.graphConstraints(grid)
+			.isConnected(enabled, (v) => v, [start], eightNeighbors)
+	);
+	for (const [vertex, active] of enabled) {
+		if (vertex !== middle) {
+			solver.add(active.eq(vertex === start || vertex === end));
+		}
+	}
+	const bridge = enabled.forceGet(middle);
+	expect(await solver.check(bridge)).toBe('sat');
+	expect(await solver.check(bridge.not())).toBe('unsat');
+});
+
 it('forbids a full 2x2 even when only the last overlapping block matches', async () => {
 	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
 	const z = new z3.Context<string>('face-blocks');
