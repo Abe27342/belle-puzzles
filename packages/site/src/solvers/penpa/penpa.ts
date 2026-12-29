@@ -1,4 +1,35 @@
-// Only the parts of Penpa's drawing API used by the read-only host.
+/**
+ * The subset of Penpa's drawing API used by the read-only host.
+ *
+ * Penpa gives cell centers, vertices and edge midpoints IDs in a single
+ * `puzzle.point` array. An ID is an array index, not a position on the canvas:
+ * moving the drawing changes each point's `x` and `y` but leaves its ID and
+ * connections intact. `centerlist` selects the centers of the playable cells
+ * from this larger array, which also contains points outside the board.
+ *
+ * In `create_point()` in Penpa's `class_hex.js` and `class_tri.js`, each
+ * successive pair of nested row and column loops appends a square array of
+ * points. We call one such array a *block* and its row length the *stride*.
+ * With stride `s`, the zero-based ID at column `i`, row `j` in block `b` is
+ *
+ *     id = b * s * s + j * s + i
+ *
+ * The two grids use the same arrangement of points but exchange the roles
+ * of centers and vertices: each hexagon center is a triangular grid vertex.
+ *
+ *     Block     Hexagonal grid          Triangular grid
+ *       0       cell centers            vertices
+ *       1       vertices                upward triangle centers
+ *       2       vertices                downward triangle centers
+ *       3-5     edge midpoints          edge midpoints (one block per direction)
+ *
+ * A block number is not Penpa's point `type`: both triangle center blocks
+ * have type 0. For a center, `adjacent` lists centers across its edges,
+ * `neighbor` lists edge midpoints, and `surround` lists vertices in perimeter
+ * order. Two adjacent cells therefore share exactly two `surround` IDs.
+ * Those endpoints identify their border in a drawing layer's `lineE` table.
+ */
+
 export interface Point {
 	x: number;
 	y: number;

@@ -1,3 +1,35 @@
+/**
+ * Maps lattice addresses to the point IDs described in `penpa.ts`. There are
+ * two steps: locate each cell on an unbounded staggered grid, then translate
+ * the whole scene into Penpa's finite, padded point array.
+ *
+ * In units of the horizontal lattice spacing, increasing `x` moves right
+ * by one and increasing `y` moves down one row and right by half. Penpa
+ * instead shifts only odd rows right by half. Thus the lattice position
+ * `x + y / 2` falls at column `i = x + floor(y / 2)` on row `j = y`,
+ * including for negative rows. This locates a hexagon center (block 0)
+ * or a triangular grid vertex. For triangles the representative matters:
+ *
+ * - An up triangle has its apex at that vertex: block 1, column i.
+ * - A down triangle has its upper-left corner there. Penpa indexes it by
+ *   its upper-right corner instead: block 2, column i + 1, on the same row.
+ *
+ * `computeCellLayout` shifts the leftmost column to 2 and the top row to
+ * 2 or 3. The vertical shift must be even to preserve the stagger. `span`
+ * is the minimum stride that fits both axes with two slots of padding on
+ * each side. Each geometry inverts Penpa's sizing formula to choose the
+ * constructor argument `n`; the actual stride can exceed `span`.
+ *
+ * For example, a scene containing only the two triangles at (0, 0) needs
+ * span 6. With n = 2 the stride is 6. The up triangle is at (2, 2) in
+ * block 1 (ID 50); the down triangle is at (3, 2) in block 2 (ID 87).
+ * They share a sloping edge. These IDs depend on the whole scene, so marks
+ * refer to cells by address, not by ID or by position in `centerlist`.
+ *
+ * `centerBlocks` tells the hole search which blocks to visit: [0] for
+ * hexagons, [1, 2] for triangles. Flooding across `adjacent` centers from
+ * the padding distinguishes exterior space from enclosed missing cells.
+ */
 import type { HexagonalScene, TriangularScene } from '@belle-puzzles/solver';
 import { SurfaceStyle } from './constants';
 import { setResolution, type CellPuzzle } from './penpa';
