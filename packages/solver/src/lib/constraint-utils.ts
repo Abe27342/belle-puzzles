@@ -156,6 +156,17 @@ function createGridConstraintUtils<Name extends string>(
 		vertex: () => twoByTwoBlocks(grid.vertices()),
 	};
 	return {
+		*eightNeighbors(cell) {
+			for (const direction of [
+				...Direction.cardinals,
+				...Direction.interCardinals,
+			]) {
+				const neighbor = cell.translate(direction);
+				if (neighbor.isInBounds()) {
+					yield { neighbor };
+				}
+			}
+		},
 		noTwoByTwoSatisfies(type, predicate) {
 			return context.And(
 				...Array.from(blocks[type](), (block) =>
