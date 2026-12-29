@@ -99,8 +99,10 @@ it('serves one immutable Penpa bundle and keeps the host and bridge independentl
 			expect.stringMatching(
 				/^\/solver-assets\/penpa\/vendor\/[a-f0-9]{64}\.js$/
 			),
-			'bridge.js',
+			'/src/solvers/penpa/bridge.ts',
 		]);
+		const bridge = await readAsset(address.port, scripts[1]);
+		expect(bridge.headers['content-type']).toContain('javascript');
 		const bundle = await readAsset(address.port, scripts[0]);
 		expect(scripts[0]).toBe(
 			`${base}vendor/${createHash('sha256')
