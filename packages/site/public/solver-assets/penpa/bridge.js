@@ -176,8 +176,7 @@ window.renderScene = async function (
 	}
 	function penpaPoint(x, y) {
 		validatePoint(x, y, 2 * faceWidth + 1, 2 * faceHeight + 1);
-		// Anchor at the cell to the right/below when on a grid line. Penpa's
-		// two padding cells on each side let this work even on the outer frame.
+		// Anchor at the cell to the right/below when on a grid line.
 		const cell = Math.floor(x / 2) + 2 + (Math.floor(y / 2) + 2) * pu.nx0;
 		const onColumnLine = x % 2 === 0;
 		const onRowLine = y % 2 === 0;
@@ -188,6 +187,11 @@ window.renderScene = async function (
 			return pu.point[cell].neighbor[2];
 		} // left edge
 		if (onRowLine) {
+			// Penpa sorts the bottom padding row's neighbors in place. Use
+			// the last playable row's bottom edge instead of the padding's top.
+			if (y === 2 * faceHeight) {
+				return pu.point[cell - pu.nx0].neighbor[1];
+			}
 			return pu.point[cell].neighbor[0];
 		} // top edge
 		return cell;
