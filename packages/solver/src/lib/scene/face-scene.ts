@@ -2,7 +2,7 @@ import type { CartesianGridGraph, GridFace } from '../graph/index.js';
 import type { PolyominoRooms } from '../polyomino-rooms.js';
 import {
 	type FaceTile,
-	type PuzzleScene,
+	type CartesianScene,
 	type SceneMark,
 	numericTile,
 } from './scene.js';
@@ -10,7 +10,7 @@ import {
 /** Controls how a solved face-value model is displayed. */
 export interface FaceSceneOptions<T extends number> {
 	/**
-	 * Maps a decoded face value to a diagram tile. Blank tiles emit no mark in the {@link PuzzleScene}.
+	 * Maps a decoded face value to a diagram tile. Blank tiles emit no mark in the {@link CartesianScene}.
 	 * When used with a face-value model, this mapping also supplies its default text glyphs.
 	 * The model's `glyphs` option overrides only that text, not the tile.
 	 * @default {@link numericTile} renders the decoded value itself as a number.
@@ -60,7 +60,7 @@ export function createFaceSceneRenderer<T extends number>(
 			}
 		}
 	}
-	return (solution: ReadonlyMap<GridFace, T>): PuzzleScene => {
+	return (solution: ReadonlyMap<GridFace, T>): CartesianScene => {
 		const marks = [...borders, ...clues];
 		for (const [face, value] of solution) {
 			const [x, y] = face.center;
@@ -73,6 +73,7 @@ export function createFaceSceneRenderer<T extends number>(
 			}
 		}
 		return {
+			type: 'square',
 			faceWidth: grid.faceWidth,
 			faceHeight: grid.faceHeight,
 			marks,

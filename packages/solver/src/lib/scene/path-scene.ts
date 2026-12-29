@@ -7,23 +7,23 @@ import type { PolyominoRooms } from '../polyomino-rooms.js';
 import {
 	givenAt,
 	type FaceTile,
-	type PuzzleScene,
+	type CartesianScene,
 	type SceneMark,
 } from './scene.js';
 
 function renderActiveEdges<T extends 1 | 2>(
-	{ faceWidth, faceHeight }: Pick<PuzzleScene, 'faceWidth' | 'faceHeight'>,
+	{ faceWidth, faceHeight }: Pick<CartesianScene, 'faceWidth' | 'faceHeight'>,
 	givens: readonly SceneMark[],
 	segment: (edge: GridEdge, count: T) => SceneMark
 ) {
-	return (solution: ReadonlyMap<GridEdge, 0 | T>): PuzzleScene => {
+	return (solution: ReadonlyMap<GridEdge, 0 | T>): CartesianScene => {
 		const marks = [...givens];
 		for (const [edge, count] of solution) {
 			if (count !== 0) {
 				marks.push(segment(edge, count));
 			}
 		}
-		return { faceWidth, faceHeight, marks };
+		return { type: 'square', faceWidth, faceHeight, marks };
 	};
 }
 

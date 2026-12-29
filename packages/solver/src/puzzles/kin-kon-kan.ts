@@ -388,6 +388,11 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				direction: slash ? 'down-left' : 'down-right',
 			});
 		}
-		return { faceWidth: width + 2, faceHeight: height + 2, marks };
+		return {
+			type: 'square' as const,
+			faceWidth: width + 2,
+			faceHeight: height + 2,
+			marks,
+		};
 	}
 }

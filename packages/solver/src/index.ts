@@ -1,8 +1,16 @@
 export * from './catalog.js';
+export type {
+	LatticeAddress,
+	TriangleRepresentative,
+} from './lib/lattice-address.js';
 export * from './lib/text-grid.js';
 export * from './lib/polyomino-rooms.js';
 export * from './lib/puzzle.js';
 export type {
+	CartesianScene,
+	CellMark,
+	HexagonalScene,
+	TriangularScene,
 	EdgeTile,
 	FaceTile,
 	PuzzleScene,

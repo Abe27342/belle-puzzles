@@ -119,7 +119,7 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 				});
 			}
 			const { faceWidth, faceHeight } = this.grid;
-			return { faceWidth, faceHeight, marks };
+			return { type: 'square', faceWidth, faceHeight, marks };
 		};
 
 		const faceVariables = model.variables;

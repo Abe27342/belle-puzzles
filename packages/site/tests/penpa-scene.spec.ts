@@ -2,14 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect, it } from 'vitest';
-import type { PuzzleScene } from '@belle-puzzles/solver';
+import type { CartesianScene, PuzzleScene } from '@belle-puzzles/solver';
 
 const bridge = readFileSync(
 	new URL('../public/solver-assets/penpa/bridge.js', import.meta.url),
 	'utf8'
 );
 
-async function render(marks: PuzzleScene['marks']) {
+async function render(marks: CartesianScene['marks']) {
 	const numbers: Record<number, [string, number, string]> = {};
 	const symbols: Record<number, [number, string, number]> = {};
 	const line = {};
@@ -45,7 +45,10 @@ async function render(marks: PuzzleScene['marks']) {
 	if (!host.renderScene) {
 		throw new Error('Penpa bridge did not initialize');
 	}
-	await host.renderScene({ faceWidth: 2, faceHeight: 1, marks }, 1);
+	await host.renderScene(
+		{ type: 'square', faceWidth: 2, faceHeight: 1, marks },
+		1
+	);
 	return { numbers, symbols, line };
 }
 
