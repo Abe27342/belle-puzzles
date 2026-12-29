@@ -110,7 +110,7 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 				const [x, y] = face.center;
 				marks.push({ kind: 'shade', x, y, layer: 'answer' });
 			}
-			return { faceWidth, faceHeight, marks };
+			return { type: 'square', faceWidth, faceHeight, marks };
 		};
 	}
 

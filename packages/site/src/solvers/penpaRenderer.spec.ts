@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { preparePenpaRenderer, renderPenpaScene } from './penpaRenderer';
 
-const blank = { faceWidth: 1, faceHeight: 1, marks: [] };
+const blank = {
+	type: 'square' as const,
+	faceWidth: 1,
+	faceHeight: 1,
+	marks: [],
+};
 const image = { png: new Blob(['png']), width: 72, height: 72 };
 let leave: () => void;
 let idle: IdleRequestCallback;

@@ -1,4 +1,8 @@
 import type { Point } from '../graph/index.js';
+import type {
+	LatticeAddress,
+	TriangleRepresentative,
+} from '../lattice-address.js';
 import { formatDigit } from '../puzzle-numbers.js';
 
 /**
@@ -80,13 +84,43 @@ export type SceneMark = {
 	| { kind: 'dot' }
 );
 
-export interface PuzzleScene {
+export interface CartesianScene {
+	type: 'square';
 	/** Number of cell columns. Scene x coordinates range from 0 to `2 * faceWidth`, inclusive. */
 	faceWidth: number;
 	/** Number of cell rows. Scene y coordinates range from 0 to `2 * faceHeight`, inclusive. */
 	faceHeight: number;
 	marks: SceneMark[];
 }
+
+/** Addresses identify cells by value, independent of their order in the scene. */
+export type CellMark<TRepresentative = never> = {
+	layer: 'given' | 'answer';
+} & (
+	| ({ at: LatticeAddress<TRepresentative> } & Extract<
+			FaceTile,
+			{ kind: 'number' | 'label' | 'shade' }
+	  >)
+	| {
+			kind: 'cell-border';
+			from: LatticeAddress<TRepresentative>;
+			to: LatticeAddress<TRepresentative>;
+	  }
+);
+
+export interface HexagonalScene {
+	type: 'hexagonal';
+	cells: LatticeAddress[];
+	marks: CellMark[];
+}
+
+export interface TriangularScene {
+	type: 'triangular';
+	cells: LatticeAddress<TriangleRepresentative>[];
+	marks: CellMark<TriangleRepresentative>[];
+}
+
+export type PuzzleScene = CartesianScene | HexagonalScene | TriangularScene;
 
 export function tileGlyph(tile: FaceTile): string {
 	switch (tile.kind) {

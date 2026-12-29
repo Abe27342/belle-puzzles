@@ -121,6 +121,7 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 				}
 			}
 			return {
+				type: 'square',
 				faceWidth: grid.vertexWidth,
 				faceHeight: grid.vertexHeight,
 				marks,

@@ -252,7 +252,12 @@ Line 3, column 6: Expected end of input; found "C".
 		await user.click(overlay);
 		expect(manualUrl).not.toBeInTheDocument();
 	});
-	const scene = { faceWidth: 1, faceHeight: 1, marks: [] };
+	const scene = {
+		type: 'square' as const,
+		faceWidth: 1,
+		faceHeight: 1,
+		marks: [],
+	};
 	function setupDiagram() {
 		const createObjectURL = vi.fn(() => 'blob:diagram');
 		const revokeObjectURL = vi.fn();

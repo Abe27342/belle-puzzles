@@ -10,7 +10,7 @@ import {
 	type EdgeTile,
 	type FaceTile,
 	type FaceValueSolution,
-	type PuzzleScene,
+	type CartesianScene,
 	type SceneMark,
 	type Solver,
 } from '../lib/index.js';
@@ -294,7 +294,7 @@ g = green
 		return model;
 	}
 
-	renderScene(solution: FaceValueSolution<number>): PuzzleScene {
+	renderScene(solution: FaceValueSolution<number>): CartesianScene {
 		const renderBoard = createFaceSceneRenderer<number>(this.grid, {
 			tile: (id) =>
 				id === 0
@@ -323,10 +323,10 @@ type ClueTile = Exclude<FaceTile, { kind: 'blank' }>;
  * Given a scene representing the nonogram board, returns a scene with added clues on the left and top gutters.
  */
 function addGutterClues(
-	board: PuzzleScene,
+	board: CartesianScene,
 	rows: ClueTile[][],
 	columns: ClueTile[][]
-): PuzzleScene {
+): CartesianScene {
 	const left = Math.max(...rows.map((line) => line.length));
 	const top = Math.max(...columns.map((line) => line.length));
 	const marks: SceneMark[] = [];
@@ -353,6 +353,7 @@ function addGutterClues(
 		marks.push({ ...mark, x: mark.x + 2 * left, y: mark.y + 2 * top });
 	}
 	return {
+		type: 'square',
 		faceWidth: board.faceWidth + left,
 		faceHeight: board.faceHeight + top,
 		marks,

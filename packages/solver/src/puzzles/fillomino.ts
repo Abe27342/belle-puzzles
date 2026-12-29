@@ -143,6 +143,7 @@ export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
 				}
 			}
 			return {
+				type: 'square',
 				faceWidth: grid.vertexWidth,
 				faceHeight: grid.vertexHeight,
 				marks,
