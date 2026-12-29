@@ -4,7 +4,8 @@ import type {
 	TriangleRepresentative,
 } from './lattice-address.js';
 
-export type GridType = 'square' | 'hexagonal' | 'triangular';
+export type CellGridType = 'hexagonal' | 'triangular';
+export type GridType = 'square' | CellGridType;
 
 export type CellAddress =
 	| LatticeAddress
@@ -16,8 +17,8 @@ interface LayoutRow {
 	tokens: GridToken[];
 }
 
-export interface GridLayout {
-	type: GridType;
+export interface GridLayout<T extends GridType = GridType> {
+	readonly type: T;
 	header: string;
 	layers: LayoutRow[][];
 }
@@ -26,11 +27,11 @@ export function tokenLocation(token: GridToken, layer = 1) {
 	return `Layer ${layer}, line ${token.line}, column ${token.column}`;
 }
 
-export function parseGridLayout(
+export function parseGridLayout<T extends GridType>(
 	text: string,
-	type: GridType,
+	type: T,
 	layerCount?: number
-): GridLayout {
+): GridLayout<T> {
 	const layers: LayoutRow[][] = [];
 	let header = '';
 	let rows: LayoutRow[] | undefined;

@@ -2,7 +2,7 @@ import {
 	layoutCells,
 	type CellAddress,
 	type GridLayout,
-	type GridType,
+	type CellGridType,
 } from '../grid-layout.js';
 import type { GridToken } from '../text-grid.js';
 import type { PlanarGraph } from './grid.js';
@@ -145,16 +145,13 @@ export class BoardGraph implements PlanarGraph<BoardGraphTypes> {
 
 // In the integer embedding the generators are (2,0) and (1,3).
 // The down triangle's center is offset by (1,-1) from its paired up triangle.
-function cellCenter(type: GridType, { x, y, representative }: CellAddress) {
-	if (type === 'square') {
-		return new Point(x, y);
-	}
+function cellCenter({ x, y, representative }: CellAddress) {
 	const offset = representative?.up === false ? 1 : 0;
 	return new Point(2 * x + y + offset, 3 * y - offset);
 }
 
 function corners(
-	type: GridType,
+	type: CellGridType,
 	{ x, y }: Point,
 	address: CellAddress
 ): Point[] {
@@ -180,23 +177,16 @@ function corners(
 						new Point(x + 1, y - 1),
 						new Point(x, y + 2),
 				  ];
-		case 'square':
-			return [
-				new Point(x, y),
-				new Point(x + 1, y),
-				new Point(x + 1, y + 1),
-				new Point(x, y + 1),
-			];
 	}
 }
 
 /** The boundary mesh and its cell adjacency graph share no exterior or hole nodes. */
 export class CellBoard extends BoardGraph {
 	readonly adjacency = new BoardGraph();
-	constructor(readonly layout: GridLayout) {
+	constructor(readonly layout: GridLayout<CellGridType>) {
 		super();
 		for (const { address, tokens } of layoutCells(layout)) {
-			const center = cellCenter(layout.type, address);
+			const center = cellCenter(address);
 			const vertices = corners(layout.type, center, address).map(
 				(point) => this.vertex(point)
 			);

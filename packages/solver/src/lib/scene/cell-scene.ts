@@ -1,5 +1,5 @@
 import type { BoardCell, CellBoard } from '../graph/cell-board.js';
-import type { FaceTile, PuzzleScene } from './scene.js';
+import type { FaceTile, HexagonalScene, TriangularScene } from './scene.js';
 
 /** Draw cell clues or answers on a parsed board without exposing Penpa point IDs. */
 export function createCellScene(
@@ -11,30 +11,16 @@ export function createCellScene(
 		  }
 		| undefined,
 	borderLayer?: (a: BoardCell, b: BoardCell) => 'given' | 'answer' | undefined
-): PuzzleScene {
-	const { type, layers } = board.layout;
-	const scene: PuzzleScene =
-		type === 'square'
-			? {
-					type,
-					faceWidth: layers[0][0].tokens.length,
-					faceHeight: layers[0].length,
-					marks: [],
-			  }
-			: { type, cells: [], marks: [] };
+): HexagonalScene | TriangularScene {
+	const scene: HexagonalScene | TriangularScene = {
+		type: board.layout.type,
+		cells: [],
+		marks: [],
+	};
 	for (const cell of board.faces()) {
 		const at = cell.address;
 		const mark = tile(cell);
-		if (scene.type === 'square') {
-			if (mark) {
-				scene.marks.push({
-					...mark.tile,
-					layer: mark.layer,
-					x: 2 * at.x + 1,
-					y: 2 * at.y + 1,
-				});
-			}
-		} else if (scene.type === 'triangular' && at.representative) {
+		if (scene.type === 'triangular' && at.representative) {
 			scene.cells.push(at);
 			if (mark) {
 				scene.marks.push({ ...mark.tile, layer: mark.layer, at });
@@ -61,16 +47,7 @@ export function createCellScene(
 			}
 			const from = a.address;
 			const to = b.address;
-			if (scene.type === 'square') {
-				const { x, y } = from;
-				scene.marks.push({
-					kind: 'border',
-					layer,
-					x: 2 * x + 1,
-					y: 2 * y + 1,
-					side: to.y === y ? 'right' : 'bottom',
-				});
-			} else if (
+			if (
 				scene.type === 'triangular' &&
 				from.representative &&
 				to.representative

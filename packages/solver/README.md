@@ -28,7 +28,10 @@ to shift its first slot half a cell left or right relative to the preceding row.
 ```
 
 Use [parseGridLayout](./src/lib/grid-layout.ts) for structural validation,
-source locations and formatting. [CellBoard](./src/lib/graph/cell-board.ts)
+source locations and formatting on all three grids. For square boards, use
+[CartesianGridGraph](./src/lib/graph/cartesian-grid.ts) and the Cartesian
+scene helpers. For hexagonal and triangular boards,
+[CellBoard](./src/lib/graph/cell-board.ts)
 materializes shared corners and edges. Its `adjacency` graph has one vertex
 per present cell and one edge per shared side. Use `cell.node` to look up a
 cell's variables on that graph. [createCellScene](./src/lib/scene/cell-scene.ts)
