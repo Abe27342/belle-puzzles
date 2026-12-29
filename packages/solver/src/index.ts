@@ -39,6 +39,7 @@ export * from './puzzles/hotaru-beam.js';
 export * from './puzzles/kuromasu.js';
 export * from './puzzles/nonogram.js';
 export * from './puzzles/kakuro.js';
+export * from './puzzles/tilepaint.js';
 export * from './puzzles/country-road.js';
 export * from './puzzles/kin-kon-kan.js';
 export * from './puzzles/light-up.js';

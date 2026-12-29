@@ -4,11 +4,8 @@ import {
 	constant,
 	createFaceSceneRenderer,
 	createValueModel,
-	givenAt,
 	outputFactories,
-	parseNumber,
 	parseFaceClues,
-	tileGlyph,
 	type ContextExtended,
 	type ParsedFaceClues,
 	type FaceValueSolution,
@@ -16,6 +13,7 @@ import {
 	type SceneMark,
 	type Solver,
 } from '../lib/index.js';
+import { createSumRuns, type SumRunBoard } from '../lib/sum-runs.js';
 
 export class KakuroPuzzle extends CartesianGridPuzzle<
 	FaceValueSolution<number>
@@ -37,63 +35,22 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 		});
 	}
 
-	readonly runs: { sum: number; faces: GridFace[] }[] = [];
+	readonly runs: SumRunBoard['runs'];
 	private readonly playable: GridFace[];
-	private readonly clues: SceneMark[] = [];
+	private readonly clues: SceneMark[];
 
 	private constructor({ givens, ...size }: ParsedFaceClues<string>) {
 		super(size, outputFactories.faceOnlyGrid);
-		const blocked = new Set(
-			givens.map(({ coord }) => this.grid.getFace(coord))
+		const { blocked, playable, clues, runs } = createSumRuns(
+			this.grid,
+			givens,
+			'Kakuro'
 		);
-		const isOpen = (face: GridFace) =>
-			face.isInBounds() && !blocked.has(face);
-		this.playable = Array.from(this.grid.faces()).filter(isOpen);
-		for (const { coord, value: token } of givens) {
-			const face = this.grid.getFace(coord);
+		this.playable = playable;
+		this.clues = clues;
+		this.runs = runs;
+		for (const face of blocked) {
 			this.output.faces.set(face, constant('#'));
-			if (token === '#') {
-				this.clues.push(givenAt(face.center, { kind: 'shade' }));
-				continue;
-			}
-			const canGoDown = isOpen(face.down);
-			const canGoAcross = isOpen(face.right);
-			const parts = token.split('\\');
-			if (
-				parts.length !== (canGoDown && canGoAcross ? 2 : 1) ||
-				(!canGoAcross && !canGoDown)
-			) {
-				throw new Error(
-					`Kakuro clue at ${coord} must match the open runs below and to the right`
-				);
-			}
-			const sums = parts.map((part) => {
-				const sum = parseNumber(part, coord);
-				if (sum === 0) {
-					throw new Error(
-						`Expected a positive Kakuro sum at ${coord}`
-					);
-				}
-				return sum;
-			});
-			const down = canGoDown ? sums[0] : undefined;
-			const across = canGoAcross ? sums[sums.length - 1] : undefined;
-			const tile = { kind: 'kakuro-clue', down, across } as const;
-			this.clues.push(givenAt(face.center, tile));
-
-			for (const [step, sum] of [
-				['down', down],
-				['right', across],
-			] as const) {
-				if (sum === undefined) {
-					continue;
-				}
-				const faces: GridFace[] = [];
-				for (let next = face[step]; isOpen(next); next = next[step]) {
-					faces.push(next);
-				}
-				this.runs.push({ sum, faces });
-			}
 		}
 	}
 

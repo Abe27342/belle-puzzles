@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`TilepaintPuzzle solver > should solve for input: example 1`] = `
+"
+#1412
+1ABCD
+2EBFF
+3GHHI
+2JKLI
+"
+`;
+
+exports[`TilepaintPuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·
+|  1 4 1 2|
+· ·-·-·-·-·
+|1|.|#|.|.|
+· ·-· ·-·-·
+|2|#|#|. .|
+· ·-·-·-·-·
+|3|.|# #|#|
+· ·-·-·-· ·
+|2|.|#|.|#|
+·-·-·-·-·-·
+"
+`;
