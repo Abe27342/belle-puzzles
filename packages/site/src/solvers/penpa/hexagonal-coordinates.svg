@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="640" viewBox="0 0 1040 640" role="img" aria-labelledby="title desc">
+  <title id="title">Hexagons: lattice addresses and Penpa center indices</title>
+  <desc id="desc">The same nine hexagons appear twice. The highlighted diagonal has solver x equal to zero. In Penpa its columns are 2, 2, 3 because odd rows shift right by half a step.</desc>
+  <style>
+    text { font: 17px sans-serif; fill: #213449 }
+    .title { font-size: 26px; font-weight: bold }
+    .heading { font-size: 21px; font-weight: bold }
+    .coords { font: bold 18px monospace; text-anchor: middle }
+    .note { fill: #465d74 }
+    .cell { stroke: #39536c; stroke-width: 2; fill: #f1f5fa }
+    .axis { fill: #a6e7db }
+  </style>
+  <defs>
+    <!-- Center spacing 120; adjacent rows are 60 sqrt(3) apart. -->
+    <path id="hex" d="M0 -69.282 L60 -34.641 V34.641 L0 69.282 -60 34.641 V-34.641 Z"/>
+    <g id="board" class="cell">
+      <use href="#hex" class="axis"/><use href="#hex" x="120"/><use href="#hex" x="240"/>
+      <use href="#hex" x="60" y="103.923" class="axis"/><use href="#hex" x="180" y="103.923"/><use href="#hex" x="300" y="103.923"/>
+      <use href="#hex" y="207.846"/><use href="#hex" x="120" y="207.846" class="axis"/><use href="#hex" x="240" y="207.846"/>
+    </g>
+  </defs>
+  <rect width="1040" height="640" fill="white"/>
+  <text x="36" y="43" class="title">Hexagons · two ways to address the same cells</text>
+  <path d="M36 64 H1004 M520 88 V510" stroke="#cad5df"/>
+  <text x="36" y="108" class="heading">Solver · (x, y)</text>
+  <text x="36" y="137" class="note">+x steps right. +y steps down and right.</text>
+  <text x="552" y="108" class="heading">Penpa · (column, row) in block 0</text>
+  <text x="552" y="137" class="note">Odd rows start half a step farther right.</text>
+  <g transform="translate(110 222)">
+    <use href="#board"/>
+    <g class="coords">
+      <text y="6">(0,0)</text><text x="120" y="6">(1,0)</text><text x="240" y="6">(2,0)</text>
+      <text x="60" y="110">(0,1)</text><text x="180" y="110">(1,1)</text><text x="300" y="110">(2,1)</text>
+      <text y="214">(-1,2)</text><text x="120" y="214">(0,2)</text><text x="240" y="214">(1,2)</text>
+    </g>
+  </g>
+  <g transform="translate(630 222)">
+    <use href="#board"/>
+    <g class="coords">
+      <text y="6">(2,2)</text><text x="120" y="6">(3,2)</text><text x="240" y="6">(4,2)</text>
+      <text x="60" y="110">(2,3)</text><text x="180" y="110">(3,3)</text><text x="300" y="110">(4,3)</text>
+      <text y="214">(2,4)</text><text x="120" y="214">(3,4)</text><text x="240" y="214">(4,4)</text>
+    </g>
+  </g>
+  <rect x="32" y="528" width="976" height="90" rx="10" fill="#e6f7f4"/>
+  <text x="52" y="563" class="heading">Follow the teal cells: x stays 0, but the Penpa column changes on the third row.</text>
+  <text x="52" y="595">For this board, column = x + floor(y / 2) + 2 and row = y + 2. The extra two slots are padding, not shown.</text>
+</svg>

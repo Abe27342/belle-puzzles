@@ -1,6 +1,9 @@
 /*
  * The subset of Penpa's drawing API used by the read-only host.
  *
+ * Solver and Penpa coordinates on the same boards:
+ * [Hexagons](./hexagonal-coordinates.svg) | [Triangles](./triangular-coordinates.svg)
+ *
  * Penpa gives cell centers, vertices and edge midpoints IDs in a single
  * `puzzle.point` array. An ID is an array index, not a position on the canvas:
  * moving the drawing changes each point's `x` and `y` but leaves its ID and

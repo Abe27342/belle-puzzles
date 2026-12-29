@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="680" viewBox="0 0 1040 680" role="img" aria-labelledby="title desc">
+  <title id="title">Triangles: solver representatives and Penpa point blocks</title>
+  <desc id="desc">Two views of the same eight triangles. Up and down triangles share a solver coordinate. Penpa stores their centers in blocks 1 and 2 respectively, using the top vertex for up and the upper-right vertex for down.</desc>
+  <style>
+    text { font: 17px sans-serif; fill: #213449 }
+    .title { font-size: 26px; font-weight: bold }
+    .heading { font-size: 21px; font-weight: bold }
+    .coords { font: bold 17px monospace; text-anchor: middle }
+    .note { fill: #465d74 }
+    .up { fill: #a6e7db }
+    .down { fill: #ffda9b }
+    .anchor { fill: #213449; stroke: white; stroke-width: 2 }
+  </style>
+  <defs>
+    <!-- Each pair translates by (132, 0) or (66, 66 sqrt(3)). -->
+    <g id="pair" stroke="#39536c" stroke-width="2">
+      <path class="up" d="M0 0 L66 114.315 H-66 Z"/>
+      <path class="down" d="M0 0 H132 L66 114.315 Z"/>
+    </g>
+    <g id="board">
+      <use href="#pair"/><use href="#pair" x="132"/>
+      <use href="#pair" x="66" y="114.315"/><use href="#pair" x="198" y="114.315"/>
+    </g>
+  </defs>
+  <rect width="1040" height="680" fill="white"/>
+  <text x="36" y="43" class="title">Triangles · two orientations at each (x, y)</text>
+  <path d="M36 64 H1004 M520 88 V455" stroke="#cad5df"/>
+  <text x="36" y="108" class="heading">Solver · (x, y) plus orientation</text>
+  <text x="36" y="137" class="note">Each pair shares x and y. Color shows the representative.</text>
+  <text x="552" y="108" class="heading">Penpa · (column, row) plus block</text>
+  <text x="552" y="137" class="note">Dots are the indexing vertices, not the cell centers.</text>
+  <g transform="translate(126 180)">
+    <use href="#board"/>
+    <g class="coords">
+      <text y="82">(0,0)</text><text x="66" y="44">(0,0)</text>
+      <text x="132" y="82">(1,0)</text><text x="198" y="44">(1,0)</text>
+      <text x="66" y="196">(0,1)</text><text x="132" y="158">(0,1)</text>
+      <text x="198" y="196">(1,1)</text><text x="264" y="158">(1,1)</text>
+    </g>
+  </g>
+  <g transform="translate(646 180)">
+    <use href="#board"/>
+    <g class="coords">
+      <text y="82">(2,2)</text><text x="66" y="44">(3,2)</text>
+      <text x="132" y="82">(3,2)</text><text x="198" y="44">(4,2)</text>
+      <text x="66" y="196">(2,3)</text><text x="132" y="158">(3,3)</text>
+      <text x="198" y="196">(3,3)</text><text x="264" y="158">(4,3)</text>
+    </g>
+    <path d="M0 0 V54 M132 0 V54 M132 0 L88 25 M264 0 L220 25 M66 114 V168 M198 114 V168 M198 114 L154 139 M330 114 L286 139" stroke="#39536c" stroke-dasharray="4 3" stroke-width="2"/>
+    <g class="anchor">
+      <circle r="6"/><circle cx="132" r="6"/><circle cx="264" r="6"/>
+      <circle cx="66" cy="114.315" r="6"/><circle cx="198" cy="114.315" r="6"/><circle cx="330" cy="114.315" r="6"/>
+    </g>
+  </g>
+  <path class="up" d="M54 466 L68 490 H40 Z"/>
+  <text x="82" y="487">up: true</text>
+  <text x="260" y="487">Block 1 · indexed by the apex</text>
+  <path class="down" d="M40 507 H68 L54 531 Z"/>
+  <text x="82" y="526">up: false</text>
+  <text x="260" y="526">Block 2 · indexed by the upper-right corner, one column farther right</text>
+  <rect x="32" y="558" width="976" height="98" rx="10" fill="#f1f5fa"/>
+  <text x="52" y="596" class="heading">Why do two triangles on the right both say (3,2)?</text>
+  <text x="52" y="628">They use the same vertex in block 0, but their centers occupy different blocks. Padding is included in the labels.</text>
+</svg>

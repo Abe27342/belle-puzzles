@@ -3,6 +3,9 @@
  * two steps: locate each cell on an unbounded staggered grid, then translate
  * the whole scene into Penpa's finite, padded point array.
  *
+ * [Hexagonal row offsets](./hexagonal-coordinates.svg)
+ * [Triangle orientations and anchor vertices](./triangular-coordinates.svg)
+ *
  * In units of the horizontal lattice spacing, increasing `x` moves right
  * by one and increasing `y` moves down one row and right by half. Penpa
  * instead shifts only odd rows right by half. Thus the lattice position
