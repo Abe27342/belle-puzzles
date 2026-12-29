@@ -98,7 +98,7 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 		solver: Solver<string>
 	): NurikabeModel {
 		const grid = this.grid;
-		const { And, Or, Bound, If, SumArray, Not, All } = context;
+		const { And, Or, Bound, If, SumArray } = context;
 
 		const islandIds = Array.from(
 			{ length: this.#givens.length + 1 },
@@ -174,17 +174,13 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 		);
 
 		// Sea does not have 2x2 squares
-		for (const face of grid.faces()) {
-			solver.add(
-				Not(
-					All(
-						Array.from(face.incidentVertices(), (v) =>
-							isSea(islandAssignments.forceGet(v))
-						)
-					)
+		solver.add(
+			context
+				.gridConstraints(grid)
+				.noTwoByTwoSatisfies('vertex', (v) =>
+					isSea(islandAssignments.forceGet(v))
 				)
-			);
-		}
+		);
 
 		const distanceToRoot = context.ints(grid.vertices(), {
 			min: 0,

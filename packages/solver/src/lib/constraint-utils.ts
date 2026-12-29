@@ -21,7 +21,11 @@ import {
 	Direction,
 	Vector,
 } from './graph/index.js';
-import type { ContextExtended, GraphConstraintExtensions } from './puzzle.js';
+import type {
+	ContextExtended,
+	GraphConstraintExtensions,
+	GridConstraintExtensions,
+} from './puzzle.js';
 
 export function createConstraintExtensions<Name extends string>(
 	context: Context<Name>,
@@ -103,6 +107,7 @@ export function createConstraintExtensions<Name extends string>(
 		on,
 		ints,
 		indicators,
+		gridConstraints: (grid) => createGridConstraintUtils(context, grid),
 		bools<TKey>(keys: Iterable<TKey>, { name = '' } = {}) {
 			const map = createForceGetMap<TKey, Bool<Name>>();
 			for (const key of keys) {
@@ -119,6 +124,45 @@ export function createConstraintExtensions<Name extends string>(
 		...extendedContext,
 		graphConstraints: (graph) =>
 			createGraphConstraintUtils(extendedContext, graph),
+	};
+}
+
+interface GridCell<T> {
+	readonly right: T;
+	readonly down: T;
+	isInBounds(): boolean;
+}
+
+/** Yield each complete 2x2 block in row-major order, starting at its top left. */
+export function* twoByTwoBlocks<T extends GridCell<T>>(
+	cells: Iterable<T>
+): Iterable<[T, T, T, T]> {
+	for (const cell of cells) {
+		const { right, down } = cell;
+		if (right.isInBounds() && down.isInBounds()) {
+			yield [cell, right, down, down.right];
+		}
+	}
+}
+
+function createGridConstraintUtils<Name extends string>(
+	context: Context<Name>,
+	grid: CartesianGridGraph
+): GridConstraintExtensions<Name> {
+	const blocks: {
+		[K in 'face' | 'vertex']: () => Iterable<CartesianGraphTypes[K][]>;
+	} = {
+		face: () => twoByTwoBlocks(grid.faces()),
+		vertex: () => twoByTwoBlocks(grid.vertices()),
+	};
+	return {
+		noTwoByTwoSatisfies(type, predicate) {
+			return context.And(
+				...Array.from(blocks[type](), (block) =>
+					context.Not(context.And(...block.map(predicate)))
+				)
+			);
+		},
 	};
 }
 

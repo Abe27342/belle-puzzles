@@ -44,6 +44,41 @@ it('allows an unhinted component anywhere but not an empty or disconnected one',
 	expect(await solver.check(a.eq(1), b.eq(0), c.eq(1))).toBe('unsat');
 });
 
+it('forbids a full 2x2 even when only the last overlapping block matches', async () => {
+	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
+	const z = new z3.Context<string>('face-blocks');
+	const solver = new z.Solver();
+	const context = createConstraintExtensions(z, solver);
+	const shaded = context.bools(grid.faces());
+	const constraint = context
+		.gridConstraints(grid)
+		.noTwoByTwoSatisfies('face', (face) => shaded.forceGet(face));
+	const [a, b, c, d, e, f] = shaded.values();
+	expect(await solver.check(constraint, a.not(), b, c, d, e, f)).toBe(
+		'unsat'
+	);
+	expect(await solver.check(constraint, a, b, c, d, e.not(), f)).toBe('sat');
+	expect(await solver.check(constraint.not(), a, b, d, e)).toBe('sat');
+});
+
+it('checks vertex blocks even when the grid has only one row of faces', async () => {
+	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 1 });
+	const z = new z3.Context<string>('vertex-blocks');
+	const solver = new z.Solver();
+	const context = createConstraintExtensions(z, solver);
+	const constraints = context.gridConstraints(grid);
+	expect(
+		await solver.check(
+			constraints.noTwoByTwoSatisfies('face', () => context.on)
+		)
+	).toBe('sat');
+	expect(
+		await solver.check(
+			constraints.noTwoByTwoSatisfies('vertex', () => context.on)
+		)
+	).toBe('unsat');
+});
+
 it('aligns face columns independently and extends their horizontal edges', () => {
 	const grid = new CartesianGridGraph({ vertexWidth: 3, vertexHeight: 3 });
 	const display = {

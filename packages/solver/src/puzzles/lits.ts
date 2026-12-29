@@ -89,23 +89,16 @@ MMMMKLLLFF
 				)
 		);
 
-		const { Not, All, And, Implies, SumArray, Exactly, Or } = context;
+		const { And, Implies, Exactly, Or } = context;
 
 		// No 2x2 blocks of shaded cells
-		for (const v of this.grid.vertices()) {
-			const faces = [...v.incidentFaces()];
-			if (faces.length === 4) {
-				solver.add(
-					Not(
-						All(
-							faces.map((face) =>
-								model.variables.forceGet(face).gt(0)
-							)
-						)
-					)
-				);
-			}
-		}
+		solver.add(
+			context
+				.gridConstraints(this.grid)
+				.noTwoByTwoSatisfies('face', (face) =>
+					model.variables.forceGet(face).gt(0)
+				)
+		);
 
 		for (const [i, room] of this.partition.rooms.entries()) {
 			solver.add(

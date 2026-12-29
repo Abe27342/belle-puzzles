@@ -13,6 +13,7 @@ import {
 	outputFactories,
 	parseFaceClues,
 	Point,
+	twoByTwoBlocks,
 	type FaceGridSizeProps,
 	type Solver,
 } from '../lib/index.js';
@@ -189,21 +190,17 @@ export class TatamibariPuzzle extends CartesianGridPuzzle<TatamibariSolution> {
 			}
 		}
 
-		for (const v of grid.vertices()) {
-			const incidentFaces = Array.from(v.incidentFaces());
-			if (incidentFaces.length === 4) {
-				const [a, b, c, d] = incidentFaces.map((f) =>
-					faceAssignments.forceGet(f)
-				);
-
-				// No four rectangles meet at the same corner.
-				solver.add(
-					AtLeast(
-						[a.eq(b), a.eq(c), a.eq(d), b.eq(c), b.eq(d), c.eq(d)],
-						1
-					)
-				);
-			}
+		// No four rectangles meet at the same corner.
+		for (const block of twoByTwoBlocks(grid.faces())) {
+			const [a, b, c, d] = block.map((face) =>
+				faceAssignments.forceGet(face)
+			);
+			solver.add(
+				AtLeast(
+					[a.eq(b), a.eq(c), a.eq(d), b.eq(c), b.eq(d), c.eq(d)],
+					1
+				)
+			);
 		}
 
 		return model;
