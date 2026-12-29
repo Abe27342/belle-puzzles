@@ -62,8 +62,9 @@ async function renderBoard(scene: PuzzleScene) {
 	});
 	runInContext(vendor, context);
 	runInContext(bridge, context);
-	if (!host.Penpa || !host.renderScene)
+	if (!host.Penpa || !host.renderScene) {
 		throw new Error('Penpa did not initialize');
+	}
 	let board: Puzzle | undefined;
 	const { setPuzzle } = host.Penpa;
 	host.Penpa.setPuzzle = (puzzle) => {
@@ -73,7 +74,9 @@ async function renderBoard(scene: PuzzleScene) {
 		puzzle.draw = () => {};
 	};
 	await host.renderScene(scene, 1);
-	if (!board) throw new Error('No board was rendered');
+	if (!board) {
+		throw new Error('No board was rendered');
+	}
 	return board;
 }
 

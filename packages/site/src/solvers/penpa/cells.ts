@@ -19,8 +19,9 @@ interface Geometry {
 const hexagonal: Geometry = {
 	centerBlocks: [0],
 	position({ x, y, representative }) {
-		if (representative !== undefined)
+		if (representative !== undefined) {
 			throw new Error('Invalid hexagonal address.');
+		}
 		// Penpa offsets odd rows half a cell to the right.
 		return { column: x + Math.floor(y / 2), block: 0 };
 	},
@@ -38,8 +39,9 @@ const hexagonal: Geometry = {
 const triangular: Geometry = {
 	centerBlocks: [1, 2],
 	position({ x, y, representative }) {
-		if (typeof representative?.up !== 'boolean')
+		if (typeof representative?.up !== 'boolean') {
 			throw new Error('Invalid triangular address.');
+		}
 		// Up triangles belong to their apex, down triangles to their upper-right vertex.
 		const { up } = representative;
 		return {
@@ -86,8 +88,9 @@ function computeCellLayout(cells: Address[], geometry: Geometry) {
 	// cells on each side for Penpa's neighbor tables.
 	const origin = 2 * Math.floor(top / 2);
 	const span = Math.max(right - left, bottom - origin) + 5;
-	if (!Number.isInteger(span) || span > 154)
+	if (!Number.isInteger(span) || span > 154) {
 		throw new Error('Invalid Penpa grid extent.');
+	}
 	return { positions, left, origin, span };
 }
 
@@ -121,16 +124,28 @@ function shadeEnclosedHoles(
 			for (let x = 1; x < stride - 1; x++) {
 				const id = block * stride * stride + y * stride + x;
 				missing.add(id);
-				if (x === 1 || y === 1 || x === stride - 2 || y === stride - 2)
+				if (
+					x === 1 ||
+					y === 1 ||
+					x === stride - 2 ||
+					y === stride - 2
+				) {
 					outside.push(id);
+				}
 			}
 		}
 	}
-	for (const id of puzzle.centerlist) missing.delete(id);
-	for (const id of outside) {
-		if (missing.delete(id)) outside.push(...puzzle.point[id].adjacent);
+	for (const id of puzzle.centerlist) {
+		missing.delete(id);
 	}
-	for (const id of missing) puzzle.pu_q.surface[id] = SurfaceStyle.SolidBlack;
+	for (const id of outside) {
+		if (missing.delete(id)) {
+			outside.push(...puzzle.point[id].adjacent);
+		}
+	}
+	for (const id of missing) {
+		puzzle.pu_q.surface[id] = SurfaceStyle.SolidBlack;
+	}
 }
 
 function fitCanvasToCells(puzzle: CellPuzzle, size: number) {
@@ -170,7 +185,9 @@ export function prepareCellBoard(scene: CellScene, pixelRatio: number) {
 
 	function point(address: Address) {
 		const id = indices.get(addressKey(address));
-		if (id === undefined) throw new Error('Mark outside Penpa grid.');
+		if (id === undefined) {
+			throw new Error('Mark outside Penpa grid.');
+		}
 		return id;
 	}
 	return { type: scene.type, puzzle, marks: scene.marks, point };

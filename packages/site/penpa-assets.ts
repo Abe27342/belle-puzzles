@@ -75,7 +75,9 @@ export function penpaAssets(): Plugin {
 			building = config.command === 'build';
 		},
 		buildStart() {
-			if (!building) return;
+			if (!building) {
+				return;
+			}
 			this.emitFile({
 				type: 'chunk',
 				id: fileURLToPath(new URL(`.${bridgeEntry}`, import.meta.url)),

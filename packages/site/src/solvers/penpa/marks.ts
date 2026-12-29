@@ -38,7 +38,9 @@ function markTarget(puzzle: Puzzle, mark: Mark, id: number, shaded: boolean) {
 	) {
 		const key = `${start},${end}`;
 		layer[table][key] = style;
-		if (answer) colors[table][key] = window.Penpa.Color.BLUE_LIGHT;
+		if (answer) {
+			colors[table][key] = window.Penpa.Color.BLUE_LIGHT;
+		}
 	}
 	const ink = shaded
 		? NumberStyle.White
@@ -101,8 +103,9 @@ function applyCellBorder(
 	const shared = puzzle.point[target.id].surround.filter((id) =>
 		other.includes(id)
 	);
-	if (shared.length !== 2)
+	if (shared.length !== 2) {
 		throw new Error('Border must separate adjacent cells.');
+	}
 	const [start, end] = shared.sort((a, b) => a - b);
 	target.line('lineE', start, end);
 }
@@ -174,7 +177,9 @@ function applyCartesianMark(
 			break;
 		}
 		case 'triangle':
-			if (answer) colors.symbol[id] = window.Penpa.Color.BLUE_LIGHT;
+			if (answer) {
+				colors.symbol[id] = window.Penpa.Color.BLUE_LIGHT;
+			}
 			layer.symbol[id] = [
 				TriangleSymbol[mark.corner],
 				'tri',
@@ -199,8 +204,11 @@ export function applyMarks(board: CartesianBoard | CellBoard) {
 		const { id, layer, colors, answer, ink } = target;
 		if (mark.kind === 'shade') {
 			layer.surface[id] = SurfaceStyle.SolidBlack;
-			if (mark.color) colors.surface[id] = mark.color;
-			else if (answer) colors.surface[id] = window.Penpa.Color.BLUE_LIGHT;
+			if (mark.color) {
+				colors.surface[id] = mark.color;
+			} else if (answer) {
+				colors.surface[id] = window.Penpa.Color.BLUE_LIGHT;
+			}
 		} else if (mark.kind === 'number' && mark.color) {
 			coloredNumbers.push({
 				point: puzzle.point[id],
@@ -215,7 +223,9 @@ export function applyMarks(board: CartesianBoard | CellBoard) {
 	// Ink depends on shading regardless of the order of marks in the scene.
 	if (board.type === 'square') {
 		for (const mark of board.marks) {
-			if (mark.kind === 'shade') shades.add(board.point(mark.x, mark.y));
+			if (mark.kind === 'shade') {
+				shades.add(board.point(mark.x, mark.y));
+			}
 		}
 		for (const mark of board.marks) {
 			const id = board.point(mark.x, mark.y);
@@ -232,16 +242,20 @@ export function applyMarks(board: CartesianBoard | CellBoard) {
 		}
 	} else {
 		for (const mark of board.marks) {
-			if (mark.kind === 'shade') shades.add(board.point(mark.at));
+			if (mark.kind === 'shade') {
+				shades.add(board.point(mark.at));
+			}
 		}
 		for (const mark of board.marks) {
 			const id = board.point(
 				mark.kind === 'cell-border' ? mark.from : mark.at
 			);
 			const target = markTarget(puzzle, mark, id, shades.has(id));
-			if (mark.kind === 'cell-border')
+			if (mark.kind === 'cell-border') {
 				applyCellBorder(board, target, mark);
-			else applyShared(target, mark);
+			} else {
+				applyShared(target, mark);
+			}
 		}
 	}
 	return coloredNumbers;
