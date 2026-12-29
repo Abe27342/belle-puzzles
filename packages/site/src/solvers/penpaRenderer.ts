@@ -23,7 +23,7 @@ type RendererWindow = Window & {
 	) => Promise<RenderedDiagram>;
 };
 
-type DrawScene = NonNullable<RendererWindow['renderScene']>;
+export type DrawScene = NonNullable<RendererWindow['renderScene']>;
 
 function loadBridge(frame: HTMLIFrameElement): Promise<DrawScene> {
 	return new Promise((resolve, reject) => {

@@ -1,56 +1,147 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import { expect, it } from 'vitest';
+import { createContext, runInContext } from 'node:vm';
+import { build } from 'vite';
+import { beforeAll, expect, it } from 'vitest';
 import type { CartesianScene, PuzzleScene } from '@belle-puzzles/solver';
+import type { Puzzle } from '../src/solvers/penpa/penpa';
+import type { DrawScene } from '../src/solvers/penpaRenderer';
+import { penpaAssets } from '../penpa-assets';
 
-const bridge = readFileSync(
-	new URL('../public/solver-assets/penpa/bridge.js', import.meta.url),
-	'utf8'
-);
+let vendor: string;
+let bridge: string;
+
+beforeAll(async () => {
+	const result = await build({
+		configFile: false,
+		publicDir: false,
+		logLevel: 'silent',
+		plugins: [penpaAssets()],
+		build: { write: false, rolldownOptions: { input: [] } },
+	});
+	if (Array.isArray(result) || !('output' in result)) {
+		throw new Error('Expected one Vite build output');
+	}
+	const base = 'solver-assets/penpa/';
+	const scripts = result.output.find((entry) =>
+		entry.fileName.startsWith(`${base}vendor/`)
+	);
+	const entry = result.output.find(
+		(entry) => entry.fileName === `${base}bridge.js`
+	);
+	const host = result.output.find(
+		(entry) => entry.fileName === `${base}host.html`
+	);
+	if (
+		scripts?.type !== 'asset' ||
+		entry?.type !== 'chunk' ||
+		host?.type !== 'asset'
+	) {
+		throw new Error('Missing Penpa assets');
+	}
+	expect(host.source).toContain(`src="/${scripts.fileName}"`);
+	expect(host.source).toContain('src="bridge.js" type="module"');
+	vendor = String(scripts.source);
+	bridge = entry.code;
+});
+
+// Use Penpa's actual point tables, frame construction and layer storage.
+// Only the DOM and rasterization need stand-ins.
+async function renderBoard(scene: PuzzleScene) {
+	const host: { Penpa?: Window['Penpa']; renderScene?: DrawScene } = {};
+	const context = createContext({
+		window: host,
+		CanvasRenderingContext2D: class {},
+		document: {
+			getElementById: () => ({
+				value: '0',
+				style: {},
+				getContext: () => ({ scale() {} }),
+				toBlob: (callback: BlobCallback) => callback(new Blob()),
+			}),
+		},
+	});
+	runInContext(vendor, context);
+	runInContext(bridge, context);
+	if (!host.Penpa || !host.renderScene)
+		throw new Error('Penpa did not initialize');
+	let board: Puzzle | undefined;
+	const { setPuzzle } = host.Penpa;
+	host.Penpa.setPuzzle = (puzzle) => {
+		setPuzzle(puzzle);
+		board = puzzle;
+		puzzle.flushcanvas = () => {};
+		puzzle.draw = () => {};
+	};
+	await host.renderScene(scene, 1);
+	if (!board) throw new Error('No board was rendered');
+	return board;
+}
 
 async function render(marks: CartesianScene['marks']) {
-	const numbers: Record<number, [string, number, string]> = {};
-	const symbols: Record<number, [number, string, number]> = {};
-	const line = {};
-	class Board {
-		nx0 = 6;
-		point = Array.from({ length: 30 }, (_, cell) => ({
-			neighbor: [cell + 54, cell + 60, cell + 89, cell + 90],
-		}));
-		pu_q = { number: numbers, symbol: symbols, line };
-		canvasx = 36;
-		canvasy = 36;
-		canvas = {
-			toBlob: (callback: (blob: Blob) => void) =>
-				callback(new Blob(['png'], { type: 'image/png' })),
-		};
-		canvasxy_update() {}
-		reset_frame() {
-			// Penpa sorts the padding row below the board in descending order.
-			for (const cell of this.point.slice(18, 24)) {
-				cell.neighbor.sort((a, b) => b - a);
-			}
-		}
-		flushcanvas() {}
-		draw() {}
-	}
-	const host: {
-		renderScene?: (
-			scene: PuzzleScene,
-			pixelRatio: number
-		) => Promise<unknown>;
-	} = {};
-	runInNewContext(bridge, { window: host, Puzzle_square: Board });
-	if (!host.renderScene) {
-		throw new Error('Penpa bridge did not initialize');
-	}
-	await host.renderScene(
-		{ type: 'square', faceWidth: 2, faceHeight: 1, marks },
-		1
-	);
-	return { numbers, symbols, line };
+	const { pu_q } = await renderBoard({
+		type: 'square',
+		faceWidth: 2,
+		faceHeight: 1,
+		marks,
+	});
+	return { numbers: pu_q.number, symbols: pu_q.symbol, line: pu_q.line };
 }
+
+it('shades only the enclosed gap in a ring of hexagons', async () => {
+	const cells = [
+		[1, 0],
+		[0, 1],
+		[-1, 1],
+		[-1, 0],
+		[0, -1],
+		[1, -1],
+	].map(([x, y]) => ({ x, y }));
+	const puzzle = await renderBoard({
+		type: 'hexagonal',
+		cells,
+		marks: cells.map((at, value) => ({
+			kind: 'number',
+			layer: 'given',
+			at,
+			value,
+		})),
+	});
+	const holes = Object.keys(puzzle.pu_q.surface).map(Number);
+	expect(holes).toHaveLength(1);
+	expect(new Set(puzzle.point[holes[0]].adjacent)).toEqual(
+		new Set(Object.keys(puzzle.pu_q.number).map(Number))
+	);
+});
+
+it('distinguishes opposite triangles at the same coordinates and resolves borders by value', async () => {
+	const [up, down] = [true, false].map((up) => ({
+		x: -1,
+		y: -1,
+		representative: { up },
+	}));
+	const puzzle = await renderBoard({
+		type: 'triangular',
+		cells: [down, up],
+		marks: [
+			{ kind: 'number', layer: 'given', at: up, value: 1 },
+			{ kind: 'number', layer: 'given', at: down, value: 2 },
+			{
+				kind: 'cell-border',
+				layer: 'answer',
+				from: structuredClone(up),
+				to: structuredClone(down),
+			},
+		],
+	});
+	const [a, b] = Object.keys(puzzle.pu_q.number).map(Number);
+	const edge = puzzle.point[a].surround.filter((id) =>
+		puzzle.point[b].surround.includes(id)
+	);
+	expect(edge).toHaveLength(2);
+	expect(Object.keys(puzzle.pu_a.lineE)).toEqual([
+		edge.sort((x, y) => x - y).join(','),
+	]);
+});
 
 it('ends vertical bars at the bottom frame, not in the padding row', async () => {
 	const { line } = await render([
