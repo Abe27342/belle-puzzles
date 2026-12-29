@@ -1,4 +1,4 @@
-/**
+/*
  * The subset of Penpa's drawing API used by the read-only host.
  *
  * Penpa gives cell centers, vertices and edge midpoints IDs in a single
@@ -30,6 +30,7 @@
  * Those endpoints identify their border in a drawing layer's `lineE` table.
  */
 
+/** A drawing position and its connections to other Penpa point IDs. */
 export interface Point {
 	x: number;
 	y: number;

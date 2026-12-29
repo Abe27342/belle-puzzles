@@ -1,4 +1,4 @@
-/**
+/*
  * Maps lattice addresses to the point IDs described in `penpa.ts`. There are
  * two steps: locate each cell on an unbounded staggered grid, then translate
  * the whole scene into Penpa's finite, padded point array.
@@ -34,6 +34,7 @@ import type { HexagonalScene, TriangularScene } from '@belle-puzzles/solver';
 import { SurfaceStyle } from './constants';
 import { setResolution, type CellPuzzle } from './penpa';
 
+/** A scene whose playable cells are listed explicitly by lattice address. */
 type CellScene = HexagonalScene | TriangularScene;
 type Address = CellScene['cells'][number];
 
