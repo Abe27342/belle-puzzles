@@ -34,8 +34,6 @@ function buildPenpaBundle() {
 	const scripts = vendorScripts
 		.map((name) => readVendor(`docs/js/${name}`))
 		.join('\n;\n');
-	// Every Puzzle constructor installs clipboard listeners that capture the
-	// whole board. The read-only renderer must not retain every live preview.
 	return `window.Penpa = (function (document) {
 			let pu;
 			const UserSettings = { displaysize: 36, show_solution: true, custom_colors_on: true };
@@ -47,6 +45,8 @@ function buildPenpaBundle() {
 			};
 		})({
 			getElementById: id => document.getElementById(id),
+			// The iframe is reused across renders. Penpa's clipboard listeners
+			// would keep each previous puzzle alive until the iframe is removed.
 			addEventListener() {}
 		});`;
 }
