@@ -83,8 +83,8 @@ List each polygon's corners clockwise with `y` increasing downwards.
 Two corners represent the same vertex if their difference is `x*a + y*b`
 for integers `x`, `y`. The compiler solves this two-by-two system using
 determinants. To pair boundary segments it requires **the same translation**
-to match both endpoints in reverse order. The two walks become the forward
-and reverse directions of one edge, each with its own face on the right.
+to match both endpoints in reverse order. The two walks traverse the same
+edge in opposite directions, each with its own face on the right.
 No neighbor tables are supplied.
 
 Keeping only one vertex, edge or face per orbit gives a finite **quotient
@@ -92,7 +92,10 @@ graph**. The offset on a `Translated` reference records which copy to use.
 Add offsets as you follow references; never deduplicate by representative
 alone. For example, the square has just one face orbit. Crossing its top
 and right edges reaches that same face at offsets `(0, -1)` and `(1, 0)`.
-Both directions of an edge share a placement, so inversion adds no offset.
+An undirected edge has no preferred direction. `edge.asDirectedEdge()`
+returns one stable traversal, and its `inverse` gives the other. Both
+share a placement, so inversion adds no offset. When walking a face's
+boundary, use its directed edges directly to keep that face on the right.
 
 ```ts
 const address = { x: 2, y: 1 };

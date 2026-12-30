@@ -1,40 +1,108 @@
 import type { LatticeAddress } from '../lattice-address.js';
 import { Point, Vector, type PointLike, type VectorLike } from './point.js';
 
-/** One polygon per translation orbit, clockwise in the y-down embedding. */
-export interface Tile<R = never> {
-	readonly address: LatticeAddress<R>;
+/**
+ * A polygon representing one face orbit in the fundamental domain.
+ *
+ * @remarks
+ * Supply only the representative, not translation coordinates. Each
+ * compiled {@link TileFace} starts at lattice address `(0, 0)` even when
+ * its center lies elsewhere in the embedding plane.
+ *
+ * @see {@link PeriodicTilingDefinition}
+ */
+export type FundamentalDomainTile<R = never> = Pick<
+	LatticeAddress<R>,
+	'representative'
+> & {
 	readonly center: PointLike;
+	/**
+	 * Successive corners of the polygon in clockwise order (with y-down coordinates).
+	 */
 	readonly corners: readonly PointLike[];
-}
+};
 
+/**
+ * Definition for a periodic tiling of the plane.
+ *
+ * @remarks
+ * Every tile must be a translation of exactly one polygon in the fundamental
+ * domain by an integer combination of the basis vectors. For example, the
+ * [hexagonal and triangular tilings](./tilings.ts) use the same basis, but
+ * triangles need two representatives because translation preserves orientation.
+ *
+ * @see [Fundamental domains and basis vectors for four tilings](../../../periodic-tilings.svg)
+ * @see [How polygons determine graph incidence](../../../README.md#from-polygons-to-a-graph)
+ */
 export interface PeriodicTilingDefinition<R = never> {
+	/**
+	 * The two basis vectors defining the periodic tiling lattice.
+	 */
 	readonly basis: readonly [VectorLike, VectorLike];
-	readonly fundamentalDomain: readonly Tile<R>[];
-	/** Identify a face orbit by value, independently of its translation. */
-	readonly representativeKey: (address: LatticeAddress<R>) => string;
+	/**
+	 * Tiles forming a complete fundamental domain of the tiling.
+	 */
+	readonly fundamentalDomain: readonly FundamentalDomainTile<R>[];
+	/**
+	 * @returns a human-readable key for each representative of the fundamental domain.
+	 */
+	readonly representativeKey: (
+		representative: LatticeAddress<R>['representative']
+	) => string;
 }
 
-/** An incidence in the quotient graph. Offsets count basis steps, not drawing units. */
+/**
+ * A reference to a translated copy of a graph element.
+ *
+ * @remarks
+ * The offset is relative to the element holding the reference. Add it to
+ * the current placement when following the reference. Its components count
+ * basis steps, not distances in the drawing.
+ *
+ * @see [Example: crossing a face boundary](../../../README.md#from-polygons-to-a-graph)
+ */
 export interface Translated<T> {
 	readonly representative: T;
 	readonly offset: Vector;
 }
 
-/** Corner orbit, with outgoing edges placed at this particular corner. */
+/**
+ * One representative of a vertex orbit.
+ *
+ * @remarks
+ * Each outgoing edge is translated so that its starting point coincides
+ * with `point`. For example, the square tiling has only one vertex orbit,
+ * but four directed edges leave each copy of that vertex.
+ */
 export interface TileVertex<R = never> {
 	readonly point: Point;
 	readonly outgoingEdges: readonly Translated<TileDirectedEdge<R>>[];
 }
 
-/** Face orbit with its clockwise boundary, including translations across periods. */
+/**
+ * A representative face with its boundary in clockwise order.
+ *
+ * @remarks
+ * Each directed edge in the boundary has this face on its right. Its
+ * left face, placed using both offsets, is the neighbor across the edge.
+ * That neighbor may be a different copy of this same representative.
+ *
+ * @see {@link Translated}
+ */
 export interface TileFace<R = never> {
 	readonly address: LatticeAddress<R>;
 	readonly center: Point;
 	readonly boundary: readonly Translated<TileDirectedEdge<R>>[];
 }
 
-/** Both directions share their undirected edge's placement, so inversion needs no offset. */
+/**
+ * A traversal of an edge from one endpoint to the other.
+ *
+ * @remarks
+ * `inverse` swaps the endpoints and the left and right faces. Both
+ * traversals share the same {@link TileEdge} and its placement, so
+ * reversing direction requires no additional translation.
+ */
 export interface TileDirectedEdge<R = never> {
 	readonly from: Translated<TileVertex<R>>;
 	readonly to: Translated<TileVertex<R>>;
@@ -44,25 +112,36 @@ export interface TileDirectedEdge<R = never> {
 	readonly inverse: TileDirectedEdge<R>;
 }
 
-/** A segment orbit, represented at the first occurrence in a face boundary. */
+/**
+ * An undirected edge and its two incident vertices and faces.
+ *
+ * @remarks
+ * The order of each pair has no geometric significance. To distinguish
+ * left from right, choose a traversal with {@link TileEdge.asDirectedEdge}.
+ */
 export interface TileEdge<R = never> {
 	readonly vertices: readonly [
 		Translated<TileVertex<R>>,
 		Translated<TileVertex<R>>
 	];
 	readonly faces: readonly [Translated<TileFace<R>>, Translated<TileFace<R>>];
-	readonly forward: TileDirectedEdge<R>;
-	readonly reverse: TileDirectedEdge<R>;
+	/** Return one arbitrary but stable traversal. Use its `inverse` for the other. */
+	asDirectedEdge(): TileDirectedEdge<R>;
 }
 
 /**
  * A finite description of an infinite edge-to-edge tiling by translations.
  *
  * @remarks
- * Supply integer coordinates and one clockwise polygon per face orbit.
- * The polygons must tile the plane. Construction checks edge pairing and
- * area, not arbitrary polygon intersections. Follow a translated reference by
- * adding its offset to the current placement, even for a self-incidence.
+ * The collections contain one representative per translation orbit, not
+ * every element of a finite board. {@link Translated} references record
+ * how these representatives meet across copies of the fundamental domain.
+ *
+ * The input polygons must tile the plane. Construction checks edge pairing
+ * and total area, but does not test for arbitrary polygon intersections.
+ *
+ * @see {@link PeriodicTilingDefinition}
+ * @see [Illustrated examples](../../../periodic-tilings.svg)
  */
 export class PeriodicTiling<R = never> {
 	readonly basis: readonly [Vector, Vector];
@@ -71,7 +150,7 @@ export class PeriodicTiling<R = never> {
 	readonly edges: readonly TileEdge<R>[];
 	readonly directedEdges: readonly TileDirectedEdge<R>[];
 	private readonly byKey = new Map<string, TileFace<R>>();
-	private readonly representativeKey: (address: LatticeAddress<R>) => string;
+	private readonly representativeKey: PeriodicTilingDefinition<R>['representativeKey'];
 
 	constructor({
 		basis,
@@ -98,11 +177,18 @@ export class PeriodicTiling<R = never> {
 		const faces: TileFace<R>[] = [];
 		const segments: Segment<R>[] = [];
 		let domainArea = 0;
-		for (const { address, center, corners } of fundamentalDomain) {
-			const key = representativeKey(address);
-			if (address.x !== 0 || address.y !== 0 || this.byKey.has(key)) {
-				throw new Error('Expected one origin tile per face orbit.');
+		for (const tile of fundamentalDomain) {
+			const { center, corners, representative } = tile;
+			const key = representativeKey(representative);
+			if (this.byKey.has(key)) {
+				throw new Error('Expected one tile per face orbit.');
 			}
+			// Preserve the optional field from Pick; TypeScript can't narrow R here.
+			const address = (
+				'representative' in tile
+					? { x: 0, y: 0, representative }
+					: { x: 0, y: 0 }
+			) as LatticeAddress<R>;
 			const boundary: Translated<TileDirectedEdge<R>>[] = [];
 			const face = { address, center: integerPoint(center), boundary };
 			faces.push(face);
@@ -142,15 +228,17 @@ export class PeriodicTiling<R = never> {
 		}
 		this.vertices = vertices;
 		this.edges = edges;
-		this.directedEdges = edges.flatMap((edge) => [
-			edge.forward,
-			edge.reverse,
-		]);
+		this.directedEdges = edges.flatMap((edge) => {
+			const traversal = edge.asDirectedEdge();
+			return [traversal, traversal.inverse];
+		});
 	}
 
-	/** Select the face at the origin with the same representative. */
+	/** Look up the face in the fundamental domain, ignoring the address's translation. */
 	representative(address: LatticeAddress<R>): TileFace<R> {
-		const face = this.byKey.get(this.representativeKey(address));
+		const face = this.byKey.get(
+			this.representativeKey(address.representative)
+		);
 		if (!face) {
 			throw new Error('Unknown face representative.');
 		}
@@ -166,7 +254,14 @@ export class PeriodicTiling<R = never> {
 		};
 	}
 
-	/** Convert a lattice offset to a vector in the embedding plane. */
+	/**
+	 * Convert a lattice offset to a vector in the embedding plane.
+	 *
+	 * @remarks
+	 * For basis vectors `a` and `b`, the displacement is `dx * a + dy * b`.
+	 * For example, one step along the second hexagonal period moves the
+	 * center one drawing unit right and three down.
+	 */
 	displacement(offset: Vector): Vector {
 		const [a, b] = this.basis;
 		return a.scale(offset.dx).add(b.scale(offset.dy));
@@ -258,35 +353,35 @@ function compileIncidence<R>(
 		const to = vertexAt(segment.end);
 		const rightFace = { representative: segment.face, offset: Vector.zero };
 		const leftFace = { representative: other.face, offset };
-		const edge = createEdge(from, to, rightFace, leftFace);
-		edges.push(edge);
+		const traversal = createDirectedEdge(from, to, rightFace, leftFace);
+		edges.push(traversal.edge);
 		// Incidences back to the edge undo the translations to its faces and endpoints.
 		from.representative.outgoingEdges.push({
-			representative: edge.forward,
+			representative: traversal,
 			offset: from.offset.negate(),
 		});
 		to.representative.outgoingEdges.push({
-			representative: edge.reverse,
+			representative: traversal.inverse,
 			offset: to.offset.negate(),
 		});
 		segment.face.boundary.push({
-			representative: edge.forward,
+			representative: traversal,
 			offset: Vector.zero,
 		});
 		placements.set(other, {
-			representative: edge.reverse,
+			representative: traversal.inverse,
 			offset: offset.negate(),
 		});
 	}
 	return { vertices, edges };
 }
 
-function createEdge<R>(
+function createDirectedEdge<R>(
 	from: Translated<TileVertex<R>>,
 	to: Translated<TileVertex<R>>,
 	rightFace: Translated<TileFace<R>>,
 	leftFace: Translated<TileFace<R>>
-): TileEdge<R> {
+): TileDirectedEdge<R> {
 	const forward: TileDirectedEdge<R> = {
 		from,
 		to,
@@ -314,8 +409,7 @@ function createEdge<R>(
 	const edge: TileEdge<R> = {
 		vertices: [from, to],
 		faces: [rightFace, leftFace],
-		forward,
-		reverse,
+		asDirectedEdge: () => forward,
 	};
-	return edge;
+	return forward;
 }

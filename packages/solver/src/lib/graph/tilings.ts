@@ -1,7 +1,15 @@
 import type { TriangleRepresentative } from '../lattice-address.js';
 import { PeriodicTiling } from './periodic-tiling.js';
 
-/** Integer embedding with the second period pointing down and right. */
+/**
+ * Hexagonal tiling with one face representative.
+ *
+ * @remarks
+ * The first period moves right and the second moves down and right.
+ * All six neighbors are translations of the same hexagon.
+ *
+ * @see [Basis vectors and fundamental domains](../../../periodic-tilings.svg)
+ */
 export const hexagonalTiling = new PeriodicTiling({
 	basis: [
 		[2, 0],
@@ -9,7 +17,6 @@ export const hexagonalTiling = new PeriodicTiling({
 	],
 	fundamentalDomain: [
 		{
-			address: { x: 0, y: 0 },
 			center: [0, 0],
 			corners: [
 				[0, -2],
@@ -24,7 +31,16 @@ export const hexagonalTiling = new PeriodicTiling({
 	representativeKey: () => 'hexagon',
 });
 
-/** Each up triangle is paired with the down triangle immediately to its right. */
+/**
+ * Triangular tiling with one representative of each orientation.
+ *
+ * @remarks
+ * The periods are the same as in {@link hexagonalTiling}. At each pair of
+ * lattice coordinates, the down triangle lies immediately to the right of
+ * the up triangle. Translation alone cannot exchange them.
+ *
+ * @see [Basis vectors and fundamental domains](../../../periodic-tilings.svg)
+ */
 export const triangularTiling = new PeriodicTiling<TriangleRepresentative>({
 	basis: [
 		[2, 0],
@@ -32,7 +48,7 @@ export const triangularTiling = new PeriodicTiling<TriangleRepresentative>({
 	],
 	fundamentalDomain: [
 		{
-			address: { x: 0, y: 0, representative: { up: true } },
+			representative: { up: true },
 			center: [0, 0],
 			corners: [
 				[0, -2],
@@ -41,7 +57,7 @@ export const triangularTiling = new PeriodicTiling<TriangleRepresentative>({
 			],
 		},
 		{
-			address: { x: 0, y: 0, representative: { up: false } },
+			representative: { up: false },
 			center: [1, -1],
 			corners: [
 				[0, -2],
@@ -50,6 +66,5 @@ export const triangularTiling = new PeriodicTiling<TriangleRepresentative>({
 			],
 		},
 	],
-	representativeKey: ({ representative }) =>
-		representative.up ? 'up' : 'down',
+	representativeKey: ({ up }) => (up ? 'up' : 'down'),
 });

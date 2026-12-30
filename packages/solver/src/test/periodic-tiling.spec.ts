@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, it } from 'vitest';
 import {
 	PeriodicTiling,
-	type Tile,
+	type FundamentalDomainTile,
 	type Translated,
 	type TileVertex,
 } from '../lib/graph/periodic-tiling.js';
@@ -12,8 +12,7 @@ import type {
 	TriangleRepresentative,
 } from '../lib/lattice-address.js';
 
-const square: Tile = {
-	address: { x: 0, y: 0 },
+const square: FundamentalDomainTile = {
 	center: [0, 0],
 	corners: [
 		[-1, -1],
@@ -39,7 +38,7 @@ const cairoTiling = new PeriodicTiling<string>({
 	],
 	fundamentalDomain: [
 		{
-			address: { x: 0, y: 0, representative: 'east' },
+			representative: 'east',
 			center: [2, 0],
 			corners: [
 				[3, -3],
@@ -50,7 +49,7 @@ const cairoTiling = new PeriodicTiling<string>({
 			],
 		},
 		{
-			address: { x: 0, y: 0, representative: 'south' },
+			representative: 'south',
 			center: [0, 3],
 			corners: [
 				[3, 3],
@@ -61,7 +60,7 @@ const cairoTiling = new PeriodicTiling<string>({
 			],
 		},
 		{
-			address: { x: 0, y: 0, representative: 'west' },
+			representative: 'west',
 			center: [-2, 0],
 			corners: [
 				[-3, 3],
@@ -72,7 +71,7 @@ const cairoTiling = new PeriodicTiling<string>({
 			],
 		},
 		{
-			address: { x: 0, y: 0, representative: 'north' },
+			representative: 'north',
 			center: [0, -3],
 			corners: [
 				[-3, -3],
@@ -83,7 +82,7 @@ const cairoTiling = new PeriodicTiling<string>({
 			],
 		},
 	],
-	representativeKey: ({ representative }) => representative,
+	representativeKey: (representative) => representative,
 });
 
 it('distinguishes four neighbors even with one square face orbit', () => {
@@ -137,6 +136,15 @@ function checkIncidences<R>(tiling: PeriodicTiling<R>) {
 			tiling.displacement(offset.add(vertex.offset))
 		);
 	}
+	const traversals = new Set(tiling.directedEdges);
+	for (const edge of tiling.edges) {
+		const traversal = edge.asDirectedEdge();
+		expect(traversal.edge).toBe(edge);
+		expect(traversal.inverse.edge).toBe(edge);
+		expect(traversals.delete(traversal)).toBe(true);
+		expect(traversals.delete(traversal.inverse)).toBe(true);
+	}
+	expect(traversals.size).toBe(0);
 	for (const face of tiling.faces) {
 		for (const [
 			i,
@@ -196,7 +204,10 @@ it('rejects periods that cover each point more than once despite matching every 
 });
 
 it('rejects singular periods, unpaired segments and ambiguous reverse matches', () => {
-	function compile(basis: readonly [Vector, Vector], tiles: Tile[]) {
+	function compile(
+		basis: readonly [Vector, Vector],
+		tiles: FundamentalDomainTile[]
+	) {
 		return new PeriodicTiling({
 			basis,
 			fundamentalDomain: tiles,
@@ -218,10 +229,9 @@ it('rejects singular periods, unpaired segments and ambiguous reverse matches', 
 				],
 				fundamentalDomain: [0, 1].map((representative) => ({
 					...square,
-					address: { x: 0, y: 0, representative },
+					representative,
 				})),
-				representativeKey: ({ representative }) =>
-					String(representative),
+				representativeKey: (representative) => String(representative),
 			})
 	).toThrow(/reverse edge/);
 });
