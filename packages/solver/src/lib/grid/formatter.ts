@@ -11,10 +11,14 @@ export function formatGrid(
 	document: GridDocument,
 	replacements?: ReadonlyMap<GridCell, string>
 ): string {
-	const spelling = (slot: GridSlot) =>
-		slot.type === 'cell'
-			? replacements?.get(slot) ?? slot.spelling
-			: slot.spelling;
+	function spelling(slot: GridSlot) {
+		const replacement =
+			slot.type === 'cell' ? replacements?.get(slot) : undefined;
+		const { start, end } = slot.span;
+		return (
+			replacement ?? document.source.slice(start, end).replace(/\s/g, '')
+		);
+	}
 	let longest = 1;
 	let min = 0;
 	for (const layer of document.layers) {

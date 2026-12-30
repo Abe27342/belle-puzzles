@@ -32,6 +32,7 @@ export function parseGrid(
 		return {
 			type: 'grid' as const,
 			gridType: geometry,
+			source,
 			span: { start: 0, end: source.length },
 			layers: parseLayers(source, lexer, geometry, layerCount, addressOf),
 		};
@@ -153,13 +154,12 @@ function parseLayer<T extends GridType>(
 		const slots: GridSlot<T>[] = [];
 		while (!atRowEnd(lexer)) {
 			const span = lexer.peekSpan();
-			const spelling = lexer.consume();
-			const value = clueValue(spelling);
+			const value = clueValue(lexer.consume());
 			const address = addressOf(slots.length, rows.length, offset);
 			slots.push(
 				gridType !== 'square' && value === '~'
-					? { type: 'hole', address, span, spelling }
-					: { type: 'cell', value, address, span, spelling }
+					? { type: 'hole', address, span }
+					: { type: 'cell', value, address, span }
 			);
 		}
 		if (!slots.length) {

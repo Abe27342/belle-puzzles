@@ -26,6 +26,8 @@ export type GridDocument<T extends GridType = GridType> = {
 	[K in T]: {
 		readonly type: 'grid';
 		readonly gridType: K;
+		/** Original input indexed by every node's span. */
+		readonly source: string;
 		readonly layers: readonly GridLayer<K>[];
 		readonly span: SourceSpan;
 	};
@@ -65,8 +67,6 @@ export interface RowShift {
 export type GridSlot<T extends GridType = GridType> = {
 	readonly address: GridAddress<T>;
 	readonly span: SourceSpan;
-	/** Brackets retained, insignificant whitespace removed. */
-	readonly spelling: string;
 } & (
 	| { readonly type: 'hole' }
 	| { readonly type: 'cell'; readonly value: string }

@@ -34,8 +34,10 @@ has the header's width, counting holes.
 ```
 
 On non-square grids, `~` reserves a slot without creating a cell.
-The [grid AST](./src/lib/grid/ast.ts) records the selected `gridType` and
-the original source span of each node (zero-based, half-open UTF-16 offsets).
+The [grid AST](./src/lib/grid/ast.ts) stores the selected `gridType` and the
+original `source` on the document. Each node's span uses zero-based, half-open
+UTF-16 offsets into that string. The formatter uses these spans to preserve
+brackets while removing insignificant whitespace.
 Every slot, including a hole, has a [lattice address](./src/lib/lattice-address.ts).
 Array positions describe the written row and slot, not source columns or
 lattice coordinates. For example, `<` decreases the next hex row's starting

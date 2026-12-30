@@ -12,7 +12,7 @@ it('distinguishes original spans from lattice positions, including holes', () =>
 		span: { start, end },
 	}: {
 		span: { start: number; end: number };
-	}) => source.slice(start, end);
+	}) => document.source.slice(start, end);
 	const [first, second] = document.layers;
 	expect(text(document)).toBe(source);
 	expect(text(first)).toBe('* -\r\n  [1 2] ~');
@@ -20,7 +20,8 @@ it('distinguishes original spans from lattice positions, including holes', () =>
 	expect(text(second.rows[0])).toBe('. ~');
 	const [cell, hole] = first.rows[0].slots;
 	expect(text(cell)).toBe('[1 2]');
-	expect(cell).toMatchObject({ type: 'cell', value: '12', spelling: '[12]' });
+	expect(cell).toMatchObject({ type: 'cell', value: '12' });
+	expect(formatGrid(document)).toContain('[12]');
 	expect(hole).toMatchObject({
 		type: 'hole',
 		address: { x: 0, y: 0, representative: { up: false } },
