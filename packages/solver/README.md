@@ -48,6 +48,57 @@ cell nodes across layers, including `.` placeholders. `formatGrid(document)`
 aligns slots without changing addresses and accepts a map of replacement
 spellings keyed by cell node. Neither operation constructs a graph.
 
+## Periodic tilings
+
+A [PeriodicTiling](./src/lib/graph/periodic-tiling.ts) describes an infinite
+edge-to-edge tiling with two independent translation vectors **a** and **b**
+and a finite set of polygons. Supply one polygon from each **orbit**: two
+faces belong to the same orbit if an integer combination of the periods
+translates one onto the other. These polygons form a **fundamental domain**.
+Rotations don't count: the two orientations of a triangle need distinct
+representatives, as do the four orientations of a Cairo pentagon.
+
+![Four tilings with colored face representatives and arrows for both periods](./periodic-tilings.svg)
+
+The arrows are drawn in the embedding plane. Their labels use the integer
+coordinates in the [hexagonal and triangular definitions](./src/lib/graph/tilings.ts)
+and the [square and Cairo test examples](./src/test/periodic-tiling.spec.ts).
+The diagram scales the axes for display. Geometry is independent of the
+input grammar: a square or Cairo example here doesn't register a puzzle.
+
+### From polygons to a graph
+
+List each polygon's corners clockwise with `y` increasing downwards.
+Two corners represent the same vertex if their difference is `x*a + y*b`
+for integers `x`, `y`. The compiler solves this two-by-two system using
+determinants. To pair boundary segments it requires **the same translation**
+to match both endpoints in reverse order. The two walks become the forward
+and reverse directions of one edge, each with its own face on the right.
+No neighbor tables are supplied.
+
+Keeping only one vertex, edge or face per orbit gives a finite **quotient
+graph**. The offset on a `Translated` reference records which copy to use.
+Add offsets as you follow references; never deduplicate by representative
+alone. For example, the square has just one face orbit. Crossing its top
+and right edges reaches that same face at offsets `(0, -1)` and `(1, 0)`.
+Both directions of an edge share a placement, so inversion adds no offset.
+
+```ts
+const address = { x: 2, y: 1 };
+const face = hexagonalTiling.representative(address);
+for (const { representative: edge, offset } of face.boundary) {
+	const across = edge.leftFace;
+	const neighbor = hexagonalTiling.translate(
+		across.representative.address,
+		new Vector(address.x, address.y).add(offset).add(across.offset)
+	);
+	// Each neighbor has a different address but the same face representative.
+}
+```
+
+The compiler compares pairs of segments in the fundamental domain, not
+cells on a puzzle board. It retains no translated copies or board bounds.
+
 ## Development
 
 From `packages/solver`:
