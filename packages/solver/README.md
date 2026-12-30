@@ -120,6 +120,40 @@ The builder indexes the boundary segments, then walks them in input order
 to link the faces. Both passes take expected linear time in the number of
 segments in the fundamental domain, independent of puzzle size.
 
+### From a tiling to a finite patch
+
+A [LatticePatch](./src/lib/graph/lattice-graph.ts) selects faces by lattice
+address. The patch includes their edges and vertices, even on the boundary
+of a hole. Its [cell adjacency graph](./src/lib/graph/cell-adjacency.ts)
+instead has a vertex for each selected face and an edge for each shared
+border. Faces that meet only at a corner are not adjacent.
+
+```ts
+const a = { x: 0, y: 0 };
+const b = { x: 1, y: 0 };
+const patch = new LatticePatch(hexagonalTiling, [a, b]);
+const face = patch.getFace(a);
+const [neighbor] = face.neighbors();
+// neighbor === patch.getFace(b) === face.translate(new Vector(1, 0))
+
+const [link] = patch.adjacency.getVertex(face).outgoingEdges();
+// link.to.face === neighbor
+// link.border is the clockwise traversal with face on its right.
+```
+
+Each view implements [PlanarGraph](./src/lib/graph/grid.ts). In this example
+the patch has 10 vertices, 11 edges and 2 faces. The adjacency graph has
+2 vertices, 1 edge and no face objects. It has no vertices for missing cells
+or the exterior.
+
+`getFace`, `translate` and the two faces of a directed edge let you navigate
+the infinite tiling. Use `isInBounds()` to check membership. Visiting a hole
+or an exterior face never adds it to the patch. `faces()` follows input order;
+`edges()` and `vertices()` follow the first occurrence on a clockwise boundary.
+The patch creates each element on demand and caches it by representative
+and translation. Different paths to the same element within a patch return
+the same object, so it can serve as a map key.
+
 ## Development
 
 From `packages/solver`:
