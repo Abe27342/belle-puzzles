@@ -103,14 +103,22 @@ it('preserves bracket spelling, shifts, source spans and layer correspondence', 
 
 it.each([
 	['square', '..\n.', /Expected 2 slots/],
-	['hexagonal', '|.\n..', /line 2, column 1/],
-	['hexagonal', '|. ~\n\n|..', /Layer 2, line 3, column 3/],
-	['hexagonal', '|.\n>.\n\n|.\n<.', /match layer 1/],
+	['hexagonal', '|.\n..', /^line 2, column 1:/],
+	['hexagonal', '|. ~\n\n|..', /^line 3, column 3: Expected a missing cell/],
+	[
+		'hexagonal',
+		'|.\n>.\n\n|.\n  <.',
+		/^line 5, column 3: Expected row marker ">"/,
+	],
+	['square', '..\n..\n\n ..', /^line 4, column 2: Expected 2 data rows/],
+	['square', '.\n\n.\n.', /^line 4, column 1: Unexpected extra row/],
 	['triangular', '-**\n...', /column 3/],
 	['triangular', '-*\n.', /Expected 2 slots/],
 	['triangular', '-*\n~[~]', /at least one cell/],
-	['triangular', '-*\n. [12)', /line 2, column 3/],
-	['triangular', '-*\n..\n\n*-\n..', /Header must match layer 1/],
+	['triangular', '-*\n. [12)', /at line 2, column 3$/],
+	['triangular', '-*\r\n..\r\n \r\n\r\n-*\r\n. [12)', /at line 6, column 3$/],
+	['triangular', '-*\n..\n\n*-\n..', /^line 4, column 1: Expected header/],
+	['triangular', '  -*', /^line 1, column 3: Expected at least one data row/],
 ] as const)('rejects invalid %s layout %j', (type, text, message) => {
 	expect(() => parseGridLayout(text, type)).toThrow(message);
 });

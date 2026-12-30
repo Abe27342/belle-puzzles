@@ -24,8 +24,8 @@ export interface GridLayout<T extends GridType = GridType> {
 	layers: LayoutRow[][];
 }
 
-export function tokenLocation(token: GridToken, layer = 1) {
-	return `Layer ${layer}, line ${token.line}, column ${token.column}`;
+export function tokenLocation(token: GridToken) {
+	return `line ${token.line}, column ${token.column}`;
 }
 
 /** Validate the layout of blank-line-separated layers without interpreting puzzle clues. */
@@ -34,40 +34,66 @@ export function parseGridLayout<T extends GridType>(
 	type: T,
 	layerCount?: number
 ): GridLayout<T> {
+	const lines = text.split(/\r\n?|\n/);
 	const layers: LayoutRow[][] = [];
-	let header = '';
-	let rows: LayoutRow[] | undefined;
-	let occupied = false;
-	const checkHeight = () => {
-		if (rows && (!rows.length || rows.length !== layers[0].length)) {
-			throw new Error(
-				`Layer ${layers.length}: expected ${
-					layers[0].length || 'at least one'
-				} data rows.`
-			);
-		}
-	};
-	for (const [index, line] of text.split(/\r\n?|\n/).entries()) {
-		if (!line.trim()) {
-			checkHeight();
-			rows = undefined;
+	let first: ParsedLayer | undefined;
+	for (let start = 0; start < lines.length; ) {
+		if (!lines[start].trim()) {
+			start++;
 			continue;
 		}
-		const first = !rows;
-		if (!rows) {
-			rows = [];
-			layers.push(rows);
+		let end = start + 1;
+		while (end < lines.length && lines[end].trim()) {
+			end++;
 		}
-		const tokens = tokenizeGridRow(
-			line,
-			index + 1,
-			(_, column) =>
-				`layer ${layers.length}, line ${index + 1}, column ${column}`
+		const layer = parseLayer(
+			lines.slice(start, end),
+			start + 1,
+			type,
+			first
 		);
+		first ??= layer;
+		layers.push(layer.rows);
+		start = end;
+	}
+	if (!first) {
+		throw new Error('Expected at least one cell.');
+	}
+	if (layerCount !== undefined && layers.length !== layerCount) {
+		throw new Error(
+			`Expected ${layerCount} text grids, received ${layers.length}`
+		);
+	}
+	return { type, header: first.header, layers };
+}
+
+interface ParsedLayer {
+	header: string;
+	rows: LayoutRow[];
+}
+
+/**
+ * A layer is one copy of the board written as a block of nonblank lines.
+ * Each copy can supply different clues for the same cells. The first fixes
+ * the row lengths, shifts, triangle orientations and holes for all copies.
+ * `firstLine` is the one-based line number in the complete puzzle input.
+ */
+function parseLayer(
+	lines: string[],
+	firstLine: number,
+	type: GridType,
+	baseline?: ParsedLayer
+): ParsedLayer {
+	const rows: LayoutRow[] = [];
+	let header = '';
+	let occupied = false;
+	const location = `line ${firstLine}, column ${lines[0].search(/\S/) + 1}`;
+	for (const [index, line] of lines.entries()) {
+		const tokens = tokenizeGridRow(line, firstLine + index);
+		const rowStart = tokens[0];
+		const first = index === 0;
 		const error = (message: string, token = tokens[0]) => {
-			throw new Error(
-				`${tokenLocation(token, layers.length)}: ${message}`
-			);
+			throw new Error(`${tokenLocation(token)}: ${message}`);
 		};
 		if (first && type === 'triangular') {
 			const candidate = tokens.map((t) => t.spelling).join('');
@@ -82,8 +108,8 @@ export function parseGridLayout<T extends GridType>(
 					);
 				}
 			}
-			if (header && header !== candidate) {
-				error('Header must match layer 1.');
+			if (baseline && baseline.header !== candidate) {
+				error(`Expected header "${baseline.header}".`);
 			}
 			header = candidate;
 			continue;
@@ -107,14 +133,17 @@ export function parseGridLayout<T extends GridType>(
 				start = rows[rows.length - 1].start + (marker === '<' ? -1 : 1);
 			}
 		}
-		const reference = layers[0][rows.length];
-		if (layers.length > 1 && (!reference || marker !== reference.marker)) {
-			error('Row must match layer 1.');
+		const reference = baseline?.rows[rows.length];
+		if (baseline && !reference) {
+			error('Unexpected extra row.', rowStart);
+		}
+		if (reference && marker !== reference.marker) {
+			error(`Expected row marker "${reference.marker}".`, rowStart);
 		}
 		const width =
 			reference?.tokens.length ??
 			(header.length ||
-				(type === 'square' ? layers[0][0]?.tokens.length : undefined));
+				(type === 'square' ? rows[0]?.tokens.length : undefined));
 		if (width !== undefined && tokens.length !== width) {
 			error(`Expected ${width} slots, received ${tokens.length}.`);
 		}
@@ -128,21 +157,28 @@ export function parseGridLayout<T extends GridType>(
 				type !== 'square' &&
 				hole !== (reference.tokens[i].value === '~')
 			) {
-				error('Missing cells must match layer 1.', token);
+				error(
+					hole ? 'Expected a cell.' : 'Expected a missing cell (~).',
+					token
+				);
 			}
 		}
 		rows.push({ start, marker, tokens });
 	}
-	checkHeight();
-	if (!occupied) {
-		throw new Error('Expected at least one cell.');
-	}
-	if (layerCount !== undefined && layers.length !== layerCount) {
+	if (!rows.length) {
 		throw new Error(
-			`Expected ${layerCount} text grids, received ${layers.length}`
+			`${location}: Expected at least one data row after the header.`
 		);
 	}
-	return { type, header, layers };
+	if (baseline && rows.length !== baseline.rows.length) {
+		throw new Error(
+			`${location}: Expected ${baseline.rows.length} data rows, received ${rows.length}.`
+		);
+	}
+	if (!occupied) {
+		throw new Error(`${location}: Expected at least one cell.`);
+	}
+	return { header, rows };
 }
 
 function slotAddress(
