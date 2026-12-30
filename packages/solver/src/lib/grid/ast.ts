@@ -7,11 +7,21 @@ import type { SourceSpan } from '../parsing/source-span.js';
 export type CellGridType = 'hexagonal' | 'triangular';
 export type GridType = 'square' | CellGridType;
 
+/** A slot's lattice address, including its orientation on triangular grids. */
 export type GridAddress<T extends GridType> = T extends 'triangular'
 	? LatticeAddress<TriangleRepresentative>
 	: LatticeAddress;
 
-/** Distribute over the geometries so narrowing gridType also narrows slot addresses. */
+/**
+ * A parsed grid and all its layers in source order.
+ *
+ * @remarks
+ * When `T` is a union, we form a union of complete documents so checking
+ * `document.gridType` also narrows the addresses in `document.layers`.
+ * For example, in the `'triangular'` branch every slot's address has a
+ * `representative.up` flag. With `gridType: T` and `layers: GridLayer<T>[]`
+ * on a single object type, only `gridType` would narrow.
+ */
 export type GridDocument<T extends GridType = GridType> = {
 	[K in T]: {
 		readonly type: 'grid';
@@ -21,6 +31,7 @@ export type GridDocument<T extends GridType = GridType> = {
 	};
 }[T];
 
+/** One copy of the board, with its own clues but the same geometry as every other layer. */
 export interface GridLayer<T extends GridType = GridType> {
 	readonly type: 'layer';
 	readonly header?: GridHeader;
@@ -28,12 +39,14 @@ export interface GridLayer<T extends GridType = GridType> {
 	readonly span: SourceSpan;
 }
 
+/** Alternating `*` and `-` markers giving the first row's triangle orientations. */
 export interface GridHeader {
 	readonly type: 'header';
 	readonly value: string;
 	readonly span: SourceSpan;
 }
 
+/** One data line, with slots in left-to-right order. */
 export interface GridRow<T extends GridType = GridType> {
 	readonly type: 'row';
 	readonly shift?: RowShift;
@@ -41,12 +54,14 @@ export interface GridRow<T extends GridType = GridType> {
 	readonly span: SourceSpan;
 }
 
+/** `|` starts a hex grid; `<` and `>` shift the row half a cell relative to the previous row. */
 export interface RowShift {
 	readonly type: 'shift';
 	readonly value: '|' | '<' | '>';
 	readonly span: SourceSpan;
 }
 
+/** A position in a row. Both cells and holes occupy a lattice address. */
 export type GridSlot<T extends GridType = GridType> = {
 	readonly address: GridAddress<T>;
 	readonly span: SourceSpan;
@@ -57,6 +72,7 @@ export type GridSlot<T extends GridType = GridType> = {
 	| { readonly type: 'cell'; readonly value: string }
 );
 
+/** A present cell, including an empty placeholder such as `.`. */
 export type GridCell<T extends GridType = GridType> = Extract<
 	GridSlot<T>,
 	{ type: 'cell' }
