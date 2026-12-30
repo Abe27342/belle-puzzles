@@ -261,6 +261,19 @@ describe('parseTextGrids', () => {
 		expect(visitor).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['[12)', 'Invalid bracketed clue'],
+		[']', 'Unexpected closing bracket'],
+	])(
+		'reports the original source position of %s in a later grid',
+		(clue, message) => {
+			const text = `\r\n. .\r\n \r\n\r\n  [10] ${clue}`;
+			expect(() => parseTextGrids(text, vi.fn())).toThrow(
+				`${message} at line 5, column 8`
+			);
+		}
+	);
+
 	it('passes values from any number of grids to the visitor', () => {
 		const visitor = vi.fn();
 		expect(
@@ -340,6 +353,12 @@ describe('parseTextGrids', () => {
 });
 
 describe('parseDoubledResolutionGrid', () => {
+	it('counts leading blank lines and indentation in bracket errors', () => {
+		expect(() => parseDoubledResolutionGrid('\n  .-]', {})).toThrow(
+			'Unexpected closing bracket at line 2, column 5'
+		);
+	});
+
 	it('visits pearls at doubled-resolution coordinates', () => {
 		const faces = vi.fn();
 		const edges = vi.fn();

@@ -1,4 +1,8 @@
-import { tokenizeGridRow, type GridToken } from './text-grid.js';
+import {
+	splitTextGrids,
+	tokenizeGridRow,
+	type GridToken,
+} from './text-grid.js';
 import type {
 	LatticeAddress,
 	TriangleRepresentative,
@@ -34,27 +38,12 @@ export function parseGridLayout<T extends GridType>(
 	type: T,
 	layerCount?: number
 ): GridLayout<T> {
-	const lines = text.split(/\r\n?|\n/);
 	const layers: LayoutRow[][] = [];
 	let first: ParsedLayer | undefined;
-	for (let start = 0; start < lines.length; ) {
-		if (!lines[start].trim()) {
-			start++;
-			continue;
-		}
-		let end = start + 1;
-		while (end < lines.length && lines[end].trim()) {
-			end++;
-		}
-		const layer = parseLayer(
-			lines.slice(start, end),
-			start + 1,
-			type,
-			first
-		);
+	for (const { lines, firstLine } of splitTextGrids(text)) {
+		const layer = parseLayer(lines, firstLine, type, first);
 		first ??= layer;
 		layers.push(layer.rows);
-		start = end;
 	}
 	if (!first) {
 		throw new Error('Expected at least one cell.');

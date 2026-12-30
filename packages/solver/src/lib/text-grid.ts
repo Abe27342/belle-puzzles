@@ -23,8 +23,7 @@ export interface GridToken {
 /** One-based source positions, with an exclusive end column. */
 export function tokenizeGridRow(
 	source: string,
-	lineNumber: number,
-	location?: (slot: number, column: number) => string
+	lineNumber: number
 ): GridToken[] {
 	const columns = Array.from(source.matchAll(/\S/g), (match) => match.index);
 	const line = columns.map((column) => source[column]).join('');
@@ -37,9 +36,6 @@ export function tokenizeGridRow(
 	for (let index = 0; index < line.length; index++) {
 		const start = index;
 		const column = columns[start] + 1;
-		const at = () =>
-			location?.(values.length, column) ??
-			`line ${lineNumber}, column ${column}`;
 		const character = line[index];
 		let value = character;
 		const closing = pairs[character];
@@ -47,13 +43,15 @@ export function tokenizeGridRow(
 			const end = line.indexOf(closing, index + 1);
 			value = line.slice(index + 1, end);
 			if (end < 0 || value.length === 0 || /[{}()[\]]/.test(value)) {
-				throw new Error(`Invalid bracketed clue at ${at()}`);
+				throw new Error(
+					`Invalid bracketed clue at line ${lineNumber}, column ${column}`
+				);
 			}
 			index = end;
-		} else {
-			if (/[})\]]/.test(character)) {
-				throw new Error(`Unexpected closing bracket at ${at()}`);
-			}
+		} else if (/[})\]]/.test(character)) {
+			throw new Error(
+				`Unexpected closing bracket at line ${lineNumber}, column ${column}`
+			);
 		}
 		values.push({
 			value,
@@ -66,10 +64,25 @@ export function tokenizeGridRow(
 	return values;
 }
 
-function parseGridRow(line: string, row: number) {
-	return tokenizeGridRow(line, row + 1, (slot) => `${slot},${row}`).map(
-		(token) => token.value
-	);
+function parseGridRow(line: string, lineNumber: number) {
+	return tokenizeGridRow(line, lineNumber).map((token) => token.value);
+}
+
+/** Split on blank lines without discarding indentation or original line numbers. */
+export function* splitTextGrids(text: string) {
+	const lines = text.split(/\r\n?|\n/);
+	for (let start = 0; start < lines.length; ) {
+		if (!lines[start].trim()) {
+			start++;
+			continue;
+		}
+		let end = start + 1;
+		while (end < lines.length && lines[end].trim()) {
+			end++;
+		}
+		yield { lines: lines.slice(start, end), firstLine: start + 1 };
+		start = end;
+	}
 }
 
 /** Whether a grid character is an empty placeholder. */
@@ -167,16 +180,12 @@ export function parseTextGrids(
 	visitor: TextGridVisitor,
 	options: TextGridParseOptions = {}
 ): { width: number; height: number } {
-	const normalized = text
-		.replace(/\r\n?/g, '\n')
-		.replace(/[^\S\n]/g, '')
-		.replace(/^\n+|\n+$/g, '');
-	if (normalized.length === 0) {
+	const grids = Array.from(splitTextGrids(text), ({ lines, firstLine }) =>
+		lines.map((line, index) => parseGridRow(line, firstLine + index))
+	);
+	if (!grids.length) {
 		throw new Error('Expected at least one non-empty text grid');
 	}
-	const grids = normalized
-		.split(/\n{2,}/)
-		.map((grid) => grid.split('\n').map(parseGridRow));
 	if (options.gridCount !== undefined && grids.length !== options.gridCount) {
 		throw new Error(
 			`Expected ${options.gridCount} text grids, received ${grids.length}`
@@ -275,19 +284,17 @@ export function parseDoubledResolutionGrid(
 		vertices?: TextGridVisitor;
 	}
 ): { width: number; height: number } {
-	const normalized = text
-		.replace(/\r\n?/g, '\n')
-		.replace(/[^\S\n]/g, '')
-		.replace(/^\n+|\n+$/g, '');
-	if (!normalized) {
+	const source = text.trimEnd().split(/\r\n?|\n/);
+	const start = source.findIndex((line) => line.trim());
+	if (start < 0) {
 		throw new Error(
 			'Expected at least one non-empty doubled-resolution text grid'
 		);
 	}
 
-	const lines = normalized
-		.split('\n')
-		.map((line, row) => parseGridRow(line, row));
+	const lines = source
+		.slice(start)
+		.map((line, row) => parseGridRow(line, start + row + 1));
 	const width = lines[0].length;
 	if (width === 0 || width % 2 === 0) {
 		throw new Error('Doubled-resolution grid width must be odd');
