@@ -124,9 +124,7 @@ segments in the fundamental domain, independent of puzzle size.
 
 A [LatticePatch](./src/lib/graph/lattice-graph.ts) selects faces by lattice
 address. The patch includes their edges and vertices, even on the boundary
-of a hole. Its [cell adjacency graph](./src/lib/graph/cell-adjacency.ts)
-instead has a vertex for each selected face and an edge for each shared
-border. Faces that meet only at a corner are not adjacent.
+of a hole. Two faces are neighbors if they share an edge, not just a corner.
 
 ```ts
 const a = { x: 0, y: 0 };
@@ -136,15 +134,13 @@ const face = patch.getFace(a);
 const [neighbor] = face.neighbors();
 // neighbor === patch.getFace(b) === face.translate(new Vector(1, 0))
 
-const [link] = patch.adjacency.getVertex(face).outgoingEdges();
-// link.to.face === neighbor
-// link.border is the clockwise traversal with face on its right.
+const border = [...face.boundary()].find((edge) => edge.leftFace === neighbor);
+// Walking the shared border clockwise around face puts neighbor on the left.
 ```
 
-Each view implements [PlanarGraph](./src/lib/graph/grid.ts). In this example
-the patch has 10 vertices, 11 edges and 2 faces. The adjacency graph has
-2 vertices, 1 edge and no face objects. It has no vertices for missing cells
-or the exterior.
+The patch implements [PlanarGraph](./src/lib/graph/grid.ts). These two
+hexagons share one edge and its endpoints, so the patch has 10 vertices,
+11 edges and 2 faces.
 
 `getFace`, `translate` and the two faces of a directed edge let you navigate
 the infinite tiling. Use `isInBounds()` to check membership. Visiting a hole

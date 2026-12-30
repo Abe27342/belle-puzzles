@@ -5,8 +5,6 @@ import {
 	PeriodicTiling,
 	triangularTiling,
 	Vector,
-	type ConcreteGraphTypes,
-	type PlanarGraph,
 } from '../lib/graph/index.js';
 import type {
 	LatticeAddress,
@@ -59,7 +57,6 @@ it('resolves both orientations at one address without adding the missing face to
 	expect([...patch.vertices()]).toHaveLength(3);
 	expect([...patch.edges()]).toHaveLength(3);
 	expect([...face.neighbors()]).toHaveLength(0);
-	expect([...patch.adjacency.edges()]).toHaveLength(0);
 });
 
 it('commutes translation with inversion and endpoint lookup, even outside the patch', () => {
@@ -102,7 +99,7 @@ it('finds a complete vertex star before enumerating the patch', () => {
 	}
 });
 
-function checkGraph<T extends ConcreteGraphTypes<T>>(graph: PlanarGraph<T>) {
+function checkGraph<R>(graph: LatticePatch<R>) {
 	const vertices = new Set(graph.vertices());
 	const edges = new Set(graph.edges());
 	const directions = new Set(graph.directedEdges());
@@ -120,7 +117,7 @@ function checkGraph<T extends ConcreteGraphTypes<T>>(graph: PlanarGraph<T>) {
 	}
 }
 
-it('keeps a hole out of both graphs even when visited first', () => {
+it('keeps a hole out of the patch even when visited first', () => {
 	const ring = [
 		[1, 0],
 		[0, 1],
@@ -132,9 +129,6 @@ it('keeps a hole out of both graphs even when visited first', () => {
 	const patch = new LatticePatch(hexagonalTiling, ring);
 	const hole = patch.getFace(origin);
 	expect(hole.isInBounds()).toBe(false);
-	expect(() => patch.adjacency.getVertex(hole)).toThrow(
-		/in this lattice patch/
-	);
 	for (const edge of hole.boundary()) {
 		expect(edge.isInBounds()).toBe(true);
 		expect(edge.toUndirected().incidentFaces()).toHaveLength(1);
@@ -143,18 +137,12 @@ it('keeps a hole out of both graphs even when visited first', () => {
 	expect([...patch.faces()].map((face) => face.address)).toEqual(ring);
 	expect([...patch.vertices()]).toHaveLength(24);
 	expect([...patch.edges()]).toHaveLength(30);
-	expect([...patch.adjacency.vertices()]).toHaveLength(6);
-	expect([...patch.adjacency.edges()]).toHaveLength(6);
 	for (const face of patch.faces()) {
-		const vertex = patch.adjacency.getVertex(face);
-		const adjacent = [...vertex.neighbors()];
+		const adjacent = [...face.neighbors()];
 		expect(adjacent).toHaveLength(2);
-		for (const [i, neighbor] of [...face.neighbors()].entries()) {
-			expect(adjacent[i].face).toBe(neighbor);
-		}
+		expect(adjacent.includes(hole)).toBe(false);
 	}
 	checkGraph(patch);
-	checkGraph(patch.adjacency);
 });
 
 it('orders shared borders by input, not discovery, and excludes corner-only contacts', () => {
@@ -188,12 +176,8 @@ it('orders shared borders by input, not discovery, and excludes corner-only cont
 	expect(border.incidentFaces()[1]).toBe(center);
 	expect(east.to).toBe(south.from);
 	expect([...east.to.incidentFaces()]).toHaveLength(3);
-	expect([...patch.adjacency.edges()]).toHaveLength(2);
-	const [link] = patch.adjacency.getVertex(center).outgoingEdges();
-	expect(link.border).toBe(east);
-	expect(link.invert().border).toBe(east.invert());
-	expect(link.toUndirected().vertices[0]).toBe(link.to);
 	expect([...neighbor.neighbors()]).toHaveLength(1);
+	expect([...neighbor.neighbors()][0]).toBe(center);
 	expect([...patch.edges()]).toHaveLength(10);
 });
 
@@ -222,7 +206,4 @@ it('rejects duplicate addresses by value and keeps identities local to a patch',
 	const first = new LatticePatch(hexagonalTiling, [origin]);
 	const second = new LatticePatch(hexagonalTiling, [origin]);
 	expect(first.getFace(origin)).not.toBe(second.getFace(origin));
-	expect(() => first.adjacency.getVertex(second.getFace(origin))).toThrow(
-		/in this lattice patch/
-	);
 });

@@ -1,6 +1,5 @@
 import type { LatticeAddress } from '../lattice-address.js';
 import { getOrCreate } from '../utils.js';
-import { CellAdjacencyGraph } from './cell-adjacency.js';
 import type { PlanarGraph } from './grid.js';
 import type {
 	PeriodicTiling,
@@ -112,7 +111,6 @@ export class LatticePatch<R = never>
 	implements PlanarGraph<LatticeGraphTypes<R>>
 {
 	readonly #geometry: PatchGeometry<R>;
-	readonly adjacency = new CellAdjacencyGraph(this);
 
 	constructor(
 		tiling: PeriodicTiling<R>,
