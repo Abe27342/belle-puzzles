@@ -391,8 +391,6 @@ export interface GridVertex extends Vertex<CartesianGraphTypes> {
 	 */
 	isInBounds(): boolean;
 
-	incidentFaces(): Iterable<GridFace>;
-
 	translate(vector: Vector): GridVertex;
 }
 
@@ -612,6 +610,17 @@ class GridFaceImpl extends CartesianTranslatable<GridFace> implements GridFace {
 		yield* Object.values(this.namedEdges);
 	}
 
+	public *boundary() {
+		const topLeft = this.#grid.getVertex(this.coord());
+		const topRight = topLeft.right;
+		const bottomRight = topRight.down;
+		const bottomLeft = topLeft.down;
+		yield this.#grid.getDirectedEdge(topLeft, topRight);
+		yield this.#grid.getDirectedEdge(topRight, bottomRight);
+		yield this.#grid.getDirectedEdge(bottomRight, bottomLeft);
+		yield this.#grid.getDirectedEdge(bottomLeft, topLeft);
+	}
+
 	public toString(): string {
 		const indices = this.coord('singleGrid');
 		return `(${indices.x}, ${indices.y})`;
@@ -646,8 +655,6 @@ export interface GridEdge extends Edge<CartesianGraphTypes> {
 
 	isHorizontal: boolean;
 	isOnBoundary(): boolean;
-
-	incidentFaces(): Iterable<GridFace>;
 
 	bearingFrom(incident: GridVertex | GridFace): Vector;
 }

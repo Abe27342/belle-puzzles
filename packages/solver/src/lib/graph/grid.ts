@@ -50,6 +50,8 @@ export interface Vertex<TConcrete extends ConcreteGraphTypes<TConcrete>>
 	type: 'vertex';
 
 	incidentEdges(): Iterable<TConcrete['edge']>;
+	/** Included faces meeting at this vertex. */
+	incidentFaces(): Iterable<TConcrete['face']>;
 
 	/**
 	 * Outgoing directed edges from this vertex.
@@ -68,6 +70,8 @@ export interface Edge<TConcrete extends ConcreteGraphTypes<TConcrete>>
 	extends HasNeighbors<TConcrete['edge']> {
 	type: 'edge';
 	vertices: [TConcrete['vertex'], TConcrete['vertex']];
+	/** Included faces on either side, omitting holes and the exterior. */
+	incidentFaces(): Iterable<TConcrete['face']>;
 }
 
 export interface DirectedEdge<TConcrete extends ConcreteGraphTypes<TConcrete>>
@@ -98,6 +102,8 @@ export interface DirectedEdge<TConcrete extends ConcreteGraphTypes<TConcrete>>
 export interface Face<TConcrete extends ConcreteGraphTypes<TConcrete>>
 	extends HasNeighbors<TConcrete['face']> {
 	type: 'face';
+	/** Directed edges in clockwise order, with this face on the right. */
+	boundary(): Iterable<TConcrete['directedEdge']>;
 	/**
 	 * Edges incident to this face (i.e. its boundary)
 	 */

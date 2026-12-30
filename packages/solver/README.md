@@ -151,6 +151,36 @@ and translation. Different paths to the same element within a patch return
 the same object, so it can serve as a map key. Use the face itself as the
 key, not its address: addresses identify positions by value.
 
+### Dual graphs
+
+Use a [DualGraph](./src/lib/graph/dual-graph.ts) when a puzzle puts values
+on cells but a constraint operates on vertices. The same construction works
+on a Cartesian grid or a lattice patch. It uses clockwise face boundaries,
+not the coordinates of cell centers.
+
+| Primal element                      | Dual element                                  |
+| ----------------------------------- | --------------------------------------------- |
+| Included face                       | Vertex                                        |
+| Edge between two included faces     | Edge                                          |
+| Directed traversal of a shared edge | Crossing from its right face to its left face |
+| Vertex surrounded by included faces | Face                                          |
+
+```ts
+const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 3 });
+const dual = new DualGraph<CartesianGraphTypes>(grid);
+const cell = grid.getFace([0, 0]);
+const vertex = dual.getVertex(cell);
+// vertex.primal === cell
+// dual.getEdge(cell.namedEdges.top) === undefined
+// dual.getEdge(cell.namedEdges.right) connects the first two cells.
+```
+
+The dual has 9 vertices, 12 edges and 4 faces. There is no vertex for the
+exterior. Removing the central cell leaves an eight-vertex cycle but **no
+dual faces**: every primal vertex now touches a boundary. A hole is not a
+cell, and an enclosed region is not by itself a reason to add a dual face.
+Taking the dual twice therefore need not recover the original board.
+
 ## Development
 
 From `packages/solver`:
