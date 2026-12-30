@@ -1,4 +1,5 @@
 import { Point } from './graph/point.js';
+import { clueValue, tokenizeGrid } from './grid/tokenizer.js';
 import { parseDecimalInteger } from './puzzle-numbers.js';
 import type {
 	FaceGridSizeProps,
@@ -12,36 +13,17 @@ export interface TextGridParseOptions {
 	gridCount?: number;
 }
 
-function parseGridRow(line: string, row: number): string[] {
-	const values: string[] = [];
-	const pairs: Record<string, string> = {
-		'{': '}',
-		'(': ')',
-		'[': ']',
-	};
-	for (let index = 0; index < line.length; index++) {
-		const character = line[index];
-		const closing = pairs[character];
-		if (closing !== undefined) {
-			const end = line.indexOf(closing, index + 1);
-			const value = line.slice(index + 1, end);
-			if (end < 0 || value.length === 0 || /[{}()[\]]/.test(value)) {
-				throw new Error(
-					`Invalid bracketed clue at ${values.length},${row}`
-				);
-			}
-			values.push(value);
-			index = end;
+function* gridRows(text: string) {
+	let row: string[] = [];
+	for (const { text: spelling } of tokenizeGrid(text)) {
+		if (spelling === '\n') {
+			yield row;
+			row = [];
 		} else {
-			if (/[})\]]/.test(character)) {
-				throw new Error(
-					`Unexpected closing bracket at ${values.length},${row}`
-				);
-			}
-			values.push(character);
+			row.push(clueValue(spelling));
 		}
 	}
-	return values;
+	yield row;
 }
 
 /** Whether a grid character is an empty placeholder. */
@@ -139,18 +121,21 @@ export function parseTextGrids(
 	visitor: TextGridVisitor,
 	options: TextGridParseOptions = {}
 ): { width: number; height: number } {
-	const normalized = text
-		.replace(/\r\n?/g, '\n')
-		.replace(/[^\S\n]/g, '')
-		.replace(/^\n+|\n+$/g, '');
-	if (normalized.length === 0) {
+	const grids: string[][][] = [];
+	let grid: string[][] = [];
+	for (const row of gridRows(text)) {
+		if (!row.length) {
+			grid = [];
+		} else {
+			if (!grid.length) {
+				grids.push(grid);
+			}
+			grid.push(row);
+		}
+	}
+	if (!grids.length) {
 		throw new Error('Expected at least one non-empty text grid');
 	}
-	const grids = normalized
-		.split(/\n{2,}/)
-		.map((grid) =>
-			grid.split('\n').map((line, row) => parseGridRow(line, row))
-		);
 	if (options.gridCount !== undefined && grids.length !== options.gridCount) {
 		throw new Error(
 			`Expected ${options.gridCount} text grids, received ${grids.length}`
@@ -249,19 +234,15 @@ export function parseDoubledResolutionGrid(
 		vertices?: TextGridVisitor;
 	}
 ): { width: number; height: number } {
-	const normalized = text
-		.replace(/\r\n?/g, '\n')
-		.replace(/[^\S\n]/g, '')
-		.replace(/^\n+|\n+$/g, '');
-	if (!normalized) {
+	const source = [...gridRows(text.trimEnd())];
+	const start = source.findIndex((line) => line.length);
+	if (start < 0) {
 		throw new Error(
 			'Expected at least one non-empty doubled-resolution text grid'
 		);
 	}
 
-	const lines = normalized
-		.split('\n')
-		.map((line, row) => parseGridRow(line, row));
+	const lines = source.slice(start);
 	const width = lines[0].length;
 	if (width === 0 || width % 2 === 0) {
 		throw new Error('Doubled-resolution grid width must be odd');

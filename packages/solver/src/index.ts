@@ -4,6 +4,9 @@ export type {
 	TriangleRepresentative,
 } from './lib/lattice-address.js';
 export * from './lib/text-grid.js';
+export * from './lib/grid/ast.js';
+export { parseGrid } from './lib/grid/parser.js';
+export { formatGrid } from './lib/grid/formatter.js';
 export * from './lib/polyomino-rooms.js';
 export * from './lib/puzzle.js';
 export type {
