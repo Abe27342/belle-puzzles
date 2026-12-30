@@ -162,37 +162,21 @@ export class LatticePatch<R = never>
 	}
 }
 
-/** Resolve relative incidence offsets from the current copy of a representative. */
-abstract class Placement<R, T> {
-	constructor(
-		protected readonly geometry: PatchGeometry<R>,
-		protected readonly representative: T,
-		protected readonly offset: Vector
-	) {}
-
-	protected resolve<A, B>(
-		ref: Translated<A>,
-		get: (rep: A, offset: Vector) => B
-	): B {
-		return get(ref.representative, this.offset.add(ref.offset));
-	}
-}
-
 /** One translated polygon. Included faces retain their original input address. */
-class LatticeFace<R = never> extends Placement<R, TileFace<R>> {
+class LatticeFace<R = never> {
 	readonly type = 'face';
 	readonly address: LatticeAddress<R>;
 	readonly #order: number;
 
 	constructor(
-		geometry: PatchGeometry<R>,
-		rep: TileFace<R>,
-		offset: Vector,
+		private readonly geometry: PatchGeometry<R>,
+		private readonly representative: TileFace<R>,
+		private readonly offset: Vector,
 		included?: IncludedFace<R>
 	) {
-		super(geometry, rep, offset);
 		this.address =
-			included?.address ?? geometry.tiling.translate(rep.address, offset);
+			included?.address ??
+			geometry.tiling.translate(representative.address, offset);
 		this.#order = included?.order ?? Infinity;
 	}
 
@@ -210,8 +194,11 @@ class LatticeFace<R = never> extends Placement<R, TileFace<R>> {
 
 	/** Clockwise traversals, including edges along holes and the outer boundary. */
 	*boundary(): IterableIterator<LatticeDirectedEdge<R>> {
-		for (const ref of this.representative.boundary) {
-			yield this.resolve(ref, this.geometry.directedEdge);
+		for (const { representative, offset } of this.representative.boundary) {
+			yield this.geometry.directedEdge(
+				representative,
+				this.offset.add(offset)
+			);
 		}
 	}
 
@@ -242,8 +229,14 @@ class LatticeFace<R = never> extends Placement<R, TileFace<R>> {
 }
 
 /** A corner shared by all polygons meeting at the same translated vertex. */
-class LatticeVertex<R = never> extends Placement<R, TileVertex<R>> {
+class LatticeVertex<R = never> {
 	readonly type = 'vertex';
+
+	constructor(
+		private readonly geometry: PatchGeometry<R>,
+		private readonly representative: TileVertex<R>,
+		private readonly offset: Vector
+	) {}
 
 	get point() {
 		return this.representative.point.add(
@@ -262,13 +255,19 @@ class LatticeVertex<R = never> extends Placement<R, TileVertex<R>> {
 		return !this.incidentFaces().next().done;
 	}
 
+	private *allOutgoingEdges() {
+		for (const ref of this.representative.outgoingEdges) {
+			yield this.geometry.directedEdge(
+				ref.representative,
+				this.offset.add(ref.offset)
+			);
+		}
+	}
+
 	*incidentFaces(): IterableIterator<LatticeFace<R>> {
 		// Each clockwise polygon contributes exactly one outgoing traversal.
-		for (const ref of this.representative.outgoingEdges) {
-			const face = this.resolve(
-				ref,
-				this.geometry.directedEdge
-			).rightFace;
+		for (const edge of this.allOutgoingEdges()) {
+			const face = edge.rightFace;
 			if (face.isInBounds()) {
 				yield face;
 			}
@@ -276,8 +275,7 @@ class LatticeVertex<R = never> extends Placement<R, TileVertex<R>> {
 	}
 
 	*outgoingEdges(): IterableIterator<LatticeDirectedEdge<R>> {
-		for (const ref of this.representative.outgoingEdges) {
-			const edge = this.resolve(ref, this.geometry.directedEdge);
+		for (const edge of this.allOutgoingEdges()) {
 			if (edge.isInBounds()) {
 				yield edge;
 			}
@@ -308,14 +306,20 @@ class LatticeVertex<R = never> extends Placement<R, TileVertex<R>> {
 }
 
 /** An undirected segment, included when at least one incident face is in the patch. */
-class LatticeEdge<R = never> extends Placement<R, TileEdge<R>> {
+class LatticeEdge<R = never> {
 	readonly type = 'edge';
+
+	constructor(
+		private readonly geometry: PatchGeometry<R>,
+		private readonly representative: TileEdge<R>,
+		private readonly offset: Vector
+	) {}
 
 	get vertices(): [LatticeVertex<R>, LatticeVertex<R>] {
 		const [a, b] = this.representative.vertices;
 		return [
-			this.resolve(a, this.geometry.vertex),
-			this.resolve(b, this.geometry.vertex),
+			this.geometry.vertex(a.representative, this.offset.add(a.offset)),
+			this.geometry.vertex(b.representative, this.offset.add(b.offset)),
 		];
 	}
 
@@ -332,14 +336,21 @@ class LatticeEdge<R = never> extends Placement<R, TileEdge<R>> {
 
 	isInBounds() {
 		return this.representative.faces.some((ref) =>
-			this.resolve(ref, this.geometry.face).isInBounds()
+			this.geometry
+				.face(ref.representative, this.offset.add(ref.offset))
+				.isInBounds()
 		);
 	}
 
 	/** Included faces in patch input order, independent of which traversal was visited first. */
 	incidentFaces(): LatticeFace<R>[] {
 		return this.representative.faces
-			.map((ref) => this.resolve(ref, this.geometry.face))
+			.map((ref) =>
+				this.geometry.face(
+					ref.representative,
+					this.offset.add(ref.offset)
+				)
+			)
 			.filter((face) => face.isInBounds())
 			.sort(LatticeFace.compare);
 	}
@@ -363,23 +374,33 @@ class LatticeEdge<R = never> extends Placement<R, TileEdge<R>> {
  * walked. Its left face is the neighbor across the border. Use `invert()`
  * to walk the same edge in the other direction, swapping these faces.
  */
-class LatticeDirectedEdge<R = never> extends Placement<R, TileDirectedEdge<R>> {
+class LatticeDirectedEdge<R = never> {
 	readonly type = 'directedEdge';
 
+	constructor(
+		private readonly geometry: PatchGeometry<R>,
+		private readonly representative: TileDirectedEdge<R>,
+		private readonly offset: Vector
+	) {}
+
 	get from(): LatticeVertex<R> {
-		return this.resolve(this.representative.from, this.geometry.vertex);
+		const { representative, offset } = this.representative.from;
+		return this.geometry.vertex(representative, this.offset.add(offset));
 	}
 
 	get to(): LatticeVertex<R> {
-		return this.resolve(this.representative.to, this.geometry.vertex);
+		const { representative, offset } = this.representative.to;
+		return this.geometry.vertex(representative, this.offset.add(offset));
 	}
 
 	get leftFace(): LatticeFace<R> {
-		return this.resolve(this.representative.leftFace, this.geometry.face);
+		const { representative, offset } = this.representative.leftFace;
+		return this.geometry.face(representative, this.offset.add(offset));
 	}
 
 	get rightFace(): LatticeFace<R> {
-		return this.resolve(this.representative.rightFace, this.geometry.face);
+		const { representative, offset } = this.representative.rightFace;
+		return this.geometry.face(representative, this.offset.add(offset));
 	}
 
 	isInBounds() {
