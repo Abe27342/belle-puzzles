@@ -1,8 +1,4 @@
-import type { SourceSpan } from './source-span.js';
-
-export interface ScannedToken extends SourceSpan {
-	text: string;
-}
+import type { ScannedToken } from '../parsing/lexer.js';
 
 export function tokenize(input: string): ScannedToken[] {
 	const tokens: ScannedToken[] = [];

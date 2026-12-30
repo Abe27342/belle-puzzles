@@ -7,7 +7,7 @@ import {
 	readEquations,
 } from '../lib/math-expression/equations.js';
 import { fold, noopHandler } from '../lib/math-expression/fold.js';
-import { ParseError } from '../lib/math-expression/parse-error.js';
+import { ParseError } from '../lib/parsing/parse-error.js';
 import type {
 	ContextExtended,
 	PuzzleDefinition,

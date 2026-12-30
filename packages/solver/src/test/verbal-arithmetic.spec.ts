@@ -1,5 +1,5 @@
 import { afterAll, expect, it } from 'vitest';
-import { ParseError } from '../lib/math-expression/parse-error.js';
+import { ParseError } from '../lib/parsing/parse-error.js';
 import { parseExpression } from '../lib/math-expression/parser.js';
 import { VerbalArithmeticPuzzle } from '../puzzles/verbal-arithmetic.js';
 import {

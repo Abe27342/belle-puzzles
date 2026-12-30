@@ -8,7 +8,7 @@ import {
 import {
 	ParseError,
 	type ParseDiagnostic,
-} from '../lib/math-expression/parse-error.js';
+} from '../lib/parsing/parse-error.js';
 import {
 	addEquationConstraints,
 	equationLines,
@@ -17,7 +17,7 @@ import {
 	readEquations,
 	renderEquations,
 } from '../lib/math-expression/equations.js';
-import type { SourceSpan } from '../lib/math-expression/source-span.js';
+import type { SourceSpan } from '../lib/parsing/source-span.js';
 import type {
 	ContextExtended,
 	PuzzleDefinition,

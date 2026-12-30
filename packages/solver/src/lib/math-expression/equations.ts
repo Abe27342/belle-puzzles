@@ -2,7 +2,7 @@ import type { Arith, Solver } from 'z3-solver';
 import type { ContextExtended } from '../puzzle.js';
 import { isComparison, type MathExpression } from './ast.js';
 import { fold, type ExpressionHandler } from './fold.js';
-import { ParseError } from './parse-error.js';
+import { ParseError } from '../parsing/parse-error.js';
 import { parseExpression } from './parser.js';
 import { stringifyExpression } from './stringify.js';
 

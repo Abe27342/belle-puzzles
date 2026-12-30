@@ -4,7 +4,7 @@ import type {
 	MathExpression,
 } from '../lib/math-expression/ast.js';
 import { parseExpression } from '../lib/math-expression/parser.js';
-import { ParseError } from '../lib/math-expression/parse-error.js';
+import { ParseError } from '../lib/parsing/parse-error.js';
 
 const num = (
 	value: number,

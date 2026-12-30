@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createLexer } from '../lib/math-expression/lexer.js';
-import { ParseError } from '../lib/math-expression/parse-error.js';
+import { ParseError } from '../lib/parsing/parse-error.js';
 import {
 	chainLeft,
 	chainRight,
@@ -13,7 +13,7 @@ import {
 	sequence,
 	type BinaryOp,
 	type Parser,
-} from '../lib/math-expression/parser-utilities.js';
+} from '../lib/parsing/parser-utilities.js';
 
 describe('parser utilities', () => {
 	const operator = oneOf(constant('*'), constant('/'), constant('%'));
