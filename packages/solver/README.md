@@ -63,7 +63,12 @@ representatives, as do the four orientations of a Cairo pentagon.
 The arrows are drawn in the embedding plane. Their labels use the integer
 coordinates in the [hexagonal and triangular definitions](./src/lib/graph/tilings.ts)
 and the [square and Cairo test examples](./src/test/periodic-tiling.spec.ts).
-The diagram scales the axes for display. Geometry is independent of the
+We intentionally distort some tiles so their corners and centers have
+integer coordinates. This preserves which faces, edges and vertices meet,
+but not necessarily lengths or angles. The diagram rescales the axes for
+readability, so use the labels rather than measuring the arrows.
+
+Geometry is independent of the
 input grammar: a square or Cairo example here doesn't register a puzzle.
 
 ### From polygons to a graph
