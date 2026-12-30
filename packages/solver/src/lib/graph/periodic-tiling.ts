@@ -85,7 +85,6 @@ export interface TileVertex<R = never> {
  * @remarks
  * Each directed edge in the boundary has this face on its right. Its
  * left face, placed using both offsets, is the neighbor across the edge.
- * That neighbor may be a different copy of this same representative.
  *
  * @see {@link Translated}
  */
@@ -133,9 +132,9 @@ export interface TileEdge<R = never> {
  * A finite description of an infinite edge-to-edge tiling by translations.
  *
  * @remarks
- * The collections contain one representative per translation orbit, not
- * every element of a finite board. {@link Translated} references record
- * how these representatives meet across copies of the fundamental domain.
+ * The collections contain one representative per translation orbit.
+ * {@link Translated} references record how these representatives meet across
+ * copies of the fundamental domain.
  *
  * The input polygons must tile the plane. Construction checks edge pairing
  * and total area, but does not test for arbitrary polygon intersections.
@@ -214,7 +213,10 @@ export class PeriodicTiling<R = never> {
 		}
 		this.faces = faces;
 		const { vertices, edges } = compileIncidence(segments, (delta) => {
-			// Solve delta = x*a + y*b. Only integral solutions identify copies.
+			// Use Kramer's rule to solve the system
+			// delta = x*a + y*b.
+			// This solves for the coordinates with respect to the [a, b] basis.
+			// Only allow integral solutions.
 			const x = cross(delta, b);
 			const y = cross(a, delta);
 			return x % determinant === 0 && y % determinant === 0
@@ -297,6 +299,21 @@ interface Segment<R> {
 	end: Point;
 }
 
+/**
+ * Build one vertex and edge per translation orbit and populate each face's
+ * boundary in the order of its input segments.
+ *
+ * @remarks
+ * Two corners share a vertex representative if a lattice translation maps
+ * one to the other. Two clockwise boundary segments share an edge when a
+ * single translation matches both endpoints in reverse order. The offsets
+ * on the resulting references record which copies meet.
+ *
+ * @param periodOffset - Convert a displacement in the embedding plane to
+ * integer lattice coordinates, or return `undefined` if it is not a period.
+ *
+ * @see [From polygons to a graph](../../../README.md#from-polygons-to-a-graph)
+ */
 function compileIncidence<R>(
 	segments: Segment<R>[],
 	periodOffset: (delta: Vector) => Vector | undefined
