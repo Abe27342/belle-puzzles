@@ -102,6 +102,46 @@ it('distinguishes four neighbors even with one square face orbit', () => {
 	]);
 });
 
+it('reuses corner placements and both traversals along a square boundary', () => {
+	const [top, right, bottom, left] = squareTiling.faces[0].boundary;
+	expect(top.representative.to).toBe(right.representative.from);
+	expect(top.representative.from).not.toBe(top.representative.to);
+	expect(top.representative.from.representative).toBe(
+		top.representative.to.representative
+	);
+	expect(bottom.representative).toBe(top.representative.inverse);
+	expect(left.representative).toBe(right.representative.inverse);
+});
+
+it('recognizes translated corners on either side of a skew basis with negative determinant', () => {
+	const skew = new PeriodicTiling({
+		basis: [
+			[2, 4],
+			[4, 0],
+		],
+		fundamentalDomain: [
+			{
+				center: [0, 0],
+				corners: [
+					[-3, -2],
+					[1, -2],
+					[3, 2],
+					[-1, 2],
+				],
+			},
+		],
+		representativeKey: () => 'parallelogram',
+	});
+	expect(skew.vertices).toHaveLength(1);
+	expect(skew.edges).toHaveLength(2);
+	const [top, right, bottom, left] = skew.faces[0].boundary;
+	expect(bottom.representative).toBe(top.representative.inverse);
+	expect(bottom.offset.equals([1, 0])).toBe(true);
+	expect(left.representative).toBe(right.representative.inverse);
+	expect(left.offset.equals([0, -1])).toBe(true);
+	checkIncidences(skew);
+});
+
 it('distinguishes orientation from translation in triangular addresses', () => {
 	const up = { x: -3, y: 5, representative: { up: true } };
 	const face = triangularTiling.representative(up);

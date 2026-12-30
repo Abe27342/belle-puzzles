@@ -1,4 +1,5 @@
 import type { LatticeAddress } from '../lattice-address.js';
+import { getOrCreate } from '../utils.js';
 import { Point, Vector, type PointLike, type VectorLike } from './point.js';
 
 /**
@@ -173,8 +174,7 @@ export class PeriodicTiling<R = never> {
 			throw new Error('Expected a nonempty fundamental domain.');
 		}
 
-		const faces: TileFace<R>[] = [];
-		const segments: Segment<R>[] = [];
+		const builder = new FundamentalDomainBuilder<R>(a, b, determinant);
 		let domainArea = 0;
 		for (const tile of fundamentalDomain) {
 			const { center, corners, representative } = tile;
@@ -190,7 +190,6 @@ export class PeriodicTiling<R = never> {
 			) as LatticeAddress<R>;
 			const boundary: Translated<TileDirectedEdge<R>>[] = [];
 			const face = { address, center: integerPoint(center), boundary };
-			faces.push(face);
 			this.byKey.set(key, face);
 			const points = corners.map(integerPoint);
 			let twiceArea = 0;
@@ -202,7 +201,7 @@ export class PeriodicTiling<R = never> {
 					);
 				}
 				twiceArea += start.x * end.y - start.y * end.x;
-				segments.push({ face, start, end });
+				builder.addSegment(face, start, end);
 			}
 			if (twiceArea <= 0) {
 				throw new Error(
@@ -211,18 +210,8 @@ export class PeriodicTiling<R = never> {
 			}
 			domainArea += twiceArea / 2;
 		}
-		this.faces = faces;
-		const { vertices, edges } = compileIncidence(segments, (delta) => {
-			// Use Kramer's rule to solve the system
-			// delta = x*a + y*b.
-			// This solves for the coordinates with respect to the [a, b] basis.
-			// Only allow integral solutions.
-			const x = cross(delta, b);
-			const y = cross(a, delta);
-			return x % determinant === 0 && y % determinant === 0
-				? new Vector(x / determinant, y / determinant)
-				: undefined;
-		});
+		this.faces = [...this.byKey.values()];
+		const { vertices, edges, directedEdges } = builder.compileIncidence();
 		if (domainArea !== Math.abs(determinant)) {
 			throw new Error(
 				'Tile areas must sum to the area of one period parallelogram.'
@@ -230,10 +219,7 @@ export class PeriodicTiling<R = never> {
 		}
 		this.vertices = vertices;
 		this.edges = edges;
-		this.directedEdges = edges.flatMap((edge) => {
-			const traversal = edge.asDirectedEdge();
-			return [traversal, traversal.inverse];
-		});
+		this.directedEdges = directedEdges;
 	}
 
 	/** Look up the face in the fundamental domain, ignoring the address's translation. */
@@ -293,85 +279,124 @@ interface BuildingFace<R> extends TileFace<R> {
 	boundary: Translated<TileDirectedEdge<R>>[];
 }
 
-interface Segment<R> {
-	face: BuildingFace<R>;
-	start: Point;
-	end: Point;
+interface BuildingVertex<R> extends TileVertex<R> {
+	outgoingEdges: Translated<TileDirectedEdge<R>>[];
 }
 
-/**
- * Build one vertex and edge per translation orbit and populate each face's
- * boundary in the order of its input segments.
- *
- * @remarks
- * Two corners share a vertex representative if a lattice translation maps
- * one to the other. Two clockwise boundary segments share an edge when a
- * single translation matches both endpoints in reverse order. The offsets
- * on the resulting references record which copies meet.
- *
- * @param periodOffset - Convert a displacement in the embedding plane to
- * integer lattice coordinates, or return `undefined` if it is not a period.
- *
- * @see [From polygons to a graph](../../../README.md#from-polygons-to-a-graph)
- */
-function compileIncidence<R>(
-	segments: Segment<R>[],
-	periodOffset: (delta: Vector) => Vector | undefined
-) {
-	const vertices: {
-		point: Point;
-		outgoingEdges: Translated<TileDirectedEdge<R>>[];
-	}[] = [];
-	const edges: TileEdge<R>[] = [];
-	const placements = new Map<Segment<R>, Translated<TileDirectedEdge<R>>>();
+interface Segment<R> {
+	face: BuildingFace<R>;
+	from: Translated<BuildingVertex<R>>;
+	to: Translated<BuildingVertex<R>>;
+	reverseKey: string;
+}
 
-	function vertexAt(point: Point) {
-		for (const representative of vertices) {
-			const offset = periodOffset(point.subtract(representative.point));
-			if (offset) {
-				return { representative, offset };
-			}
-		}
-		const representative = {
-			point,
-			outgoingEdges: new Array<Translated<TileDirectedEdge<R>>>(),
-		};
-		vertices.push(representative);
-		return { representative, offset: Vector.zero };
+function residue(n: number, modulus: number) {
+	const remainder = n % modulus;
+	return remainder < 0 ? remainder + modulus : remainder;
+}
+
+/** Cache graph elements by translation orbit, keeping the first placement as representative. */
+class FundamentalDomainBuilder<R> {
+	readonly #vertices = new Map<string, BuildingVertex<R>>();
+	readonly #vertexPlacements = new Map<
+		string,
+		Translated<BuildingVertex<R>>
+	>();
+	readonly #segments = new Map<string, Segment<R>>();
+	readonly #directedEdges = new Map<
+		string,
+		Translated<TileDirectedEdge<R>>
+	>();
+	readonly #edges: TileEdge<R>[] = [];
+
+	constructor(
+		private readonly a: Vector,
+		private readonly b: Vector,
+		private readonly determinant: number
+	) {}
+
+	/** Shared corners reuse the placement as well as the orbit representative. */
+	private getVertex(point: Point) {
+		return getOrCreate(this.#vertexPlacements, point.toString(), () =>
+			this.placeVertex(point)
+		);
 	}
 
-	function reverseOf({ start, end }: Segment<R>) {
-		const matches = [];
-		for (const other of segments) {
-			const delta = start.subtract(other.end);
-			if (delta.equals(end.subtract(other.start))) {
-				const offset = periodOffset(delta);
-				if (offset) {
-					matches.push({ other, offset });
-				}
-			}
-		}
-		if (matches.length !== 1 || placements.has(matches[0].other)) {
+	/**
+	 * Cramer's rule gives the coordinates of p in the period basis as
+	 * (p x b, a x p) / det(a, b). A translation changes each numerator by
+	 * a multiple of the determinant, so the two residues identify the orbit.
+	 */
+	private placeVertex(point: Point): Translated<BuildingVertex<R>> {
+		const p = point.subtract(Point.origin);
+		const modulus = Math.abs(this.determinant);
+		const x = residue(cross(p, this.b), modulus);
+		const y = residue(cross(this.a, p), modulus);
+		const key = `${x},${y}`;
+		const representative = getOrCreate(this.#vertices, key, () => ({
+			point,
+			outgoingEdges: [],
+		}));
+		const delta = point.subtract(representative.point);
+		const offset = new Vector(
+			cross(delta, this.b) / this.determinant,
+			cross(this.a, delta) / this.determinant
+		);
+		return { representative, offset };
+	}
+
+	/** The start orbit and full displacement distinguish even loops in the quotient. */
+	addSegment(face: BuildingFace<R>, start: Point, end: Point) {
+		const from = this.getVertex(start);
+		const to = this.getVertex(end);
+		const key = `${from.representative.point}:${end.subtract(start)}`;
+		const reverseKey = `${to.representative.point}:${start.subtract(end)}`;
+		if (this.#segments.has(key)) {
 			throw new Error(
-				`Expected exactly one reverse edge for ${start} to ${end}.`
+				`Duplicate boundary segment from ${start} to ${end}; expected a reverse edge.`
 			);
 		}
-		return matches[0];
+		this.#segments.set(key, { face, from, to, reverseKey });
 	}
 
-	for (const segment of segments) {
-		const placed = placements.get(segment);
-		if (placed) {
-			segment.face.boundary.push(placed);
-			continue;
+	/**
+	 * Populate clockwise face boundaries in input order. Index all segments
+	 * first so both incident faces are known when an edge is created.
+	 *
+	 * @see [From polygons to a graph](../../../README.md#from-polygons-to-a-graph)
+	 */
+	compileIncidence() {
+		for (const [key, segment] of this.#segments) {
+			segment.face.boundary.push(this.getDirectedEdge(key, segment));
 		}
-		const { other, offset } = reverseOf(segment);
-		const from = vertexAt(segment.start);
-		const to = vertexAt(segment.end);
-		const rightFace = { representative: segment.face, offset: Vector.zero };
+		return {
+			vertices: [...this.#vertices.values()],
+			edges: this.#edges,
+			directedEdges: [...this.#directedEdges.values()].map(
+				(entry) => entry.representative
+			),
+		};
+	}
+
+	/** Cache both directions together so they always share one undirected edge. */
+	private getDirectedEdge(
+		key: string,
+		{ from, to, face, reverseKey }: Segment<R>
+	) {
+		const cached = this.#directedEdges.get(key);
+		if (cached) {
+			return cached;
+		}
+		const other = this.#segments.get(reverseKey);
+		if (!other) {
+			throw new Error(`Missing reverse edge for ${key}.`);
+		}
+		// Place the opposite segment's end at this segment's start.
+		const offset = from.offset.subtract(other.to.offset);
+		const rightFace = { representative: face, offset: Vector.zero };
 		const leftFace = { representative: other.face, offset };
 		const traversal = createDirectedEdge(from, to, rightFace, leftFace);
-		edges.push(traversal.edge);
+		this.#edges.push(traversal.edge);
 		// Incidences back to the edge undo the translations to its faces and endpoints.
 		from.representative.outgoingEdges.push({
 			representative: traversal,
@@ -381,16 +406,14 @@ function compileIncidence<R>(
 			representative: traversal.inverse,
 			offset: to.offset.negate(),
 		});
-		segment.face.boundary.push({
-			representative: traversal,
-			offset: Vector.zero,
-		});
-		placements.set(other, {
+		const placed = { representative: traversal, offset: Vector.zero };
+		this.#directedEdges.set(key, placed);
+		this.#directedEdges.set(reverseKey, {
 			representative: traversal.inverse,
 			offset: offset.negate(),
 		});
+		return placed;
 	}
-	return { vertices, edges };
 }
 
 function createDirectedEdge<R>(

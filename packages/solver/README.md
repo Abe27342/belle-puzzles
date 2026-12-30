@@ -81,11 +81,17 @@ input grammar: a square or Cairo example here doesn't register a puzzle.
 
 List each polygon's corners clockwise with `y` increasing downwards.
 Two corners represent the same vertex if their difference is `x*a + y*b`
-for integers `x`, `y`. The compiler solves this two-by-two system using
-determinants. To pair boundary segments it requires **the same translation**
-to match both endpoints in reverse order. The two walks traverse the same
-edge in opposite directions, each with its own face on the right.
-No neighbor tables are supplied.
+for integers `x`, `y`. To identify the orbit of a point `p`, the builder
+uses Cramer's rule. Its lattice coordinates are `det(p, b) / det(a, b)`
+and `det(a, p) / det(a, b)`. Translating by a period changes each numerator
+by a multiple of the denominator. The two nonnegative remainders modulo
+`|det(a, b)|` therefore give an integer cache key for the vertex orbit.
+
+A directed edge is keyed by its starting vertex orbit and the full vector
+from start to end. The endpoint orbits alone would collapse all four sides
+of a square: every corner belongs to the same orbit. Looking up the end
+orbit with the negated vector finds the opposite traversal. The builder
+creates both directions together, sharing one undirected edge.
 
 Keeping only one vertex, edge or face per orbit gives a finite **quotient
 graph**. The offset on a `Translated` reference records which copy to use.
@@ -110,8 +116,9 @@ for (const { representative: edge, offset } of face.boundary) {
 }
 ```
 
-The compiler compares pairs of segments in the fundamental domain, not
-cells on a puzzle board. It retains no translated copies or board bounds.
+The builder indexes the boundary segments, then walks them in input order
+to link the faces. Both passes take expected linear time in the number of
+segments in the fundamental domain, independent of puzzle size.
 
 ## Development
 
