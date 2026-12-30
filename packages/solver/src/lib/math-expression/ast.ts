@@ -1,5 +1,5 @@
 import { operatorByName, type BinaryOperator } from './operators.js';
-import type { SourceSpan } from './source-span.js';
+import type { SourceSpan } from '../parsing/source-span.js';
 
 export type { BinaryOperator } from './operators.js';
 
