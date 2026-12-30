@@ -48,6 +48,78 @@ cell nodes across layers, including `.` placeholders. `formatGrid(document)`
 aligns slots without changing addresses and accepts a map of replacement
 spellings keyed by cell node. Neither operation constructs a graph.
 
+## Periodic tilings
+
+A [PeriodicTiling](./src/lib/graph/periodic-tiling.ts) describes an infinite
+edge-to-edge tiling with two independent translation vectors **a** and **b**
+and a finite set of polygons. Supply one polygon from each **orbit**: two
+faces belong to the same orbit if an integer combination of the periods
+translates one onto the other. These polygons form a **fundamental domain**.
+Rotations don't count: the two orientations of a triangle need distinct
+representatives, as do the four orientations of a Cairo pentagon.
+
+![Four tilings with colored face representatives and arrows for both periods](./periodic-tilings.svg)
+
+Within each panel, the saturated tiles form one fundamental domain. Each
+lighter tile is a translation of the saturated tile of the same hue. For
+example, translating a teal triangle always gives another teal triangle,
+never a gold one.
+
+The arrows labeled **a** and **b** denote the basis vectors for the ℤ²
+translation symmetry. The coordinates below each panel use the integer
+coordinates in the [hexagonal and triangular definitions](./src/lib/graph/tilings.ts)
+and the [square and Cairo test examples](./src/test/periodic-tiling.spec.ts).
+We intentionally distort some tiles so their corners and centers have
+integer coordinates. This preserves which faces, edges and vertices meet,
+but not necessarily lengths or angles. The diagram rescales the axes for
+readability, so use the labels rather than measuring the arrows.
+
+Geometry is independent of the
+input grammar: a square or Cairo example here doesn't register a puzzle.
+
+### From polygons to a graph
+
+List each polygon's corners clockwise with `y` increasing downwards.
+Two corners represent the same vertex if their difference is `x*a + y*b`
+for integers `x`, `y`. To identify the orbit of a point `p`, the builder
+uses Cramer's rule. Its lattice coordinates are `det(p, b) / det(a, b)`
+and `det(a, p) / det(a, b)`. Translating by a period changes each numerator
+by a multiple of the denominator. The two nonnegative remainders modulo
+`|det(a, b)|` therefore give an integer cache key for the vertex orbit.
+
+A directed edge is keyed by its starting vertex orbit and the full vector
+from start to end. The endpoint orbits alone would collapse all four sides
+of a square: every corner belongs to the same orbit. Looking up the end
+orbit with the negated vector finds the opposite traversal. The builder
+creates both directions together, sharing one undirected edge.
+
+Keeping only one vertex, edge or face per orbit gives a finite **quotient
+graph**. The offset on a `Translated` reference records which copy to use.
+Add offsets as you follow references; never deduplicate by representative
+alone. For example, the square has just one face orbit. Crossing its top
+and right edges reaches that same face at offsets `(0, -1)` and `(1, 0)`.
+An undirected edge has no preferred direction. `edge.asDirectedEdge()`
+returns one stable traversal, and its `inverse` gives the other. Both
+share a placement, so inversion adds no offset. When walking a face's
+boundary, use its directed edges directly to keep that face on the right.
+
+```ts
+const address = { x: 2, y: 1 };
+const face = hexagonalTiling.representative(address);
+for (const { representative: edge, offset } of face.boundary) {
+	const across = edge.leftFace;
+	const neighbor = hexagonalTiling.translate(
+		across.representative.address,
+		new Vector(address.x, address.y).add(offset).add(across.offset)
+	);
+	// Each neighbor has a different address but the same face representative.
+}
+```
+
+The builder indexes the boundary segments, then walks them in input order
+to link the faces. Both passes take expected linear time in the number of
+segments in the fundamental domain, independent of puzzle size.
+
 ## Development
 
 From `packages/solver`:
