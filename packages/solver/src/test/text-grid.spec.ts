@@ -269,7 +269,7 @@ describe('parseTextGrids', () => {
 		(clue, message) => {
 			const text = `\r\n. .\r\n \r\n\r\n  [10] ${clue}`;
 			expect(() => parseTextGrids(text, vi.fn())).toThrow(
-				`${message} at line 5, column 8`
+				`Line 5, column 8: ${message}`
 			);
 		}
 	);
@@ -355,7 +355,7 @@ describe('parseTextGrids', () => {
 describe('parseDoubledResolutionGrid', () => {
 	it('counts leading blank lines and indentation in bracket errors', () => {
 		expect(() => parseDoubledResolutionGrid('\n  .-]', {})).toThrow(
-			'Unexpected closing bracket at line 2, column 5'
+			'Line 2, column 5: Unexpected closing bracket'
 		);
 	});
 

@@ -5,7 +5,7 @@ Belle's internal library of solvers for common logic puzzle types uses
 
 ## Grid input
 
-[parseGridLayout](./src/lib/grid-layout.ts) reads square, hexagonal and
+[parseGrid](./src/lib/grid/parser.ts) reads square, hexagonal and
 triangular text grids. Puzzle parsers interpret the clues. Whitespace does
 not position cells; brackets group a clue such as `[12]` into a single slot.
 Blank lines separate layers, which must describe the same layout.
@@ -34,9 +34,17 @@ has the header's width, counting holes.
 ```
 
 On non-square grids, `~` reserves a slot without creating a cell.
-`layoutCells` yields each present cell's [address](./src/lib/lattice-address.ts)
-and corresponding tokens across all layers. `formatGridLayout` aligns slots
-without changing addresses and can replace individual tokens by identity.
+The [grid AST](./src/lib/grid/ast.ts) records the selected `gridType` and
+the original source span of each node (zero-based, half-open UTF-16 offsets).
+Every slot, including a hole, has a [lattice address](./src/lib/lattice-address.ts).
+Array positions describe the written row and slot, not source columns or
+lattice coordinates. For example, `<` decreases the next hex row's starting
+`x` by one, while `>` leaves it unchanged because the `y` basis points right.
+
+`gridCells(document)` yields each present address and its corresponding
+cell nodes across layers, including `.` placeholders. `formatGrid(document)`
+aligns slots without changing addresses and accepts a map of replacement
+spellings keyed by cell node. Neither operation constructs a graph.
 
 ## Development
 
