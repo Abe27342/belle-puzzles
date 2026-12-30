@@ -148,7 +148,8 @@ or an exterior face never adds it to the patch. `faces()` follows input order;
 `edges()` and `vertices()` follow the first occurrence on a clockwise boundary.
 The patch creates each element on demand and caches it by representative
 and translation. Different paths to the same element within a patch return
-the same object, so it can serve as a map key.
+the same object, so it can serve as a map key. Use the face itself as the
+key, not its address: addresses identify positions by value.
 
 ## Development
 

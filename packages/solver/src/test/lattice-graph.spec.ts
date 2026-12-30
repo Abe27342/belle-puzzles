@@ -37,7 +37,7 @@ it('resolves both orientations at one address without adding the missing face to
 	expectTypeOf(face.address).toEqualTypeOf<
 		LatticeAddress<TriangleRepresentative>
 	>();
-	expect(face.address).toBe(up);
+	expect(face.address).toEqual(up);
 	const [edge] = face.boundary();
 	const down = edge.leftFace;
 	expect(down.address).toEqual({
@@ -171,7 +171,7 @@ it('orders shared borders by input, not discovery, and excludes corner-only cont
 	const [, east, south] = center.boundary();
 	const border = east.toUndirected();
 	const neighbor = east.leftFace;
-	expect(neighbor.address).toBe(right);
+	expect(neighbor).toBe(patch.getFace(right));
 	expect(border.incidentFaces()[0]).toBe(neighbor);
 	expect(border.incidentFaces()[1]).toBe(center);
 	expect(east.to).toBe(south.from);
@@ -179,6 +179,16 @@ it('orders shared borders by input, not discovery, and excludes corner-only cont
 	expect([...neighbor.neighbors()]).toHaveLength(1);
 	expect([...neighbor.neighbors()][0]).toBe(center);
 	expect([...patch.edges()]).toHaveLength(10);
+});
+
+it('keeps membership and face coordinates independent of the input address object', () => {
+	const address = { x: 1, y: 0 };
+	const patch = new LatticePatch(hexagonalTiling, [address]);
+	address.x = 2;
+	const [face] = patch.faces();
+	expect(face.address).toEqual({ x: 1, y: 0 });
+	expect(face.isInBounds()).toBe(true);
+	expect(patch.getFace(address).isInBounds()).toBe(false);
 });
 
 it('requires integer addresses and translations even outside the patch', () => {

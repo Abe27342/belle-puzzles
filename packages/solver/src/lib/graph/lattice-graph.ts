@@ -43,14 +43,9 @@ function placements<T, U>(create: (representative: T, offset: Vector) => U) {
 	};
 }
 
-interface IncludedFace<R> {
-	address: LatticeAddress<R>;
-	order: number;
-}
-
 /** One patch's identity caches. Only the input addresses determine membership. */
 class PatchGeometry<R> {
-	readonly #included = new Map<TileFace<R>, Map<string, IncludedFace<R>>>();
+	readonly #faceIndices = new Map<TileFace<R>, Map<string, number>>();
 	readonly included: Translated<TileFace<R>>[] = [];
 
 	constructor(
@@ -60,28 +55,43 @@ class PatchGeometry<R> {
 		for (const address of addresses) {
 			const representative = tiling.representative(address);
 			const copies = getOrCreate(
-				this.#included,
+				this.#faceIndices,
 				representative,
-				() => new Map<string, IncludedFace<R>>()
+				() => new Map<string, number>()
 			);
 			const offset = new Vector(address.x, address.y);
 			const key = offsetKey(offset);
 			if (copies.has(key)) {
 				throw new Error(`Duplicate lattice address ${key}.`);
 			}
-			copies.set(key, { address, order: this.included.length });
+			copies.set(key, this.included.length);
 			this.included.push({ representative, offset });
 		}
 	}
 
-	readonly face = placements(
-		(rep: TileFace<R>, offset) =>
-			new LatticeFace(
-				this,
-				rep,
-				offset,
-				this.#included.get(rep)?.get(offset.toString())
+	private faceIndex(rep: TileFace<R>, offset: Vector) {
+		return this.#faceIndices.get(rep)?.get(offsetKey(offset));
+	}
+
+	contains(rep: TileFace<R>, offset: Vector) {
+		return this.faceIndex(rep, offset) !== undefined;
+	}
+
+	incidentFaces(edge: TileEdge<R>, offset: Vector) {
+		return edge.faces
+			.map((ref) =>
+				this.faceIndex(ref.representative, offset.add(ref.offset))
 			)
+			.filter((index) => index !== undefined)
+			.sort((a, b) => a - b)
+			.map((index) => {
+				const placement = this.included[index];
+				return this.face(placement.representative, placement.offset);
+			});
+	}
+
+	readonly face = placements(
+		(rep: TileFace<R>, offset) => new LatticeFace(this, rep, offset)
 	);
 	readonly vertex = placements(
 		(rep: TileVertex<R>, offset) => new LatticeVertex(this, rep, offset)
@@ -162,26 +172,25 @@ export class LatticePatch<R = never>
 	}
 }
 
-/** One translated polygon. Included faces retain their original input address. */
+/** One translated polygon, whether inside or outside the patch. */
 class LatticeFace<R = never> {
 	readonly type = 'face';
-	readonly address: LatticeAddress<R>;
-	readonly #order: number;
 
 	constructor(
 		private readonly geometry: PatchGeometry<R>,
 		private readonly representative: TileFace<R>,
-		private readonly offset: Vector,
-		included?: IncludedFace<R>
-	) {
-		this.address =
-			included?.address ??
-			geometry.tiling.translate(representative.address, offset);
-		this.#order = included?.order ?? Infinity;
+		private readonly offset: Vector
+	) {}
+
+	get address(): LatticeAddress<R> {
+		return this.geometry.tiling.translate(
+			this.representative.address,
+			this.offset
+		);
 	}
 
 	isInBounds() {
-		return this.#order !== Infinity;
+		return this.geometry.contains(this.representative, this.offset);
 	}
 
 	translate(offset: Vector): LatticeFace<R> {
@@ -221,10 +230,6 @@ class LatticeFace<R = never> {
 				yield neighbor;
 			}
 		}
-	}
-
-	static compare<R>(a: LatticeFace<R>, b: LatticeFace<R>) {
-		return a.#order - b.#order;
 	}
 }
 
@@ -336,23 +341,16 @@ class LatticeEdge<R = never> {
 
 	isInBounds() {
 		return this.representative.faces.some((ref) =>
-			this.geometry
-				.face(ref.representative, this.offset.add(ref.offset))
-				.isInBounds()
+			this.geometry.contains(
+				ref.representative,
+				this.offset.add(ref.offset)
+			)
 		);
 	}
 
 	/** Included faces in patch input order, independent of which traversal was visited first. */
 	incidentFaces(): LatticeFace<R>[] {
-		return this.representative.faces
-			.map((ref) =>
-				this.geometry.face(
-					ref.representative,
-					this.offset.add(ref.offset)
-				)
-			)
-			.filter((face) => face.isInBounds())
-			.sort(LatticeFace.compare);
+		return this.geometry.incidentFaces(this.representative, this.offset);
 	}
 
 	*neighbors(): IterableIterator<LatticeEdge<R>> {
