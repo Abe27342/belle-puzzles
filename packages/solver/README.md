@@ -60,7 +60,13 @@ representatives, as do the four orientations of a Cairo pentagon.
 
 ![Four tilings with colored face representatives and arrows for both periods](./periodic-tilings.svg)
 
-The arrows are drawn in the embedding plane. Their labels use the integer
+Within each panel, the saturated tiles form one fundamental domain. Each
+lighter tile is a translation of the saturated tile of the same hue. For
+example, translating a teal triangle always gives another teal triangle,
+never a gold one.
+
+The arrows labeled **a** and **b** denote the basis vectors for the ℤ²
+translation symmetry. The coordinates below each panel use the integer
 coordinates in the [hexagonal and triangular definitions](./src/lib/graph/tilings.ts)
 and the [square and Cairo test examples](./src/test/periodic-tiling.spec.ts).
 We intentionally distort some tiles so their corners and centers have
