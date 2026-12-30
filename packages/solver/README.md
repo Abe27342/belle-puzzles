@@ -65,6 +65,12 @@ lighter tile is a translation of the saturated tile of the same hue. For
 example, translating a teal triangle always gives another teal triangle,
 never a gold one.
 
+The counts include one representative per translation orbit. Dots mark
+vertex representatives and bold segments mark edge representatives.
+For example, all four corners of the highlighted square are translates
+of one vertex, and opposite edges are translates of one another. That
+leaves one dot, two bold segments and one saturated face.
+
 The arrows labeled **a** and **b** denote the basis vectors for the ℤ²
 translation symmetry. The coordinates below each panel use the integer
 coordinates in the [hexagonal and triangular definitions](./src/lib/graph/tilings.ts)
