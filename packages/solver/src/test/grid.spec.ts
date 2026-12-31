@@ -64,11 +64,50 @@ it('keeps square coordinates and replaces only the selected token', () => {
 		{ x: 1, y: 1 },
 	]);
 	const formatted = formatGrid(document, new Map([[cells[3].slots[0], '4']]));
+	expect(formatted).toBe(`. [12]
+~  4`);
 	expect(
 		[...gridCells(parseGrid(formatted, 'square'))].map(
 			(cell) => cell.slots[0].value
 		)
 	).toEqual(['.', '12', '~', '4']);
+});
+
+it('sizes square columns across layers using the replacement spellings', () => {
+	const document = parseGrid(
+		`A.B
+C.D
+
+E[1 0]F
+G.H`,
+		'square',
+		2
+	);
+	const [first] = gridCells(document);
+	const formatted = formatGrid(
+		document,
+		new Map([[first.slots[0], '[123]']])
+	);
+	expect(formatted).toBe(`[123]  .   B
+  C    .   D
+
+  E   [10] F
+  G    .   H`);
+	expect(formatGrid(parseGrid(formatted, 'square', 2))).toBe(formatted);
+});
+
+it('aligns triangle headers and holes with their own columns', () => {
+	const formatted = formatGrid(
+		parseGrid(
+			`*-*
+A[12]B
+C~D`,
+			'triangular'
+		)
+	);
+	expect(formatted).toBe(`*  -   *
+A [12] B
+C  ~   D`);
 });
 
 it('shifts hex rows relative to the first slot, even when it is a hole', () => {
