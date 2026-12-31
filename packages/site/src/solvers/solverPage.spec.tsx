@@ -76,6 +76,22 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
+	it('formats the focused puzzle text with Shift+Alt+F and preserves undo', () => {
+		render(<SolverPage puzzleType="Fillomino" initialText="12" />);
+		const input = screen.getByLabelText('Puzzle text');
+		input.focus();
+		const shortcut = { key: 'F', shiftKey: true, altKey: true };
+		expect(fireEvent.keyDown(input, { ...shortcut, ctrlKey: true })).toBe(
+			true
+		);
+		expect(input).toHaveValue('12');
+		expect(fireEvent.keyDown(input, shortcut)).toBe(false);
+		expect(input).toHaveValue('1 2');
+		expect(input).toHaveFocus();
+		fireEvent.click(screen.getByRole('button', { name: 'Undo format' }));
+		expect(input).toHaveValue('12');
+	});
+
 	it('preserves the draft across grid changes and cancels stale solutions', async () => {
 		const draft = '|2.\n<.31\n>3.';
 		render(<SolverPage puzzleType="Fillomino" initialText={draft} />);

@@ -9,8 +9,8 @@ Fillomino supports all three geometries. Select a grid type before loading
 its example or entering clues. Switching keeps the current text and
 reinterprets it; it does not convert the board. Select **Diagram (Penpa)**
 in the Solutions pane to preview the givens. The first solution replaces
-the preview, adding the answers in blue. **Format grid** aligns the current
-text, and **Undo format** restores
+the preview, adding the answers in blue. **Format grid** (Shift+Alt+F in
+the puzzle text editor) aligns the current text, and **Undo format** restores
 the previous draft until the next edit. Shared links include the grid type;
 existing square links still work.
 

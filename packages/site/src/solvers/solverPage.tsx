@@ -513,6 +513,7 @@ export function SolverPage({
 		onGridChange?.(sharedType);
 		changeInput(sharedText);
 	}, [hash, changeInput, types, onGridChange]);
+	const canFormat = !!parser.format && !!text.trim();
 	const formatGrid = () => {
 		if (!parser.format) {
 			return;
@@ -528,6 +529,26 @@ export function SolverPage({
 				message: errorMessage(error) || 'Cannot format this grid.',
 				invalidInput: true,
 			});
+		}
+	};
+	const handleFormatShortcut = (
+		event: React.KeyboardEvent<HTMLTextAreaElement>
+	) => {
+		if (
+			!canFormat ||
+			event.defaultPrevented ||
+			event.nativeEvent.isComposing ||
+			!event.shiftKey ||
+			!event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			(event.key.toLowerCase() !== 'f' && event.code !== 'KeyF')
+		) {
+			return;
+		}
+		event.preventDefault();
+		if (!event.repeat) {
+			formatGrid();
 		}
 	};
 	const reportError = (message: string, invalidInput = false) => {
@@ -661,7 +682,9 @@ export function SolverPage({
 						{parser.format && (
 							<button
 								type="button"
-								disabled={!text.trim()}
+								disabled={!canFormat}
+								aria-keyshortcuts="Shift+Alt+F"
+								title="Format grid (Shift+Alt+F)"
 								onClick={formatGrid}
 							>
 								Format grid
@@ -687,6 +710,7 @@ export function SolverPage({
 						value={text}
 						placeholder={`${example}\n\n(example)`}
 						onChange={(event) => changeInput(event.target.value)}
+						onKeyDown={handleFormatShortcut}
 						aria-invalid={error?.invalidInput || undefined}
 						aria-describedby={
 							error?.invalidInput
