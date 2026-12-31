@@ -93,20 +93,24 @@ export interface CartesianScene {
 	marks: SceneMark[];
 }
 
+/** Face tiles supported by both hexagonal and triangular scenes. */
+export type CellTile = Extract<
+	FaceTile,
+	{ kind: 'number' | 'label' | 'shade' }
+>;
+
 /** Addresses identify cells by value, independent of their order in the scene. */
-export type CellMark<TRepresentative = never> = {
-	layer: 'given' | 'answer';
-} & (
-	| ({ at: LatticeAddress<TRepresentative> } & Extract<
-			FaceTile,
-			{ kind: 'number' | 'label' | 'shade' }
-	  >)
+export type CellMark<TRepresentative = never> =
+	| ({
+			at: LatticeAddress<TRepresentative>;
+			layer: 'given' | 'answer';
+	  } & CellTile)
 	| {
 			kind: 'cell-border';
+			layer: 'given' | 'answer';
 			from: LatticeAddress<TRepresentative>;
 			to: LatticeAddress<TRepresentative>;
-	  }
-);
+	  };
 
 export interface HexagonalScene {
 	type: 'hexagonal';

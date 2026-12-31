@@ -5,6 +5,8 @@ export type {
 } from './lib/lattice-address.js';
 export * from './lib/text-grid.js';
 export * from './lib/grid/ast.js';
+export * from './lib/grid/lattice-grid.js';
+export * from './lib/scene/cell-scene.js';
 export { parseGrid } from './lib/grid/parser.js';
 export { formatGrid } from './lib/grid/formatter.js';
 export * from './lib/polyomino-rooms.js';
@@ -12,6 +14,7 @@ export * from './lib/puzzle.js';
 export type {
 	CartesianScene,
 	CellMark,
+	CellTile,
 	HexagonalScene,
 	TriangularScene,
 	EdgeTile,
