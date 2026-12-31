@@ -19,19 +19,33 @@ export function formatGrid(
 			replacement ?? document.source.slice(start, end).replace(/\s/g, '')
 		);
 	}
-	let longest = 1;
+	const widths: number[] = [];
+	let half = 1;
 	let min = 0;
 	for (const layer of document.layers) {
 		for (const row of layer.rows) {
 			min = Math.min(min, rowStart(row));
-			for (const slot of row.slots) {
-				longest = Math.max(longest, spelling(slot).length);
+			for (const [column, slot] of row.slots.entries()) {
+				const length = spelling(slot).length;
+				if (row.shift) {
+					// Shifted rows share one pitch so half-cell offsets stay exact.
+					half = Math.max(half, Math.floor(length / 2) + 1);
+				} else {
+					widths[column] = Math.max(widths[column] ?? 1, length);
+				}
 			}
 		}
 	}
-	const half = Math.floor(longest / 2) + 1;
-	const align = (value: string) =>
-		value.padStart(half + Math.floor(value.length / 2)).padEnd(2 * half);
+	function align(value: string, column: number) {
+		if (document.gridType === 'hexagonal') {
+			return value
+				.padStart(half + Math.floor(value.length / 2))
+				.padEnd(2 * half);
+		}
+		const width = widths[column];
+		const left = Math.floor((width - value.length) / 2);
+		return value.padStart(left + value.length).padEnd(width + 1);
+	}
 	return document.layers
 		.map((layer) => {
 			const lines = layer.header
@@ -46,7 +60,9 @@ export function formatGrid(
 				lines.push(
 					prefix +
 						row.slots
-							.map((slot) => align(spelling(slot)))
+							.map((slot, column) =>
+								align(spelling(slot), column)
+							)
 							.join('')
 							.trimEnd()
 				);

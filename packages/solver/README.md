@@ -48,6 +48,11 @@ cell nodes across layers, including `.` placeholders. `formatGrid(document)`
 aligns slots without changing addresses and accepts a map of replacement
 spellings keyed by cell node. Neither operation constructs a graph.
 
+Square and triangular grids center each column's entries within the width of
+its longest spelling across all layers, including replacements. A wide clue
+such as `[10]` only widens its own column. Hexagonal grids use uniform spacing
+so that `<` and `>` always shift a row by exactly half a cell.
+
 ## Periodic tilings
 
 A [PeriodicTiling](./src/lib/graph/periodic-tiling.ts) describes an infinite
