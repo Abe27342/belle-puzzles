@@ -44,10 +44,10 @@ constrains those faces via the dual graph, and assigns `model.renderScene`.
 The model returns text directly: bordered Cartesian output for squares and
 the original lattice layout with solved values in the first layer otherwise.
 
-Assign the return value of `registerGridPuzzle` to `static readonly defaultParser`
-to use `describeSuiteFromTestData(ExamplePuzzle)` and parse the default
-geometry with `ExamplePuzzle.defaultParser.fromText(text)`. The class itself
-does not need a `fromText` method.
+Assign the return value of `registerGridPuzzle` to `static readonly registration`.
+`describeSuiteFromTestData(ExamplePuzzle)` solves and snapshots the example for
+each registered geometry. Additional test cases use the default geometry,
+as does `ExamplePuzzle.registration.parser.fromText(text)`.
 
 [parseGrid](./src/lib/grid/parser.ts) reads square, hexagonal and
 triangular text grids. Puzzle parsers interpret the clues. Whitespace does

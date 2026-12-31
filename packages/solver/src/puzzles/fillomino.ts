@@ -32,7 +32,7 @@ export class FillominoPuzzle
 6 . . .  .   1 . . .
 `.trim();
 
-	static readonly defaultParser = registerGridPuzzle({
+	static readonly registration = registerGridPuzzle({
 		name: 'Fillomino',
 		instructions: 'Enter numeric cell clues.',
 		parser: FillominoPuzzle,
