@@ -2,10 +2,9 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createFaceSceneRenderer,
+	createValueSceneRenderer,
 	createValueModel,
 	Direction,
-	givenAt,
 	outputFactories,
 	parseNumber,
 	parseFaceClues,
@@ -14,7 +13,7 @@ import {
 	type ParsedFaceClues,
 	type FaceValueSolution,
 	type GridFace,
-	type SceneMark,
+	type FaceTile,
 	type Solver,
 } from '../lib/index.js';
 
@@ -83,16 +82,15 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 			},
 			glyphs: () => ({ 0: '.', 1: 'o' }),
 		});
-		const clues: SceneMark[] = [];
+		const clues = new Map<GridFace, FaceTile[]>();
 		for (const [face, count] of this.walls) {
-			clues.push(givenAt(face.center, { kind: 'shade' }));
+			const wall: FaceTile[] = [{ kind: 'shade' }];
 			if (count !== null) {
-				clues.push(
-					givenAt(face.center, { kind: 'number', value: count })
-				);
+				wall.push({ kind: 'number', value: count });
 			}
+			clues.set(face, wall);
 		}
-		model.renderScene = createFaceSceneRenderer(this.grid, {
+		model.renderScene = createValueSceneRenderer(this.grid, {
 			clues,
 			tile: (bulb) =>
 				bulb ? { kind: 'circle', fill: 'white' } : { kind: 'blank' },

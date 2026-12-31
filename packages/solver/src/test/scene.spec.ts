@@ -2,12 +2,15 @@ import { expect, it } from 'vitest';
 import {
 	CartesianGridGraph,
 	cartesianModel,
+	createCellSceneRenderer,
+	createValueSceneRenderer,
+	type GridEdge,
+	type GridFace,
 	Point,
 	RippleEffectPuzzle,
 	ShakashakaPuzzle,
 	SudokuPuzzle,
 } from '../index.js';
-import { createFaceSceneRenderer } from '../lib/scene/face-scene.js';
 import { createFaceValueModel } from '../lib/face-value-model.js';
 import { solve, SolverSession } from '../runtime/index.js';
 
@@ -125,10 +128,43 @@ it.each([[0, 1], [2]])(
 	}
 );
 
+it('places arbitrary cell tiles and visits each shared square edge once', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 2 });
+	const edges = new Set<GridEdge>();
+	const render = createCellSceneRenderer(grid, {
+		tiles(face, selected: GridFace) {
+			return face === selected
+				? [
+						{
+							tile: { kind: 'triangle', corner: 'NW' },
+							layer: 'answer',
+						},
+				  ]
+				: [];
+		},
+		border(a, b) {
+			const edge =
+				b === a.right ? a.namedEdges.right : a.namedEdges.bottom;
+			expect(edges.has(edge)).toBe(false);
+			edges.add(edge);
+			return 'given';
+		},
+	});
+	const scene = render(grid.getFace([1, 0]));
+	expect(edges.size).toBe(4);
+	expect(scene.marks).toContainEqual({
+		kind: 'triangle',
+		corner: 'NW',
+		layer: 'answer',
+		x: 3,
+		y: 1,
+	});
+});
+
 it('draws the complete given instead of the solved tile for that face', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
 	const face = grid.getFace([0, 0]);
-	const render = createFaceSceneRenderer(grid, {
+	const render = createValueSceneRenderer(grid, {
 		tile: () => ({ kind: 'triangle', corner: 'NW' }),
 		givens: new Map([
 			[face, [{ kind: 'shade' }, { kind: 'number', value: 0 }]],

@@ -1,7 +1,7 @@
 import type { CartesianGridGraph, GridEdge, GridFace } from '../graph/index.js';
 import type { CellPathGraphTypes } from '../edge-value-model.js';
 import type { PolyominoRooms } from '../polyomino-rooms.js';
-import { cellRoomBorders } from './face-scene.js';
+import { cellRoomBorders } from './value-scene.js';
 import {
 	givenAt,
 	type FaceTile,

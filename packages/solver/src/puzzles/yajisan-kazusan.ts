@@ -3,7 +3,6 @@ import {
 	CartesianGridPuzzle,
 	createFaceValueModel,
 	Direction,
-	givenAt,
 	outputFactories,
 	parseFaceClues,
 	parseNumberedArrow,
@@ -87,12 +86,17 @@ export class YajisanKazusanPuzzle extends CartesianGridPuzzle<
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
-				clues: Array.from(this.#clues, ([face, { heading, value }]) =>
-					givenAt(face.center, {
-						kind: 'arrow',
-						direction: heading,
-						value,
-					})
+				clues: new Map(
+					Array.from(this.#clues, ([face, { heading, value }]) => [
+						face,
+						[
+							{
+								kind: 'arrow',
+								direction: heading,
+								value,
+							},
+						],
+					])
 				),
 			},
 		});

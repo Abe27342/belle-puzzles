@@ -2,7 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createFaceSceneRenderer,
+	createValueSceneRenderer,
 	createValueModel,
 	outputFactories,
 	parseFaceClues,
@@ -10,7 +10,6 @@ import {
 	type ParsedFaceClues,
 	type FaceValueSolution,
 	type GridFace,
-	type SceneMark,
 	type Solver,
 } from '../lib/index.js';
 import { createSumRuns, type SumRunBoard } from '../lib/sum-runs.js';
@@ -37,7 +36,7 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 
 	readonly runs: SumRunBoard['runs'];
 	private readonly playable: GridFace[];
-	private readonly clues: SceneMark[];
+	private readonly clues: SumRunBoard['clues'];
 
 	private constructor({ givens, ...size }: ParsedFaceClues<string>) {
 		super(size, outputFactories.faceOnlyGrid);
@@ -69,7 +68,7 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 			name: (face) => `f_${face}`,
 			bind: (output, face, binding) => output.faces.set(face, binding),
 		});
-		model.renderScene = createFaceSceneRenderer(this.grid, {
+		model.renderScene = createValueSceneRenderer(this.grid, {
 			clues: this.clues,
 		});
 

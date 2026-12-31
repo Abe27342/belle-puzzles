@@ -2,7 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createFaceSceneRenderer,
+	createValueSceneRenderer,
 	createPolyominoRooms,
 	createValueModel,
 	parseFaceClues,
@@ -80,7 +80,7 @@ export class TilepaintPuzzle extends CartesianGridPuzzle<
 			bind: (output, face, binding) => output.faces.set(face, binding),
 			glyphs: () => ({ [Shade.White]: '.', [Shade.Black]: '#' }),
 		});
-		model.renderScene = createFaceSceneRenderer(this.grid, {
+		model.renderScene = createValueSceneRenderer(this.grid, {
 			rooms: this.#tiles,
 			clues,
 			tile: (shade) => ({

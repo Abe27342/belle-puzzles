@@ -6,7 +6,8 @@ import { formatGrid } from '../lib/grid/formatter.js';
 import { createLatticeGrid } from '../lib/grid/lattice-grid.js';
 import { parseGrid } from '../lib/grid/parser.js';
 import type { PuzzleModel } from '../lib/puzzle.js';
-import { createLatticeSceneRenderer } from '../lib/scene/cell-scene.js';
+import { createCellSceneRenderer } from '../lib/scene/cell-scene.js';
+import { createValueSceneRenderer } from '../lib/scene/value-scene.js';
 import type { HexagonalScene, TriangularScene } from '../lib/scene/scene.js';
 
 it('links each patch face to its original cells across layers, including through the dual', () => {
@@ -45,7 +46,7 @@ it('emits only present hexagons and visits each shared edge once in input order'
 		)
 	);
 	const borders: number[][] = [];
-	const renderScene = createLatticeSceneRenderer(grid, {
+	const renderScene = createCellSceneRenderer(grid, {
 		border(a, b) {
 			borders.push([a.address.y, b.address.y]);
 			return a.address.y === b.address.y ? 'answer' : undefined;
@@ -84,7 +85,7 @@ it('keeps opposite orientations at the same coordinates distinct in previews and
 	);
 	const up = { x: 0, y: 0, representative: { up: true } };
 	const down = { x: 0, y: 0, representative: { up: false } };
-	const renderScene = createLatticeSceneRenderer(grid, {
+	const renderScene = createCellSceneRenderer(grid, {
 		tiles(face, solution: string | undefined) {
 			return face.address.representative.up
 				? [
@@ -124,10 +125,42 @@ it('keeps opposite orientations at the same coordinates distinct in previews and
 	]);
 });
 
+it('previews numeric givens and keeps overlays alongside solved lattice values', () => {
+	const grid = createLatticeGrid(parseGrid('| . .', 'hexagonal'));
+	const [a, b] = grid.patch.faces();
+	const render = createValueSceneRenderer(grid, {
+		givens: new Map([[a, 0]]),
+		clues: new Map([[b, [{ kind: 'shade' }]]]),
+		border: (_a, _b, solution) => solution && 'answer',
+	});
+	const preview = render();
+	const solved = render(
+		new Map([
+			[a, 0],
+			[b, 2],
+		])
+	);
+	expectTypeOf(solved).toEqualTypeOf<HexagonalScene>();
+	expect(preview.marks).toEqual([
+		{ at: a.address, kind: 'number', value: 0, layer: 'given' },
+		{ at: b.address, kind: 'shade', layer: 'given' },
+	]);
+	expect(solved.marks).toEqual([
+		...preview.marks,
+		{ at: b.address, kind: 'number', value: 2, layer: 'answer' },
+		{
+			from: a.address,
+			to: b.address,
+			kind: 'cell-border',
+			layer: 'answer',
+		},
+	]);
+});
+
 it('accepts the decoded solution type from the model render hook', () => {
 	const grid = createLatticeGrid(parseGrid('| .', 'hexagonal'));
 	const model: Pick<PuzzleModel<number>, 'renderScene'> = {};
-	model.renderScene = createLatticeSceneRenderer(grid, {
+	model.renderScene = createCellSceneRenderer(grid, {
 		tiles(_face, value) {
 			expectTypeOf(value).toEqualTypeOf<number>();
 			return [{ tile: { kind: 'number', value }, layer: 'answer' }];
@@ -145,11 +178,11 @@ it('narrows a dynamically selected grid together with its scene and cell address
 			const [face] = grid.patch.faces();
 			expect(face.address.representative.up).toBe(false);
 			expectTypeOf(
-				createLatticeSceneRenderer(grid)()
+				createCellSceneRenderer(grid)()
 			).toEqualTypeOf<TriangularScene>();
 		} else {
 			expectTypeOf(
-				createLatticeSceneRenderer(grid)()
+				createCellSceneRenderer(grid)()
 			).toEqualTypeOf<HexagonalScene>();
 		}
 	}

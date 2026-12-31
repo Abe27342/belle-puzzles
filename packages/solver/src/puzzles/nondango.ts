@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	createFaceSceneRenderer,
+	createValueSceneRenderer,
 	createPolyominoRooms,
 	createValueModel,
 	Direction,
@@ -119,7 +119,7 @@ o.o..o.o..
 				[Shade.Black]: tileGlyph(circleTile(Shade.Black)),
 			}),
 		});
-		model.renderScene = createFaceSceneRenderer(this.grid, {
+		model.renderScene = createValueSceneRenderer(this.grid, {
 			rooms: this.#partition,
 			tile: circleTile,
 		});

@@ -2,10 +2,9 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createFaceSceneRenderer,
+	createValueSceneRenderer,
 	createValueModel,
 	Direction,
-	givenAt,
 	outputFactories,
 	parseFaceClues,
 	parseNumber,
@@ -17,7 +16,6 @@ import {
 	type FaceValueSolution,
 	type GridFace,
 	type ParsedFaceClues,
-	type SceneMark,
 	type Solver,
 } from '../lib/index.js';
 
@@ -111,7 +109,7 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 				[Bar.Vertical]: tileGlyph(barTile(Bar.Vertical)),
 			}),
 		});
-		const clues: SceneMark[] = [];
+		const clues = new Map<GridFace, FaceTile[]>();
 		const { Exactly, Not } = context;
 		const directions = [
 			[Direction.N, Bar.Vertical],
@@ -122,11 +120,12 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 
 		// Enforce wall constraints for black cells
 		for (const [face, count] of this.#walls) {
-			clues.push(givenAt(face.center, { kind: 'shade' }));
+			const wall: FaceTile[] = [{ kind: 'shade' }];
+			clues.set(face, wall);
 			if (count === null) {
 				continue;
 			}
-			clues.push(givenAt(face.center, { kind: 'number', value: count }));
+			wall.push({ kind: 'number', value: count });
 			const touching: Bool<string>[] = [];
 			for (const [direction, bar] of directions) {
 				const neighbor = model.variables.get(face.translate(direction));
@@ -139,7 +138,7 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 
 		// Enforce length constraints for white cells
 		for (const [face, length] of this.#lengths) {
-			clues.push(givenAt(face.center, { kind: 'number', value: length }));
+			clues.set(face, [{ kind: 'number', value: length }]);
 			// Contains "extension" expressions, one for each face on the rays
 			// extending from the clue cell.
 			// An entry for a given face is true if the line going through the
@@ -174,7 +173,7 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 			solver.add(Exactly(extensions, length - 1));
 		}
 
-		model.renderScene = createFaceSceneRenderer(this.grid, {
+		model.renderScene = createValueSceneRenderer(this.grid, {
 			clues,
 			tile: barTile,
 		});
