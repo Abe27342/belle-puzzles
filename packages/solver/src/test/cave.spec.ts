@@ -10,10 +10,11 @@ it.each(['Bag', 'Corral'])(
 	'%s draws the cave boundary instead of shading the exterior',
 	async (name) => {
 		const definition = puzzleTypes[name];
-		if (definition.gridFormat === 'plain-text') {
-			throw new Error('Expected a grid puzzle');
+		const puzzle = definition.parser.fromText('.1.');
+		if (!('grid' in puzzle)) {
+			throw new Error('Expected a Cartesian puzzle');
 		}
-		const result = await solve(definition.parser.fromText('.1.'));
+		const result = await solve(puzzle);
 		if (result.status !== 'sat' || !result.scene) {
 			throw new Error('Expected diagram');
 		}

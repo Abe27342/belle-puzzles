@@ -5,6 +5,50 @@ Belle's internal library of solvers for common logic puzzle types uses
 
 ## Grid input
 
+Fillomino supports all three geometries. Select a grid type below the editor before loading
+its example or entering clues. Switching keeps the current text and
+reinterprets it; it does not convert the board. Select **Diagram (Penpa)**
+in the Solutions pane to preview the givens. The first solution replaces
+the preview, adding the answers in blue. **Format grid** (Shift+Alt+F in
+the puzzle text editor) aligns the current text, and **Undo format** restores
+the previous draft until the next edit. Shared links include the grid type;
+existing square links still work.
+
+Use [registerGridPuzzle](./src/catalog.ts) for puzzles that accept grid
+documents. List only supported geometries; the first is the default.
+
+```ts
+registerGridPuzzle({
+	name: 'Example',
+	instructions: 'Enter numeric clues.',
+	grids: {
+		square: { example: '1.' },
+		hexagonal: { example: '| 1 .' },
+		triangular: { example: '* -\n1 .' },
+	},
+	parser: ExamplePuzzle,
+	preview: (puzzle) => puzzle.preview(),
+});
+```
+
+The catalog parses the grid structure and handles formatting, so even
+unfinished clues can be aligned. `ExamplePuzzle.fromGrid(document)` interprets
+the clues and can switch on `document.gridType` to return different puzzle
+implementations. Omit `preview` if the puzzle has no diagram. Parsing and
+previewing do not load Z3.
+
+[Fillomino](./src/puzzles/fillomino.ts) uses the same class for all three
+geometries. Its `fromGrid` method calls `createCellGrid` and reads clues from
+the cells keyed by primal face. Its `build` method calls `createCellValueModel`,
+constrains those faces via the dual graph, and assigns `model.renderScene`.
+The model returns text directly: bordered Cartesian output for squares and
+the original lattice layout with solved values in the first layer otherwise.
+
+Assign the return value of `registerGridPuzzle` to `static readonly defaultParser`
+to use `describeSuiteFromTestData(ExamplePuzzle)` and parse the default
+geometry with `ExamplePuzzle.defaultParser.fromText(text)`. The class itself
+does not need a `fromText` method.
+
 [parseGrid](./src/lib/grid/parser.ts) reads square, hexagonal and
 triangular text grids. Puzzle parsers interpret the clues. Whitespace does
 not position cells; brackets group a clue such as `[12]` into a single slot.

@@ -73,7 +73,12 @@ function hostWorker(port: MessagePort, sessions: Set<() => void>) {
 				typeof data.puzzleType === 'string' &&
 				typeof data.text === 'string'
 			) {
-				client = worker.start(data.puzzleType, data.text, send);
+				client = worker.start(
+					data.puzzleType,
+					data.text,
+					send,
+					data.gridType
+				);
 			} else if (data?.type === 'next' && client) {
 				client.next();
 			} else {

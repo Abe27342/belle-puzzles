@@ -2,6 +2,7 @@ import moduleUrl from './solver.worker.ts?worker&url';
 import bootstrapUrl from './bootstrap.js?url&no-inline';
 import type { SolverRequest, SolverResponse } from './protocol';
 import { formatSolverError } from './errors';
+import type { GridType } from '@belle-puzzles/solver';
 
 export interface SolverClient {
 	next(): void;
@@ -12,7 +13,8 @@ export interface PreparedSolverWorker {
 	start(
 		puzzleType: string,
 		text: string,
-		onResponse: (response: SolverResponse) => void
+		onResponse: (response: SolverResponse) => void,
+		gridType?: GridType
 	): SolverClient;
 	dispose(): void;
 }
@@ -155,7 +157,7 @@ export function prepareSolverWorker(
 		throw error;
 	}
 	return {
-		start(type, text, callback) {
+		start(type, text, callback, gridType) {
 			if (failed) {
 				throw failure;
 			}
@@ -164,7 +166,7 @@ export function prepareSolverWorker(
 			}
 			puzzleType = type;
 			onResponse = callback;
-			startRequest = { type: 'start', puzzleType, text };
+			startRequest = { type: 'start', puzzleType, text, gridType };
 			if (ready) {
 				send(startRequest);
 			}
@@ -187,7 +189,8 @@ export function prepareSolverWorker(
 export function createSolverClient(
 	puzzleType: string,
 	text: string,
-	onResponse: (response: SolverResponse) => void
+	onResponse: (response: SolverResponse) => void,
+	gridType?: GridType
 ): SolverClient {
-	return prepareSolverWorker().start(puzzleType, text, onResponse);
+	return prepareSolverWorker().start(puzzleType, text, onResponse, gridType);
 }

@@ -2,6 +2,8 @@ import { expect, it, vi } from 'vitest';
 import {
 	isPuzzleType,
 	puzzleTypes,
+	puzzleInput,
+	registerGridPuzzle,
 	registerPuzzle,
 	SudokuPuzzle,
 } from '../index.js';
@@ -17,20 +19,58 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 		expect(isPuzzleType(type)).toBe(true);
 		expect(definition.name).not.toBe('');
 		expect(definition.instructions).not.toBe('');
-		if (definition.gridFormat === 'plain-text') {
-			expect(
-				definition.parser.fromText(definition.parser.example).build
-			).toBeTypeOf('function');
-		} else {
-			const puzzle = definition.parser.fromText(
-				definition.parser.example
-			);
-			expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
-			expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
+		const inputs =
+			definition.gridFormat === 'grid' ? definition.grids : [definition];
+		for (const { parser } of inputs) {
+			const puzzle = parser.fromText(parser.example);
+			expect(puzzle.build).toBeTypeOf('function');
+			if ('grid' in puzzle) {
+				expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
+				expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
+			}
+			if (parser.preview) {
+				const preview = parser.preview(parser.example);
+				expect(
+					preview.marks.every((mark) => mark.layer === 'given')
+				).toBe(true);
+				if (parser.format) {
+					expect(
+						parser.preview(parser.format(parser.example))
+					).toEqual(preview);
+				}
+			}
 		}
 	}
 	expect(isPuzzleType('missing')).toBe(false);
 	expect(isPuzzleType('toString')).toBe(false);
+});
+
+it('supports a triangle-only parser without a square fallback or preview', () => {
+	const name = 'Triangle input test';
+	registerGridPuzzle({
+		name,
+		instructions: 'Enter triangles.',
+		grids: { triangular: { example: '*-\n..' } },
+		parser: {
+			fromGrid(document) {
+				const first = document.layers[0].rows[0].slots[0];
+				expect(first.address.representative.up).toBe(true);
+				return {
+					build(): never {
+						throw new Error('Parsing must not build a model.');
+					},
+				};
+			},
+		},
+	});
+	const definition = puzzleTypes[name];
+	const { parser } = puzzleInput(definition);
+	expect(parser.preview).toBeUndefined();
+	expect(parser.format?.(parser.example)).toBe('* -\n. .');
+	expect(parser.fromText(parser.example).build).toBeTypeOf('function');
+	expect(() => puzzleInput(definition, 'square')).toThrow(
+		/does not support square/
+	);
 });
 
 it('rejects duplicate puzzle registrations without replacing the parser', () => {

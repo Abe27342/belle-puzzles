@@ -100,11 +100,14 @@ describe('puzzle text parsing', () => {
 	it.each(['[10]', '(10)', '{10}'])(
 		'Fillomino accepts a spaced grid with decimal clue %s',
 		(clue) => {
-			const puzzle = FillominoPuzzle.fromText(
+			const puzzle = FillominoPuzzle.defaultParser.fromText(
 				`...3 .  ...5\n..83${clue}..5.\n.3.. .  44..\n13.3 .  .2..\n.2.. 3  ..2.\n..2.  . 3.13\n..44.   ..3.\n.4..433..\n6....1...`
 			);
-			expect(puzzle.grid.vertexWidth).toBe(10);
-			expect(puzzle.grid.vertexHeight).toBe(10);
+			expect(puzzle.board.patch).toMatchObject({
+				vertexWidth: 10,
+				vertexHeight: 10,
+			});
+			expect([...puzzle.givens.values()]).toContain(10);
 		}
 	);
 

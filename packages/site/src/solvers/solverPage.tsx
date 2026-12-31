@@ -1,13 +1,19 @@
 import * as React from 'react';
 import { NavLink, useLocation, useParams } from 'react-router-dom';
-import { isPuzzleType, puzzleTypes } from '@belle-puzzles/solver';
+import {
+	puzzleInput,
+	isPuzzleType,
+	puzzleTypes,
+	type GridType,
+} from '@belle-puzzles/solver';
 import {
 	createSolverClient,
 	prepareSolverWorker,
 	type PreparedSolverWorker,
 	type SolverClient,
 } from './client';
-import { formatSolverError } from './errors';
+import { errorMessage, formatSolverError } from './errors';
+import { GridHelp, GridPreview, GridToolbar } from './gridInput';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
 import { SolutionView } from './solutionView';
@@ -22,7 +28,7 @@ import {
 	setSolutionFormat,
 	type SolutionFormat,
 } from '../store/solutionFormat';
-import type { SolverSolution } from './protocol';
+import type { SolverResponse, SolverSolution } from './protocol';
 import { puzzleRouteName, puzzleTypeFromRouteParam } from './routes';
 import {
 	isIsolatedSolverPath,
@@ -249,6 +255,7 @@ export function SolverRoute({
 		}
 	}, [plainText]);
 	const [text, setText] = React.useState('');
+	const [gridType, setGridType] = React.useState<GridType>();
 	const prepared = React.useRef<PreparedSolverWorker>();
 	const stopPreparing = React.useCallback(() => {
 		prepared.current?.dispose();
@@ -286,10 +293,10 @@ export function SolverRoute({
 		};
 	}, [stopPreparing]);
 	const createClient = React.useCallback<typeof createSolverClient>(
-		(type, text, onResponse) => {
+		(type, text, onResponse, gridType) => {
 			const worker = prepared.current ?? prepareWorker();
 			prepared.current = undefined;
-			return worker.start(type, text, onResponse);
+			return worker.start(type, text, onResponse, gridType);
 		},
 		[prepareWorker]
 	);
@@ -312,6 +319,8 @@ export function SolverRoute({
 					key={puzzleType}
 					puzzleType={puzzleType}
 					initialText={text}
+					initialGridType={gridType}
+					onGridChange={setGridType}
 					hash={hash}
 					onTextChange={setText}
 					divider={divider}
@@ -393,6 +402,8 @@ function PreferredFormatSelector({ format }: { format: SolutionFormat }) {
 export function SolverPage({
 	puzzleType,
 	initialText = '',
+	initialGridType,
+	onGridChange,
 	hash = '',
 	onTextChange,
 	divider,
@@ -400,6 +411,8 @@ export function SolverPage({
 }: {
 	puzzleType: string;
 	initialText?: string;
+	initialGridType?: GridType;
+	onGridChange?: (type: GridType) => void;
 	hash?: string;
 	onTextChange?: (text: string) => void;
 	divider?: React.ReactNode;
@@ -407,7 +420,24 @@ export function SolverPage({
 }) {
 	const definition = puzzleTypes[puzzleType];
 	const plainText = definition.gridFormat === 'plain-text';
-	const { example } = definition.parser;
+	const types = React.useMemo<GridType[]>(
+		() =>
+			definition.gridFormat === 'grid'
+				? definition.grids.map((grid) => grid.type)
+				: ['square'],
+		[definition]
+	);
+	const [gridType, setGridType] = React.useState<GridType>(
+		initialGridType && types.includes(initialGridType)
+			? initialGridType
+			: types[0]
+	);
+	const { parser, instructions } = puzzleInput(
+		definition,
+		plainText ? undefined : gridType
+	);
+	const { example } = parser;
+	const [beforeFormat, setBeforeFormat] = React.useState<string>();
 	const preferredFormat = useAppSelector((state) => state.solutionFormat);
 	const [text, setText] = React.useState(initialText);
 	const [solutions, setSolutions] = React.useState<SolverSolution[]>([]);
@@ -447,6 +477,7 @@ export function SolverPage({
 	const changeInput = React.useCallback(
 		(value: string) => {
 			stop();
+			setBeforeFormat(undefined);
 			setText(value);
 			onTextChange?.(value);
 			setSolutions([]);
@@ -460,12 +491,17 @@ export function SolverPage({
 		[stop, onTextChange]
 	);
 	React.useEffect(() => {
-		if (!hash.startsWith(gridPrefix)) {
+		const sharedType = types.find((type) =>
+			hash.startsWith(gridPrefix(type))
+		);
+		if (!sharedType) {
 			return;
 		}
 		let sharedText: string;
 		try {
-			sharedText = decodeURIComponent(hash.slice(gridPrefix.length));
+			sharedText = decodeURIComponent(
+				hash.slice(gridPrefix(sharedType).length)
+			);
 		} catch (error) {
 			if (!(error instanceof URIError)) {
 				throw error;
@@ -476,8 +512,48 @@ export function SolverPage({
 			});
 			return;
 		}
+		setGridType(sharedType);
+		onGridChange?.(sharedType);
 		changeInput(sharedText);
-	}, [hash, changeInput]);
+	}, [hash, changeInput, types, onGridChange]);
+	const canFormat = !!parser.format && !!text.trim();
+	const formatGrid = () => {
+		if (!parser.format) {
+			return;
+		}
+		try {
+			const formatted = parser.format(text);
+			if (formatted !== text) {
+				changeInput(formatted);
+				setBeforeFormat(text);
+			}
+		} catch (error) {
+			setError({
+				message: errorMessage(error) || 'Cannot format this grid.',
+				invalidInput: true,
+			});
+		}
+	};
+	const handleFormatShortcut = (
+		event: React.KeyboardEvent<HTMLTextAreaElement>
+	) => {
+		if (
+			!canFormat ||
+			event.defaultPrevented ||
+			event.nativeEvent.isComposing ||
+			!event.shiftKey ||
+			!event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			(event.key.toLowerCase() !== 'f' && event.code !== 'KeyF')
+		) {
+			return;
+		}
+		event.preventDefault();
+		if (!event.repeat) {
+			formatGrid();
+		}
+	};
 	const reportError = (message: string, invalidInput = false) => {
 		stop();
 		setError({ message, invalidInput });
@@ -498,7 +574,7 @@ export function SolverPage({
 		let receivedFirst = false;
 		let probing = false;
 		try {
-			client.current = createClient(puzzleType, text, (response) => {
+			const onResponse = (response: SolverResponse) => {
 				if (generation.current !== id) {
 					return;
 				}
@@ -542,7 +618,13 @@ export function SolverPage({
 				} else if (response.type === 'error') {
 					reportError(response.message, response.stage === 'parse');
 				}
-			});
+			};
+			client.current = createClient(
+				puzzleType,
+				text,
+				onResponse,
+				plainText ? undefined : gridType
+			);
 		} catch (error) {
 			reportError(formatSolverError(error, 'runtime', puzzleType));
 		}
@@ -572,17 +654,25 @@ export function SolverPage({
 			>
 				<h1 id="puzzle-title">{definition.name}</h1>
 				<p id="input-help">
-					{definition.instructions}
-					{definition.gridFormat === 'clue-lists' || plainText
-						? null
-						: definition.gridFormat === 'double-resolution'
-						? ' Enter the puzzle in a doubled-resolution grid. Use "#" for empty faces, "-" for empty horizontal edges, "|" for empty vertical edges, and "·" or "." for empty vertices. Whitespace other than line endings is ignored.'
-						: ' Use a dot (".") for an empty position and "#" for dark-square givens where supported. Whitespace other than line endings is ignored. Enclose multi-digit clues in [], (), or {} (for example, [10]). Rows must have equal numbers of cells.'}
+					{instructions}
+					{gridType !== 'square' ? (
+						<GridHelp type={gridType} />
+					) : definition.gridFormat === 'clue-lists' ||
+					  plainText ? null : definition.gridFormat ===
+					  'double-resolution' ? (
+						' Enter the puzzle in a doubled-resolution grid. Use "#" for empty faces, "-" for empty horizontal edges, "|" for empty vertical edges, and "·" or "." for empty vertices. Whitespace other than line endings is ignored.'
+					) : (
+						' Use a dot (".") for an empty position and "#" for dark-square givens where supported. Whitespace other than line endings is ignored. Enclose multi-digit clues in [], (), or {} (for example, [10]). Rows must have equal numbers of cells.'
+					)}
 				</p>
 				<form onSubmit={start}>
 					<div className="solver-input-controls">
 						<label htmlFor="puzzle-input">Puzzle text</label>
-						<SharePuzzle puzzleType={puzzleType} text={text} />
+						<SharePuzzle
+							puzzleType={puzzleType}
+							text={text}
+							gridType={gridType}
+						/>
 						<button
 							type="button"
 							onClick={() => changeInput(example)}
@@ -590,21 +680,42 @@ export function SolverPage({
 							Load example
 						</button>
 					</div>
-					<textarea
-						id="puzzle-input"
-						value={text}
-						placeholder={`${example}\n\n(example)`}
-						onChange={(event) => changeInput(event.target.value)}
-						aria-invalid={error?.invalidInput || undefined}
-						aria-describedby={
-							error?.invalidInput
-								? 'input-help solver-error'
-								: 'input-help'
-						}
-						spellCheck={false}
-						rows={12}
-						required
-					/>
+					<div className="solver-grid-editor">
+						<textarea
+							id="puzzle-input"
+							value={text}
+							placeholder={`${example}\n\n(example)`}
+							onChange={(event) =>
+								changeInput(event.target.value)
+							}
+							onKeyDown={handleFormatShortcut}
+							aria-invalid={error?.invalidInput || undefined}
+							aria-describedby={
+								error?.invalidInput
+									? 'input-help solver-error'
+									: 'input-help'
+							}
+							spellCheck={false}
+							rows={12}
+							required
+						/>
+						<GridToolbar
+							types={types}
+							selected={gridType}
+							onChange={(type) => {
+								setGridType(type);
+								onGridChange?.(type);
+								changeInput(text);
+							}}
+							canFormat={canFormat}
+							onFormat={parser.format && formatGrid}
+							onUndo={
+								beforeFormat === undefined
+									? undefined
+									: () => changeInput(beforeFormat)
+							}
+						/>
+					</div>
 					<div className="solver-actions">
 						<button
 							type="button"
@@ -639,9 +750,10 @@ export function SolverPage({
 							</button>
 						</div>
 					</div>
-					{definition.gridFormat === 'double-resolution' && (
-						<EmptyGridGenerator />
-					)}
+					{gridType === 'square' &&
+						definition.gridFormat === 'double-resolution' && (
+							<EmptyGridGenerator />
+						)}
 				</form>
 			</section>
 			{divider}
@@ -656,6 +768,17 @@ export function SolverPage({
 						(solutions.length === 0 ||
 							solutions.some((s) => s.scene)) && (
 							<PreferredFormatSelector format={preferredFormat} />
+						)}
+					{!plainText &&
+						preferredFormat === 'diagram' &&
+						solutions.length === 0 &&
+						parser.preview &&
+						!error?.invalidInput && (
+							<GridPreview
+								key={gridType}
+								parser={parser}
+								text={text}
+							/>
 						)}
 					{solutions.map((solution, index) => (
 						<SolutionView
@@ -717,7 +840,7 @@ export function SolverPage({
 				</div>
 				{error && (
 					<ErrorMessage id="solver-error">
-						{plainText && error.invalidInput ? (
+						{(plainText || parser.preview) && error.invalidInput ? (
 							<samp className="solver-parse-diagnostic">
 								{error.message}
 							</samp>

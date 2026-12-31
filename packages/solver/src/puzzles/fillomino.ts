@@ -1,225 +1,180 @@
-import { registerPuzzle } from '../catalog.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridCell, GridDocument } from '../lib/grid/ast.js';
+import { ParseError } from '../lib/parsing/parse-error.js';
+import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
-	CartesianGridGraph,
-	CartesianGridPuzzle,
-	ContextExtended,
-	createVertexValueModel,
-	ensureNonEmpty,
-	parseNumber,
-	parseFaceClues,
-	variable,
-	Point,
-	Vector,
-	type FaceGridSizeProps,
-	type GridVertex,
-	type SceneMark,
+	createCellGrid,
+	createCellSceneRenderer,
+	createCellValueModel,
+	DualGraph,
+	type CellFace,
+	type CellGraphTypes,
+	type CellGrid,
+	type CellValueModel,
+	type ContextExtended,
+	type DualGraphTypes,
+	type PuzzleDefinition,
 	type Solver,
-	type VertexValueModel,
-	type VertexValueSolution,
 } from '../lib/index.js';
 
-export interface FillominoPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGiven[];
-}
-
-interface Given {
-	vertex: GridVertex;
-	/**
-	 * Value of the Sudoku cell at this vertex.
-	 */
-	value: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link FillominoPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGiven {
-	coord: Point;
-	value: number;
-}
-
-type FillominoModel = VertexValueModel<number>;
-
-type FillominoSolution = VertexValueSolution<number>;
-
-export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
+export class FillominoPuzzle
+	implements PuzzleDefinition<string, Map<CellFace, number>>
+{
 	static readonly example = `
-...3 .   ...5
-..83[10] ..5.
-.3.. .   44..
-13.3 .   .2..
-.2.. 3   ..2.
-..2. .   3.13
-..44 .   ..3.
-.4.. 4   33..
-6... .   1...
+. . . 3  .   . . . 5
+. . 8 3 [10] . . 5 .
+. 3 . .  .   4 4 . .
+1 3 . 3  .   . 2 . .
+. 2 . .  3   . . 2 .
+. . 2 .  .   3 . 1 3
+. . 4 4  .   . . 3 .
+. 4 . .  4   3 3 . .
+6 . . .  .   1 . . .
 `.trim();
 
-	static {
-		registerPuzzle({
-			name: 'Fillomino',
-			instructions: 'Enter a rectangular grid of numeric cell clues.',
-			parser: FillominoPuzzle,
+	static readonly defaultParser = registerGridPuzzle({
+		name: 'Fillomino',
+		instructions: 'Enter numeric cell clues.',
+		parser: FillominoPuzzle,
+		preview: (puzzle) => puzzle.preview(),
+		grids: {
+			square: {
+				example: FillominoPuzzle.example,
+				instructions: 'Enter a rectangular grid of numeric cell clues.',
+			},
+			hexagonal: {
+				example: ` | 2 .
+< . 3 1
+ > 3 .`,
+			},
+			triangular: {
+				example: `* - * - *
+~ ~ 3 ~ ~
+~ . . . ~
+2 . . . 3`,
+			},
+		},
+	});
+
+	static fromGrid(document: GridDocument): FillominoPuzzle {
+		const board = createCellGrid(document);
+		const givens = new Map<CellFace, number>();
+		for (const [face, slots] of board.cells) {
+			const value = parseClue(document.source, slots[0]);
+			if (value !== undefined) {
+				givens.set(face, value);
+			}
+		}
+		return new FillominoPuzzle(board, givens);
+	}
+
+	readonly #renderScene;
+
+	constructor(
+		readonly board: CellGrid,
+		readonly givens: ReadonlyMap<CellFace, number>
+	) {
+		this.#renderScene = fillominoRenderer(board, givens);
+	}
+
+	preview() {
+		return this.#renderScene(undefined);
+	}
+
+	build(context: ContextExtended<string>, solver: Solver<string>) {
+		const model = createCellValueModel(context, solver, this.board, {
+			values: Array.from(
+				{ length: this.board.cells.size },
+				(_, i) => i + 1
+			),
+			fixedValues: this.givens,
+			separateRegions: true,
 		});
-	}
-
-	#givens: Given[];
-	#cellGrid: CartesianGridGraph;
-
-	constructor(props: FillominoPuzzleProps) {
-		super(props);
-
-		this.#cellGrid = new CartesianGridGraph({
-			vertexWidth: props.faceWidth,
-			vertexHeight: props.faceHeight,
-		});
-		this.#givens = props.givens.map((p) => ({
-			vertex: this.#cellGrid.getVertex(p.coord),
-			value: p.value,
-		}));
-		for (const given of this.#givens) {
-			if (!given.vertex.isInBounds()) {
-				throw new Error(`Given at ${given.vertex} is out of bounds`);
-			}
-		}
-	}
-
-	/**
-	 * @param text Text representation of the Fillomino puzzle grid.
-	 */
-	public static fromText(text: string) {
-		return new FillominoPuzzle(
-			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
-		);
-	}
-
-	public override build(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): FillominoModel {
-		const grid = this.#cellGrid;
-		const max = grid.vertexWidth * grid.vertexHeight;
-		const model = createVertexValueModel(
-			context,
-			solver,
-			{ grid, output: this.output },
-			{
-				values: Array.from({ length: max }, (_, i) => i + 1),
-				bind: (output, vertex, binding) => {
-					const faceCenter = vertex.center.add(new Vector(1, 1));
-					const face = this.grid.getFromCenter(faceCenter);
-					if (face.type === 'face') {
-						output.faces.set(face, binding);
-					}
-				},
-			}
-		);
-		const { Implies, Iff } = context;
-		const givenVertices = new Set(this.#givens.map(({ vertex }) => vertex));
-		model.renderScene = (solution) => {
-			const marks: SceneMark[] = [];
-			for (const [vertex, value] of solution) {
-				const [x, y] = vertex.center.add([1, 1]);
-				const layer = givenVertices.has(vertex) ? 'given' : 'answer';
-				marks.push({ kind: 'number', x, y, layer, value });
-				for (const side of ['right', 'bottom'] as const) {
-					const neighbor =
-						side === 'right' ? vertex.right : vertex.down;
-					if (
-						neighbor.isInBounds() &&
-						value !== solution.get(neighbor)
-					) {
-						marks.push({
-							kind: 'border',
-							side,
-							x,
-							y,
-							layer: 'answer',
-						});
-					}
-				}
-			}
-			return {
-				type: 'square',
-				faceWidth: grid.vertexWidth,
-				faceHeight: grid.vertexHeight,
-				marks,
-			};
-		};
-
-		// Idea behind constraints:
-		// - Each region is given a spanning tree. WLOG, the minimum index vertex is chosen to be the root.
-		// - Region sizes can be enforced via local constraints by summing outdegrees of children in that spanning tree
-		// - Each vertex is associated with the root of its component, which allows enforcing adjacent cells are only given
-		//   the same number when they are part of the same component.
-		const vertexNumbers = model.variables;
-		const graphConstraints = context.graphConstraints(grid);
-		const { edgeIndicators, subtreeSizes, rootAssignments } =
-			graphConstraints.treeStructureVariables();
-
-		// Solution agrees with provided constraints.
-		for (const { vertex, value } of this.#givens) {
-			solver.add(vertexNumbers.forceGet(vertex).eq(value));
-		}
-
-		const inDegree = (v: GridVertex) =>
-			graphConstraints.inDegree(v, edgeIndicators);
-
-		for (const vertex of grid.vertices()) {
-			solver.add(
-				// The root of the tree must have its vertex count equal to its assigned number in the fillomino grid.
-				Implies(
-					inDegree(vertex).eq(0),
-					subtreeSizes
-						.forceGet(vertex)
-						.eq(vertexNumbers.forceGet(vertex))
-				)
-			);
-		}
-
-		for (const edge of grid.directedEdges()) {
-			solver.add(
-				// All vertices that are part of the same tree must be assigned the same number in the fillomino grid.
-				Implies(
-					edgeIndicators.forceGet(edge).eq(1),
-					vertexNumbers
-						.forceGet(edge.from)
-						.eq(vertexNumbers.forceGet(edge.to))
-				),
-				// If two adjacent cells have the same number in the grid, they also have the same tree root.
-				Implies(
-					vertexNumbers
-						.forceGet(edge.from)
-						.eq(vertexNumbers.forceGet(edge.to)),
-					rootAssignments
-						.forceGet(edge.from)
-						.eq(rootAssignments.forceGet(edge.to))
-				)
-			);
-		}
-
-		for (const edge of grid.edges()) {
-			const [start, end] = edge.vertices;
-			const first = vertexNumbers.forceGet(start);
-			const second = vertexNumbers.forceGet(end);
-			const outputCenter = edge.center.add(new Vector(1, 1));
-			const outputObject = this.grid.getFromCenter(outputCenter);
-			if (outputObject.type !== 'edge') {
-				continue;
-			}
-			const glyph = edge.isHorizontal ? '|' : '-';
-			model.output.edges.set(
-				outputObject,
-				variable(
-					first.neq(second),
-					(assignment) => context.isTrue(assignment),
-					(boundary) => (boundary ? glyph : ' ')
-				)
-			);
-		}
+		addRegionConstraints(context, solver, this.board, model);
+		model.renderScene = this.#renderScene;
 		return model;
+	}
+}
+
+function parseClue(source: string, token: GridCell) {
+	if (token.value === '.') {
+		return undefined;
+	}
+	const value = parseDecimalInteger(token.value);
+	if (value === undefined) {
+		throw new ParseError(
+			source,
+			`Invalid number ${JSON.stringify(token.value)}.`,
+			token.span.start,
+			token.span.end
+		);
+	}
+	return value;
+}
+
+function fillominoRenderer(
+	grid: CellGrid,
+	givens: ReadonlyMap<CellFace, number>
+) {
+	return createCellSceneRenderer(grid, {
+		tiles(face, solution: ReadonlyMap<CellFace, number> | undefined) {
+			const value = (solution ?? givens).get(face);
+			return value === undefined
+				? []
+				: [
+						{
+							tile: { kind: 'number', value },
+							layer: givens.has(face) ? 'given' : 'answer',
+						},
+				  ];
+		},
+		border(a, b, solution) {
+			return solution && solution.get(a) !== solution.get(b)
+				? 'answer'
+				: undefined;
+		},
+	});
+}
+
+function addRegionConstraints(
+	context: ContextExtended<string>,
+	solver: Solver<string>,
+	grid: CellGrid,
+	model: CellValueModel<number>
+) {
+	const dual = new DualGraph<CellGraphTypes>(grid.patch);
+	const graph =
+		context.graphConstraints<DualGraphTypes<CellGraphTypes>>(dual);
+	const { edgeIndicators, subtreeSizes, rootAssignments } =
+		graph.treeStructureVariables();
+	const { Implies } = context;
+
+	// Only the root counts the whole region. A proper subtree excludes at
+	// least its parent, so bound it strictly even before the root is known.
+	for (const vertex of dual.vertices()) {
+		const size = subtreeSizes.forceGet(vertex);
+		const value = model.variables.forceGet(vertex.primal);
+		solver.add(
+			context.If(
+				graph.inDegree(vertex, edgeIndicators).eq(0),
+				size.eq(value),
+				size.lt(value)
+			)
+		);
+	}
+	for (const edge of dual.directedEdges()) {
+		const sameValue = model.variables
+			.forceGet(edge.from.primal)
+			.eq(model.variables.forceGet(edge.to.primal));
+		solver.add(
+			Implies(edgeIndicators.forceGet(edge).eq(1), sameValue),
+			// Adjacent equal values must belong to the same region.
+			Implies(
+				sameValue,
+				rootAssignments
+					.forceGet(edge.from)
+					.eq(rootAssignments.forceGet(edge.to))
+			)
+		);
 	}
 }

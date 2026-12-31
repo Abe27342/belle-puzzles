@@ -76,6 +76,82 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
+	it('formats the focused puzzle text with Shift+Alt+F and preserves undo', () => {
+		render(<SolverPage puzzleType="Fillomino" initialText="12" />);
+		const input = screen.getByLabelText('Puzzle text');
+		input.focus();
+		const shortcut = { key: 'F', shiftKey: true, altKey: true };
+		expect(fireEvent.keyDown(input, { ...shortcut, ctrlKey: true })).toBe(
+			true
+		);
+		expect(input).toHaveValue('12');
+		expect(fireEvent.keyDown(input, shortcut)).toBe(false);
+		expect(input).toHaveValue('1 2');
+		expect(input).toHaveFocus();
+		fireEvent.click(screen.getByRole('button', { name: 'Undo format' }));
+		expect(input).toHaveValue('12');
+	});
+
+	it('preserves the draft across grid changes and cancels stale solutions', async () => {
+		const draft = '|2.\n<.31\n>3.';
+		render(<SolverPage puzzleType="Fillomino" initialText={draft} />);
+		const input = screen.getByLabelText('Puzzle text');
+		const selector = screen.getByRole('combobox', { name: 'Grid type' });
+		fireEvent.change(selector, { target: { value: 'hexagonal' } });
+		expect(input).toHaveValue(draft);
+		fireEvent.click(screen.getByRole('button', { name: 'Format grid' }));
+		expect(input).toHaveValue(' | 2 .\n< . 3 1\n > 3 .');
+		expect(
+			screen.queryByRole('button', { name: 'Format grid' })
+		).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole('button', { name: 'Undo format' }));
+		expect(input).toHaveValue(draft);
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		expect(createSolverClient).toHaveBeenCalledWith(
+			'Fillomino',
+			draft,
+			expect.any(Function),
+			'hexagonal'
+		);
+		send({ type: 'solution', output: 'hex result' });
+		fireEvent.change(selector, { target: { value: 'triangular' } });
+		expect(dispose).toHaveBeenCalledOnce();
+		send({ type: 'solution', output: 'late result' });
+		expect(screen.queryByText(/result/)).not.toBeInTheDocument();
+		expect(input).toHaveValue(draft);
+		fireEvent.click(screen.getByRole('radio', { name: 'Diagram (Penpa)' }));
+		expect(
+			await screen.findByText(/alternating header of/)
+		).toBeInTheDocument();
+		expect(renderPenpaScene).not.toHaveBeenCalled();
+	});
+
+	it('restores grid-specific links and returns to square for legacy links', async () => {
+		store.dispatch(setSolutionFormat('diagram'));
+		renderPenpaScene.mockReturnValue(new Promise(() => {}));
+		const page = render(
+			<SolverPage
+				puzzleType="Fillomino"
+				hash="#grid=v2.triangular.*%0A1"
+			/>
+		);
+		expect(screen.getByLabelText('Grid type')).toHaveValue('triangular');
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue('*\n1');
+		await waitFor(() =>
+			expect(renderPenpaScene).toHaveBeenCalledWith(
+				expect.objectContaining({
+					type: 'triangular',
+				})
+			)
+		);
+		page.rerender(
+			<SolverPage puzzleType="Fillomino" hash="#grid=v1.text.1" />
+		);
+		expect(screen.getByLabelText('Grid type')).toHaveValue('square');
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue('1');
+		expect(createSolverClient).not.toHaveBeenCalled();
+	});
+
 	it('shows all verbal arithmetic diagnostics in one alert without offering grid or diagram controls', () => {
 		const type = 'Verbal Arithmetic';
 		const input = `A +
@@ -275,6 +351,26 @@ Line 3, column 6: Expected end of input; found "C".
 		});
 		return { createObjectURL, revokeObjectURL };
 	}
+
+	it('keeps the preview in the diagram pane until the first solution replaces it', async () => {
+		setupDiagram();
+		render(<SolverPage puzzleType="Fillomino" initialText="1" />);
+		const output = within(
+			screen.getByRole('region', { name: 'Solutions' })
+		);
+		const diagram = output.getByRole('radio', { name: 'Diagram (Penpa)' });
+		fireEvent.click(diagram);
+		const preview = await output.findByAltText('Puzzle preview diagram');
+		fireEvent.click(output.getByRole('radio', { name: 'Text' }));
+		expect(preview).not.toBeInTheDocument();
+		fireEvent.click(diagram);
+		const current = await output.findByAltText('Puzzle preview diagram');
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		expect(current).toBeVisible();
+		send({ type: 'solution', output: '1', scene });
+		expect(current).not.toBeInTheDocument();
+		expect(await output.findByAltText('Solution 1 diagram')).toBeVisible();
+	});
 
 	it('shows text by default and renders and caches a diagram only on request', async () => {
 		const { createObjectURL, revokeObjectURL } = setupDiagram();
@@ -658,7 +754,8 @@ Line 3, column 6: Expected end of input; found "C".
 		expect(createSolverClient).toHaveBeenCalledWith(
 			'Sudoku',
 			puzzleTypes.Sudoku.parser.example,
-			expect.any(Function)
+			expect.any(Function),
+			'square'
 		);
 		send({ type: 'solution', output: 'first' });
 		expect(screen.getByLabelText('Solution 1 grid')).toHaveTextContent(
