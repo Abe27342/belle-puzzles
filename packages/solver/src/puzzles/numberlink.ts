@@ -2,30 +2,31 @@ import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
+	outputFactories,
 	constant,
-	createBooleanEdgeModel,
+	createCellPathModel,
 	parseNumber,
-	parseVertexClues,
+	parseFaceClues,
 	Point,
-	type VertexGridSizeProps,
-	type BooleanEdgeModel,
-	type EdgeIndicatorSolution,
+	type FaceGridSizeProps,
+	type CellPathModel,
+	type CellPathSolution,
 	type Solver,
 	ContextExtended,
-	GridVertex,
+	GridFace,
 	createForceGetMap,
 	getOrCreate,
 	Counter,
 } from '../lib/index.js';
 
-export interface NumberlinkPuzzleProps extends VertexGridSizeProps {
+export interface NumberlinkPuzzleProps extends FaceGridSizeProps {
 	givens: ConstructionGivens[];
 }
 
 interface Given {
-	vertex: GridVertex;
+	face: GridFace;
 	/**
-	 * The number assigned to this vertex.
+	 * The number assigned to this face.
 	 */
 	assignment: number;
 }
@@ -39,12 +40,12 @@ interface Given {
 interface ConstructionGivens {
 	coord: Point;
 	/**
-	 * The number assigned to this vertex.
+	 * The number assigned to this face.
 	 */
 	assignment: number;
 }
 
-export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+export class NumberlinkPuzzle extends CartesianGridPuzzle<CellPathSolution> {
 	// https://en.wikipedia.org/wiki/Numberlink
 	static readonly example = `
 ...4...
@@ -64,28 +65,28 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 		});
 	}
 
-	#pathToVertices: Map<number, GridVertex[]> = createForceGetMap();
+	#pathToFaces: Map<number, GridFace[]> = createForceGetMap();
 	#givens: Given[];
-	#givenVertices: Set<GridVertex> = new Set();
+	#givenFaces: Set<GridFace> = new Set();
 
 	constructor(props: NumberlinkPuzzleProps) {
-		super(props);
+		super(props, outputFactories.cellPathGrid);
 
 		this.#givens = props.givens.map((p) => ({
-			vertex: this.grid.getVertex(p.coord),
+			face: this.grid.getFace(p.coord),
 			assignment: p.assignment,
 		}));
 		const assignmentCounts = new Counter<number>();
 		for (const given of this.#givens) {
 			assignmentCounts.increment(given.assignment);
-			if (!given.vertex.isInBounds()) {
-				throw new Error(`Given at ${given.vertex} is out of bounds`);
+			if (!given.face.isInBounds()) {
+				throw new Error(`Given at ${given.face} is out of bounds`);
 			}
-			this.output.vertices.set(given.vertex, constant(given.assignment));
-			getOrCreate(this.#pathToVertices, given.assignment, () => []).push(
-				given.vertex
+			this.output.faces.set(given.face, constant(given.assignment));
+			getOrCreate(this.#pathToFaces, given.assignment, () => []).push(
+				given.face
 			);
-			this.#givenVertices.add(given.vertex);
+			this.#givenFaces.add(given.face);
 		}
 
 		for (const [assignment, count] of assignmentCounts) {
@@ -98,7 +99,7 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 	}
 
 	public static fromText(text: string) {
-		const { givens, ...size } = parseVertexClues(text, ([char], coord) =>
+		const { givens, ...size } = parseFaceClues(text, ([char], coord) =>
 			parseNumber(char, coord)
 		);
 		return new NumberlinkPuzzle({
@@ -117,58 +118,58 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution>
 	public override build(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): BooleanEdgeModel {
-		const model = createBooleanEdgeModel(context, this);
+	): CellPathModel {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
-			this.#givens.map(({ vertex, assignment }) => [
-				vertex,
+			this.#givens.map(({ face, assignment }) => [
+				face,
 				{ kind: 'circle', fill: 'white', value: assignment },
 			])
 		);
 		const edgeVariables = model.variables;
 
-		const pathAssignments = context.ints(this.grid.vertices(), {
+		const pathAssignments = context.ints(this.grid.faces(), {
 			min: 0,
 			max: this.uniquePathCount - 1,
 		});
 
-		// Each path should have all its vertices assigned to the same group.
-		const pathEntries = Array.from(this.#pathToVertices.values());
-		const { isConnected } = context.graphConstraints(this.grid);
+		// Each path should have all its faces assigned to the same group.
+		const pathEntries = Array.from(this.#pathToFaces.values());
+		const { isConnected } = model.constraints;
 		for (let i = 0; i < this.uniquePathCount; i++) {
-			const vertices = pathEntries[i];
-			for (const vertex of vertices) {
-				solver.add(pathAssignments.forceGet(vertex).eq(i));
+			const faces = pathEntries[i];
+			for (const face of faces) {
+				solver.add(pathAssignments.forceGet(face).eq(i));
 			}
 
-			// All vertices assigned to this path must be connected.
+			// All faces assigned to this path must be connected.
 			solver.add(
-				isConnected(pathAssignments, (v) => v.eq(i), [vertices[0]])
+				isConnected(pathAssignments, (v) => v.eq(i), [faces[0]])
 			);
 		}
 
 		const { Implies } = context;
-		// Edges connecting two vertices imply that the vertices belong to the same path.
-		for (const edge of this.grid.edges()) {
+		// Edges connecting two faces imply that the faces belong to the same path.
+		for (const edge of model.dual.edges()) {
 			const [a, b] = edge.vertices.map((v) =>
-				pathAssignments.forceGet(v)
+				pathAssignments.forceGet(v.primal)
 			);
-			solver.add(Implies(edgeVariables.forceGet(edge), a.eq(b)));
+			solver.add(Implies(edgeVariables.forceGet(edge).eq(1), a.eq(b)));
 		}
 
-		for (const vertex of this.grid.vertices()) {
+		for (const vertex of model.dual.vertices()) {
 			const incident = Array.from(vertex.incidentEdges(), (edge) =>
-				edgeVariables.forceGet(edge)
+				edgeVariables.forceGet(edge).eq(1)
 			);
-			// TODO: Wikipedia mentions not all variants of numberlink enforce all vertices are used.
+			// TODO: Wikipedia mentions not all variants of numberlink enforce all faces are used.
 			// This should be possible to implement by relaxing this constraint to allow degree 0.
 			// If doing this, probably makes sense to update the parser to include a config object
 			// so that the person using the solver can say whether or not they want the constraint that all cells are used.
 			solver.add(
 				context.Exactly(
 					incident,
-					this.#givenVertices.has(vertex) ? 1 : 2
+					this.#givenFaces.has(vertex.primal) ? 1 : 2
 				)
 			);
 		}

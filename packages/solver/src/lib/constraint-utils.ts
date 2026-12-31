@@ -3,6 +3,7 @@
  */
 
 import type { Arith, Bool, Context, Solver } from 'z3-solver';
+import type { CellPathModel } from './edge-value-model.js';
 import {
 	createForceGetMap,
 	ensureNonEmpty,
@@ -205,23 +206,19 @@ export function* nearestNeighbors<T extends HasNeighbors<T>>(
 }
 
 /**
- * Given a vertex or face `v` and a count `count`, this constraint ensures that exactly `count` vertices or faces are visible in
- * straight lines from `v`, including `v` itself.
- *
- * A vertex sees across present edges; a face sees across absent edges.
- * In the latter case a visible ray must meet a blocking edge, even at the perimeter.
+ * Count the origin and the faces visible along straight rays. The caller
+ * determines whether each crossed edge is traversable or blocks the ray.
  */
 export function* sightLineSumConstraints(
 	context: ContextExtended<string>,
-	v: GridFace | GridVertex,
+	v: GridFace,
 	count: number,
-	edgeIndicators: Map<GridEdge, Arith<string>>
+	canCross: (edge: GridEdge) => Bool<string>
 ) {
 	function* ray(first: GridEdge) {
 		const direction = first.bearingFrom(v).scale(2);
 		for (let edge = first; ; edge = edge.translate(direction)) {
-			const indicator = edgeIndicators.get(edge) ?? context.zero;
-			yield indicator.eq(v.type === 'face' ? 0 : 1);
+			yield canCross(edge);
 		}
 	}
 	yield visibleCountConstraint(
@@ -272,7 +269,7 @@ function visibleCountConstraint(
 /**
  * Utility functions for defining constraints on a Cartesian grid in terms of nonnegative edge values.
  */
-export interface CartesianGridConstraintUtils {
+export interface CellPathConstraintUtils {
 	/** Constraints and utility functions on edge values used to construct the utils */
 	edges: {
 		/**
@@ -280,21 +277,21 @@ export interface CartesianGridConstraintUtils {
 		 */
 		getEdgeVar: (e: GridEdge) => Arith<string>;
 		/**
-		 * Edges pass vertically through this vertex
+		 * Edges pass vertically through this cell
 		 */
-		goesVerticallyThrough: (v: GridVertex) => Bool<string>;
+		goesVerticallyThrough: (v: GridFace) => Bool<string>;
 		/**
-		 * Edges pass horizontally through this vertex
+		 * Edges pass horizontally through this cell
 		 */
-		goesHorizontallyThrough: (v: GridVertex) => Bool<string>;
+		goesHorizontallyThrough: (v: GridFace) => Bool<string>;
 		/**
-		 * At least one edge passes horizontally through this vertex
+		 * At least one edge passes horizontally through this cell
 		 */
-		hasHorizontalEdge: (v: GridVertex) => Bool<string>;
+		hasHorizontalEdge: (v: GridFace) => Bool<string>;
 		/**
-		 * At least one edge passes vertically through this vertex
+		 * At least one edge passes vertically through this cell
 		 */
-		hasVerticalEdge: (v: GridVertex) => Bool<string>;
+		hasVerticalEdge: (v: GridFace) => Bool<string>;
 	};
 	/**
 	 * Masyu constraints on edge variables used to construct the utils.
@@ -311,67 +308,65 @@ export interface CartesianGridConstraintUtils {
  */
 export interface MasyuConstraints {
 	/**
-	 * The loop turns 90 degrees at this vertex, and continues straight on either side.
+	 * The loop turns 90 degrees at this cell, and continues straight on either side.
 	 */
-	blackPearl: (v: GridVertex) => Bool<string>;
+	blackPearl: (v: GridFace) => Bool<string>;
 	/**
-	 * The loop goes straight through this vertex, but turns on at least one adjacent vertex.
+	 * The loop goes straight through this cell, but turns on at least one adjacent cell.
 	 */
-	whitePearl: (v: GridVertex) => Bool<string>;
+	whitePearl: (v: GridFace) => Bool<string>;
 }
 
 export interface ShingokiConstraints {
 	/**
-	 * The loop turns 90 degrees at this vertex.
+	 * The loop turns 90 degrees at this cell.
 	 */
-	blackPearl: (v: GridVertex) => Bool<string>;
+	blackPearl: (v: GridFace) => Bool<string>;
 	/**
-	 * The loop passes straight through this vertex.
+	 * The loop passes straight through this cell.
 	 */
-	whitePearl: (v: GridVertex) => Bool<string>;
+	whitePearl: (v: GridFace) => Bool<string>;
 }
 
-export function createCartesianGridConstraintUtils(
+export function createCellPathConstraintUtils(
 	context: ContextExtended<string>,
-	grid: CartesianGridGraph,
-	edgeIndicators: ForceGetMap<GridEdge, Arith<string>>
-): CartesianGridConstraintUtils {
+	model: CellPathModel<number>
+): CellPathConstraintUtils {
 	const { And, Or, zero } = context;
-	const getEdgeVar = (edge: GridEdge) => edgeIndicators.get(edge) ?? zero;
-	const getEdgeVarFromEndpoints = (a: GridVertex, b: GridVertex) => {
-		const edge = grid.getEdge(a, b);
-		return getEdgeVar(edge);
+	const getEdgeVar = (edge: GridEdge) => {
+		const crossing = model.dual.getEdge(edge);
+		return crossing ? model.variables.forceGet(crossing) : zero;
 	};
 
 	// Some predicates that are helpful for defining constraints related to pearl colors.
-	const goesVerticallyThrough = (v: GridVertex) =>
+	const goesVerticallyThrough = (v: GridFace) =>
 		And(
-			getEdgeVarFromEndpoints(v, v.up).gt(0),
-			getEdgeVarFromEndpoints(v, v.down).gt(0)
+			getEdgeVar(v.namedEdges.top).gt(0),
+			getEdgeVar(v.namedEdges.bottom).gt(0)
 		);
 
-	const goesHorizontallyThrough = (v: GridVertex) =>
+	const goesHorizontallyThrough = (v: GridFace) =>
 		And(
-			getEdgeVarFromEndpoints(v, v.left).gt(0),
-			getEdgeVarFromEndpoints(v, v.right).gt(0)
+			getEdgeVar(v.namedEdges.left).gt(0),
+			getEdgeVar(v.namedEdges.right).gt(0)
 		);
 
-	// Whether one of the horizontal edges adjacent to the vertex is used.
-	const hasHorizontalEdge = (v: GridVertex) =>
+	// Whether one of the horizontal edges adjacent to the cell is used.
+	const hasHorizontalEdge = (v: GridFace) =>
 		Or(
-			getEdgeVarFromEndpoints(v, v.left).gt(0),
-			getEdgeVarFromEndpoints(v, v.right).gt(0)
+			getEdgeVar(v.namedEdges.left).gt(0),
+			getEdgeVar(v.namedEdges.right).gt(0)
 		);
 
-	// Whether one of the vertical edges adjacent to the vertex is used.
-	const hasVerticalEdge = (v: GridVertex) =>
+	// Whether one of the vertical edges adjacent to the cell is used.
+	const hasVerticalEdge = (v: GridFace) =>
 		Or(
-			getEdgeVarFromEndpoints(v, v.up).gt(0),
-			getEdgeVarFromEndpoints(v, v.down).gt(0)
+			getEdgeVar(v.namedEdges.top).gt(0),
+			getEdgeVar(v.namedEdges.bottom).gt(0)
 		);
 
 	const masyu = {
-		blackPearl: (v: GridVertex) => {
+		blackPearl: (v: GridFace) => {
 			const leftUsed = goesHorizontallyThrough(v.left);
 			const rightUsed = goesHorizontallyThrough(v.right);
 			const downUsed = goesVerticallyThrough(v.down);
@@ -381,7 +376,7 @@ export function createCartesianGridConstraintUtils(
 				And(upUsed, Or(leftUsed, rightUsed))
 			);
 		},
-		whitePearl: (v: GridVertex) => {
+		whitePearl: (v: GridFace) => {
 			return Or(
 				And(
 					goesVerticallyThrough(v),
@@ -396,23 +391,10 @@ export function createCartesianGridConstraintUtils(
 	};
 
 	const shingoki = {
-		blackPearl: (v: GridVertex) => {
-			const leftUsed = getEdgeVarFromEndpoints(v, v.left).eq(1);
-			const rightUsed = getEdgeVarFromEndpoints(v, v.right).eq(1);
-			const downUsed = getEdgeVarFromEndpoints(v, v.down).eq(1);
-			const upUsed = getEdgeVarFromEndpoints(v, v.up).eq(1);
-			return Or(
-				And(downUsed, Or(leftUsed, rightUsed)),
-				And(upUsed, Or(leftUsed, rightUsed))
-			);
-		},
-		whitePearl: (v: GridVertex) => {
-			const leftUsed = getEdgeVarFromEndpoints(v, v.left).eq(1);
-			const rightUsed = getEdgeVarFromEndpoints(v, v.right).eq(1);
-			const downUsed = getEdgeVarFromEndpoints(v, v.down).eq(1);
-			const upUsed = getEdgeVarFromEndpoints(v, v.up).eq(1);
-			return Or(And(downUsed, upUsed), And(leftUsed, rightUsed));
-		},
+		blackPearl: (v: GridFace) =>
+			And(hasHorizontalEdge(v), hasVerticalEdge(v)),
+		whitePearl: (v: GridFace) =>
+			Or(goesHorizontallyThrough(v), goesVerticallyThrough(v)),
 	};
 
 	return {

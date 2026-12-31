@@ -48,6 +48,13 @@ const faceOnlyGrid: CreateOutput = (grid) =>
 		faces: cdot,
 	});
 
+/** Paths occupy the gaps between cells, with no outer frame. */
+const cellPathGrid: CreateOutput = (grid) => {
+	const output = faceOnlyGrid(grid);
+	output.edgePlacement = 'across';
+	return output;
+};
+
 export const outputFactories = {
 	/**
 	 * @returns A factory for rendering vertices, edges, and faces.
@@ -61,6 +68,7 @@ export const outputFactories = {
 	 * @returns A factory for rendering output only for vertices.
 	 */
 	faceOnlyGrid,
+	cellPathGrid,
 } as const;
 
 /**
@@ -96,6 +104,7 @@ export function renderCartesianGrid(
 	display: GraphDisplay<CartesianGraphTypes>
 ): string {
 	const rows: { values: string[]; horizontalEdges: boolean }[] = [];
+	const across = display.edgePlacement === 'across';
 	for (let y = 0; y < grid.vertexHeight; y++) {
 		const contentLine: string[] = [];
 		const verticalEdgeLine: string[] = [];
@@ -116,8 +125,12 @@ export function renderCartesianGrid(
 				}
 			}
 		}
-		if (contentLine.some((value) => value.trim().length > 0)) {
-			rows.push({ values: contentLine, horizontalEdges: true });
+		if (
+			contentLine.some(
+				(value) => (across ? value : value.trim()).length > 0
+			)
+		) {
+			rows.push({ values: contentLine, horizontalEdges: !across });
 		}
 		if (verticalEdgeLine.some((value) => value.length > 0)) {
 			rows.push({ values: verticalEdgeLine, horizontalEdges: false });

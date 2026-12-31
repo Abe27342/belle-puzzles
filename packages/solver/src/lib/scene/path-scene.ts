@@ -1,9 +1,7 @@
-import type {
-	CartesianGridGraph,
-	GridEdge,
-	GridVertex,
-} from '../graph/index.js';
+import type { CartesianGridGraph, GridEdge, GridFace } from '../graph/index.js';
+import type { CellPathGraphTypes } from '../edge-value-model.js';
 import type { PolyominoRooms } from '../polyomino-rooms.js';
+import { cellRoomBorders } from './face-scene.js';
 import {
 	givenAt,
 	type FaceTile,
@@ -11,12 +9,12 @@ import {
 	type SceneMark,
 } from './scene.js';
 
-function renderActiveEdges<T extends 1 | 2>(
+function renderActiveEdges<E, T extends 1 | 2>(
 	{ faceWidth, faceHeight }: Pick<CartesianScene, 'faceWidth' | 'faceHeight'>,
 	givens: readonly SceneMark[],
-	segment: (edge: GridEdge, count: T) => SceneMark
+	segment: (edge: E, count: T) => SceneMark
 ) {
-	return (solution: ReadonlyMap<GridEdge, 0 | T>): CartesianScene => {
+	return (solution: ReadonlyMap<E, 0 | T>): CartesianScene => {
 		const marks = [...givens];
 		for (const [edge, count] of solution) {
 			if (count !== 0) {
@@ -27,55 +25,34 @@ function renderActiveEdges<T extends 1 | 2>(
 	};
 }
 
-/** Room dividers for grids whose vertices represent displayed cells. */
-export function* cellRoomBorders(
-	grid: CartesianGridGraph,
-	rooms: PolyominoRooms<GridVertex>
-): Iterable<SceneMark> {
-	for (const edge of grid.edges()) {
-		const [a, b] = edge.vertices;
-		if (rooms.sameRoom(a, b)) {
-			continue;
-		}
-		const [x, y] = a.center.add([1, 1]);
-		yield {
-			kind: 'border',
-			side: edge.isHorizontal ? 'right' : 'bottom',
-			x,
-			y,
-			layer: 'given',
-		};
-	}
-}
-
 /**
  * Use for paths through cell centers, such as Masyu loops or Hashi bridges.
- * Each solver vertex is displayed as a cell; an edge value of 2 draws a double segment.
+ * Each dual edge joins two faces; an edge value of 2 draws a double segment.
  */
 export function createCellPathSceneRenderer(
 	grid: CartesianGridGraph,
 	clues: readonly (readonly [
-		GridVertex,
-		Extract<FaceTile, { kind: 'number' | 'circle' | 'corner-number' }>
+		GridFace,
+		Exclude<FaceTile, { kind: 'blank' }>
 	])[],
-	rooms?: PolyominoRooms<GridVertex>
+	rooms?: PolyominoRooms
 ) {
-	const givens = clues.map(([vertex, tile]) =>
-		givenAt(vertex.center.add([1, 1]), tile)
-	);
+	const givens = clues.map(([face, tile]) => givenAt(face.center, tile));
 	if (rooms) {
 		givens.push(...cellRoomBorders(grid, rooms));
 	}
-	return renderActiveEdges<1 | 2>(
-		{ faceWidth: grid.vertexWidth, faceHeight: grid.vertexHeight },
+	return renderActiveEdges<CellPathGraphTypes['edge'], 1 | 2>(
+		grid,
 		givens,
 		(edge, count) => {
-			const [x, y] = edge.vertices[0].center.add([1, 1]);
+			const [a, b] = edge.vertices;
+			const x = Math.min(a.primal.center.x, b.primal.center.x);
+			const y = Math.min(a.primal.center.y, b.primal.center.y);
 			return {
 				kind: 'path',
 				x,
 				y,
-				side: edge.isHorizontal ? 'right' : 'bottom',
+				side: edge.primal.isHorizontal ? 'bottom' : 'right',
 				layer: 'answer',
 				...(count === 2 && { double: true }),
 			};
@@ -91,7 +68,7 @@ export function createVertexPathSceneRenderer(
 	grid: CartesianGridGraph,
 	givens: readonly SceneMark[]
 ) {
-	return renderActiveEdges<1>(grid, givens, (edge) => {
+	return renderActiveEdges<GridEdge, 1>(grid, givens, (edge) => {
 		const [x, y] = edge.vertices[0].center;
 		return {
 			kind: 'vertex-line',

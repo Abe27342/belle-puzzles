@@ -1,9 +1,9 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	createVertexPolyominoRooms,
-	createVertexValueModel,
-	Direction,
+	cellRoomBorders,
+	createPolyominoRooms,
+	createFaceValueModel,
 	givenAt,
 	getOrCreate,
 	GridEdge,
@@ -14,15 +14,13 @@ import {
 	Point,
 	type Bool,
 	type ContextExtended,
-	type GridVertex,
+	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type SceneMark,
 	type Solver,
-	type Vector,
-	type VertexValueSolution,
+	type FaceValueSolution,
 } from '../lib/index.js';
-import { cellRoomBorders } from '../lib/scene/path-scene.js';
 
 export enum Mirror {
 	Empty,
@@ -31,8 +29,8 @@ export enum Mirror {
 }
 
 interface Endpoint {
-	vertex: GridVertex;
-	inward: Vector;
+	edge: GridEdge;
+	gutter: Point;
 	reflections?: number;
 }
 
@@ -43,7 +41,7 @@ interface BeamPair {
 }
 
 export class KinKonKanPuzzle extends CartesianGridPuzzle<
-	VertexValueSolution<Mirror>
+	FaceValueSolution<Mirror>
 > {
 	// https://madmahoganypuzzles.wordpress.com/2020/11/10/puzzle-19-kinkonkan/
 	static readonly example = `
@@ -71,19 +69,15 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		});
 	}
 
-	readonly partition: PolyominoRooms<GridVertex>;
+	readonly partition: PolyominoRooms;
 	readonly pairs: BeamPair[] = [];
 
 	private constructor(board: PolyominoBoardSpec, cells: Map<Point, string>) {
 		const { faceWidth: width, faceHeight: height } = board;
-		super(
-			{ vertexWidth: width, vertexHeight: height },
-			outputFactories.vertexOnlyGrid
-		);
+		super(board, outputFactories.faceOnlyGrid);
 		const ends = new Map<string, Endpoint[]>();
 		for (const [coord, token] of cells) {
 			const [x, y] = coord;
-			const horizontalGutter = y === 0 || y === height + 1;
 			const match = /^([A-Za-z])(\d*)$/.exec(token);
 			if (!match) {
 				throw new Error(
@@ -91,21 +85,16 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				);
 			}
 			const label = match[1];
-			const inward = horizontalGutter
-				? y === 0
-					? Direction.S
-					: Direction.N
-				: x === 0
-				? Direction.E
-				: Direction.W;
-			const vertex = this.grid.getVertex([
-				x - 1 + inward.dx / 2,
-				y - 1 + inward.dy / 2,
-			]);
+			const horizontalGutter = y === 0 || y === height + 1;
+			const column = x === 0 ? 0 : width;
+			const row = y === 0 ? 0 : height;
+			const edge = horizontalGutter
+				? this.grid.getEdge([x - 1, row], [x, row])
+				: this.grid.getEdge([column, y - 1], [column, y]);
 			const endpoints = ends.get(label) ?? [];
 			endpoints.push({
-				vertex,
-				inward,
+				edge,
+				gutter: coord,
 				reflections: match[2]
 					? parseNumber(match[2], coord)
 					: undefined,
@@ -130,10 +119,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				reflections: a.reflections ?? b.reflections,
 			});
 		}
-		this.partition = createVertexPolyominoRooms(
-			this.grid,
-			board.polyominoGrid
-		);
+		this.partition = createPolyominoRooms(this.grid, board.polyominoGrid);
 	}
 
 	static fromText(text: string) {
@@ -200,7 +186,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 
 	override build(context: ContextExtended<string>, solver: Solver<string>) {
 		const { isConnected } = context.graphConstraints(this.grid);
-		const model = createVertexValueModel(context, solver, this, {
+		const model = createFaceValueModel(context, solver, this, {
 			values: [Mirror.Empty, Mirror.Slash, Mirror.Backslash],
 			glyphs: {
 				[Mirror.Empty]: '.',
@@ -208,10 +194,13 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				[Mirror.Backslash]: '\\',
 			},
 		});
+		const internalEdges = [...this.grid.edges()].filter(
+			(edge) => !edge.isOnBoundary()
+		);
 		const beams = new Map(
 			this.pairs.map((pair) => [
 				pair,
-				context.bools(this.grid.edges(), {
+				context.bools(internalEdges, {
 					name: `beam_${pair.label}`,
 				}),
 			])
@@ -219,9 +208,9 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 
 		const mirrors = model.variables;
 		const { And, Or, Implies } = context;
-		// Whether a vertex is used by any beam pair.
-		const usedByVertex = new Map<GridVertex, Bool<string>[]>(
-			Array.from(this.grid.vertices(), (v) => [v, []])
+		// Whether a face is used by any beam pair.
+		const usedByFace = new Map<GridFace, Bool<string>[]>(
+			Array.from(this.grid.faces(), (v) => [v, []])
 		);
 		const { off, on } = context;
 
@@ -241,25 +230,13 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				getOrCreate(links, a, () => []).push({ neighbor: b, when });
 				getOrCreate(links, b, () => []).push({ neighbor: a, when });
 			};
-			const [root] = pair.ends.map(({ vertex, inward }) => {
-				// Simulate an indicator edge leaving the grid. This makes boundary conditions easier to handle.
-				const edgeLeavingGrid = this.grid.getEdge(
-					vertex,
-					vertex.translate(inward.scale(-1))
-				);
-				edgeIndicators.set(edgeLeavingGrid, on);
-				return edgeLeavingGrid;
-			});
-			for (const [v, uses] of usedByVertex) {
+			for (const { edge } of pair.ends) {
+				edgeIndicators.set(edge, on);
+			}
+			for (const [v, uses] of usedByFace) {
 				const mirror = mirrors.forceGet(v);
-				const edgeAt = (dir: Vector) =>
-					this.grid.getEdge(v, v.translate(dir));
-				const edges = {
-					N: edgeAt(Direction.N),
-					E: edgeAt(Direction.E),
-					S: edgeAt(Direction.S),
-					W: edgeAt(Direction.W),
-				};
+				const { top, right, bottom, left } = v.namedEdges;
+				const edges = { N: top, E: right, S: bottom, W: left };
 				const active = (edge: GridEdge) =>
 					edgeIndicators.get(edge) ?? off;
 				const edgeVars = {
@@ -300,7 +277,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				isConnected(
 					edgeIndicators,
 					(v) => v,
-					[root],
+					[pair.ends[0].edge],
 					(edge) => links.get(edge) ?? []
 				)
 			);
@@ -319,7 +296,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 			);
 		}
 
-		for (const [v, uses] of usedByVertex) {
+		for (const [v, uses] of usedByFace) {
 			solver.add(
 				Implies(
 					mirrors.forceGet(v).neq(Mirror.Empty),
@@ -331,13 +308,13 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		return {
 			...model,
 			beams,
-			renderScene: (solution: VertexValueSolution<Mirror>) =>
+			renderScene: (solution: FaceValueSolution<Mirror>) =>
 				this.renderScene(solution),
 		};
 	}
 
-	renderScene(solution: VertexValueSolution<Mirror>) {
-		const { vertexWidth: width, vertexHeight: height } = this.grid;
+	renderScene(solution: FaceValueSolution<Mirror>) {
+		const { faceWidth: width, faceHeight: height } = this.grid;
 		const marks: SceneMark[] = [];
 		for (const mark of cellRoomBorders(this.grid, this.partition)) {
 			marks.push({ ...mark, x: mark.x + 2, y: mark.y + 2 });
@@ -365,21 +342,21 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 			}
 		}
 		for (const { label, ends } of this.pairs) {
-			for (const { vertex, inward, reflections } of ends) {
+			for (const { gutter, reflections } of ends) {
 				marks.push(
-					givenAt(vertex.center.add([3, 3]).add(inward.negate()), {
+					givenAt(new Point(2 * gutter.x + 1, 2 * gutter.y + 1), {
 						kind: 'label',
 						value: label + (reflections ?? ''),
 					})
 				);
 			}
 		}
-		for (const [vertex, mirror] of solution) {
+		for (const [face, mirror] of solution) {
 			if (mirror === Mirror.Empty) {
 				continue;
 			}
 			const slash = mirror === Mirror.Slash;
-			const [x, y] = vertex.center.add([slash ? 4 : 2, 2]);
+			const [x, y] = face.center.add([slash ? 3 : 1, 1]);
 			marks.push({
 				kind: 'vertex-line',
 				layer: 'answer',

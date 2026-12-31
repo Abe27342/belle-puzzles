@@ -6,13 +6,13 @@ import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(CountryRoadPuzzle);
 
-it('uses dual vertices for rooms and renders active dual edges between cell centers', () => {
+it('uses primal faces for rooms and renders active dual edges between cell centers', () => {
 	const puzzle = CountryRoadPuzzle.fromText('AAB\nAAC\n\n.[12].\n...');
 	const { grid, partition, roomClues } = puzzle;
-	const clue = grid.getVertex([1, 0]);
-	const room = partition.roomOf(grid.getVertex([0, 1]));
+	const clue = grid.getFace([1, 0]);
+	const room = partition.roomOf(grid.getFace([0, 1]));
 	expect(room).toHaveLength(4);
-	expect(roomClues.get(room)).toEqual({ vertex: clue, value: 12 });
+	expect(roomClues.get(room)).toEqual({ face: clue, value: 12 });
 
 	const context = new z3.Context<string>('country-road-scene');
 	const solver = new context.Solver();
@@ -20,7 +20,9 @@ it('uses dual vertices for rooms and renders active dual edges between cell cent
 		createConstraintExtensions(context, solver),
 		solver
 	);
-	const edge = grid.getEdge(clue, clue.right);
+	const edge = model.dual.getEdge(clue.namedEdges.right);
+	expect.assert(edge);
+	expect(model.dual.getEdge(clue.namedEdges.top)).toBeUndefined();
 	expect(model.variables.has(edge)).toBe(true);
 	const scene = model.renderScene?.(new Map([[edge, 1]]));
 	expect(scene).toMatchObject({ faceWidth: 3, faceHeight: 2 });

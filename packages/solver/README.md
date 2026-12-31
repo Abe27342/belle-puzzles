@@ -202,6 +202,18 @@ key, not its address: addresses identify positions by value.
 
 ### Dual graphs
 
+Represent displayed cells by primal faces. For a rectangular board, use
+`faceWidth` and `faceHeight` for the input dimensions, and `parseFaceClues`
+for clues at cell centers. Key cell values and room partitions by `GridFace`.
+Faces already expose `neighbors()` for ordinary connectivity. Reserve
+`GridVertex` for actual intersections, such as Gokigen Naname clues.
+
+For paths through cell centers, use `outputFactories.cellPathGrid` and
+[createCellPathModel](./src/lib/edge-value-model.ts). Its variables and
+solutions are keyed by dual edges, and `model.constraints` operates on
+`model.dual`. Each segment crosses its `edge.primal` at right angles.
+For paths along grid lines, such as Slitherlink, use primal edges instead.
+
 Use a [DualGraph](./src/lib/graph/dual-graph.ts) when a puzzle puts values
 on cells but a constraint operates on vertices. The same construction works
 on a Cartesian grid or a lattice patch. It uses clockwise face boundaries,

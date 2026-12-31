@@ -23,6 +23,8 @@ export interface RenderBinding<TDisplay = string> {
  */
 export interface GraphOutput<TConcrete extends ConcreteGraphTypes<TConcrete>>
 	extends RenderBinding<GraphDisplay<TConcrete>> {
+	/** Paths between cell centers cross the bound edges instead of following them. */
+	edgePlacement?: 'along' | 'across';
 	vertices: Map<TConcrete['vertex'], RenderBinding>;
 	edges: Map<TConcrete['edge'], RenderBinding>;
 	faces: Map<TConcrete['face'], RenderBinding>;
@@ -35,6 +37,7 @@ export interface GraphOutput<TConcrete extends ConcreteGraphTypes<TConcrete>>
  * padded to column widths, and horizontal edge glyphs repeat to fill their columns.
  */
 export interface GraphDisplay<TConcrete extends ConcreteGraphTypes<TConcrete>> {
+	edgePlacement?: GraphOutput<TConcrete>['edgePlacement'];
 	vertices: ReadonlyMap<TConcrete['vertex'], string>;
 	edges: ReadonlyMap<TConcrete['edge'], string>;
 	faces: ReadonlyMap<TConcrete['face'], string>;
@@ -48,6 +51,7 @@ export function createGraphOutput<
 		resolve(model) {
 			return resolveGraphOutput(this, model);
 		},
+		edgePlacement: source?.edgePlacement,
 		vertices: new Map(source?.vertices),
 		edges: new Map(source?.edges),
 		faces: new Map(source?.faces),
@@ -121,6 +125,7 @@ export function resolveGraphOutput<
 			])
 		);
 	return {
+		edgePlacement: output.edgePlacement,
 		vertices: resolve(output.vertices),
 		edges: resolve(output.edges),
 		faces: resolve(output.faces),

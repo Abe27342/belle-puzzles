@@ -2,29 +2,30 @@ import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
+	outputFactories,
 	constant,
-	createCartesianGridConstraintUtils,
-	createEdgeIndicatorModel,
+	createCellPathConstraintUtils,
+	createCellPathModel,
 	isEmptyGridCharacter,
 	parseNumber,
 	parsePearlColor,
-	parseVertexClues,
+	parseFaceClues,
 	sightLineSumConstraints,
 	Point,
-	type VertexGridSizeProps,
-	type EdgeIndicatorModel,
-	type EdgeIndicatorSolution,
-	type GridVertex,
+	type FaceGridSizeProps,
+	type CellPathModel,
+	type CellPathSolution,
+	type GridFace,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
 
-export interface ShingokiPuzzleProps extends VertexGridSizeProps {
+export interface ShingokiPuzzleProps extends FaceGridSizeProps {
 	pearls: ConstructionPearl[];
 }
 
 interface Pearl {
-	vertex: GridVertex;
+	face: GridFace;
 	color: 'black' | 'white';
 	length: number;
 }
@@ -41,7 +42,7 @@ interface ConstructionPearl {
 	color: 'black' | 'white';
 }
 
-export class ShingokiPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+export class ShingokiPuzzle extends CartesianGridPuzzle<CellPathSolution> {
 	// https://puzzling.stackexchange.com/questions/104044/a-shingoki-puzzle
 	static readonly example = `
 .W....
@@ -68,31 +69,22 @@ WB..B.
 		});
 	}
 
-	/**
-	 * Note: the indexing model assumes pearls are placed go-style.
-	 *
-	 * If input assume chess/checkers style and indexes accordingly, this does not actually cause a problem (since
-	 * it just offsets the grid).
-	 *
-	 * The solver code works in terms of the natural vertex/edge graph representation when using go style indexing,
-	 * which is why having the appropriate mental model is relevant.
-	 */
 	#pearls: Pearl[];
 
 	constructor(props: ShingokiPuzzleProps) {
-		super(props);
+		super(props, outputFactories.cellPathGrid);
 
 		this.#pearls = props.pearls.map((p) => ({
-			vertex: this.grid.getVertex(p.coord),
+			face: this.grid.getFace(p.coord),
 			color: p.color,
 			length: p.length,
 		}));
 		for (const pearl of this.#pearls) {
-			if (!pearl.vertex.isInBounds()) {
-				throw new Error(`Pearl at ${pearl.vertex} is out of bounds`);
+			if (!pearl.face.isInBounds()) {
+				throw new Error(`Pearl at ${pearl.face} is out of bounds`);
 			}
-			this.output.vertices.set(
-				pearl.vertex,
+			this.output.faces.set(
+				pearl.face,
 				constant(pearl.color, (color) =>
 					color === 'black' ? 'B' : 'W'
 				)
@@ -107,7 +99,7 @@ WB..B.
 	 * Enclose multi-digit lengths in matching braces, brackets, or parentheses.
 	 */
 	public static fromText(text: string) {
-		const { givens, ...size } = parseVertexClues(
+		const { givens, ...size } = parseFaceClues(
 			text,
 			([char, lengthChar], coord) => {
 				if (
@@ -134,51 +126,40 @@ WB..B.
 	public override build(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): EdgeIndicatorModel {
-		const model = createEdgeIndicatorModel(context, solver, this);
+	): CellPathModel {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
-			this.#pearls.map(({ vertex, color, length }) => [
-				vertex,
+			this.#pearls.map(({ face, color, length }) => [
+				face,
 				{ kind: 'circle', fill: color, value: length },
 			])
 		);
-		const edgeVariables = model.variables;
-
-		const gridUtils = createCartesianGridConstraintUtils(
+		const { edges, shingoki } = createCellPathConstraintUtils(
 			context,
-			this.grid,
-			edgeVariables
+			model
 		);
 
-		for (const pearl of this.#pearls) {
+		for (const { face, color, length } of this.#pearls) {
 			solver.add(
-				...sightLineSumConstraints(
-					context,
-					pearl.vertex,
-					pearl.length + 1,
-					edgeVariables
+				color === 'black'
+					? shingoki.blackPearl(face)
+					: shingoki.whitePearl(face),
+				...sightLineSumConstraints(context, face, length + 1, (edge) =>
+					edges.getEdgeVar(edge).eq(1)
 				)
 			);
 		}
 
-		for (const { color, vertex: coord } of this.#pearls) {
-			switch (color) {
-				case 'black':
-					solver.add(gridUtils.shingoki.blackPearl(coord));
-					break;
-				case 'white':
-					solver.add(gridUtils.shingoki.whitePearl(coord));
-					break;
-			}
-		}
-
 		// Pick an arbitrary pearl to use for the minimalEnabledVariables.
-		const { vertex: coord } = this.#pearls[0];
+		const first = this.#pearls[0];
 		solver.add(
-			context
-				.graphConstraints(this.grid)
-				.isConnectedLoop(edgeVariables, coord.incidentEdges())
+			model.constraints.isConnectedLoop(
+				model.variables,
+				first
+					? model.dual.getVertex(first.face).incidentEdges()
+					: undefined
+			)
 		);
 		return model;
 	}

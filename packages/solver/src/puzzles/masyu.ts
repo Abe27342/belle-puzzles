@@ -2,26 +2,27 @@ import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	CartesianGridPuzzle,
+	outputFactories,
 	constant,
-	createCartesianGridConstraintUtils,
-	createEdgeIndicatorModel,
+	createCellPathConstraintUtils,
+	createCellPathModel,
 	parsePearlColor,
-	parseVertexClues,
+	parseFaceClues,
 	Point,
-	type VertexGridSizeProps,
-	type EdgeIndicatorModel,
-	type EdgeIndicatorSolution,
-	type GridVertex,
+	type FaceGridSizeProps,
+	type CellPathModel,
+	type CellPathSolution,
+	type GridFace,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
 
-export interface MasyuPuzzleProps extends VertexGridSizeProps {
+export interface MasyuPuzzleProps extends FaceGridSizeProps {
 	pearls: ConstructionPearl[];
 }
 
 interface Pearl {
-	coord: GridVertex;
+	face: GridFace;
 	color: 'black' | 'white';
 }
 
@@ -36,7 +37,7 @@ interface ConstructionPearl {
 	color: 'black' | 'white';
 }
 
-export class MasyuPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+export class MasyuPuzzle extends CartesianGridPuzzle<CellPathSolution> {
 	static readonly example = `
 B.W...
 ..W..W
@@ -50,35 +51,26 @@ B.W...
 		registerPuzzle({
 			name: 'Masyu',
 			instructions:
-				'Enter B for black pearls and W for white pearls, one cell per grid vertex.',
+				'Enter B for black pearls and W for white pearls, one character per cell.',
 			parser: MasyuPuzzle,
 		});
 	}
 
-	/**
-	 * Note: the indexing model assumes pearls are placed go-style.
-	 *
-	 * If input assume chess/checkers style and indexes accordingly, this does not actually cause a problem (since
-	 * it just offsets the grid).
-	 *
-	 * The solver code works in terms of the natural vertex/edge graph representation when using go style indexing,
-	 * which is why having the appropriate mental model is relevant.
-	 */
 	#pearls: Pearl[];
 
 	constructor(props: MasyuPuzzleProps) {
-		super(props);
+		super(props, outputFactories.cellPathGrid);
 
 		this.#pearls = props.pearls.map((p) => ({
-			coord: this.grid.getVertex(p.coord),
+			face: this.grid.getFace(p.coord),
 			color: p.color,
 		}));
 		for (const pearl of this.#pearls) {
-			if (!pearl.coord.isInBounds()) {
-				throw new Error(`Pearl at ${pearl.coord} is out of bounds`);
+			if (!pearl.face.isInBounds()) {
+				throw new Error(`Pearl at ${pearl.face} is out of bounds`);
 			}
-			this.output.vertices.set(
-				pearl.coord,
+			this.output.faces.set(
+				pearl.face,
 				constant(pearl.color, (color) =>
 					color === 'black' ? 'B' : 'W'
 				)
@@ -87,7 +79,7 @@ B.W...
 	}
 
 	public static fromText(text: string) {
-		const { givens, ...size } = parseVertexClues(text, ([char], coord) =>
+		const { givens, ...size } = parseFaceClues(text, ([char], coord) =>
 			parsePearlColor(char, coord)
 		);
 		return new MasyuPuzzle({
@@ -99,41 +91,32 @@ B.W...
 	public override build(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): EdgeIndicatorModel {
-		const model = createEdgeIndicatorModel(context, solver, this);
+	): CellPathModel {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
-			this.#pearls.map(({ coord, color }) => [
-				coord,
+			this.#pearls.map(({ face, color }) => [
+				face,
 				{ kind: 'circle', fill: color },
 			])
 		);
-		const edgeVariables = model.variables;
-
-		const gridUtils = createCartesianGridConstraintUtils(
-			context,
-			this.grid,
-			edgeVariables
-		);
-
-		for (const { color, coord } of this.#pearls) {
-			switch (color) {
-				case 'black':
-					solver.add(gridUtils.masyu.blackPearl(coord));
-					break;
-				case 'white':
-					solver.add(gridUtils.masyu.whitePearl(coord));
-					break;
-			}
+		const { masyu } = createCellPathConstraintUtils(context, model);
+		for (const { color, face } of this.#pearls) {
+			solver.add(
+				color === 'black'
+					? masyu.blackPearl(face)
+					: masyu.whitePearl(face)
+			);
 		}
 
+		const first = this.#pearls[0];
 		solver.add(
-			context
-				.graphConstraints(this.grid)
-				.isConnectedLoop(
-					edgeVariables,
-					this.#pearls[0]?.coord.incidentEdges()
-				)
+			model.constraints.isConnectedLoop(
+				model.variables,
+				first
+					? model.dual.getVertex(first.face).incidentEdges()
+					: undefined
+			)
 		);
 		return model;
 	}

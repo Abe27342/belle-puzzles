@@ -3,28 +3,29 @@ import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	Bool,
 	CartesianGridPuzzle,
+	outputFactories,
+	type CellPathGraphTypes,
 	constant,
-	createEdgeIndicatorModel,
+	createCellPathModel,
 	Direction,
-	GridDirectedEdge,
 	isEmptyGridCharacter,
 	parseNumber,
-	parseVertexClues,
+	parseFaceClues,
 	type ContextExtended,
-	type EdgeIndicatorSolution,
-	type GridVertex,
+	type CellPathSolution,
+	type GridFace,
 	type Point,
 	type Solver,
-	type VertexGridSizeProps,
+	type FaceGridSizeProps,
 } from '../lib/index.js';
 
 type Heading = 'N' | 'S' | 'E' | 'W';
 
-export interface HotaruBeamPuzzleProps extends VertexGridSizeProps {
+export interface HotaruBeamPuzzleProps extends FaceGridSizeProps {
 	fireflies: { coord: Point; heading: Heading; turns?: number }[];
 }
 
-export class HotaruBeamPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+export class HotaruBeamPuzzle extends CartesianGridPuzzle<CellPathSolution> {
 	static readonly example = `
 E..S
 ....
@@ -41,30 +42,30 @@ E..S
 		registerPuzzle({
 			name: 'Hotaru Beam',
 			instructions:
-				'Enter two equally sized vertex grids separated by a blank line. In the first, mark each firefly with its beam direction (N, S, E, or W). In the second, enter its turn count if given. Use dots for empty positions.',
+				'Enter two equally sized grids separated by a blank line. In the first, mark each firefly with its beam direction (N, S, E, or W). In the second, enter its turn count if given. Use dots for empty positions.',
 			parser: HotaruBeamPuzzle,
 		});
 	}
 
 	readonly #fireflies = new Map<
-		GridVertex,
+		GridFace,
 		{ heading: Heading; turns?: number }
 	>();
 
 	constructor(props: HotaruBeamPuzzleProps) {
-		super(props);
+		super(props, outputFactories.cellPathGrid);
 		for (const { coord, heading, turns } of props.fireflies) {
-			const vertex = this.grid.getVertex(coord);
-			if (!vertex.isInBounds()) {
+			const face = this.grid.getFace(coord);
+			if (!face.isInBounds()) {
 				throw new Error(`Firefly at ${coord} is out of bounds`);
 			}
-			this.#fireflies.set(vertex, { heading, turns });
-			this.output.vertices.set(vertex, constant(`${turns ?? 'O'}`));
+			this.#fireflies.set(face, { heading, turns });
+			this.output.faces.set(face, constant(`${turns ?? 'O'}`));
 		}
 	}
 
 	public static fromText(text: string) {
-		const { givens, ...size } = parseVertexClues(
+		const { givens, ...size } = parseFaceClues(
 			text,
 			([heading, clue], coord) => {
 				if (isEmptyGridCharacter(heading)) {
@@ -99,11 +100,11 @@ E..S
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createEdgeIndicatorModel(context, solver, this);
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
-			Array.from(this.#fireflies, ([vertex, { heading, turns }]) => [
-				vertex,
+			Array.from(this.#fireflies, ([face, { heading, turns }]) => [
+				face,
 				{
 					kind: 'circle',
 					fill: 'white',
@@ -113,18 +114,16 @@ E..S
 			])
 		);
 		// The constraints represent firefly dots being the starting points of paths.
-		const directedEdges = context.indicators(this.grid.directedEdges());
-		const directedEdgeAssignments = context.ints(
-			this.grid.directedEdges(),
-			{
-				min: -1,
-				max: this.#fireflies.size - 1,
-			}
-		);
+		const { dual } = model;
+		const directedEdges = context.indicators(dual.directedEdges());
+		const directedEdgeAssignments = context.ints(dual.directedEdges(), {
+			min: -1,
+			max: this.#fireflies.size - 1,
+		});
 		const { Not, And, Or, Iff } = context;
 
 		// Bind directed edges to edges and force only one of them
-		for (const edge of this.grid.directedEdges()) {
+		for (const edge of dual.directedEdges()) {
 			solver.add(
 				Not(
 					And(
@@ -152,12 +151,12 @@ E..S
 				)
 			);
 
-			const enabled = (edge: GridDirectedEdge) =>
+			const enabled = (edge: CellPathGraphTypes['directedEdge']) =>
 				directedEdges.forceGet(edge).eq(1);
 
 			// Edge assignments must be consistent along the path. If this edge terminates in a firefly,
 			// it can terminate the path.
-			if (!this.#fireflies.has(edge.to)) {
+			if (!this.#fireflies.has(edge.to.primal)) {
 				for (const successor of edge.successors()) {
 					solver.add(
 						context.Implies(
@@ -171,20 +170,12 @@ E..S
 			}
 		}
 
-		const fireflyToAssignment = new Map<GridVertex, number>();
-		let assignmentIndex = 0;
-		for (const vertex of this.#fireflies.keys()) {
-			fireflyToAssignment.set(vertex, assignmentIndex++);
-		}
+		const { inDegree, outDegree, isConnected } = model.constraints;
 
-		const { inDegree, outDegree, isConnected } = context.graphConstraints(
-			this.grid
-		);
-
-		for (const vertex of this.grid.vertices()) {
+		for (const vertex of dual.vertices()) {
 			solver.add(outDegree(vertex, directedEdges).le(1));
 
-			if (this.#fireflies.has(vertex)) {
+			if (this.#fireflies.has(vertex.primal)) {
 				solver.add(outDegree(vertex, directedEdges).eq(1));
 			} else {
 				solver.add(
@@ -195,18 +186,19 @@ E..S
 			}
 		}
 
-		const pathTurnsOn = (v: GridVertex, pathAssignment: number) => {
+		const pathTurnsOn = (
+			v: CellPathGraphTypes['vertex'],
+			pathAssignment: number
+		) => {
 			const possibilities: Bool<string>[] = [];
 			for (const outgoing of v.outgoingEdges()) {
-				const edgeDirection = outgoing.center.subtract(v.center);
-				for (const orthogonalDirection of Direction.cardinals.filter(
-					(d) => d.dot(edgeDirection) === 0
-				)) {
-					const from = v.translate(orthogonalDirection);
-					if (!from.isInBounds()) {
+				for (const incoming of v.incomingEdges()) {
+					if (
+						incoming.toUndirected().primal.isHorizontal ===
+						outgoing.toUndirected().primal.isHorizontal
+					) {
 						continue;
 					}
-					const incoming = this.grid.getDirectedEdge(from, v);
 
 					possibilities.push(
 						And(
@@ -222,23 +214,22 @@ E..S
 			return Or(...possibilities);
 		};
 
-		const minimalConnected: GridDirectedEdge[] = [];
+		const minimalConnected: CellPathGraphTypes['directedEdge'][] = [];
 
-		for (const [vertex, { heading, turns }] of this.#fireflies.entries()) {
-			const startingEdge = this.grid.getDirectedEdge(
-				vertex,
-				vertex.translate(Direction[heading])
+		for (const [assignmentNum, [face, { heading, turns }]] of [
+			...this.#fireflies,
+		].entries()) {
+			const target = face.translate(Direction[heading]);
+			const startingEdge = [...dual.getVertex(face).outgoingEdges()].find(
+				(edge) => edge.to.primal === target
 			);
+			if (!startingEdge) {
+				solver.add(context.off);
+				continue;
+			}
 
 			if (minimalConnected.length === 0) {
 				minimalConnected.push(startingEdge);
-			}
-
-			const assignmentNum = fireflyToAssignment.get(vertex);
-			if (assignmentNum === undefined) {
-				throw new Error(
-					`No assignment number for firefly at ${vertex}`
-				);
 			}
 
 			solver.add(
@@ -253,8 +244,8 @@ E..S
 				solver.add(
 					context
 						.SumArray(
-							Array.from(this.grid.vertices(), (v) => {
-								if (this.#fireflies.has(v)) {
+							Array.from(dual.vertices(), (v) => {
+								if (this.#fireflies.has(v.primal)) {
 									// Paths can return to their own firefly, but doing so should not count as a turn.
 									return context.zero;
 								}
