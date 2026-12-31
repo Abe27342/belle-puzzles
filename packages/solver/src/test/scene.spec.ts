@@ -2,16 +2,18 @@ import { expect, it } from 'vitest';
 import {
 	CartesianGridGraph,
 	cartesianModel,
+	createCellGrid,
 	createCellSceneRenderer,
+	createCellValueModel,
 	createValueSceneRenderer,
 	type GridEdge,
 	type GridFace,
+	parseGrid,
 	Point,
 	RippleEffectPuzzle,
 	ShakashakaPuzzle,
 	SudokuPuzzle,
 } from '../index.js';
-import { createFaceValueModel } from '../lib/face-value-model.js';
 import { solve, SolverSession } from '../runtime/index.js';
 
 it.each([SudokuPuzzle, RippleEffectPuzzle])(
@@ -36,6 +38,72 @@ it.each([SudokuPuzzle, RippleEffectPuzzle])(
 	}
 );
 
+it('uses the same fixed values, sparse faces and glyph overrides on a lattice', async () => {
+	const board = createCellGrid(parseGrid('| . A .', 'hexagonal'));
+	if (board.gridType !== 'hexagonal') {
+		throw new Error('Expected a hexagonal board');
+	}
+	const [fixed, clue, free] = board.patch.faces();
+	const session = new SolverSession({
+		build: (context, solver) =>
+			createCellValueModel(context, solver, board, {
+				faces: [fixed, free],
+				values: [0, 1],
+				fixedValues: [[fixed, 0]],
+				glyphs: (face) => ({ 0: String(face.address.x), 1: '#' }),
+				scene: {
+					clues: new Map([[clue, [{ kind: 'label', value: 'A' }]]]),
+					tile: (value) => ({ kind: 'label', value: String(value) }),
+				},
+			}),
+	});
+	const outputs = new Set<string>();
+	for (let i = 0; i < 2; i++) {
+		const result = await session.nextSolution();
+		if (result.status !== 'sat') {
+			throw new Error('Expected both assignments of the free cell');
+		}
+		expect(result.solution.has(clue)).toBe(false);
+		expect(result.scene?.marks).toEqual([
+			{ kind: 'number', layer: 'given', at: fixed.address, value: 0 },
+			{ kind: 'label', layer: 'given', at: clue.address, value: 'A' },
+			{
+				kind: 'label',
+				layer: 'answer',
+				at: free.address,
+				value: String(result.solution.get(free)),
+			},
+		]);
+		outputs.add(result.output);
+	}
+	expect(outputs).toEqual(new Set(['| 0 A 2', '| 0 A #']));
+	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
+});
+
+it('separates unequal values in both square text and diagrams', async () => {
+	const board = createCellGrid(parseGrid('...', 'square'));
+	const [a, b, c] = board.cells.keys();
+	const result = await solve({
+		build: (context, solver) =>
+			createCellValueModel(context, solver, board, {
+				values: [1, 2],
+				fixedValues: [
+					[a, 1],
+					[b, 1],
+					[c, 2],
+				],
+				separateRegions: true,
+			}),
+	});
+	if (result.status !== 'sat') {
+		throw new Error('Expected a solved board');
+	}
+	expect(result.output).toContain('|1 1|2|');
+	expect(
+		result.scene?.marks.filter((mark) => mark.kind === 'border')
+	).toEqual([{ kind: 'border', layer: 'answer', side: 'right', x: 3, y: 1 }]);
+});
+
 it('fixes a zero and renders it as a numeric given without scene options', async () => {
 	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
 	const face = grid.getFace([0, 0]);
@@ -43,7 +111,7 @@ it('fixes a zero and renders it as a numeric given without scene options', async
 		build: (context, solver) =>
 			cartesianModel(
 				grid,
-				createFaceValueModel(
+				createCellValueModel(
 					context,
 					solver,
 					{ grid },
@@ -71,7 +139,7 @@ it('honors explicit given tiles without changing the fixed value or fixing other
 		build: (context, solver) =>
 			cartesianModel(
 				grid,
-				createFaceValueModel(
+				createCellValueModel(
 					context,
 					solver,
 					{ grid },
@@ -113,7 +181,7 @@ it.each([[0, 1], [2]])(
 			build: (context, solver) =>
 				cartesianModel(
 					grid,
-					createFaceValueModel(
+					createCellValueModel(
 						context,
 						solver,
 						{ grid },

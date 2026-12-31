@@ -2,20 +2,19 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createValueSceneRenderer,
-	createValueModel,
+	createCellValueModel,
 	outputFactories,
 	parseFaceClues,
 	type ContextExtended,
 	type ParsedFaceClues,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type Solver,
 } from '../lib/index.js';
 import { createSumRuns, type SumRunBoard } from '../lib/sum-runs.js';
 
 export class KakuroPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<number>
+	CellValueSolution<number>
 > {
 	static readonly example = String.raw` #  [23][30] #      #     [27][12][16]
 [16] .   .   #     [17\24] .   .   .
@@ -61,15 +60,10 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createValueModel(context, solver, {
-			keys: this.playable,
+		const model = createCellValueModel(context, solver, this, {
+			faces: this.playable,
 			values: [1, 2, 3, 4, 5, 6, 7, 8, 9],
-			output: this.output,
-			name: (face) => `f_${face}`,
-			bind: (output, face, binding) => output.faces.set(face, binding),
-		});
-		model.renderScene = createValueSceneRenderer(this.grid, {
-			clues: this.clues,
+			scene: { clues: this.clues },
 		});
 
 		for (const run of this.runs) {

@@ -2,7 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createFaceValueModel,
+	createCellValueModel,
 	faceSightLineSumConstraints,
 	numericTile,
 	outputFactories,
@@ -10,7 +10,7 @@ import {
 	parseFaceClues,
 	type ContextExtended,
 	type FaceGridSizeProps,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type Point,
 	type Solver,
@@ -26,7 +26,7 @@ enum Shade {
 }
 
 export class KuromasuPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	static readonly example = `
 ..9.....8..
@@ -78,7 +78,7 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
 			scene: {

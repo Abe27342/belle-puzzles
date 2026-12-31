@@ -3,7 +3,7 @@ import {
 	CartesianGridPuzzle,
 	cellRoomBorders,
 	createPolyominoRooms,
-	createFaceValueModel,
+	createCellValueModel,
 	givenAt,
 	getOrCreate,
 	GridEdge,
@@ -19,7 +19,7 @@ import {
 	type PolyominoRooms,
 	type SceneMark,
 	type Solver,
-	type FaceValueSolution,
+	type CellValueSolution,
 } from '../lib/index.js';
 
 export enum Mirror {
@@ -41,7 +41,7 @@ interface BeamPair {
 }
 
 export class KinKonKanPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Mirror>
+	CellValueSolution<Mirror>
 > {
 	// https://madmahoganypuzzles.wordpress.com/2020/11/10/puzzle-19-kinkonkan/
 	static readonly example = `
@@ -189,7 +189,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		solver: Solver<string>
 	) {
 		const { isConnected } = context.graphConstraints(this.grid);
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: [Mirror.Empty, Mirror.Slash, Mirror.Backslash],
 			glyphs: {
 				[Mirror.Empty]: '.',
@@ -311,12 +311,12 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		return {
 			...model,
 			beams,
-			renderScene: (solution: FaceValueSolution<Mirror>) =>
+			renderScene: (solution: CellValueSolution<Mirror>) =>
 				this.renderScene(solution),
 		};
 	}
 
-	renderScene(solution: FaceValueSolution<Mirror>) {
+	renderScene(solution: CellValueSolution<Mirror>) {
 		const { faceWidth: width, faceHeight: height } = this.grid;
 		const marks: SceneMark[] = [];
 		for (const mark of cellRoomBorders(this.grid, this.partition)) {

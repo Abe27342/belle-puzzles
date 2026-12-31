@@ -2,18 +2,18 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	Bool,
 	CartesianGridPuzzle,
-	createFaceValueModel,
+	createCellValueModel,
 	createPolyominoRooms,
 	parsePolyominoBoard,
 	TetronimoShapes,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
 } from '../lib/index.js';
 
-export class LitsPuzzle extends CartesianGridPuzzle<FaceValueSolution<number>> {
+export class LitsPuzzle extends CartesianGridPuzzle<CellValueSolution<number>> {
 	static readonly example = `
 AAAAABCCCC
 ADAAABBEEE
@@ -66,7 +66,7 @@ MMMMKLLLFF
 			this.grid.getPolyomino(shape, 'doubleGrid')
 		);
 
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			// "0" is empty, rest correspond to values in tetrominoes above.
 			values: Array.from({ length: tetrominoes.length + 1 }, (_, i) => i),
 			glyphs: [' ', ...tetrominoes.map(({ glyph }) => glyph)],

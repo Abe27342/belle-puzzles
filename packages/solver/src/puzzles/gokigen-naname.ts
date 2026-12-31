@@ -3,7 +3,7 @@ import {
 	Bool,
 	CartesianGridPuzzle,
 	constant,
-	createFaceValueModel,
+	createCellValueModel,
 	Direction,
 	ensureNonEmpty,
 	GridFace,
@@ -11,7 +11,7 @@ import {
 	parseVertexClues,
 	Point,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridVertex,
 	type SceneMark,
 	type Solver,
@@ -28,7 +28,7 @@ interface GokigenNanamePuzzleProps extends VertexGridSizeProps {
 }
 
 export class GokigenNanamePuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Slash>
+	CellValueSolution<Slash>
 > {
 	// https://en.wikipedia.org/wiki/Gokigen_Naname
 	static readonly example = `
@@ -91,7 +91,7 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: [Slash.Forward, Slash.Backward],
 			glyphs: { [Slash.Forward]: '╱', [Slash.Backward]: '╲' },
 		});

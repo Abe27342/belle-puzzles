@@ -12,6 +12,7 @@ import {
 	type CellGraphTypes,
 	type CellGrid,
 	type CellValueModel,
+	type CellValueSolution,
 	type ContextExtended,
 	type DualGraphTypes,
 	type PuzzleDefinition,
@@ -19,7 +20,7 @@ import {
 } from '../lib/index.js';
 
 export class FillominoPuzzle
-	implements PuzzleDefinition<Map<CellFace, number>>
+	implements PuzzleDefinition<CellValueSolution<number, CellGrid>>
 {
 	static readonly example = `
 . . . 3  .   . . . 5
@@ -69,23 +70,13 @@ export class FillominoPuzzle
 		return new FillominoPuzzle(board, givens);
 	}
 
-	readonly #renderScene;
-
 	constructor(
 		readonly board: CellGrid,
 		readonly givens: ReadonlyMap<CellFace, number>
-	) {
-		this.#renderScene = createValueSceneRenderer(board, {
-			givens,
-			border: (a, b, solution) =>
-				solution && solution.get(a) !== solution.get(b)
-					? 'answer'
-					: undefined,
-		});
-	}
+	) {}
 
 	preview() {
-		return this.#renderScene();
+		return createValueSceneRenderer(this.board, { givens: this.givens })();
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
@@ -112,7 +103,6 @@ export class FillominoPuzzle
 				);
 			}
 		}
-		model.renderScene = this.#renderScene;
 		return model;
 	}
 }
@@ -137,7 +127,7 @@ function addRegionConstraints(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
 	dual: DualGraph<CellGraphTypes>,
-	model: CellValueModel<number>
+	model: CellValueModel<number, CellGrid>
 ) {
 	const graph =
 		context.graphConstraints<DualGraphTypes<CellGraphTypes>>(dual);
@@ -185,7 +175,7 @@ function smallRegionConstraint(
 	start: CellVertex,
 	size: number,
 	givens: ReadonlyMap<CellFace, number>,
-	model: CellValueModel<number>
+	model: CellValueModel<number, CellGrid>
 ) {
 	const shapes: Bool<string>[] = [];
 	function expand(

@@ -2,8 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createValueSceneRenderer,
-	createValueModel,
+	createCellValueModel,
 	Direction,
 	outputFactories,
 	parseNumber,
@@ -11,14 +10,14 @@ import {
 	sightLine,
 	type ContextExtended,
 	type ParsedFaceClues,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type FaceTile,
 	type Solver,
 } from '../lib/index.js';
 
 export class LightUpPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<0 | 1>
+	CellValueSolution<0 | 1>
 > {
 	static readonly example = `
 #..#.....#
@@ -70,18 +69,6 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createValueModel(context, solver, {
-			keys: Array.from(this.grid.faces()),
-			values: [0, 1],
-			output: this.output,
-			name: (face) => `bulb_${face}`,
-			bind: (output, face, binding) => {
-				if (!this.walls.has(face)) {
-					output.faces.set(face, binding);
-				}
-			},
-			glyphs: () => ({ 0: '.', 1: 'o' }),
-		});
 		const clues = new Map<GridFace, FaceTile[]>();
 		for (const [face, count] of this.walls) {
 			const wall: FaceTile[] = [{ kind: 'shade' }];
@@ -90,10 +77,21 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 			}
 			clues.set(face, wall);
 		}
-		model.renderScene = createValueSceneRenderer(this.grid, {
-			clues,
-			tile: (bulb) =>
-				bulb ? { kind: 'circle', fill: 'white' } : { kind: 'blank' },
+		const model = createCellValueModel(context, solver, this, {
+			values: [0, 1],
+			bind: (output, face, binding) => {
+				if (!this.walls.has(face)) {
+					output.faces.set(face, binding);
+				}
+			},
+			glyphs: { 0: '.', 1: 'o' },
+			scene: {
+				clues,
+				tile: (bulb) =>
+					bulb
+						? { kind: 'circle', fill: 'white' }
+						: { kind: 'blank' },
+			},
 		});
 
 		const { SumArray, Implies } = context;

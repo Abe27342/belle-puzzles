@@ -1,13 +1,13 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	createFaceValueModel,
+	createCellValueModel,
 	createForceGetMap,
 	createPolyominoRooms,
 	cornerClues,
 	parsePolyominoBoard,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
@@ -22,7 +22,7 @@ enum Shade {
 }
 
 export class StoStonePuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	// https://www.nikoli.co.jp/en/puzzles/sto_stone/
 	static readonly example = `
@@ -87,7 +87,7 @@ FFFFEE
 	) {
 		const { Exactly, Implies, Not, And, If, Sum } = context;
 		const grid = this.grid;
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
 			scene: {

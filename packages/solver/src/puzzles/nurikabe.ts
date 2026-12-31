@@ -4,7 +4,7 @@ import {
 	CartesianGridPuzzle,
 	constant,
 	ContextExtended,
-	createFaceValueModel,
+	createCellValueModel,
 	outputFactories,
 	parseNumber,
 	parseFaceClues,
@@ -12,8 +12,8 @@ import {
 	type FaceGridSizeProps,
 	type GridFace,
 	type Solver,
-	type FaceValueModel,
-	type FaceValueSolution,
+	type CellValueModel,
+	type CellValueSolution,
 } from '../lib/index.js';
 
 export interface NurikabePuzzleProps extends FaceGridSizeProps {
@@ -39,9 +39,9 @@ interface ConstructionGiven {
 	value: number;
 }
 
-type NurikabeModel = FaceValueModel<number>;
+type NurikabeModel = CellValueModel<number>;
 
-type NurikabeSolution = FaceValueSolution<number>;
+type NurikabeSolution = CellValueSolution<number>;
 
 export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 	// https://en.wikipedia.org/wiki/Nurikabe_(puzzle)
@@ -101,7 +101,7 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 			{ length: this.#givens.length + 1 },
 			(_, i) => i
 		);
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: islandIds,
 			glyphs: Array.from({ length: islandIds.length }, (_, i) =>
 				i === this.#givens.length ? '#' : '.'

@@ -2,12 +2,11 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createValueSceneRenderer,
+	createCellValueModel,
 	createPolyominoRooms,
-	createValueModel,
 	parseFaceClues,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type ParsedFaceClues,
 	type PolyominoRooms,
 	type Solver,
@@ -20,7 +19,7 @@ enum Shade {
 }
 
 export class TilepaintPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	// https://www.nikoli.co.jp/en/puzzles/tilepaint/
 	static readonly example = `
@@ -72,20 +71,17 @@ export class TilepaintPuzzle extends CartesianGridPuzzle<
 		solver: Solver<string>
 	) {
 		const { playable, clues, runs } = this.#board;
-		const model = createValueModel(context, solver, {
-			keys: playable,
+		const model = createCellValueModel(context, solver, this, {
+			faces: playable,
 			values: [Shade.White, Shade.Black],
-			output: this.output,
-			name: (face) => `f_${face}`,
-			bind: (output, face, binding) => output.faces.set(face, binding),
-			glyphs: () => ({ [Shade.White]: '.', [Shade.Black]: '#' }),
-		});
-		model.renderScene = createValueSceneRenderer(this.grid, {
-			rooms: this.#tiles,
-			clues,
-			tile: (shade) => ({
-				kind: shade === Shade.Black ? 'shade' : 'blank',
-			}),
+			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
+			scene: {
+				rooms: this.#tiles,
+				clues,
+				tile: (shade) => ({
+					kind: shade === Shade.Black ? 'shade' : 'blank',
+				}),
+			},
 		});
 
 		for (const tile of this.#tiles.rooms) {

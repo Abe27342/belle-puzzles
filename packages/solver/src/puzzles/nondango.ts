@@ -1,15 +1,13 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	createValueSceneRenderer,
+	createCellValueModel,
 	createPolyominoRooms,
-	createValueModel,
 	Direction,
 	parseTextGrids,
-	tileGlyph,
 	type ContextExtended,
 	type FaceTile,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type Point,
 	type PolyominoBoardSpec,
@@ -32,7 +30,7 @@ function circleTile(shade: Shade): FaceTile {
 }
 
 export class NondangoPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	static readonly example = `
 AABBCDEEEF
@@ -108,20 +106,10 @@ o.o..o.o..
 		solver: Solver<string>
 	) {
 		const { Exactly, Not, And } = context;
-		const model = createValueModel(context, solver, {
-			keys: this.#circles,
+		const model = createCellValueModel(context, solver, this, {
+			faces: this.#circles,
 			values: [Shade.White, Shade.Black],
-			output: this.output,
-			bind: (output, face, binding) => output.faces.set(face, binding),
-			name: (face) => `f_${face}`,
-			glyphs: () => ({
-				[Shade.White]: tileGlyph(circleTile(Shade.White)),
-				[Shade.Black]: tileGlyph(circleTile(Shade.Black)),
-			}),
-		});
-		model.renderScene = createValueSceneRenderer(this.grid, {
-			rooms: this.#partition,
-			tile: circleTile,
+			scene: { rooms: this.#partition, tile: circleTile },
 		});
 
 		for (const room of this.#partition.rooms) {

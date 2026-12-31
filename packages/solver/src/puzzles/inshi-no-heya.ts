@@ -2,12 +2,12 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	cornerClues,
 	CartesianGridPuzzle,
-	createFaceValueModel,
+	createCellValueModel,
 	createPolyominoRooms,
 	ensureNonEmpty,
 	parsePolyominoBoard,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
@@ -17,7 +17,7 @@ import {
 export type InshiNoHeyaPuzzleProps = PolyominoBoardSpec;
 
 export class InshiNoHeyaPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<number>
+	CellValueSolution<number>
 > {
 	static readonly example = `
 AABB
@@ -88,7 +88,7 @@ EGGF
 			{ length: this.grid.faceWidth },
 			(_, i) => i + 1
 		);
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values,
 			scene: {
 				rooms: this.#partition,

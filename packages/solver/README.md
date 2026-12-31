@@ -51,10 +51,8 @@ previewing do not load Z3.
 
 [Fillomino](./src/puzzles/fillomino.ts) uses the same class for all three
 geometries. Its `fromGrid` method calls `createCellGrid` and reads clues from
-the cells keyed by primal face. Its `build` method calls `createCellValueModel`,
-constrains those faces via the dual graph, and assigns `model.renderScene`.
-The model returns text directly: bordered Cartesian output for squares and
-the original lattice layout with solved values in the first layer otherwise.
+the cells keyed by primal face. Its `build` method calls `createCellValueModel`
+and constrains those faces via the dual graph.
 
 Assign the return value of `registerGridPuzzle` to `static readonly registration`.
 `describeSuiteFromTestData(ExamplePuzzle)` solves and snapshots the example for
@@ -253,6 +251,34 @@ exterior. Removing the central cell leaves an eight-vertex cycle but **no
 dual faces**: every primal vertex now touches a boundary. A hole is not a
 cell, and an enclosed region is not by itself a reason to add a dual face.
 Taking the dual twice therefore need not recover the original board.
+
+### Cell value models
+
+[createCellValueModel](./src/lib/grid/cell-value-model.ts) assigns a finite-domain
+integer to each primal face. Pass `this` from a Cartesian puzzle's `buildModel`
+to retain mutable graph bindings, or a materialized `CellGrid` from `build`
+to get a text model directly. Both provide the same face-keyed `variables`,
+decoded solution and uniqueness keys.
+
+```ts
+const model = createCellValueModel(context, solver, this, {
+	values: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+	fixedValues: this.#givens,
+	scene: { rooms: this.#blocks },
+});
+```
+
+Use `faces` to limit variables to playable cells (for example, Kakuro).
+`fixedValues` constrains variables and supplies numeric givens unless
+`scene.givens` replaces them. A scene clue alone never fixes a value.
+`glyphs` overrides the default numeric or tile-derived text with a table
+or a function returning a table per face. Cartesian `bind` can place or
+skip a binding when composing other outputs.
+
+Materialized square grids use bordered text. Lattice grids replace solved
+cells in the first layer while preserving the document layout. Fillomino's
+`separateRegions` draws answer borders between unequal neighbors in diagrams
+and omits the corresponding dividers between equal values in square text.
 
 ### From a parsed grid to a scene
 

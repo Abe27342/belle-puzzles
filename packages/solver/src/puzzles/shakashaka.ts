@@ -11,8 +11,8 @@ import {
 	Point,
 	type VertexGridSizeProps,
 	type FaceGridSizeProps,
-	type FaceValueModel,
-	type FaceValueSolution,
+	type CellValueModel,
+	type CellValueSolution,
 	type FaceTile,
 	numericTile,
 	tileGlyph,
@@ -23,7 +23,7 @@ import {
 	type Solver,
 	type VertexValueModel,
 	type VertexValueSolution,
-	createFaceValueModel,
+	createCellValueModel,
 	Vector,
 	Direction,
 	ContextExtended,
@@ -132,9 +132,9 @@ interface ConstructionGiven {
 	value?: number;
 }
 
-type ShakashakaModel = FaceValueModel<number>;
+type ShakashakaModel = CellValueModel<number>;
 
-type ShakashakaSolution = FaceValueSolution<number>;
+type ShakashakaSolution = CellValueSolution<number>;
 
 export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 	// https://en.wikipedia.org/wiki/Shakashaka
@@ -230,7 +230,7 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 			}
 			givens.set(face, tiles);
 		}
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: shakashakaCellOptions.map((_, i) => i),
 			scene: {
 				givens,
