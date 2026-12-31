@@ -14,10 +14,35 @@ the puzzle text editor) aligns the current text, and **Undo format** restores
 the previous draft until the next edit. Shared links include the grid type;
 existing square links still work.
 
-In the [catalog](./src/catalog.ts), a puzzle's parser handles the default
-geometry. Register additional parsers under `variants`, each with its own
-instructions and example. The optional `preview` and `format` methods run
-without loading Z3. The worker selects the same parser when solving.
+Use [registerGridPuzzle](./src/catalog.ts) for puzzles that accept grid
+documents. List only supported geometries; the first is the default.
+
+```ts
+registerGridPuzzle({
+	name: 'Example',
+	instructions: 'Enter numeric clues.',
+	grids: {
+		square: { example: '1.' },
+		hexagonal: { example: '| 1 .' },
+		triangular: { example: '* -\n1 .' },
+	},
+	parser: ExamplePuzzle,
+	preview: (puzzle) => puzzle.preview(),
+});
+```
+
+The catalog parses the grid structure and handles formatting, so even
+unfinished clues can be aligned. `ExamplePuzzle.fromGrid(document)` interprets
+the clues and can switch on `document.gridType` to return different puzzle
+implementations. Omit `preview` if the puzzle has no diagram. Parsing and
+previewing do not load Z3.
+
+[Fillomino](./src/puzzles/fillomino.ts) shares one constraint builder across
+all three grids. Solution values are keyed by primal faces, which correspond
+to vertices of the dual graph. `createValueVariables` declares the values
+without choosing a display. Square puzzles retain Cartesian text borders;
+`createLatticeValuePuzzle` formats a single numeric layer on the original
+lattice layout. Neither output adapter is required by the catalog.
 
 [parseGrid](./src/lib/grid/parser.ts) reads square, hexagonal and
 triangular text grids. Puzzle parsers interpret the clues. Whitespace does

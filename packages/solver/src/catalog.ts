@@ -1,6 +1,8 @@
 import type { CartesianGridPuzzle } from './lib/cartesian-grid-puzzle.js';
 import type { PuzzleDefinition } from './lib/puzzle.js';
-import type { GridType } from './lib/grid/ast.js';
+import type { GridDocument, GridType } from './lib/grid/ast.js';
+import { parseGrid } from './lib/grid/parser.js';
+import { formatGrid } from './lib/grid/formatter.js';
 import type { PuzzleScene } from './lib/scene/scene.js';
 
 export interface PuzzleParser<TPuzzle = CartesianGridPuzzle<unknown>> {
@@ -13,46 +15,118 @@ export interface PuzzleParser<TPuzzle = CartesianGridPuzzle<unknown>> {
 	format?(text: string): string;
 }
 
+type CatalogPuzzle =
+	| CartesianGridPuzzle<unknown>
+	| PuzzleDefinition<string, unknown>;
+
 export interface GridVariant {
 	type: GridType;
 	instructions: string;
-	parser: PuzzleParser<
-		CartesianGridPuzzle<unknown> | PuzzleDefinition<string, unknown>
-	>;
+	parser: PuzzleParser<CatalogPuzzle>;
 }
 
 export type PuzzleRegistration = {
 	name: string;
 	instructions: string;
-	/** The existing parser is the default. Variants opt into additional geometries. */
-	defaultGrid?: GridType;
-	variants?: readonly GridVariant[];
 } & (
 	| { gridFormat?: 'double-resolution' | 'clue-lists'; parser: PuzzleParser }
+	| {
+			gridFormat: 'grid';
+			grids: readonly GridVariant[];
+			parser: PuzzleParser<CatalogPuzzle>;
+	  }
 	| {
 			gridFormat: 'plain-text';
 			parser: PuzzleParser<PuzzleDefinition<string, unknown>>;
 	  }
 );
 
-export function gridVariant(
+/** Resolve the input controls and solver parser from the same catalog entry. */
+export function puzzleInput(
 	definition: PuzzleRegistration,
-	type = definition.defaultGrid ?? 'square'
-): GridVariant {
-	if (type === (definition.defaultGrid ?? 'square')) {
-		return {
-			type,
-			instructions: definition.instructions,
-			parser: definition.parser,
-		};
+	type?: GridType
+): Pick<GridVariant, 'instructions' | 'parser'> {
+	if (
+		type === undefined ||
+		(type === 'square' &&
+			definition.gridFormat !== 'grid' &&
+			definition.gridFormat !== 'plain-text')
+	) {
+		return definition;
 	}
-	const variant = definition.variants?.find((option) => option.type === type);
+	const variant =
+		definition.gridFormat === 'grid' &&
+		definition.grids.find((option) => option.type === type);
 	if (!variant) {
 		throw new Error(`${definition.name} does not support ${type} grids.`);
 	}
 	return variant;
 }
 
+/** Declare grid syntax once. The first geometry is the default. */
+export interface GridPuzzleRegistration<
+	T extends GridType,
+	TPuzzle extends CatalogPuzzle
+> {
+	name: string;
+	aliases?: string[];
+	instructions: string;
+	grids: Record<T, { example: string; instructions?: string }>;
+	layerCount?: number;
+	/** The document discriminant can select entirely different puzzle implementations. */
+	parser: {
+		fromGrid(document: GridDocument<T>): TPuzzle;
+	};
+	/** Optional preview of a parsed puzzle, before building a model. */
+	preview?(puzzle: TPuzzle): PuzzleScene;
+}
+
+/** Adapt document-based puzzles to the same text entry points as legacy parsers. */
+export function registerGridPuzzle<
+	T extends GridType,
+	TPuzzle extends CatalogPuzzle
+>({
+	name,
+	aliases,
+	instructions,
+	grids,
+	parser,
+	preview,
+	layerCount = 1,
+}: GridPuzzleRegistration<T, TPuzzle>) {
+	const variants: GridVariant[] = [];
+	for (const type in grids) {
+		if (!Object.hasOwn(grids, type)) {
+			continue;
+		}
+		const entry = grids[type];
+		const fromText = (text: string) =>
+			parser.fromGrid(parseGrid(text, type, layerCount));
+		variants.push({
+			type,
+			instructions: entry.instructions ?? instructions,
+			parser: {
+				example: entry.example,
+				fromText,
+				format: (text) =>
+					formatGrid(parseGrid<GridType>(text, type, layerCount)),
+				preview: preview && ((text) => preview(fromText(text))),
+			},
+		});
+	}
+	const first = variants[0];
+	if (!first) {
+		throw new Error(`Expected at least one grid for ${name}.`);
+	}
+	registerPuzzle({
+		name,
+		aliases,
+		gridFormat: 'grid',
+		grids: variants,
+		instructions: first.instructions,
+		parser: first.parser,
+	});
+}
 export type AliasedPuzzleRegistration = PuzzleRegistration & {
 	aliases?: string[];
 };
@@ -80,13 +154,6 @@ function registerPuzzleType(definition: PuzzleRegistration): void {
 
 export function registerPuzzle(definition: AliasedPuzzleRegistration): void {
 	const { name, aliases, ...rest } = definition;
-	const types = new Set<GridType>([definition.defaultGrid ?? 'square']);
-	for (const { type } of definition.variants ?? []) {
-		if (types.has(type)) {
-			throw new Error(`Duplicate ${type} grid for ${name}.`);
-		}
-		types.add(type);
-	}
 	registerPuzzleType({ name, ...rest });
 	for (const alias of aliases ?? []) {
 		registerPuzzleType({ name: alias, ...rest });

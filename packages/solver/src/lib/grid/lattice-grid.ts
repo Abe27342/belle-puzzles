@@ -1,4 +1,8 @@
-import { LatticePatch, type LatticeFace } from '../graph/lattice-graph.js';
+import {
+	LatticePatch,
+	type LatticeFace,
+	type LatticeGraphTypes,
+} from '../graph/lattice-graph.js';
 import type { PeriodicTiling } from '../graph/periodic-tiling.js';
 import { hexagonalTiling, triangularTiling } from '../graph/tilings.js';
 import type { LatticeAddress } from '../lattice-address.js';
@@ -13,6 +17,11 @@ import {
 type Representative<T extends CellGridType> = NonNullable<
 	GridAddress<T>['representative']
 >;
+
+/** Graph types for the supported lattice geometries, without erasing face identity. */
+export type LatticeGridTypes = {
+	[K in CellGridType]: LatticeGraphTypes<Representative<K>>;
+}[CellGridType];
 
 /** A parsed board with one canonical face per present cell, shared across layers. */
 export type LatticeGrid<T extends CellGridType = CellGridType> = {

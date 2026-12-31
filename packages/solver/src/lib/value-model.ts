@@ -1,4 +1,4 @@
-import type { Arith, Context, Expr, Solver } from 'z3-solver';
+import type { Arith, Context, Expr, Model, Solver } from 'z3-solver';
 import type {
 	CartesianGraphTypes,
 	CartesianGridGraph,
@@ -84,6 +84,57 @@ function toSafeNumber(bigIntVal: bigint) {
 	return Number(bigIntVal);
 }
 
+/** The part of a finite-domain model shared by graph and text outputs. */
+export interface ValueVariables<TKey, TValue extends number> {
+	variables: ForceGetMap<TKey, Arith<string>>;
+	keyAssignments: readonly Expr<string>[];
+	decode(assignment: Expr<string>): TValue;
+	decodeSolution(model: Model<string>): Map<TKey, TValue>;
+}
+
+/** Declare and decode keyed integer values without deciding how to display them. */
+export function createValueVariables<TKey, const TValue extends number>(
+	context: Context<string>,
+	solver: Solver<string>,
+	options: {
+		keys: Iterable<TKey>;
+		values: readonly TValue[];
+		name(key: TKey, index: number): string;
+	}
+): ValueVariables<TKey, TValue> {
+	const decode = createValueDecoder(options.values);
+	const domain = [...new Set(options.values)].sort((a, b) => a - b);
+	const minimum = domain[0];
+	const maximum = domain[domain.length - 1];
+	const contiguous = domain.every(
+		(value, index) => value === minimum + index
+	);
+	const variables = createForceGetMap<TKey, Arith<string>>();
+	let index = 0;
+	for (const key of options.keys) {
+		const expression = context.Int.const(options.name(key, index++));
+		solver.add(
+			contiguous
+				? expression.ge(minimum).and(expression.le(maximum))
+				: context.Or(...domain.map((value) => expression.eq(value)))
+		);
+		variables.set(key, expression);
+	}
+	return {
+		variables,
+		decode,
+		keyAssignments: [...variables.values()],
+		decodeSolution(model: Model<string>) {
+			return new Map(
+				Array.from(variables, ([key, expression]) => [
+					key,
+					decode(model.eval(expression, true)),
+				])
+			);
+		},
+	};
+}
+
 export function createValueModel<
 	TKey,
 	const TValue extends number,
@@ -93,60 +144,36 @@ export function createValueModel<
 	solver: Solver<string>,
 	options: ValueModelOptions<TKey, TValue, TGraph>
 ): ValueModel<TKey, TValue, TGraph> {
-	const values = [...options.values];
-	const decode = createValueDecoder(values);
-	const domain = [...new Set(values)].sort((a, b) => a - b);
-	const minimum = domain[0];
-	const maximum = domain[domain.length - 1];
-	const contiguous = domain.every(
-		(value, index) => value === minimum + index
-	);
 	const entries = Array.from(options.keys, (key) => ({
 		key,
-		name: options.name(key),
 		glyphs: options.glyphs?.(key),
 	}));
-	for (const { glyphs } of entries) {
-		if (options.glyphs !== undefined) {
-			for (const value of domain) {
+	if (options.glyphs) {
+		for (const { glyphs } of entries) {
+			for (const value of options.values) {
 				if (typeof glyphs?.[value] !== 'string') {
 					throw new Error(`Missing value glyph for value ${value}`);
 				}
 			}
 		}
 	}
-
+	const { variables, decode, keyAssignments, decodeSolution } =
+		createValueVariables(context, solver, {
+			keys: entries.map(({ key }) => key),
+			values: options.values,
+			name: (key) => options.name(key),
+		});
 	const output = createGraphOutput<TGraph>(options.output);
-	const variables = createForceGetMap<TKey, Arith<string>>();
-	for (const { key, name, glyphs } of entries) {
-		const expression = context.Int.const(name);
-		solver.add(
-			contiguous
-				? expression.ge(minimum).and(expression.le(maximum))
-				: context.Or(...domain.map((value) => expression.eq(value)))
-		);
-		variables.set(key, expression);
+	for (const { key, glyphs } of entries) {
 		options.bind(
 			output,
 			key,
 			variable(
-				expression,
+				variables.forceGet(key),
 				decode,
 				glyphs === undefined ? undefined : (value) => glyphs[value]
 			)
 		);
 	}
-	return {
-		variables,
-		output,
-		keyAssignments: [...variables.values()],
-		decodeSolution(model) {
-			return new Map(
-				Array.from(variables, ([key, expression]) => [
-					key,
-					decode(model.eval(expression, true)),
-				])
-			);
-		},
-	};
+	return { variables, output, keyAssignments, decodeSolution };
 }

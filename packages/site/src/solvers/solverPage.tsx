@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { NavLink, useLocation, useParams } from 'react-router-dom';
 import {
-	gridVariant,
+	puzzleInput,
 	isPuzzleType,
 	puzzleTypes,
 	type GridType,
@@ -420,11 +420,11 @@ export function SolverPage({
 }) {
 	const definition = puzzleTypes[puzzleType];
 	const plainText = definition.gridFormat === 'plain-text';
-	const types = React.useMemo(
-		() => [
-			definition.defaultGrid ?? 'square',
-			...(definition.variants ?? []).map((v) => v.type),
-		],
+	const types = React.useMemo<GridType[]>(
+		() =>
+			definition.gridFormat === 'grid'
+				? definition.grids.map((grid) => grid.type)
+				: ['square'],
 		[definition]
 	);
 	const [gridType, setGridType] = React.useState<GridType>(
@@ -432,7 +432,10 @@ export function SolverPage({
 			? initialGridType
 			: types[0]
 	);
-	const { parser, instructions } = gridVariant(definition, gridType);
+	const { parser, instructions } = puzzleInput(
+		definition,
+		plainText ? undefined : gridType
+	);
 	const { example } = parser;
 	const [beforeFormat, setBeforeFormat] = React.useState<string>();
 	const preferredFormat = useAppSelector((state) => state.solutionFormat);
@@ -620,7 +623,7 @@ export function SolverPage({
 				puzzleType,
 				text,
 				onResponse,
-				gridType
+				plainText ? undefined : gridType
 			);
 		} catch (error) {
 			reportError(formatSolverError(error, 'runtime', puzzleType));

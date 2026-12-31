@@ -6,6 +6,7 @@ export type {
 export * from './lib/text-grid.js';
 export * from './lib/grid/ast.js';
 export * from './lib/grid/lattice-grid.js';
+export * from './lib/grid/lattice-value-puzzle.js';
 export * from './lib/scene/cell-scene.js';
 export { parseGrid } from './lib/grid/parser.js';
 export { formatGrid } from './lib/grid/formatter.js';

@@ -1,7 +1,7 @@
 import { FillominoPuzzle } from '../puzzles/fillomino.js';
 import { expect, it } from 'vitest';
 import { SolverSession } from '../runtime/index.js';
-import { gridVariant, puzzleTypes } from '../catalog.js';
+import { puzzleInput, puzzleTypes } from '../catalog.js';
 import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(FillominoPuzzle, [
@@ -38,8 +38,10 @@ describeSuiteFromTestData(FillominoPuzzle, [
 
 it('previews square givens at Cartesian face centers without solution borders', () => {
 	expect(
-		FillominoPuzzle.preview(`.2.
-1..`)
+		FillominoPuzzle.fromText(
+			`.2.
+1..`
+		).preview()
 	).toEqual({
 		type: 'square',
 		faceWidth: 3,
@@ -52,7 +54,8 @@ it('previews square givens at Cartesian face centers without solution borders', 
 });
 
 it('reports invalid clues at their original position after a shift and a hole', () => {
-	const { parser } = gridVariant(puzzleTypes.Fillomino, 'hexagonal');
+	const { parser } = puzzleInput(puzzleTypes.Fillomino, 'hexagonal');
+	expect(parser.format?.('|.x')).toBe('| . x');
 	expect(() =>
 		parser.fromText(`| .
 < ~ [x]`)
@@ -78,7 +81,7 @@ it.each([
 ] as const)(
 	'solves the %s example uniquely and previews only givens',
 	async (type, expected, count) => {
-		const { parser } = gridVariant(puzzleTypes.Fillomino, type);
+		const { parser } = puzzleInput(puzzleTypes.Fillomino, type);
 		const preview = parser.preview?.(parser.example);
 		expect(preview?.marks).toHaveLength(type === 'hexagonal' ? 4 : 3);
 		expect(preview?.marks.every((mark) => mark.layer === 'given')).toBe(

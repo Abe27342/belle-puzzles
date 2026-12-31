@@ -1,14 +1,55 @@
 import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
 import type { CellGridType } from '../grid/ast.js';
-import type { LatticeGrid } from '../grid/lattice-grid.js';
+import type { LatticeGrid, LatticeGridTypes } from '../grid/lattice-grid.js';
+import type { CartesianGridGraph, GridFace } from '../graph/cartesian-grid.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import type {
 	CellMark,
+	CartesianScene,
 	CellTile,
 	FaceTile,
 	PuzzleScene,
 	SceneMark,
 } from './scene.js';
+
+export type CellFace = GridFace | LatticeGridTypes['face'];
+
+/** Render the same face tiles and shared borders on any supported cell grid. */
+export function createCellSceneRenderer<TSolution>(
+	grid: CartesianGridGraph | LatticeGrid,
+	options: CellSceneOptions<CellFace, CellTile, TSolution>
+): (solution: TSolution) => PuzzleScene {
+	if ('patch' in grid) {
+		return createLatticeSceneRenderer(grid, options);
+	}
+	return (solution): CartesianScene => {
+		const marks: SceneMark[] = [];
+		for (const face of grid.faces()) {
+			const [x, y] = face.center;
+			for (const { tile, layer } of options.tiles?.(face, solution) ??
+				[]) {
+				marks.push({ ...tile, layer, x, y });
+			}
+			if (options.border) {
+				for (const side of ['right', 'bottom'] as const) {
+					const neighbor = side === 'right' ? face.right : face.down;
+					const layer =
+						neighbor.isInBounds() &&
+						options.border(face, neighbor, solution);
+					if (layer) {
+						marks.push({ kind: 'border', layer, side, x, y });
+					}
+				}
+			}
+		}
+		return {
+			type: 'square',
+			faceWidth: grid.faceWidth,
+			faceHeight: grid.faceHeight,
+			marks,
+		};
+	};
+}
 
 /** Choose tiles and shared borders independently of how the scene encodes their positions. */
 export interface CellSceneOptions<

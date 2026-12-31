@@ -15,8 +15,12 @@ import { solve } from '../runtime/index.js';
 
 async function scene(puzzle: Parameters<typeof solve>[0]) {
 	const result = await solve(puzzle);
-	if (result.status !== 'sat' || !result.scene) {
-		throw new Error('Expected diagram');
+	if (
+		result.status !== 'sat' ||
+		!result.scene ||
+		!('faceWidth' in result.scene)
+	) {
+		throw new Error('Expected a Cartesian diagram');
 	}
 	return result.scene;
 }
@@ -29,7 +33,7 @@ it('shades only exterior cave cells, including outside a loop touching the frame
 	]);
 });
 
-it('renders Fillomino vertex assignments as cells, separated only at value changes', async () => {
+it('renders Fillomino face values separated only at value changes', async () => {
 	const { faceWidth, faceHeight, marks } = await scene(
 		FillominoPuzzle.fromText('1.2')
 	);
