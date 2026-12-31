@@ -181,6 +181,40 @@ dual faces**: every primal vertex now touches a boundary. A hole is not a
 cell, and an enclosed region is not by itself a reason to add a dual face.
 Taking the dual twice therefore need not recover the original board.
 
+### From a parsed grid to a scene
+
+[createLatticeGrid](./src/lib/grid/lattice-grid.ts) selects the hexagonal or
+triangular tiling from a parsed document. Each present cell becomes a face
+of the patch. `cells` maps that face to the original syntax nodes in layer
+order, so a solver can use their spans for diagnostics or pass individual
+nodes to `formatGrid` as replacement keys. Square puzzles continue to use
+the Cartesian grid and scene helpers.
+
+```ts
+const document = parseGrid(
+	`| A A
+< ~ B`,
+	'hexagonal'
+);
+const grid = createLatticeGrid(document);
+const scene = grid.createScene({
+	tiles(face) {
+		const [cell] = grid.cells.get(face)!;
+		return [{ kind: 'label', layer: 'given', value: cell.value }];
+	},
+	border(a, b) {
+		return grid.cells.get(a)![0].value !== grid.cells.get(b)![0].value
+			? 'given'
+			: undefined;
+	},
+});
+```
+
+This draws three labels and two borders separating `B` from its neighbors.
+The border callback runs once per shared edge, not on the outline or around
+holes. `grid.createScene()` alone gives the unmarked board. Each call creates
+a fresh scene, so drawing a solution leaves the preview intact.
+
 ## Development
 
 From `packages/solver`:

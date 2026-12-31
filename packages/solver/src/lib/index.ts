@@ -4,6 +4,7 @@ export * from './edge-value-model.js';
 export * from './face-value-model.js';
 export * from './graph/index.js';
 export * from './graph-output.js';
+export * from './grid/lattice-grid.js';
 export * from './puzzle.js';
 export * from './scene/scene.js';
 export * from './scene/face-scene.js';
