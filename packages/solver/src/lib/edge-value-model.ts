@@ -1,8 +1,18 @@
 import type { Bool, Context, Solver } from 'z3-solver';
 import { createGraphOutput, variable } from './graph-output.js';
-import type { BuiltPuzzle } from './puzzle.js';
+import type {
+	BuiltPuzzle,
+	ContextExtended,
+	GraphConstraintExtensions,
+} from './puzzle.js';
 import { createForceGetMap, type ForceGetMap } from './utils.js';
-import type { CartesianGraphTypes, GridEdge, GridFace } from './graph/index.js';
+import {
+	DualGraph,
+	type DualGraphTypes,
+	type CartesianGraphTypes,
+	type GridEdge,
+	type GridFace,
+} from './graph/index.js';
 import {
 	createValueModel,
 	GridValueModelProps,
@@ -27,6 +37,45 @@ export interface EdgeValueOptions<T extends number> {
 }
 
 export type EdgeIndicatorSolution = EdgeValueSolution<0 | 1>;
+
+export type CellPathGraphTypes = DualGraphTypes<CartesianGraphTypes>;
+export type CellPathSolution<T extends number = 0 | 1> = Map<
+	CellPathGraphTypes['edge'],
+	T
+>;
+export interface CellPathModel<T extends number = 0 | 1>
+	extends ValueModel<CellPathGraphTypes['edge'], T, CartesianGraphTypes> {
+	dual: DualGraph<CartesianGraphTypes>;
+	constraints: GraphConstraintExtensions<CellPathGraphTypes, string>;
+}
+
+/** A path between cell centers crosses a shared primal edge at right angles. */
+export function createCellPathModel<const T extends 0 | 1 | 2>(
+	context: ContextExtended<string>,
+	solver: Solver<string>,
+	props: GridValueModelProps,
+	values: readonly T[]
+): CellPathModel<T> {
+	const dual = new DualGraph<CartesianGraphTypes>(props.grid);
+	const model = createValueModel<
+		CellPathGraphTypes['edge'],
+		T,
+		CartesianGraphTypes
+	>(context, solver, {
+		keys: dual.edges(),
+		values,
+		output: props.output,
+		name: (edge) => `path_${edge.primal}`,
+		bind: (output, edge, binding) => output.edges.set(edge.primal, binding),
+		glyphs: (edge) =>
+			edge.primal.isHorizontal ? [' ', '|', '‖'] : [' ', '-', '='],
+	});
+	return {
+		...model,
+		dual,
+		constraints: context.graphConstraints<CellPathGraphTypes>(dual),
+	};
+}
 
 export interface BooleanEdgeModel
 	extends BuiltPuzzle<CartesianGraphTypes, EdgeIndicatorSolution>,

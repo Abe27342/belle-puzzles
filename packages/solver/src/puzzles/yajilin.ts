@@ -1,35 +1,35 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
+	outputFactories,
 	constant,
-	createEdgeIndicatorModel,
-	createValueModel,
+	createCellPathModel,
+	createFaceValueModel,
 	Direction,
-	givenAt,
 	parseNumberedArrow,
-	parseVertexClues,
+	parseFaceClues,
 	sightLine,
 	type BuiltPuzzle,
 	type CartesianGraphTypes,
 	type ContextExtended,
-	type EdgeIndicatorSolution,
-	type GridVertex,
+	type CellPathSolution,
+	type GridFace,
 	type Point,
 	type Solver,
-	type VertexGridSizeProps,
-	type VertexValueSolution,
+	type FaceGridSizeProps,
+	type FaceValueSolution,
 } from '../lib/index.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 
 type YajilinClue = ReturnType<typeof parseNumberedArrow>;
 
-export interface YajilinPuzzleProps extends VertexGridSizeProps {
+export interface YajilinPuzzleProps extends FaceGridSizeProps {
 	clues: (YajilinClue & { coord: Point })[];
 }
 
 export interface YajilinSolution {
-	edges: EdgeIndicatorSolution;
-	shading: VertexValueSolution<0 | 1>;
+	edges: CellPathSolution;
+	shading: FaceValueSolution<0 | 1>;
 }
 
 export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
@@ -64,22 +64,22 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 		});
 	}
 
-	readonly clues = new Map<GridVertex, YajilinClue>();
+	readonly clues = new Map<GridFace, YajilinClue>();
 
 	constructor(props: YajilinPuzzleProps) {
-		super(props);
+		super(props, outputFactories.cellPathGrid);
 		for (const { coord, value, heading } of props.clues) {
-			const vertex = this.grid.getVertex(coord);
-			if (!vertex.isInBounds()) {
+			const face = this.grid.getFace(coord);
+			if (!face.isInBounds()) {
 				throw new Error(`Yajilin clue at ${coord} is out of bounds`);
 			}
-			this.clues.set(vertex, { value, heading });
-			this.output.vertices.set(vertex, constant(`${value}${heading}`));
+			this.clues.set(face, { value, heading });
+			this.output.faces.set(face, constant(`${value}${heading}`));
 		}
 	}
 
 	static fromText(text: string) {
-		const { givens, ...size } = parseVertexClues(
+		const { givens, ...size } = parseFaceClues(
 			text,
 			(values, coord) => parseNumberedArrow(values, coord, 'Yajilin'),
 			{ gridCount: 2 }
@@ -94,32 +94,39 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): BuiltPuzzle<CartesianGraphTypes, YajilinSolution> {
-		const edges = createEdgeIndicatorModel(context, solver, this);
-		const shading = createValueModel(context, solver, {
-			keys: Array.from(this.grid.vertices()),
-			values: [0, 1] as const,
-			output: edges.output,
-			bind: (output, vertex, binding) => {
-				if (!this.clues.has(vertex)) {
-					output.vertices.set(vertex, binding);
-				}
-			},
-			name: (vertex) => `shade_${vertex}`,
-			glyphs: () => ({ 0: '.', 1: '#' }),
-		});
-		const renderPaths = createCellPathSceneRenderer(this.grid, []);
+		const edges = createCellPathModel(context, solver, this, [0, 1]);
+		const shading = createFaceValueModel(
+			context,
+			solver,
+			{ grid: this.grid, output: edges.output },
+			{
+				values: [0, 1] as const,
+				bind: (output, face, binding) => {
+					if (!this.clues.has(face)) {
+						output.faces.set(face, binding);
+					}
+				},
+				glyphs: { 0: '.', 1: '#' },
+			}
+		);
+		const renderPaths = createCellPathSceneRenderer(
+			this.grid,
+			Array.from(this.clues, ([face, { value, heading }]) => [
+				face,
+				{ kind: 'arrow', value, direction: heading },
+			])
+		);
 
-		const { Sum, Or, Exactly, Bool } = context;
-		// Bind shaded vertices to edge model
-		const graphConstraints = context.graphConstraints(this.grid);
-		for (const v of this.grid.vertices()) {
+		const { Or, Exactly } = context;
+		// Bind shaded faces to edge model
+		const { degree, isConnectedLoop } = edges.constraints;
+		for (const v of edges.dual.vertices()) {
 			solver.add(
 				context.Iff(
-					graphConstraints.degree(v, edges.variables).eq(0),
-					Or(
-						shading.variables.forceGet(v).eq(1),
-						this.clues.has(v) ? Bool.val(true) : Bool.val(false)
-					)
+					degree(v, edges.variables).eq(0),
+					this.clues.has(v.primal)
+						? context.on
+						: shading.variables.forceGet(v.primal).eq(1)
 				)
 			);
 		}
@@ -139,12 +146,14 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 		}
 
 		// No two black squares adjacent.
-		for (const e of this.grid.edges()) {
-			const [v, w] = e.vertices.map((v) => shading.variables.forceGet(v));
+		for (const e of edges.dual.edges()) {
+			const [v, w] = e.vertices.map((v) =>
+				shading.variables.forceGet(v.primal)
+			);
 			solver.add(Or(v.eq(0), w.eq(0)));
 		}
 
-		solver.add(graphConstraints.isConnectedLoop(edges.variables));
+		solver.add(isConnectedLoop(edges.variables));
 
 		return {
 			output: shading.output,
@@ -160,18 +169,9 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 			},
 			renderScene: (solution: YajilinSolution) => {
 				const scene = renderPaths(solution.edges);
-				for (const [vertex, { value, heading }] of this.clues) {
-					scene.marks.push(
-						givenAt(vertex.center.add([1, 1]), {
-							kind: 'arrow',
-							value,
-							direction: heading,
-						})
-					);
-				}
-				for (const [vertex, shaded] of solution.shading) {
+				for (const [face, shaded] of solution.shading) {
 					if (shaded === 1) {
-						const [x, y] = vertex.center.add([1, 1]);
+						const [x, y] = face.center;
 						scene.marks.push({
 							kind: 'shade',
 							x,

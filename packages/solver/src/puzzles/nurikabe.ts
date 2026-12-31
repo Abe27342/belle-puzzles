@@ -1,30 +1,29 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	givenAt,
 	Arith,
 	CartesianGridPuzzle,
 	constant,
 	ContextExtended,
-	createVertexValueModel,
+	createFaceValueModel,
 	outputFactories,
 	parseNumber,
-	parseVertexClues,
+	parseFaceClues,
 	Point,
-	type VertexGridSizeProps,
-	type GridVertex,
+	type FaceGridSizeProps,
+	type GridFace,
 	type Solver,
-	type VertexValueModel,
-	type VertexValueSolution,
+	type FaceValueModel,
+	type FaceValueSolution,
 } from '../lib/index.js';
 
-export interface NurikabePuzzleProps extends VertexGridSizeProps {
+export interface NurikabePuzzleProps extends FaceGridSizeProps {
 	givens: ConstructionGiven[];
 }
 
 interface Given {
-	vertex: GridVertex;
+	face: GridFace;
 	/**
-	 * Value of the Nurikabe cell at this vertex.
+	 * Value of the Nurikabe cell at this face.
 	 */
 	value: number;
 }
@@ -40,9 +39,9 @@ interface ConstructionGiven {
 	value: number;
 }
 
-type NurikabeModel = VertexValueModel<number>;
+type NurikabeModel = FaceValueModel<number>;
 
-type NurikabeSolution = VertexValueSolution<number>;
+type NurikabeSolution = FaceValueSolution<number>;
 
 export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 	// https://en.wikipedia.org/wiki/Nurikabe_(puzzle)
@@ -69,15 +68,15 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 	#givens: Given[];
 
 	constructor(props: NurikabePuzzleProps) {
-		super(props, outputFactories.vertexOnlyGrid);
+		super(props, outputFactories.faceOnlyGrid);
 
 		this.#givens = props.givens.map((p) => ({
-			vertex: this.grid.getVertex(p.coord),
+			face: this.grid.getFace(p.coord),
 			value: p.value,
 		}));
 		for (const given of this.#givens) {
-			if (!given.vertex.isInBounds()) {
-				throw new Error(`Given at ${given.vertex} is out of bounds`);
+			if (!given.face.isInBounds()) {
+				throw new Error(`Given at ${given.face} is out of bounds`);
 			}
 		}
 	}
@@ -87,9 +86,7 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 	 */
 	public static fromText(text: string) {
 		return new NurikabePuzzle(
-			parseVertexClues(text, ([value], coord) =>
-				parseNumber(value, coord)
-			)
+			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
 		);
 	}
 
@@ -104,63 +101,57 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 			{ length: this.#givens.length + 1 },
 			(_, i) => i
 		);
-		const model = createVertexValueModel(context, solver, this, {
+		const model = createFaceValueModel(context, solver, this, {
 			values: islandIds,
 			glyphs: Array.from({ length: islandIds.length }, (_, i) =>
 				i === this.#givens.length ? '#' : '.'
 			),
+			scene: {
+				tile: (island) =>
+					island === this.#givens.length
+						? { kind: 'shade' }
+						: { kind: 'blank' },
+				givens: new Map(
+					this.#givens.map(({ face, value }) => [
+						face,
+						[{ kind: 'number', value }],
+					])
+				),
+			},
 		});
-		model.renderScene = (solution) => {
-			const marks = this.#givens.map(({ vertex, value }) =>
-				givenAt(vertex.center.add([1, 1]), { kind: 'number', value })
-			);
-			for (const [vertex, island] of solution) {
-				if (island === this.#givens.length) {
-					const [x, y] = vertex.center.add([1, 1]);
-					marks.push({ kind: 'shade', x, y, layer: 'answer' });
-				}
-			}
-			return {
-				type: 'square',
-				faceWidth: grid.vertexWidth,
-				faceHeight: grid.vertexHeight,
-				marks,
-			};
-		};
 
-		for (const { vertex, value } of this.#givens) {
-			model.output.vertices.set(vertex, constant(value));
+		for (const { face, value } of this.#givens) {
+			model.output.faces.set(face, constant(value));
 		}
 
-		// vertex is assigned to island i iff it is part of the island at this.#givens[i].
+		// face is assigned to island i iff it is part of the island at this.#givens[i].
 		const islandAssignments = model.variables;
 		const isSea = (v: Arith<string>) => v.eq(this.#givens.length);
 
 		let max = 0;
-		const givenVertices = new Map<GridVertex, Given>();
+		const givenFaces = new Set<GridFace>();
 		for (const [i, given] of this.#givens.entries()) {
-			givenVertices.set(given.vertex, given);
+			givenFaces.add(given.face);
 			max = Math.max(max, given.value);
-			solver.add(islandAssignments.forceGet(given.vertex).eq(i));
+			solver.add(islandAssignments.forceGet(given.face).eq(i));
 
-			const verticesWithThisAssignment = Array.from(
-				grid.vertices(),
-				(v) => If(islandAssignments.forceGet(v).eq(i), 1, 0)
+			const facesWithThisAssignment = Array.from(grid.faces(), (v) =>
+				If(islandAssignments.forceGet(v).eq(i), 1, 0)
 			);
-			solver.add(SumArray(verticesWithThisAssignment).eq(given.value));
+			solver.add(SumArray(facesWithThisAssignment).eq(given.value));
 		}
 
 		// A cell touching two clues must be sea to keep their islands separate.
-		let simplyDeducedSea: GridVertex | undefined;
-		for (const vertex of grid.vertices()) {
+		let simplyDeducedSea: GridFace | undefined;
+		for (const face of grid.faces()) {
 			let adjacentClues = 0;
-			for (const neighbor of vertex.neighbors()) {
-				if (givenVertices.has(neighbor)) {
+			for (const neighbor of face.neighbors()) {
+				if (givenFaces.has(neighbor)) {
 					adjacentClues++;
 				}
 			}
 			if (adjacentClues > 1) {
-				simplyDeducedSea = vertex;
+				simplyDeducedSea = face;
 				break;
 			}
 		}
@@ -178,33 +169,33 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 		solver.add(
 			context
 				.gridConstraints(grid)
-				.noTwoByTwoSatisfies('vertex', (v) =>
+				.noTwoByTwoSatisfies('face', (v) =>
 					isSea(islandAssignments.forceGet(v))
 				)
 		);
 
-		const distanceToRoot = context.ints(grid.vertices(), {
+		const distanceToRoot = context.ints(grid.faces(), {
 			min: 0,
 			max,
 			name: 'distanceToRoot',
 		});
 
-		for (const vertex of grid.vertices()) {
-			const distance = distanceToRoot.forceGet(vertex);
+		for (const face of grid.faces()) {
+			const distance = distanceToRoot.forceGet(face);
 			// Givens are at distance 0.
 			// All others have distance greater than 0 and at least one neighbor with a smaller distance.
-			if (givenVertices.has(vertex)) {
+			if (givenFaces.has(face)) {
 				solver.add(distance.eq(0));
 			} else {
 				solver.add(Bound(distance, 1, max));
 				solver.add(
 					Or(
-						isSea(islandAssignments.forceGet(vertex)),
-						...Array.from(vertex.neighbors()).map((neighbor) =>
+						isSea(islandAssignments.forceGet(face)),
+						...Array.from(face.neighbors()).map((neighbor) =>
 							And(
 								islandAssignments
 									.forceGet(neighbor)
-									.eq(islandAssignments.forceGet(vertex)),
+									.eq(islandAssignments.forceGet(face)),
 								distanceToRoot.forceGet(neighbor).lt(distance)
 							)
 						)
@@ -214,9 +205,12 @@ export class NurikabePuzzle extends CartesianGridPuzzle<NurikabeSolution> {
 		}
 
 		for (const edge of grid.edges()) {
-			const [a, b] = edge.vertices.map((v) =>
-				islandAssignments.forceGet(v)
-			);
+			const [first, second] = edge.incidentFaces();
+			if (!second) {
+				continue;
+			}
+			const a = islandAssignments.forceGet(first);
+			const b = islandAssignments.forceGet(second);
 			solver.add(Or(a.eq(b), isSea(a), isSea(b)));
 		}
 

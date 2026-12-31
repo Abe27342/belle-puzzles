@@ -124,7 +124,9 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 
 		for (const { count, face } of this.#givens) {
 			solver.add(
-				...sightLineSumConstraints(context, face, count, edgeVariables)
+				...sightLineSumConstraints(context, face, count, (edge) =>
+					(edgeVariables.get(edge) ?? context.zero).eq(0)
+				)
 			);
 		}
 

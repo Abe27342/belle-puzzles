@@ -5,7 +5,6 @@ import type {
 	CartesianGridGraph,
 	FaceGridSizeProps,
 	GridFace,
-	GridVertex,
 	Point,
 } from './graph/index.js';
 import {
@@ -56,11 +55,13 @@ export interface PolyominoRooms<T = GridFace> {
 	roomOf(cell: T): readonly T[];
 }
 
-function partitionRooms<
-	T extends { coord(): Point; right: T; down: T; isInBounds(): boolean }
->(cells: readonly T[], labels: ReadonlyMap<string, string>): PolyominoRooms<T> {
+function partitionRooms(
+	cells: readonly GridFace[],
+	labels: ReadonlyMap<string, string>
+): PolyominoRooms {
 	const components = new UnionFind(cells);
-	const label = (cell: T) => labels.get(JSON.stringify(cell.coord())) ?? '.';
+	const label = (cell: GridFace) =>
+		labels.get(JSON.stringify(cell.coord())) ?? '.';
 	for (const cell of cells) {
 		const current = label(cell);
 		for (const neighbor of [cell.right, cell.down]) {
@@ -69,8 +70,8 @@ function partitionRooms<
 			}
 		}
 	}
-	const groups = new Map<T, T[]>();
-	const byCell = createForceGetMap<T, T[]>();
+	const groups = new Map<GridFace, GridFace[]>();
+	const byCell = createForceGetMap<GridFace, GridFace[]>();
 	for (const cell of cells) {
 		const room = getOrCreate(groups, components.find(cell), () => []);
 		room.push(cell);
@@ -81,14 +82,6 @@ function partitionRooms<
 		sameRoom: (a, b) => byCell.forceGet(a) === byCell.forceGet(b),
 		roomOf: (cell) => byCell.forceGet(cell),
 	};
-}
-
-/** Partition the displayed cells of a center-to-center path puzzle using its solver vertices. */
-export function createVertexPolyominoRooms(
-	grid: CartesianGridGraph,
-	labels: ReadonlyMap<string, string>
-): PolyominoRooms<GridVertex> {
-	return partitionRooms(Array.from(grid.vertices()), labels);
 }
 
 /**

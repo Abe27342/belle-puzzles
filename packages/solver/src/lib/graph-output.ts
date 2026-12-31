@@ -23,6 +23,19 @@ export interface RenderBinding<TDisplay = string> {
  */
 export interface GraphOutput<TConcrete extends ConcreteGraphTypes<TConcrete>>
 	extends RenderBinding<GraphDisplay<TConcrete>> {
+	/**
+	 * How text segments relate to the primal grid edges used as keys in `edges`.
+	 *
+	 * - `'along'` (default): the segment joins the edge's two vertices, as in
+	 *   a Slitherlink loop or a Fillomino region border.
+	 * - `'across'`: the segment joins the centers of the two cells sharing
+	 *   the edge, as in a Masyu loop or a Hashi bridge. This is a dual edge.
+	 *
+	 * For example, the same horizontal grid edge carries `-` in Slitherlink
+	 * but `|` in Masyu. The binding supplies the glyph; the text renderer uses
+	 * the placement to avoid stretching a vertical path under a wide cell.
+	 */
+	edgePlacement?: 'along' | 'across';
 	vertices: Map<TConcrete['vertex'], RenderBinding>;
 	edges: Map<TConcrete['edge'], RenderBinding>;
 	faces: Map<TConcrete['face'], RenderBinding>;
@@ -32,9 +45,12 @@ export interface GraphOutput<TConcrete extends ConcreteGraphTypes<TConcrete>>
  * Maps each grid vertex/edge/face to a string for display purposes.
  * @remarks
  * Empty strings collapse otherwise empty columns. Multi-character strings are
- * padded to column widths, and horizontal edge glyphs repeat to fill their columns.
+ * padded to column widths. Segments running along horizontal grid edges
+ * repeat to fill their columns; segments crossing them do not.
  */
 export interface GraphDisplay<TConcrete extends ConcreteGraphTypes<TConcrete>> {
+	/** See {@link GraphOutput.edgePlacement} for the two orientations and example puzzles. */
+	edgePlacement?: GraphOutput<TConcrete>['edgePlacement'];
 	vertices: ReadonlyMap<TConcrete['vertex'], string>;
 	edges: ReadonlyMap<TConcrete['edge'], string>;
 	faces: ReadonlyMap<TConcrete['face'], string>;
@@ -48,6 +64,7 @@ export function createGraphOutput<
 		resolve(model) {
 			return resolveGraphOutput(this, model);
 		},
+		edgePlacement: source?.edgePlacement,
 		vertices: new Map(source?.vertices),
 		edges: new Map(source?.edges),
 		faces: new Map(source?.faces),
@@ -121,6 +138,7 @@ export function resolveGraphOutput<
 			])
 		);
 	return {
+		edgePlacement: output.edgePlacement,
 		vertices: resolve(output.vertices),
 		edges: resolve(output.edges),
 		faces: resolve(output.faces),

@@ -1,21 +1,21 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
+	outputFactories,
 	constant,
-	createEdgeIndicatorModel,
-	createVertexPolyominoRooms,
-	GridEdge,
+	createCellPathModel,
+	createPolyominoRooms,
 	parsePolyominoBoard,
 	type ContextExtended,
-	type EdgeIndicatorSolution,
-	type GridVertex,
+	type CellPathSolution,
+	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
 } from '../lib/index.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 
-export class CountryRoadPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+export class CountryRoadPuzzle extends CartesianGridPuzzle<CellPathSolution> {
 	// https://www.gmpuzzles.com/blog/2017/02/country-road-bryce-herdt/
 	static readonly example = `
 AAABBBBAAA
@@ -50,26 +50,23 @@ DCCCCDDDDC
 		});
 	}
 
-	readonly partition: PolyominoRooms<GridVertex>;
+	readonly partition: PolyominoRooms;
 	readonly roomClues = new Map<
-		readonly GridVertex[],
-		{ vertex: GridVertex; value: number }
+		readonly GridFace[],
+		{ face: GridFace; value: number }
 	>();
 
 	constructor(props: PolyominoBoardSpec) {
-		super({ vertexWidth: props.faceWidth, vertexHeight: props.faceHeight });
-		this.partition = createVertexPolyominoRooms(
-			this.grid,
-			props.polyominoGrid
-		);
+		super(props, outputFactories.cellPathGrid);
+		this.partition = createPolyominoRooms(this.grid, props.polyominoGrid);
 		for (const { coord, value } of props.givens) {
-			const vertex = this.grid.getVertex(coord);
-			const room = this.partition.roomOf(vertex);
+			const face = this.grid.getFace(coord);
+			const room = this.partition.roomOf(face);
 			if (this.roomClues.has(room)) {
 				throw new Error(`Multiple clues for the room at ${coord}`);
 			}
-			this.roomClues.set(room, { vertex, value });
-			this.output.vertices.set(vertex, constant(value));
+			this.roomClues.set(room, { face, value });
+			this.output.faces.set(face, constant(value));
 		}
 	}
 
@@ -78,52 +75,33 @@ DCCCCDDDDC
 	}
 
 	override build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = createEdgeIndicatorModel(context, solver, this);
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		model.renderScene = createCellPathSceneRenderer(
 			this.grid,
-			Array.from(this.roomClues.values(), ({ vertex, value }) => [
-				vertex,
+			Array.from(this.roomClues.values(), ({ face, value }) => [
+				face,
 				{ kind: 'corner-number', value },
 			]),
 			this.partition
 		);
 
-		let smallestRoom: readonly GridVertex[] = [];
+		const { dual, variables } = model;
+		const { isConnectedLoop, degree } = model.constraints;
+		const used = (face: GridFace) =>
+			degree(dual.getVertex(face), variables).eq(2);
+		let smallestRoom: readonly GridFace[] = [];
 		for (const room of this.partition.rooms) {
-			const edgesCrossingRooms: GridEdge[] = [];
-			for (const vertex of room) {
-				for (const edge of vertex.incidentEdges()) {
-					const [v1, v2] = edge.vertices;
-					if (!this.partition.sameRoom(v1, v2)) {
-						edgesCrossingRooms.push(edge);
-					}
-				}
-			}
-
-			// Loop enters and exits the room exactly once
-			solver.add(
-				context
-					.SumArray(
-						edgesCrossingRooms.map((e) =>
-							model.variables.forceGet(e)
-						)
+			const crossings = room.flatMap((face) =>
+				[...dual.getVertex(face).outgoingEdges()]
+					.filter(
+						(edge) => !this.partition.sameRoom(face, edge.to.primal)
 					)
-					.eq(2)
+					.map((edge) => variables.forceGet(edge.toUndirected()))
 			);
-
-			// When this room requires a specific number of visited cells, enforce that.
-			const desiredVertexSum = this.roomClues.get(room)?.value;
-			if (desiredVertexSum !== undefined) {
-				const edgeSum = desiredVertexSum * 2;
-				solver.add(
-					context
-						.SumArray(
-							room
-								.flatMap((v) => [...v.incidentEdges()])
-								.map((e) => model.variables.forceGet(e))
-						)
-						.eq(edgeSum)
-				);
+			solver.add(context.SumArray(crossings).eq(2));
+			const clue = this.roomClues.get(room);
+			if (clue) {
+				solver.add(context.Exactly(room.map(used), clue.value));
 			}
 
 			// We track the smallest room to use it as a minimal set for the connected loop constraint.
@@ -135,21 +113,21 @@ DCCCCDDDDC
 			}
 		}
 
-		const { isConnectedLoop, degree } = context.graphConstraints(this.grid);
 		solver.add(
 			isConnectedLoop(
-				model.variables,
-				smallestRoom.flatMap((v) => [...v.incidentEdges()])
+				variables,
+				smallestRoom.flatMap((face) => [
+					...dual.getVertex(face).incidentEdges(),
+				])
 			)
 		);
 
-		const isUsed = (v: GridVertex) => degree(v, model.variables).eq(2);
 		// Two adjacent unused cells must be part of the same room.
-		// (implemented as: if two vertices are not in the same room, at least one of them must be used)
-		for (const edge of this.grid.edges()) {
-			const [u, v] = edge.vertices;
-			if (!this.partition.sameRoom(v, u)) {
-				solver.add(isUsed(v).or(isUsed(u)));
+		for (const {
+			vertices: [u, v],
+		} of dual.edges()) {
+			if (!this.partition.sameRoom(v.primal, u.primal)) {
+				solver.add(used(v.primal).or(used(u.primal)));
 			}
 		}
 		return model;

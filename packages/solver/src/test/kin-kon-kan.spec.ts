@@ -38,9 +38,9 @@ it('parses only the framed interior as a polyomino grid', () => {
 		input.replace('LL', '[left] [left]').replace(/\n/g, '\r\n')
 	);
 	const { grid, partition } = puzzle;
-	expect(partition.roomOf(grid.getVertex([0, 0]))).toEqual([
-		grid.getVertex([0, 0]),
-		grid.getVertex([1, 0]),
+	expect(partition.roomOf(grid.getFace([0, 0]))).toEqual([
+		grid.getFace([0, 0]),
+		grid.getFace([1, 0]),
 	]);
 	expect(partition.rooms).toHaveLength(2);
 });
@@ -58,7 +58,7 @@ it('gives each pair independent indicators but keys solutions only on mirrors', 
 	const [a, b] = puzzle.pairs;
 	expect(a.reflections).toBe(0);
 	expect(b.reflections).toBeUndefined();
-	const edge = puzzle.grid.getEdge([1, 0], [1, 1]);
+	const edge = puzzle.grid.getFace([1, 0]).namedEdges.bottom;
 	for (const [pair, value] of [
 		[a, false],
 		[b, true],
@@ -79,7 +79,7 @@ it('counts a corner reflection between two gutter endpoints without an interior 
 	const result = await solve(puzzle);
 	expect(result.status).toBe('sat');
 	if (result.status === 'sat') {
-		expect(result.solution.get(puzzle.grid.getVertex([0, 0]))).toBe(
+		expect(result.solution.get(puzzle.grid.getFace([0, 0]))).toBe(
 			Mirror.Slash
 		);
 	}
@@ -98,7 +98,7 @@ A|ab|
 		createConstraintExtensions(context, solver),
 		solver
 	);
-	const corner = model.variables.forceGet(puzzle.grid.getVertex([0, 0]));
+	const corner = model.variables.forceGet(puzzle.grid.getFace([0, 0]));
 	// Both routes use all four edges at the corner. Only backslash takes the beam around the board.
 	expect(await solver.check(corner.eq(Mirror.Backslash))).toBe('sat');
 	expect(await solver.check(corner.eq(Mirror.Slash))).toBe('unsat');
@@ -110,8 +110,8 @@ it('draws mirrors on the board, and prints each endpoint as entered in its gutte
 	);
 	const scene = puzzle.renderScene(
 		new Map([
-			[puzzle.grid.getVertex([0, 0]), Mirror.Slash],
-			[puzzle.grid.getVertex([1, 1]), Mirror.Backslash],
+			[puzzle.grid.getFace([0, 0]), Mirror.Slash],
+			[puzzle.grid.getFace([1, 1]), Mirror.Backslash],
 		])
 	);
 	expect([scene.faceWidth, scene.faceHeight]).toEqual([4, 4]);

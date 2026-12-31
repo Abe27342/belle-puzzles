@@ -38,28 +38,32 @@ export interface FaceSceneOptions<T extends number> {
 	rooms?: PolyominoRooms;
 }
 
+export function* cellRoomBorders(
+	grid: CartesianGridGraph,
+	rooms: PolyominoRooms
+): Iterable<SceneMark> {
+	for (const face of grid.faces()) {
+		const [x, y] = face.center;
+		for (const side of ['right', 'bottom'] as const) {
+			const neighbor = side === 'right' ? face.right : face.down;
+			if (neighbor.isInBounds() && !rooms.sameRoom(face, neighbor)) {
+				yield {
+					x,
+					y,
+					kind: 'border',
+					side,
+					layer: 'given',
+				};
+			}
+		}
+	}
+}
+
 export function createFaceSceneRenderer<T extends number>(
 	grid: CartesianGridGraph,
 	{ tile = numericTile, givens, rooms, clues = [] }: FaceSceneOptions<T>
 ) {
-	const borders: SceneMark[] = [];
-	if (rooms) {
-		for (const face of grid.faces()) {
-			const [x, y] = face.center;
-			for (const side of ['right', 'bottom'] as const) {
-				const neighbor = side === 'right' ? face.right : face.down;
-				if (neighbor.isInBounds() && !rooms.sameRoom(face, neighbor)) {
-					borders.push({
-						x,
-						y,
-						kind: 'border',
-						side,
-						layer: 'given',
-					});
-				}
-			}
-		}
-	}
+	const borders = rooms ? [...cellRoomBorders(grid, rooms)] : [];
 	return (solution: ReadonlyMap<GridFace, T>): CartesianScene => {
 		const marks = [...borders, ...clues];
 		for (const [face, value] of solution) {

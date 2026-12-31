@@ -10,17 +10,17 @@ describe('puzzle text parsing', () => {
 		const puzzle = ShingokiPuzzle.fromText(
 			'\n\t\t.W....\n\t\t..B...\n\t\t......\n\t\tB....W\n\t\tWB..B.\n\t\t......\n\n\t\t.3....\n\t\t..2...\n\t\t......\n\t\t6....5\n\t\t22..2.\n\t\t......\n\t\t'
 		);
-		expect(puzzle.grid.vertexWidth).toBe(6);
-		expect(puzzle.grid.vertexHeight).toBe(6);
+		expect(puzzle.grid.faceWidth).toBe(6);
+		expect(puzzle.grid.faceHeight).toBe(6);
 	});
 
-	it('uses character dimensions for vertex clues', () => {
+	it('uses character dimensions for cells on center-to-center paths', () => {
 		for (const puzzle of [
 			MasyuPuzzle.fromText('.b.\r\n..w'),
 			ShingokiPuzzle.fromText('.b.\r\n..w\r\n\r\n.2.\r\n..3'),
 		]) {
-			expect(puzzle.grid.vertexWidth).toBe(3);
-			expect(puzzle.grid.vertexHeight).toBe(2);
+			expect(puzzle.grid.faceWidth).toBe(3);
+			expect(puzzle.grid.faceHeight).toBe(2);
 		}
 	});
 
@@ -119,8 +119,8 @@ describe('puzzle text parsing', () => {
 
 	it('Shingoki aligns bracketed lengths with single-cell pearl colors', () => {
 		const puzzle = ShingokiPuzzle.fromText('. W .\n\n. {12} .');
-		expect(puzzle.grid.vertexWidth).toBe(3);
-		expect(puzzle.grid.vertexHeight).toBe(1);
+		expect(puzzle.grid.faceWidth).toBe(3);
+		expect(puzzle.grid.faceHeight).toBe(1);
 	});
 
 	it('Slitherlink still checks its clue range for bracketed integers', () => {

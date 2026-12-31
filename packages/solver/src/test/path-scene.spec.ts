@@ -6,8 +6,18 @@ import {
 	NumberlinkPuzzle,
 	ShingokiPuzzle,
 	YajilinPuzzle,
+	renderCartesianGrid,
 } from '../index.js';
 import { solve } from '../runtime/index.js';
+
+it('keeps the gap between parallel paths without drawing the outer frame', async () => {
+	const puzzle = NumberlinkPuzzle.fromText('11\n22');
+	const result = await solve(puzzle);
+	expect.assert(result.status === 'sat');
+	expect(renderCartesianGrid(puzzle.grid, result.output)).toBe(
+		'1-1\n   \n2-2\n'
+	);
+});
 
 it('draws Yajilin clues as numbered arrows in each cardinal direction', async () => {
 	const result = await solve(YajilinPuzzle.fromText(YajilinPuzzle.example));
@@ -56,7 +66,7 @@ it('draws Yajilin clues as numbered arrows in each cardinal direction', async ()
 
 it('draws numbered Hashi islands and only the occupied bridge segments', async () => {
 	const result = await solve(HashiPuzzle.fromText('2.3\n..1'));
-	if (result.status !== 'sat' || !result.scene) {
+	if (result.status !== 'sat' || result.scene?.type !== 'square') {
 		throw new Error('No scene');
 	}
 	const { faceWidth, faceHeight, marks } = result.scene;
