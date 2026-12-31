@@ -81,7 +81,10 @@ FFFFEE
 		return new StoStonePuzzle(parsePolyominoBoard(text));
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildGraph(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const { Exactly, Implies, Not, And, If, Sum } = context;
 		const grid = this.grid;
 		const model = createFaceValueModel(context, solver, this, {

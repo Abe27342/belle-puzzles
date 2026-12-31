@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type {
-	GridVariant,
-	PuzzleParser,
-	PuzzleRegistration,
-} from '../catalog.js';
-import type { CartesianGraphTypes } from '../lib/graph/cartesian-grid.js';
-import type { GraphDisplay } from '../lib/graph-output.js';
-import { renderCartesianGrid } from '../lib/cartesian-grid-puzzle.js';
+import type { PuzzleParser, PuzzleRegistration } from '../catalog.js';
 import { solve } from '../runtime/index.js';
 
 function expectGridSnapshot(text: string) {
@@ -39,7 +32,7 @@ export function describeSuiteFromTestData(
 
 		function testInput(
 			name: string,
-			parser: GridVariant['parser'],
+			parser: PuzzleParser,
 			testData?: string
 		) {
 			it(
@@ -49,10 +42,7 @@ export function describeSuiteFromTestData(
 					const input = testData ?? parser.example;
 					const puzzle = parser.fromText(input);
 					expectGridSnapshot(input);
-					const result = await solve<
-						string | GraphDisplay<CartesianGraphTypes>,
-						unknown
-					>(puzzle);
+					const result = await solve(puzzle);
 					if (testData === undefined) {
 						expect(result.status).toBe('sat');
 						expect(
@@ -60,19 +50,9 @@ export function describeSuiteFromTestData(
 								result.scene?.marks.length
 						).toBeGreaterThan(0);
 					}
-					if (result.status !== 'sat') {
-						expectGridSnapshot(result.status);
-					} else if (typeof result.output === 'string') {
-						expectGridSnapshot(result.output);
-					} else if ('grid' in puzzle) {
-						expectGridSnapshot(
-							renderCartesianGrid(puzzle.grid, result.output)
-						);
-					} else {
-						throw new Error(
-							'Expected a Cartesian grid for graph output.'
-						);
-					}
+					expectGridSnapshot(
+						result.status === 'sat' ? result.output : result.status
+					);
 				}
 			);
 		}

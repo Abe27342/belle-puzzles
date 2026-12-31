@@ -3,6 +3,8 @@ import { createConstraintExtensions } from '../lib/constraint-utils.js';
 import { shutdownSolverRuntime, SolverSession, z3 } from '../runtime/index.js';
 import {
 	CartesianGridGraph,
+	cartesianModel,
+	SolverRenderError,
 	constant,
 	createValueDecoder,
 	createBooleanEdgeModel,
@@ -17,7 +19,6 @@ import {
 } from '../index.js';
 import type {
 	CartesianGraphTypes,
-	GraphDisplay,
 	GridEdge,
 	GridFace,
 	GridVertex,
@@ -222,7 +223,8 @@ it('enumerates a free Boolean edge as two numeric solutions', async () => {
 	const grid = new CartesianGridGraph({ vertexWidth: 2, vertexHeight: 1 });
 	const [edge] = grid.edges();
 	const session = new SolverSession({
-		build: (context) => createBooleanEdgeModel(context, { grid }),
+		build: (context) =>
+			cartesianModel(grid, createBooleanEdgeModel(context, { grid })),
 	});
 	const values = new Set<number>();
 	for (let i = 0; i < 2; i++) {
@@ -235,7 +237,7 @@ it('enumerates a free Boolean edge as two numeric solutions', async () => {
 			throw new Error('Expected a decoded edge');
 		}
 		values.add(value);
-		expect(result.output.edges.get(edge)).toBe(value ? '-' : ' ');
+		expect(result.output).toBe(value ? '·-·\n' : '· ·\n');
 	}
 	expect(values).toEqual(new Set([0, 1]));
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
@@ -274,7 +276,7 @@ it('supports sparse integer edge domains with orientation-specific glyphs', asyn
 	});
 	const vertex = grid.getVertex([0, 0]);
 	const face = grid.getFace([0, 0]);
-	const output = createGraphOutput();
+	const output = createGraphOutput<CartesianGraphTypes>();
 	output.vertices.set(vertex, constant('V'));
 	output.faces.set(face, constant('F'));
 	const model = createEdgeValueModel(
@@ -373,10 +375,7 @@ it('renders mixed graph bindings and enumerates only solution-defining assignmen
 	const left = grid.getEdge(vertex, vertex.down);
 	const face = grid.getFace([0, 0]);
 	let builds = 0;
-	const puzzle: PuzzleDefinition<
-		GraphDisplay<CartesianGraphTypes>,
-		number
-	> = {
+	const puzzle: PuzzleDefinition<number> = {
 		build(context, solver) {
 			builds++;
 			const value = context.Int.const('value');
@@ -401,11 +400,11 @@ it('renders mixed graph bindings and enumerates only solution-defining assignmen
 				)
 			);
 			output.faces.set(face, variable(value.add(1), decodeCount));
-			return {
+			return cartesianModel(grid, {
 				output,
 				keyAssignments: [value],
 				decodeSolution: (model) => decodeValue(model.eval(value, true)),
-			};
+			});
 		},
 	};
 	const session = new SolverSession(puzzle);
@@ -416,7 +415,7 @@ it('renders mixed graph bindings and enumerates only solution-defining assignmen
 	}
 	expect(new Set([first.solution, second.solution])).toEqual(new Set([0, 1]));
 	for (const result of [first, second]) {
-		expect(renderCartesianGrid(grid, result.output)).toBe(
+		expect(result.output).toBe(
 			`${result.solution}-P\n${result.solution === 1 ? '|' : ' '}${
 				result.solution + 1
 			} \n· ·\n`
@@ -436,21 +435,36 @@ it('supports display-only models and treats empty keys as one solution', async (
 		build(context, solver) {
 			const value = context.Int.const('value');
 			solver.add(value.eq(7));
-			const output = createGraphOutput();
+			const output = createGraphOutput<CartesianGraphTypes>();
 			output.faces.set(face, constant(7, String));
 			output.vertices.set(grid.getVertex([0, 0]), variable(value));
-			return createGraphModel(output, []);
+			return cartesianModel(grid, createGraphModel(output, []));
 		},
 	});
 	const result = await session.nextSolution();
 	if (result.status !== 'sat') {
 		throw new Error('Expected a satisfiable solution');
 	}
-	expect(result.solution).toBe(result.output);
-	expect(result.output.faces.get(face)).toBe('7');
-	expect(result.output.vertices.get(grid.getVertex([0, 0]))).toBe('7');
+	expect(result.output).toBe('7 ·\n 7 \n· ·\n');
+	expect(result.solution.faces.get(face)).toBe('7');
+	expect(result.solution.vertices.get(grid.getVertex([0, 0]))).toBe('7');
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 }, 15000);
+
+it('distinguishes output failures from solver failures', async () => {
+	const cause = new Error('Cannot format result');
+	const session = new SolverSession({
+		build: () => ({
+			keyAssignments: [],
+			resolve() {
+				throw cause;
+			},
+		}),
+	});
+	const result = session.nextSolution();
+	await expect(result).rejects.toBeInstanceOf(SolverRenderError);
+	await expect(result).rejects.toMatchObject({ cause });
+});
 
 it('enumerates plain-text results without a graph or scene', async () => {
 	const puzzle: PuzzleDefinition<string> = {
@@ -458,8 +472,10 @@ it('enumerates plain-text results without a graph or scene', async () => {
 			const flag = context.Bool.const('flag');
 			return {
 				keyAssignments: [flag],
-				output: variable(flag),
-				decodeSolution: (_model, text) => text,
+				resolve(model) {
+					const output = variable(flag).resolve(model);
+					return { output, solution: output };
+				},
 			};
 		},
 	};
@@ -484,13 +500,10 @@ it('renders and enumerates vertex values while preserving other output bindings'
 		vertexHeight: 2,
 	});
 	const vertex = grid.getVertex([0, 0]);
-	const output = createGraphOutput();
+	const output = createGraphOutput<CartesianGraphTypes>();
 	output.edges.set(grid.getEdge(vertex, vertex.right), constant('-'));
 	output.faces.set(grid.getFace([0, 0]), constant('F'));
-	const puzzle: PuzzleDefinition<
-		GraphDisplay<CartesianGraphTypes>,
-		VertexValueSolution<1 | 2>
-	> = {
+	const puzzle: PuzzleDefinition<VertexValueSolution<1 | 2>> = {
 		build(context, solver) {
 			const model = createVertexValueModel(
 				context,
@@ -509,7 +522,7 @@ it('renders and enumerates vertex values while preserving other output bindings'
 				}
 			}
 			expect(model.keyAssignments).toEqual([...model.variables.values()]);
-			return model;
+			return cartesianModel(grid, model);
 		},
 	};
 	const session = new SolverSession(puzzle);
@@ -523,7 +536,7 @@ it('renders and enumerates vertex values while preserving other output bindings'
 	).toEqual(new Set([1, 2]));
 	for (const result of [first, second]) {
 		expect(result.solution.size).toBe(4);
-		expect(renderCartesianGrid(grid, result.output)).toBe(
+		expect(result.output).toBe(
 			`${result.solution.get(vertex) === 1 ? 'A' : 'B'}-A\n F \nA A\n`
 		);
 	}

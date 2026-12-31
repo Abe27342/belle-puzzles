@@ -101,7 +101,7 @@ export class TatamibariPuzzle extends CartesianGridPuzzle<TatamibariSolution> {
 		);
 	}
 
-	public override build(
+	public override buildGraph(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): TatamibariModel {

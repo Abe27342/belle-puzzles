@@ -182,7 +182,7 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 		);
 	}
 
-	public override build(
+	public override buildGraph(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): ShakashakaModel {

@@ -184,7 +184,10 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		return new KinKonKanPuzzle(board, clues);
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildGraph(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const { isConnected } = context.graphConstraints(this.grid);
 		const model = createFaceValueModel(context, solver, this, {
 			values: [Mirror.Empty, Mirror.Slash, Mirror.Backslash],

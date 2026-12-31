@@ -105,7 +105,7 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 		});
 	}
 
-	public override build(
+	public override buildGraph(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): SpiralGalaxiesModel {

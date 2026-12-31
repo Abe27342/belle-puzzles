@@ -2,8 +2,7 @@ import {
 	isPuzzleType,
 	puzzleInput,
 	puzzleTypes,
-	renderCartesianGrid,
-	type PuzzleDefinition,
+	SolverRenderError,
 } from '@belle-puzzles/solver';
 import {
 	SolverSession,
@@ -12,43 +11,12 @@ import {
 import type { SolverRequest, SolverResponse } from './protocol';
 import { errorMessage, type SolverErrorStage } from './errors';
 
-let next: (() => Promise<void>) | undefined;
+let session: SolverSession<unknown> | undefined;
 let busy = false;
 let disposing = false;
 
 function send(response: SolverResponse) {
 	self.postMessage(response);
-}
-
-function startSession<TDisplay>(
-	puzzle: PuzzleDefinition<TDisplay, unknown>,
-	render: (output: TDisplay) => string
-): () => Promise<void> {
-	const session = new SolverSession(puzzle);
-	return async () => {
-		const result = await session.nextSolution();
-		if (disposing) {
-			return;
-		}
-		if (result.status !== 'sat') {
-			send({ type: 'terminal', status: result.status });
-			return;
-		}
-		try {
-			send({
-				type: 'solution',
-				output: render(result.output),
-				...(result.scene && { scene: result.scene }),
-			});
-		} catch (error) {
-			console.log(error);
-			send({
-				type: 'error',
-				stage: 'render',
-				message: errorMessage(error),
-			});
-		}
-	};
 }
 
 self.onmessage = async ({ data }: MessageEvent<SolverRequest>) => {
@@ -82,23 +50,34 @@ self.onmessage = async ({ data }: MessageEvent<SolverRequest>) => {
 				data.gridType
 			).parser.fromText(data.text);
 			stage = 'build';
-			next =
-				'grid' in puzzle
-					? startSession(puzzle, (output) =>
-							renderCartesianGrid(puzzle.grid, output)
-					  )
-					: startSession(puzzle, (text) => text);
+			session = new SolverSession(puzzle);
 		}
-		if (!next) {
+		if (!session) {
 			throw new Error(
 				'Start a puzzle before requesting another solution.'
 			);
 		}
 		stage = 'solve';
-		await next();
+		const result = await session.nextSolution();
+		if (disposing) {
+			return;
+		}
+		if (result.status !== 'sat') {
+			send({ type: 'terminal', status: result.status });
+			return;
+		}
+		stage = 'render';
+		send({
+			type: 'solution',
+			output: result.output,
+			...(result.scene && { scene: result.scene }),
+		});
 	} catch (error) {
 		if (!disposing) {
-			if (stage === 'solve') {
+			if (error instanceof SolverRenderError) {
+				stage = 'render';
+				console.log(error.cause);
+			} else if (stage === 'solve' || stage === 'render') {
 				console.log(error);
 			}
 			send({

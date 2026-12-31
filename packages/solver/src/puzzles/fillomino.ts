@@ -19,7 +19,7 @@ import {
 } from '../lib/index.js';
 
 export class FillominoPuzzle
-	implements PuzzleDefinition<string, Map<CellFace, number>>
+	implements PuzzleDefinition<Map<CellFace, number>>
 {
 	static readonly example = `
 . . . 3  .   . . . 5

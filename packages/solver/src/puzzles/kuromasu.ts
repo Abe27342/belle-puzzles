@@ -74,7 +74,10 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildGraph(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const model = createFaceValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
+	CartesianGridPuzzle,
 	isPuzzleType,
 	puzzleTypes,
 	puzzleInput,
@@ -24,7 +25,7 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 		for (const { parser } of inputs) {
 			const puzzle = parser.fromText(parser.example);
 			expect(puzzle.build).toBeTypeOf('function');
-			if ('grid' in puzzle) {
+			if (puzzle instanceof CartesianGridPuzzle) {
 				expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
 				expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
 			}

@@ -1,4 +1,5 @@
-import type { Context, Expr, Solver } from 'z3-solver';
+import type { Expr, Model, Solver } from 'z3-solver';
+import { SolverRenderError } from '../lib/puzzle.js';
 import type {
 	ContextExtended,
 	PuzzleDefinition,
@@ -13,16 +14,16 @@ export { shutdownSolverRuntime, z3 } from './z3.js';
 /**
  * Builds a puzzle once and allows enumeration of unique solutions to the puzzle.
  */
-export class SolverSession<TDisplay, TSolution> {
+export class SolverSession<TSolution> {
 	readonly #context: ContextExtended<string>;
 	readonly #solver: Solver<string>;
-	readonly #puzzle: PuzzleModel<TDisplay, TSolution>;
+	readonly #puzzle: PuzzleModel<TSolution>;
 	readonly #keys: readonly Expr<string>[];
 	#previous: Expr<string>[] | undefined;
 	#terminal: 'unsat' | 'unknown' | undefined;
 	#running = false;
 
-	constructor(puzzle: PuzzleDefinition<TDisplay, TSolution>) {
+	constructor(puzzle: PuzzleDefinition<TSolution>) {
 		const context = new z3.Context<string>('puzzle');
 		this.#solver = new context.Solver();
 		this.#context = createConstraintExtensions(context, this.#solver);
@@ -30,7 +31,7 @@ export class SolverSession<TDisplay, TSolution> {
 		this.#keys = [...this.#puzzle.keyAssignments];
 	}
 
-	public async nextSolution(): Promise<SolveResult<TDisplay, TSolution>> {
+	public async nextSolution(): Promise<SolveResult<TSolution>> {
 		if (this.#running) {
 			throw new Error('A solve is already in progress for this session');
 		}
@@ -59,22 +60,28 @@ export class SolverSession<TDisplay, TSolution> {
 			}
 
 			const model = this.#solver.model();
-			const output = this.#puzzle.output.resolve(model);
-			const solution = this.#puzzle.decodeSolution(model, output);
+			const result = this.#render(model);
 			this.#previous = this.#keys.map((key) => model.eval(key, true));
-			const scene = this.#puzzle.renderScene?.(solution);
-			return scene
-				? { status, solution, output, scene }
-				: { status, solution, output };
+			return { status, ...result };
 		} finally {
 			this.#running = false;
+		}
+	}
+
+	#render(model: Model<string>) {
+		try {
+			const { output, solution } = this.#puzzle.resolve(model);
+			const scene = this.#puzzle.renderScene?.(solution);
+			return scene ? { output, solution, scene } : { output, solution };
+		} catch (cause) {
+			throw new SolverRenderError(cause);
 		}
 	}
 }
 
 /** Convenience entry point when only the first solution is needed. */
-export function solve<TDisplay, TSolution>(
-	puzzle: PuzzleDefinition<TDisplay, TSolution>
-): Promise<SolveResult<TDisplay, TSolution>> {
+export function solve<TSolution>(
+	puzzle: PuzzleDefinition<TSolution>
+): Promise<SolveResult<TSolution>> {
 	return new SolverSession(puzzle).nextSolution();
 }

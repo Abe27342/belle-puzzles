@@ -126,7 +126,7 @@ it('keeps opposite orientations at the same coordinates distinct in previews and
 
 it('accepts the decoded solution type from the model render hook', () => {
 	const grid = createLatticeGrid(parseGrid('| .', 'hexagonal'));
-	const model: Pick<PuzzleModel<unknown, number>, 'renderScene'> = {};
+	const model: Pick<PuzzleModel<number>, 'renderScene'> = {};
 	model.renderScene = createLatticeSceneRenderer(grid, {
 		tiles(_face, value) {
 			expectTypeOf(value).toEqualTypeOf<number>();

@@ -18,6 +18,9 @@ it('colors shaded faces by tetromino type and leaves empty faces blank', () => {
 	const scene = model.renderScene!(
 		new Map(values.map((value, x) => [puzzle.grid.getFace([x, 0]), value]))
 	);
+	if (scene.type !== 'square') {
+		throw new Error('Expected a square LITS scene');
+	}
 	const shades = scene.marks.filter((mark) => mark.kind === 'shade');
 	expect(shades.map((mark) => mark.x)).toEqual([3, 5, 7, 9, 11]);
 	const colors = shades.map((mark) => mark.color);

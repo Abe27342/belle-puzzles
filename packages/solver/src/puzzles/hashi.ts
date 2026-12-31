@@ -93,7 +93,7 @@ export class HashiPuzzle extends CartesianGridPuzzle<
 		});
 	}
 
-	public override build(
+	public override buildGraph(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): CellPathModel<0 | 1 | 2> {

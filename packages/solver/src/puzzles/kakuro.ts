@@ -58,7 +58,10 @@ export class KakuroPuzzle extends CartesianGridPuzzle<
 		return new KakuroPuzzle(parseFaceClues(text, ([token]) => token));
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildGraph(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const model = createValueModel(context, solver, {
 			keys: this.playable,
 			values: [1, 2, 3, 4, 5, 6, 7, 8, 9],

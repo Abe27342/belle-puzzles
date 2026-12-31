@@ -250,35 +250,32 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 
 		return {
 			keyAssignments: [...variables.values()],
-			output: {
-				resolve(model) {
-					const digits = createForceGetMap<string, number>();
-					for (const [letter, variable] of variables) {
-						digits.set(
-							letter,
-							Number(model.eval(variable, true).toString())
-						);
-					}
-					const digitOf = (letter: string) =>
-						formatDigit(digits.forceGet(letter));
-					const key = [...digits]
-						.sort(([, a], [, b]) => a - b)
-						.map(
-							([letter, digit]) =>
-								`${letter} = ${formatDigit(digit)}`
-						)
-						.join('\n');
-
-					const expressionsStr = renderEquations(
-						expressions,
-						(word) => Array.from(word, digitOf).join(''),
-						(value) => formatNumeral(value, base)
+			resolve(model) {
+				const digits = createForceGetMap<string, number>();
+				for (const [letter, variable] of variables) {
+					digits.set(
+						letter,
+						Number(model.eval(variable, true).toString())
 					);
+				}
+				const digitOf = (letter: string) =>
+					formatDigit(digits.forceGet(letter));
+				const key = [...digits]
+					.sort(([, a], [, b]) => a - b)
+					.map(
+						([letter, digit]) => `${letter} = ${formatDigit(digit)}`
+					)
+					.join('\n');
 
-					return `Assignments:\n${key}\n\nEquations:\n${expressionsStr}`;
-				},
+				const expressionsStr = renderEquations(
+					expressions,
+					(word) => Array.from(word, digitOf).join(''),
+					(value) => formatNumeral(value, base)
+				);
+
+				const output = `Assignments:\n${key}\n\nEquations:\n${expressionsStr}`;
+				return { output, solution: output };
 			},
-			decodeSolution: (_model, text) => text,
 		};
 	}
 }

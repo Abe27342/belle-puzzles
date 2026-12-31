@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
 	CartesianGridGraph,
+	cartesianModel,
 	Point,
 	RippleEffectPuzzle,
 	ShakashakaPuzzle,
@@ -37,14 +38,17 @@ it('fixes a zero and renders it as a numeric given without scene options', async
 	const face = grid.getFace([0, 0]);
 	const session = new SolverSession({
 		build: (context, solver) =>
-			createFaceValueModel(
-				context,
-				solver,
-				{ grid },
-				{
-					values: [0, 1],
-					fixedValues: new Map([[face, 0]]),
-				}
+			cartesianModel(
+				grid,
+				createFaceValueModel(
+					context,
+					solver,
+					{ grid },
+					{
+						values: [0, 1],
+						fixedValues: new Map([[face, 0]]),
+					}
+				)
 			),
 	});
 	const result = await session.nextSolution();
@@ -62,20 +66,23 @@ it('honors explicit given tiles without changing the fixed value or fixing other
 	const [fixed, clue] = grid.faces();
 	const session = new SolverSession({
 		build: (context, solver) =>
-			createFaceValueModel(
-				context,
-				solver,
-				{ grid },
-				{
-					values: [0, 1],
-					fixedValues: [[fixed, 1]],
-					scene: {
-						givens: new Map([
-							[fixed, [{ kind: 'shade' }]],
-							[clue, [{ kind: 'corner-number', value: 5 }]],
-						]),
-					},
-				}
+			cartesianModel(
+				grid,
+				createFaceValueModel(
+					context,
+					solver,
+					{ grid },
+					{
+						values: [0, 1],
+						fixedValues: [[fixed, 1]],
+						scene: {
+							givens: new Map([
+								[fixed, [{ kind: 'shade' }]],
+								[clue, [{ kind: 'corner-number', value: 5 }]],
+							]),
+						},
+					}
+				)
 			),
 	});
 	const freeValues = new Set<number>();
@@ -101,14 +108,17 @@ it.each([[0, 1], [2]])(
 		const face = grid.getFace([0, 0]);
 		const result = await solve({
 			build: (context, solver) =>
-				createFaceValueModel(
-					context,
-					solver,
-					{ grid },
-					{
-						values: [0, 1],
-						fixedValues: values.map((value) => [face, value]),
-					}
+				cartesianModel(
+					grid,
+					createFaceValueModel(
+						context,
+						solver,
+						{ grid },
+						{
+							values: [0, 1],
+							fixedValues: values.map((value) => [face, value]),
+						}
+					)
 				),
 		});
 		expect(result.status).toBe('unsat');
@@ -132,7 +142,7 @@ it('draws the complete given instead of the solved tile for that face', () => {
 
 it('draws Sudoku givens, answers and the shared edges separating its nine rooms', async () => {
 	const result = await solve(SudokuPuzzle.fromText(SudokuPuzzle.example));
-	if (result.status !== 'sat' || !result.scene) {
+	if (result.status !== 'sat' || result.scene?.type !== 'square') {
 		throw new Error('Expected Sudoku diagram');
 	}
 	const { faceWidth, faceHeight, marks } = structuredClone(result.scene);

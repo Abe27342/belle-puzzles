@@ -75,7 +75,7 @@ export class YajisanKazusanPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
-	public override build(
+	public override buildGraph(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

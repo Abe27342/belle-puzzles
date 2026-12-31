@@ -51,7 +51,10 @@ MMMMKLLLFF
 		return new LitsPuzzle(parsePolyominoBoard(text, { clueGrid: false }));
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildGraph(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		// Omit "O" on purpose as it automatically violates the above 2x2 constraint.
 		const tetrominoes = [
 			{ shape: TetronimoShapes.T, glyph: 'T', color: '#b58ac5' },

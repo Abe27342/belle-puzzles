@@ -123,7 +123,7 @@ WB..B.
 		});
 	}
 
-	public override build(
+	public override buildGraph(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): CellPathModel {
