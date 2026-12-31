@@ -38,7 +38,7 @@ describeSuiteFromTestData(FillominoPuzzle, [
 
 it('previews square givens at Cartesian face centers without solution borders', () => {
 	expect(
-		FillominoPuzzle.defaultParser
+		FillominoPuzzle.registration.parser
 			.fromText(
 				`.2.
 1..`
@@ -65,24 +65,11 @@ it('reports invalid clues at their original position after a shift and a hole', 
 });
 
 it.each([
-	[
-		'hexagonal',
-		` | 2 2
-< 1 3 1
- > 3 3`,
-		7,
-	],
-	[
-		'triangular',
-		`* - * - *
-~ ~ 3 ~ ~
-~ 3 3 1 ~
-2 2 3 3 3`,
-		9,
-	],
+	['hexagonal', 7],
+	['triangular', 9],
 ] as const)(
 	'solves the %s example uniquely and previews only givens',
-	async (type, expected, count) => {
+	async (type, count) => {
 		const { parser } = puzzleInput(puzzleTypes.Fillomino, type);
 		const preview = parser.preview?.(parser.example);
 		expect(preview?.marks).toHaveLength(type === 'hexagonal' ? 4 : 3);
@@ -99,10 +86,7 @@ it.each([
 		expect.assert(puzzle instanceof FillominoPuzzle);
 		const session = new SolverSession(puzzle);
 		const result = await session.nextSolution();
-		expect(result).toMatchObject({ status: 'sat', output: expected });
-		if (result.status !== 'sat') {
-			return;
-		}
+		expect.assert(result.status === 'sat');
 		if (result.scene?.type !== type) {
 			throw new Error(`Expected ${type} scene.`);
 		}

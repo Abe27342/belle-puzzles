@@ -118,15 +118,16 @@ export function registerGridPuzzle<
 	if (!first) {
 		throw new Error(`Expected at least one grid for ${name}.`);
 	}
-	registerPuzzle({
+	const registration = {
 		name,
 		aliases,
 		gridFormat: 'grid',
 		grids: variants,
 		instructions: first.instructions,
 		parser: first.parser,
-	});
-	return first.parser;
+	} satisfies AliasedPuzzleRegistration;
+	registerPuzzle(registration);
+	return registration;
 }
 export type AliasedPuzzleRegistration = PuzzleRegistration & {
 	aliases?: string[];
