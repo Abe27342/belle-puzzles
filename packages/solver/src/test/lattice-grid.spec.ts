@@ -5,6 +5,8 @@ import type { CellGridType, GridDocument } from '../lib/grid/ast.js';
 import { formatGrid } from '../lib/grid/formatter.js';
 import { createLatticeGrid } from '../lib/grid/lattice-grid.js';
 import { parseGrid } from '../lib/grid/parser.js';
+import type { PuzzleModel } from '../lib/puzzle.js';
+import { createLatticeSceneRenderer } from '../lib/scene/cell-scene.js';
 import type { HexagonalScene, TriangularScene } from '../lib/scene/scene.js';
 
 it('links each patch face to its original cells across layers, including through the dual', () => {
@@ -43,12 +45,13 @@ it('emits only present hexagons and visits each shared edge once in input order'
 		)
 	);
 	const borders: number[][] = [];
-	const scene = grid.createScene({
+	const renderScene = createLatticeSceneRenderer(grid, {
 		border(a, b) {
 			borders.push([a.address.y, b.address.y]);
 			return a.address.y === b.address.y ? 'answer' : undefined;
 		},
 	});
+	const scene = renderScene();
 	expectTypeOf(scene).toEqualTypeOf<HexagonalScene>();
 	expect(scene.cells).toEqual([
 		{ x: 0, y: 0 },
@@ -81,35 +84,57 @@ it('keeps opposite orientations at the same coordinates distinct in previews and
 	);
 	const up = { x: 0, y: 0, representative: { up: true } };
 	const down = { x: 0, y: 0, representative: { up: false } };
-	const preview = grid.createScene();
-	const scene = grid.createScene({
-		tiles(face) {
+	const renderScene = createLatticeSceneRenderer(grid, {
+		tiles(face, solution: string | undefined) {
 			return face.address.representative.up
 				? [
 						{
-							kind: 'number',
 							layer: 'given',
-							value: Number(grid.cells.get(face)?.[0].value),
+							tile: {
+								kind: 'number',
+								value: Number(grid.cells.get(face)?.[0].value),
+							},
 						},
 				  ]
-				: [
-						{ kind: 'shade', layer: 'answer' },
-						{ kind: 'label', layer: 'answer', value: 'A' },
-				  ];
+				: solution
+				? [
+						{ tile: { kind: 'shade' }, layer: 'answer' },
+						{
+							tile: { kind: 'label', value: solution },
+							layer: 'answer',
+						},
+				  ]
+				: [];
 		},
-		border: () => 'given',
+		border: (_a, _b, solution) => (solution ? 'answer' : undefined),
 	});
+	const preview = renderScene(undefined);
+	const scene = renderScene('A');
 	expectTypeOf(scene).toEqualTypeOf<TriangularScene>();
 	expect(preview).toEqual({
 		type: 'triangular',
 		cells: [up, down],
-		marks: [],
+		marks: [{ kind: 'number', layer: 'given', value: 3, at: up }],
 	});
 	expect(scene.marks).toEqual([
 		{ kind: 'number', layer: 'given', value: 3, at: up },
 		{ kind: 'shade', layer: 'answer', at: down },
 		{ kind: 'label', layer: 'answer', value: 'A', at: down },
-		{ kind: 'cell-border', layer: 'given', from: up, to: down },
+		{ kind: 'cell-border', layer: 'answer', from: up, to: down },
+	]);
+});
+
+it('accepts the decoded solution type from the model render hook', () => {
+	const grid = createLatticeGrid(parseGrid('| .', 'hexagonal'));
+	const model: Pick<PuzzleModel<unknown, number>, 'renderScene'> = {};
+	model.renderScene = createLatticeSceneRenderer(grid, {
+		tiles(_face, value) {
+			expectTypeOf(value).toEqualTypeOf<number>();
+			return [{ tile: { kind: 'number', value }, layer: 'answer' }];
+		},
+	});
+	expect(model.renderScene(7).marks).toEqual([
+		{ kind: 'number', value: 7, layer: 'answer', at: { x: 0, y: 0 } },
 	]);
 });
 
@@ -119,9 +144,13 @@ it('narrows a dynamically selected grid together with its scene and cell address
 		if (grid.gridType === 'triangular') {
 			const [face] = grid.patch.faces();
 			expect(face.address.representative.up).toBe(false);
-			expectTypeOf(grid.createScene()).toEqualTypeOf<TriangularScene>();
+			expectTypeOf(
+				createLatticeSceneRenderer(grid)()
+			).toEqualTypeOf<TriangularScene>();
 		} else {
-			expectTypeOf(grid.createScene()).toEqualTypeOf<HexagonalScene>();
+			expectTypeOf(
+				createLatticeSceneRenderer(grid)()
+			).toEqualTypeOf<HexagonalScene>();
 		}
 	}
 	check(parseGrid('-\n.', 'triangular'));

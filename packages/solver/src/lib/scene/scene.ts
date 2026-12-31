@@ -93,15 +93,18 @@ export interface CartesianScene {
 	marks: SceneMark[];
 }
 
-/** A mark at a single lattice cell, before assigning its address. */
-export type CellTile = { layer: 'given' | 'answer' } & Extract<
+/** Face tiles supported by both hexagonal and triangular scenes. */
+export type CellTile = Extract<
 	FaceTile,
 	{ kind: 'number' | 'label' | 'shade' }
 >;
 
 /** Addresses identify cells by value, independent of their order in the scene. */
 export type CellMark<TRepresentative = never> =
-	| ({ at: LatticeAddress<TRepresentative> } & CellTile)
+	| ({
+			at: LatticeAddress<TRepresentative>;
+			layer: 'given' | 'answer';
+	  } & CellTile)
 	| {
 			kind: 'cell-border';
 			layer: 'given' | 'answer';

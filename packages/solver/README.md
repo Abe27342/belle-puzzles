@@ -197,10 +197,10 @@ const document = parseGrid(
 	'hexagonal'
 );
 const grid = createLatticeGrid(document);
-const scene = grid.createScene({
+const renderScene = createLatticeSceneRenderer(grid, {
 	tiles(face) {
 		const [cell] = grid.cells.get(face)!;
-		return [{ kind: 'label', layer: 'given', value: cell.value }];
+		return [{ tile: { kind: 'label', value: cell.value }, layer: 'given' }];
 	},
 	border(a, b) {
 		return grid.cells.get(a)![0].value !== grid.cells.get(b)![0].value
@@ -208,12 +208,17 @@ const scene = grid.createScene({
 			: undefined;
 	},
 });
+const preview = renderScene();
 ```
 
 This draws three labels and two borders separating `B` from its neighbors.
 The border callback runs once per shared edge, not on the outline or around
-holes. `grid.createScene()` alone gives the unmarked board. Each call creates
-a fresh scene, so drawing a solution leaves the preview intact.
+holes. Neither the grid nor the preview requires a solver model.
+
+For a solution, assign the returned function to `model.renderScene`, just as
+with `createFaceSceneRenderer`. Both callbacks receive the decoded solution
+as their last argument: `tiles(face, solution)` and `border(a, b, solution)`.
+Each call builds a fresh scene, so drawing a solution leaves the preview intact.
 
 ## Development
 

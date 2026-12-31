@@ -3,11 +3,6 @@ import type { PeriodicTiling } from '../graph/periodic-tiling.js';
 import { hexagonalTiling, triangularTiling } from '../graph/tilings.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import {
-	collectCellMarks,
-	type CellSceneOptions,
-} from '../scene/cell-scene.js';
-import type { PuzzleScene } from '../scene/scene.js';
-import {
 	gridCells,
 	type CellGridType,
 	type GridAddress,
@@ -29,10 +24,6 @@ export type LatticeGrid<T extends CellGridType = CellGridType> = {
 			LatticeFace<Representative<K>>,
 			readonly GridCell<K>[]
 		>;
-		/** Build a fresh preview or solution, including cells that carry no marks. */
-		createScene(
-			options?: CellSceneOptions<Representative<K>>
-		): Extract<PuzzleScene, { type: K }>;
 	};
 }[T];
 
@@ -73,12 +64,5 @@ function materialize<T extends CellGridType, R>(
 	const cells = new Map(
 		entries.map(({ address, slots }) => [patch.getFace(address), slots])
 	);
-	return {
-		gridType,
-		patch,
-		cells,
-		createScene(options: CellSceneOptions<R> = {}) {
-			return { type: gridType, ...collectCellMarks(patch, options) };
-		},
-	};
+	return { gridType, patch, cells };
 }

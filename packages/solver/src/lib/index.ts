@@ -8,6 +8,7 @@ export * from './grid/lattice-grid.js';
 export * from './puzzle.js';
 export * from './scene/scene.js';
 export * from './scene/face-scene.js';
+export * from './scene/cell-scene.js';
 export * from './polyomino-rooms.js';
 export * from './text-grid.js';
 export * from './utils.js';
