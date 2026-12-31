@@ -1,10 +1,14 @@
 import type { Context, Solver } from 'z3-solver';
-import type { CartesianGraphTypes, GridFace } from './graph/index.js';
+import type {
+	CartesianGraphTypes,
+	CartesianGridGraph,
+	GridFace,
+} from './graph/index.js';
 import {
-	createFaceSceneRenderer,
-	type FaceSceneOptions,
-} from './scene/face-scene.js';
-import { numericTile, tileGlyph } from './scene/scene.js';
+	createValueSceneRenderer,
+	type ValueSceneOptions,
+} from './scene/value-scene.js';
+import { tileGlyph } from './scene/scene.js';
 import {
 	createValueModel,
 	GridValueModelProps,
@@ -50,7 +54,7 @@ export interface FaceValueOptions<T extends number> {
 	glyphs?: Record<T, string>;
 	bind?: ValueModelOptions<GridFace, T, CartesianGraphTypes>['bind'];
 	/** Configures how solved face values, clues, and room borders appear in the diagram. */
-	scene?: FaceSceneOptions<T>;
+	scene?: ValueSceneOptions<CartesianGridGraph, T>;
 }
 
 /**
@@ -89,13 +93,13 @@ export function createFaceValueModel<const T extends number>(
 		for (const [face, value] of options.fixedValues) {
 			solver.add(model.variables.forceGet(face).eq(value));
 			if (!givens.has(face)) {
-				givens.set(face, [numericTile(value)]);
+				givens.set(face, value);
 			}
 		}
 		scene = { ...scene, givens };
 	}
 	if (scene) {
-		model.renderScene = createFaceSceneRenderer(props.grid, scene);
+		model.renderScene = createValueSceneRenderer(props.grid, scene);
 	}
 	return model;
 }

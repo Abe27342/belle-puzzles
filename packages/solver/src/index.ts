@@ -9,6 +9,7 @@ export * from './lib/grid/lattice-grid.js';
 export * from './lib/grid/cell-grid.js';
 export * from './lib/grid/cell-value-model.js';
 export * from './lib/scene/cell-scene.js';
+export * from './lib/scene/value-scene.js';
 export { parseGrid } from './lib/grid/parser.js';
 export { formatGrid } from './lib/grid/formatter.js';
 export * from './lib/polyomino-rooms.js';

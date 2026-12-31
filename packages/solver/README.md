@@ -260,8 +260,13 @@ Taking the dual twice therefore need not recover the original board.
 triangular tiling from a parsed document. Each present cell becomes a face
 of the patch. `cells` maps that face to the original syntax nodes in layer
 order, so a solver can use their spans for diagnostics or pass individual
-nodes to `formatGrid` as replacement keys. Square puzzles continue to use
-the Cartesian grid and scene helpers.
+nodes to `formatGrid` as replacement keys.
+
+[createCellSceneRenderer](./src/lib/scene/cell-scene.ts) accepts a Cartesian
+graph, a lattice grid, or a `CellGrid`. The board determines the callback
+face type, available tiles, and returned scene. Code supporting multiple
+geometries can use numbers, labels, and shading; square-only code can also
+use tiles such as arrows and corner numbers.
 
 ```ts
 const document = parseGrid(
@@ -270,7 +275,7 @@ const document = parseGrid(
 	'hexagonal'
 );
 const grid = createLatticeGrid(document);
-const renderScene = createLatticeSceneRenderer(grid, {
+const renderScene = createCellSceneRenderer(grid, {
 	tiles(face) {
 		const [cell] = grid.cells.get(face)!;
 		return [{ tile: { kind: 'label', value: cell.value }, layer: 'given' }];
@@ -288,10 +293,30 @@ This draws three labels and two borders separating `B` from its neighbors.
 The border callback runs once per shared edge, not on the outline or around
 holes. Neither the grid nor the preview requires a solver model.
 
-For a solution, assign the returned function to `model.renderScene`, just as
-with `createFaceSceneRenderer`. Both callbacks receive the decoded solution
+For a solution, assign the returned function to `model.renderScene`.
+Both callbacks receive the decoded solution
 as their last argument: `tiles(face, solution)` and `border(a, b, solution)`.
 Each call builds a fresh scene, so drawing a solution leaves the preview intact.
+
+For numeric values keyed by face, [createValueSceneRenderer](./src/lib/scene/value-scene.ts)
+supplies the tile and layer logic. Call it without a solution to preview the
+puzzle, or pass a solution map to include answers:
+
+```ts
+const render = createValueSceneRenderer(board, {
+	givens,
+	border: (a, b, solution) =>
+		solution && solution.get(a) !== solution.get(b) ? 'answer' : undefined,
+});
+const preview = render();
+model.renderScene = render;
+```
+
+`givens` replace the answer on a face with a number or a list of tiles.
+`clues` add tiles without replacing the answer, such as a room product
+above a digit. `tile` changes how solved values appear. `rooms` draws given
+borders between rooms; `border` can add more borders within them. For square
+grids, `marks` accepts overlays that aren't attached to cells, such as edge clues.
 
 ## Development
 

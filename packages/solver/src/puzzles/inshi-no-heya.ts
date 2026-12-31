@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	givenAt,
+	cornerClues,
 	CartesianGridPuzzle,
 	createFaceValueModel,
 	createPolyominoRooms,
@@ -92,9 +92,7 @@ EGGF
 			values,
 			scene: {
 				rooms: this.#partition,
-				clues: Array.from(this.#products.values(), ({ face, value }) =>
-					givenAt(face.center, { kind: 'corner-number', value })
-				),
+				clues: cornerClues(this.#products.values()),
 			},
 		});
 

@@ -161,7 +161,9 @@ export function tileGlyph(tile: FaceTile): string {
 	}
 }
 
-export function numericTile(value: number): FaceTile {
+export function numericTile(
+	value: number
+): Extract<FaceTile, { kind: 'number' }> {
 	return { kind: 'number', value };
 }
 

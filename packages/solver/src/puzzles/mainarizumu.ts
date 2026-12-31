@@ -121,7 +121,7 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 				{ length: this.grid.faceWidth },
 				(_, i) => i + 1
 			),
-			scene: { clues },
+			scene: { marks: clues },
 		});
 
 		const { Distinct, And, Or, Implies } = context;

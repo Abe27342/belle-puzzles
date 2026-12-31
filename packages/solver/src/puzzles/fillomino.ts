@@ -4,7 +4,7 @@ import { ParseError } from '../lib/parsing/parse-error.js';
 import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
 	createCellGrid,
-	createCellSceneRenderer,
+	createValueSceneRenderer,
 	createCellValueModel,
 	DualGraph,
 	type Bool,
@@ -75,11 +75,17 @@ export class FillominoPuzzle
 		readonly board: CellGrid,
 		readonly givens: ReadonlyMap<CellFace, number>
 	) {
-		this.#renderScene = fillominoRenderer(board, givens);
+		this.#renderScene = createValueSceneRenderer(board, {
+			givens,
+			border: (a, b, solution) =>
+				solution && solution.get(a) !== solution.get(b)
+					? 'answer'
+					: undefined,
+		});
 	}
 
 	preview() {
-		return this.#renderScene(undefined);
+		return this.#renderScene();
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
@@ -125,30 +131,6 @@ function parseClue(source: string, token: GridCell) {
 		);
 	}
 	return value;
-}
-
-function fillominoRenderer(
-	grid: CellGrid,
-	givens: ReadonlyMap<CellFace, number>
-) {
-	return createCellSceneRenderer(grid, {
-		tiles(face, solution: ReadonlyMap<CellFace, number> | undefined) {
-			const value = (solution ?? givens).get(face);
-			return value === undefined
-				? []
-				: [
-						{
-							tile: { kind: 'number', value },
-							layer: givens.has(face) ? 'given' : 'answer',
-						},
-				  ];
-		},
-		border(a, b, solution) {
-			return solution && solution.get(a) !== solution.get(b)
-				? 'answer'
-				: undefined;
-		},
-	});
 }
 
 function addRegionConstraints(

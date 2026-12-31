@@ -1,10 +1,9 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	givenAt,
 	CartesianGridPuzzle,
 	createForceGetMap,
 	createValueModel,
-	createFaceSceneRenderer,
+	createValueSceneRenderer,
 	Direction,
 	outputFactories,
 	parseNumber,
@@ -96,12 +95,15 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 			}),
 		});
 
-		model.renderScene = createFaceSceneRenderer<Shade>(this.grid, {
+		model.renderScene = createValueSceneRenderer(this.grid, {
 			tile: (shade) => ({
 				kind: shade === Shade.Black ? 'shade' : 'blank',
 			}),
-			clues: Array.from(this.#numbers, ([face, value]) =>
-				givenAt(face.center, { kind: 'number', value })
+			clues: new Map(
+				Array.from(this.#numbers, ([face, value]) => [
+					face,
+					[{ kind: 'number', value }],
+				])
 			),
 		});
 

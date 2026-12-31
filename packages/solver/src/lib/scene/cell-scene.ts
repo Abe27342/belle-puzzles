@@ -1,7 +1,7 @@
+import type { CartesianGridGraph, GridFace } from '../graph/cartesian-grid.js';
 import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
-import type { CellGridType } from '../grid/ast.js';
 import type { LatticeGrid } from '../grid/lattice-grid.js';
-import type { CellFace, CellGrid } from '../grid/cell-grid.js';
+import type { CellGrid } from '../grid/cell-grid.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import type {
 	CellMark,
@@ -12,22 +12,69 @@ import type {
 	SceneMark,
 } from './scene.js';
 
-/** Render the same face tiles and shared borders on any supported cell grid. */
-export function createCellSceneRenderer<TSolution>(
-	board: CellGrid,
-	options: CellSceneOptions<CellFace, CellTile, TSolution>
-): (solution: TSolution) => PuzzleScene {
-	if (board.gridType !== 'square') {
-		return createLatticeSceneRenderer(board, options);
+type SquareBoard =
+	| CartesianGridGraph
+	| Extract<CellGrid, { gridType: 'square' }>;
+export type SceneBoard = SquareBoard | LatticeGrid;
+export type SceneFace<G extends SceneBoard> = G extends LatticeGrid
+	? ReturnType<G['patch']['getFace']>
+	: GridFace;
+export type SceneTile<G extends SceneBoard> =
+	| CellTile
+	| ([G] extends [SquareBoard] ? FaceTile : never);
+type SceneFor<G extends SceneBoard> = Extract<
+	PuzzleScene,
+	{
+		type: G extends { gridType: infer K } ? K : 'square';
 	}
-	const grid = board.patch;
-	return (solution): CartesianScene => {
-		const marks: SceneMark[] = [];
+>;
+
+type RendererArgs<G extends SceneBoard, S> = [
+	board: G,
+	options?: CellSceneOptions<G, S>
+];
+
+function isLattice<S>(
+	args: RendererArgs<SquareBoard, S> | RendererArgs<LatticeGrid, S>
+): args is RendererArgs<LatticeGrid, S> {
+	return 'gridType' in args[0] && args[0].gridType !== 'square';
+}
+
+/** Render tiles and shared borders without exposing coordinates to puzzle code. */
+export function createCellSceneRenderer<G extends SceneBoard, TSolution = void>(
+	board: G,
+	options?: CellSceneOptions<G, TSolution>
+): (solution: TSolution) => SceneFor<G>;
+export function createCellSceneRenderer<TSolution>(
+	...args:
+		| RendererArgs<SquareBoard, TSolution>
+		| RendererArgs<LatticeGrid, TSolution>
+): (solution: TSolution) => PuzzleScene {
+	if (isLattice(args)) {
+		const [board, options = {}] = args;
+		// Narrow before collecting marks so only triangle addresses carry orientations.
+		if (board.gridType === 'hexagonal') {
+			return (solution) => ({
+				type: 'hexagonal',
+				...collectCellMarks(board.patch, options, solution),
+			});
+		}
+		return (solution) => ({
+			type: 'triangular',
+			...collectCellMarks(board.patch, options, solution),
+		});
+	}
+	const [board, options = {}] = args;
+	const grid = 'patch' in board ? board.patch : board;
+	return (solution: TSolution): CartesianScene => {
+		const marks: SceneMark[] = [...(options.marks ?? [])];
 		for (const face of grid.faces()) {
 			const [x, y] = face.center;
 			for (const { tile, layer } of options.tiles?.(face, solution) ??
 				[]) {
-				marks.push({ ...tile, layer, x, y });
+				if (tile.kind !== 'blank') {
+					marks.push({ ...tile, layer, x, y });
+				}
 			}
 			if (options.border) {
 				for (const side of ['right', 'bottom'] as const) {
@@ -51,11 +98,13 @@ export function createCellSceneRenderer<TSolution>(
 }
 
 /** Choose tiles and shared borders independently of how the scene encodes their positions. */
-export interface CellSceneOptions<
-	TFace,
-	TTile extends FaceTile,
-	TSolution = void
-> {
+export interface CellSceneOptions<G extends SceneBoard, TSolution = void>
+	extends CellCallbacks<SceneFace<G>, SceneTile<G>, TSolution> {
+	/** Cartesian marks not attached to cells, such as Mainarizumu edge clues. */
+	marks?: [G] extends [SquareBoard] ? readonly SceneMark[] : never;
+}
+
+interface CellCallbacks<TFace, TTile, TSolution> {
 	/** A cell can carry several marks, such as a label over shading. */
 	tiles?(
 		face: TFace,
@@ -69,36 +118,12 @@ export interface CellSceneOptions<
 	): SceneMark['layer'] | undefined;
 }
 
-type GridFaceOf<G extends LatticeGrid> = ReturnType<G['patch']['getFace']>;
-
-/**
- * Create a renderer for a model's decoded solution, or call it without a
- * solution for a preview. Each call produces a fresh scene.
- */
-export function createLatticeSceneRenderer<
-	G extends LatticeGrid,
-	TSolution = void
->(
-	grid: G,
-	options?: CellSceneOptions<GridFaceOf<G>, CellTile, TSolution>
-): (solution: TSolution) => Extract<PuzzleScene, { type: G['gridType'] }>;
-export function createLatticeSceneRenderer<
-	T extends CellGridType,
-	R,
-	TSolution
->(
-	grid: { gridType: T; patch: LatticePatch<R> },
-	options: CellSceneOptions<LatticeFace<R>, CellTile, TSolution> = {}
-) {
-	return (solution: TSolution) => ({
-		type: grid.gridType,
-		...collectCellMarks(grid.patch, options, solution),
-	});
-}
-
 function collectCellMarks<R, TSolution>(
 	patch: LatticePatch<R>,
-	{ tiles, border }: CellSceneOptions<LatticeFace<R>, CellTile, TSolution>,
+	{
+		tiles,
+		border,
+	}: CellCallbacks<LatticeFace<NoInfer<R>>, CellTile, TSolution>,
 	solution: TSolution
 ) {
 	const cells: LatticeAddress<R>[] = [];

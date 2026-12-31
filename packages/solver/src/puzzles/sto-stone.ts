@@ -4,7 +4,7 @@ import {
 	createFaceValueModel,
 	createForceGetMap,
 	createPolyominoRooms,
-	givenAt,
+	cornerClues,
 	parsePolyominoBoard,
 	type ContextExtended,
 	type FaceValueSolution,
@@ -95,9 +95,7 @@ FFFFEE
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
 				rooms: this.#partition,
-				clues: Array.from(this.#roomClues.values(), ({ face, value }) =>
-					givenAt(face.center, { kind: 'corner-number', value })
-				),
+				clues: cornerClues(this.#roomClues.values()),
 			},
 		});
 

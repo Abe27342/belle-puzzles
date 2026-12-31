@@ -2,7 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	Arith,
 	CartesianGridPuzzle,
-	createFaceSceneRenderer,
+	createValueSceneRenderer,
 	createFaceValueModel,
 	ForceGetMap,
 	outputFactories,
@@ -298,7 +298,7 @@ g = green
 	}
 
 	renderScene(solution: FaceValueSolution<number>): CartesianScene {
-		const renderBoard = createFaceSceneRenderer<number>(this.grid, {
+		const renderBoard = createValueSceneRenderer(this.grid, {
 			tile: (id) =>
 				id === 0
 					? { kind: 'blank' }

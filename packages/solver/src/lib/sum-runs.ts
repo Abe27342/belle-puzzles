@@ -1,5 +1,5 @@
 import type { CartesianGridGraph, GridFace } from './graph/index.js';
-import { givenAt, type SceneMark } from './scene/scene.js';
+import type { FaceTile } from './scene/scene.js';
 import { parseNumber, type LocatedClue } from './text-grid.js';
 
 export interface SumRunBoard {
@@ -7,8 +7,8 @@ export interface SumRunBoard {
 	blocked: Set<GridFace>;
 	/** All remaining faces, including cells with Tilepaint labels. */
 	playable: GridFace[];
-	/** Scene marks for the blocked cells, including the diagonal clues. */
-	clues: SceneMark[];
+	/** Tiles for the blocked cells, including the diagonal clues. */
+	clues: Map<GridFace, FaceTile[]>;
 	/** One run per number, so a paired clue contributes two runs. */
 	runs: {
 		/** Target digit sum in Kakuro or shaded-cell count in Tilepaint. */
@@ -30,12 +30,12 @@ export function createSumRuns(
 	const blocked = new Set(givens.map(({ coord }) => grid.getFace(coord)));
 	const isOpen = (face: GridFace) => face.isInBounds() && !blocked.has(face);
 	const playable = Array.from(grid.faces()).filter(isOpen);
-	const clues: SceneMark[] = [];
+	const clues: SumRunBoard['clues'] = new Map();
 	const runs: SumRunBoard['runs'] = [];
 	for (const { coord, value: token } of givens) {
 		const face = grid.getFace(coord);
 		if (token === '#') {
-			clues.push(givenAt(face.center, { kind: 'shade' }));
+			clues.set(face, [{ kind: 'shade' }]);
 			continue;
 		}
 		const canGoDown = isOpen(face.down);
@@ -58,7 +58,7 @@ export function createSumRuns(
 		});
 		const down = canGoDown ? sums[0] : undefined;
 		const across = canGoAcross ? sums[sums.length - 1] : undefined;
-		clues.push(givenAt(face.center, { kind: 'kakuro-clue', down, across }));
+		clues.set(face, [{ kind: 'kakuro-clue', down, across }]);
 
 		for (const [step, sum] of [
 			['down', down],
