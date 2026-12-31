@@ -7,6 +7,7 @@ import {
 	createCellSceneRenderer,
 	createCellValueModel,
 	DualGraph,
+	type Bool,
 	type CellFace,
 	type CellGraphTypes,
 	type CellGrid,
@@ -90,7 +91,21 @@ export class FillominoPuzzle
 			fixedValues: this.givens,
 			separateRegions: true,
 		});
-		addRegionConstraints(context, solver, this.board, model);
+		const dual = new DualGraph<CellGraphTypes>(this.board.patch);
+		addRegionConstraints(context, solver, dual, model);
+		for (const [face, size] of this.givens) {
+			if (size >= 1 && size <= 5) {
+				solver.add(
+					smallRegionConstraint(
+						context,
+						dual.getVertex(face),
+						size,
+						this.givens,
+						model
+					)
+				);
+			}
+		}
 		model.renderScene = this.#renderScene;
 		return model;
 	}
@@ -139,10 +154,9 @@ function fillominoRenderer(
 function addRegionConstraints(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
-	grid: CellGrid,
+	dual: DualGraph<CellGraphTypes>,
 	model: CellValueModel<number>
 ) {
-	const dual = new DualGraph<CellGraphTypes>(grid.patch);
 	const graph =
 		context.graphConstraints<DualGraphTypes<CellGraphTypes>>(dual);
 	const { edgeIndicators, subtreeSizes, rootAssignments } =
@@ -162,6 +176,7 @@ function addRegionConstraints(
 			)
 		);
 	}
+
 	for (const edge of dual.directedEdges()) {
 		const sameValue = model.variables
 			.forceGet(edge.from.primal)
@@ -177,4 +192,68 @@ function addRegionConstraints(
 			)
 		);
 	}
+}
+
+type CellVertex = DualGraphTypes<CellGraphTypes>['vertex'];
+
+// Performance optimization only: the tree constraints already imply these
+// alternatives. Enumerate small regions so Z3 can rule out whole shapes at once.
+function smallRegionConstraint(
+	context: ContextExtended<string>,
+	start: CellVertex,
+	size: number,
+	givens: ReadonlyMap<CellFace, number>,
+	model: CellValueModel<number>
+) {
+	const shapes: Bool<string>[] = [];
+	function expand(
+		region: Set<CellVertex>,
+		excluded: ReadonlySet<CellVertex>
+	) {
+		const border = new Set<CellVertex>();
+		for (const cell of region) {
+			for (const neighbor of cell.neighbors()) {
+				if (!region.has(neighbor)) {
+					border.add(neighbor);
+				}
+			}
+		}
+
+		// Touching clues of the same size must belong to this region.
+		const required = [...border].filter(
+			(cell) => givens.get(cell.primal) === size
+		);
+		if (required.length) {
+			if (region.size + required.length <= size) {
+				expand(new Set([...region, ...required]), excluded);
+			}
+			return;
+		}
+		if (region.size === size) {
+			const terms: Bool<string>[] = [];
+			for (const cell of region) {
+				if (!givens.has(cell.primal)) {
+					terms.push(model.variables.forceGet(cell.primal).eq(size));
+				}
+			}
+			for (const cell of border) {
+				if (!givens.has(cell.primal)) {
+					terms.push(model.variables.forceGet(cell.primal).neq(size));
+				}
+			}
+			shapes.push(terms.length ? context.All(terms) : context.on);
+			return;
+		}
+
+		// Exclude earlier siblings so each connected shape has one growth order.
+		const skipped = new Set(excluded);
+		for (const cell of border) {
+			if (!givens.has(cell.primal) && !skipped.has(cell)) {
+				expand(new Set([...region, cell]), skipped);
+				skipped.add(cell);
+			}
+		}
+	}
+	expand(new Set([start]), new Set());
+	return shapes.length ? context.Or(...shapes) : context.off;
 }
