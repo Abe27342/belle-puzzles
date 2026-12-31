@@ -94,7 +94,10 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const model = createValueModel(context, solver, {
 			keys: Array.from(this.grid.faces()).filter(
 				(face) => !this.#walls.has(face)

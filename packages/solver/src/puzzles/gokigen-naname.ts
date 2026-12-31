@@ -87,7 +87,7 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 		});
 	}
 
-	public override build(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

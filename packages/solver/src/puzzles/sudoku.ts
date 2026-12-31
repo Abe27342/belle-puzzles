@@ -115,7 +115,10 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
-	public override build(context: Context<string>, solver: Solver<string>) {
+	public override buildModel(
+		context: Context<string>,
+		solver: Solver<string>
+	) {
 		const model = createFaceValueModel(context, solver, this, {
 			values: [1, 2, 3, 4, 5, 6, 7, 8, 9] as const,
 			fixedValues: this.#givens.entries(),

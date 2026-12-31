@@ -94,7 +94,7 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 		});
 	}
 
-	public override build(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): EdgeIndicatorModel {

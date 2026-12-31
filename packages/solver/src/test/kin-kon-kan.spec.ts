@@ -51,7 +51,7 @@ it('gives each pair independent indicators but keys solutions only on mirrors', 
 	);
 	const context = new z3.Context<string>('kin-kon-kan');
 	const solver = new context.Solver();
-	const model = puzzle.build(
+	const model = puzzle.buildModel(
 		createConstraintExtensions(context, solver),
 		solver
 	);
@@ -94,7 +94,7 @@ A|ab|
  +--+`);
 	const context = new z3.Context<string>('optical-connectivity');
 	const solver = new context.Solver();
-	const model = puzzle.build(
+	const model = puzzle.buildModel(
 		createConstraintExtensions(context, solver),
 		solver
 	);

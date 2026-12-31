@@ -16,7 +16,7 @@ it('uses primal faces for rooms and renders active dual edges between cell cente
 
 	const context = new z3.Context<string>('country-road-scene');
 	const solver = new context.Solver();
-	const model = puzzle.build(
+	const model = puzzle.buildModel(
 		createConstraintExtensions(context, solver),
 		solver
 	);

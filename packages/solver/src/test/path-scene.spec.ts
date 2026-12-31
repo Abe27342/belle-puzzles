@@ -6,7 +6,6 @@ import {
 	NumberlinkPuzzle,
 	ShingokiPuzzle,
 	YajilinPuzzle,
-	renderCartesianGrid,
 } from '../index.js';
 import { solve } from '../runtime/index.js';
 
@@ -14,9 +13,7 @@ it('keeps the gap between parallel paths without drawing the outer frame', async
 	const puzzle = NumberlinkPuzzle.fromText('11\n22');
 	const result = await solve(puzzle);
 	expect.assert(result.status === 'sat');
-	expect(renderCartesianGrid(puzzle.grid, result.output)).toBe(
-		'1-1\n   \n2-2\n'
-	);
+	expect(result.output).toBe('1-1\n   \n2-2\n');
 });
 
 it('draws Yajilin clues as numbered arrows in each cardinal direction', async () => {

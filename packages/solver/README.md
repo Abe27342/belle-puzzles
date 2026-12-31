@@ -3,6 +3,18 @@
 Belle's internal library of solvers for common logic puzzle types uses
 [Z3](https://github.com/Z3Prover/z3).
 
+## Solver output
+
+For every satisfiable result from `solve` or `SolverSession.nextSolution`,
+`output` is ready-to-display text, `solution` is the puzzle's decoded value,
+and `scene` is an optional diagram. Consumers don't need to know the grid type.
+
+`PuzzleDefinition<TSolution>.build` returns a model whose `resolve` method
+produces both `output` and `solution` from a Z3 assignment. Subclasses of
+[CartesianGridPuzzle](./src/lib/cartesian-grid-puzzle.ts) implement `buildModel`
+instead: the base class resolves the graph bindings once, passes the display
+to the solution decoder, and formats it with `renderCartesianGrid`.
+
 ## Grid input
 
 Fillomino supports all three geometries. Select a grid type below the editor before loading

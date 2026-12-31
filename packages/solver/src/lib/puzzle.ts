@@ -1,9 +1,5 @@
 import type { Solver, Context, Expr, Model, Arith, Bool } from 'z3-solver';
-import type {
-	GraphOutput,
-	GraphDisplay,
-	RenderBinding,
-} from './graph-output.js';
+import type { GraphOutput, GraphDisplay } from './graph-output.js';
 import type { PuzzleScene } from './scene/scene.js';
 import { ForceGetMap } from './utils.js';
 import {
@@ -17,11 +13,11 @@ import {
 	Vector,
 } from './graph/index.js';
 
-export interface PuzzleDefinition<TDisplay, TSolution = TDisplay> {
+export interface PuzzleDefinition<TSolution> {
 	build(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): PuzzleModel<TDisplay, TSolution>;
+	): PuzzleModel<TSolution>;
 }
 
 /**
@@ -246,8 +242,7 @@ export interface GraphConstraintExtensions<
 	};
 }
 
-export interface PuzzleModel<TDisplay, TSolution = TDisplay> {
-	output: RenderBinding<TDisplay>;
+export interface PuzzleModel<TSolution> {
 	/**
 	 * Assignments that distinguish puzzle solutions. Exclude auxiliary variables
 	 * such as connectivity ranks, even when they have multiple valid assignments.
@@ -256,15 +251,19 @@ export interface PuzzleModel<TDisplay, TSolution = TDisplay> {
 	 */
 	keyAssignments: readonly Expr<string>[];
 	renderScene?(solution: TSolution): PuzzleScene;
-	decodeSolution(model: Model<string>, output: TDisplay): TSolution;
+	resolve(model: Model<string>): { solution: TSolution; output: string };
 }
 
 /** A puzzle model whose output bindings are laid out on a graph. */
 export interface BuiltPuzzle<
 	TGraph extends ConcreteGraphTypes<TGraph>,
 	TSolution = GraphDisplay<TGraph>
-> extends PuzzleModel<GraphDisplay<TGraph>, TSolution> {
+> extends Pick<PuzzleModel<TSolution>, 'keyAssignments' | 'renderScene'> {
 	output: GraphOutput<TGraph>;
+	decodeSolution(
+		model: Model<string>,
+		display: GraphDisplay<TGraph>
+	): TSolution;
 }
 
 /** Default model for puzzles whose resolved display is their desired output. */
@@ -279,11 +278,20 @@ export function createGraphModel<TGraph extends ConcreteGraphTypes<TGraph>>(
 	};
 }
 
-export type SolveResult<TDisplay, TSolution> =
+/** Distinguish failures producing a solution's output from solver failures. */
+export class SolverRenderError extends Error {
+	constructor(cause: unknown) {
+		super(cause instanceof Error ? cause.message : String(cause), {
+			cause,
+		});
+	}
+}
+
+export type SolveResult<TSolution> =
 	| {
 			status: 'sat';
 			solution: TSolution;
-			output: TDisplay;
+			output: string;
 			scene?: PuzzleScene;
 	  }
 	| { status: 'unsat' | 'unknown' };

@@ -74,7 +74,10 @@ DCCCCDDDDC
 		return new CountryRoadPuzzle(parsePolyominoBoard(text));
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const model = createCellPathModel(context, solver, this, [0, 1]);
 		model.renderScene = createCellPathSceneRenderer(
 			this.grid,

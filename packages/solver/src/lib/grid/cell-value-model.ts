@@ -12,7 +12,7 @@ import type { CellFace, CellGrid } from './cell-grid.js';
 import { formatGrid } from './formatter.js';
 
 export interface CellValueModel<V extends number>
-	extends PuzzleModel<string, Map<CellFace, V>> {
+	extends PuzzleModel<Map<CellFace, V>> {
 	variables: ValueVariables<CellFace, V>['variables'];
 }
 
@@ -41,11 +41,16 @@ export function createCellValueModel<const V extends number>(
 		solver.add(model.variables.forceGet(face).eq(value));
 	}
 	const { variables, keyAssignments, decodeSolution } = model;
+	const output = cellOutput(grid, model, separateRegions);
 	return {
 		variables,
 		keyAssignments,
-		decodeSolution,
-		output: cellOutput(grid, model, separateRegions),
+		resolve(assignment) {
+			return {
+				output: output.resolve(assignment),
+				solution: decodeSolution(assignment),
+			};
+		},
 	};
 }
 

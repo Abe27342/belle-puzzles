@@ -1,11 +1,12 @@
-import type { CartesianGridPuzzle } from './lib/cartesian-grid-puzzle.js';
 import type { PuzzleDefinition } from './lib/puzzle.js';
 import type { GridDocument, GridType } from './lib/grid/ast.js';
 import { parseGrid } from './lib/grid/parser.js';
 import { formatGrid } from './lib/grid/formatter.js';
 import type { PuzzleScene } from './lib/scene/scene.js';
 
-export interface PuzzleParser<TPuzzle = CartesianGridPuzzle<unknown>> {
+type CatalogPuzzle = PuzzleDefinition<unknown>;
+
+export interface PuzzleParser<TPuzzle extends CatalogPuzzle = CatalogPuzzle> {
 	/** Example input shared by the catalog and the parser's solver test suite. */
 	readonly example: string;
 	fromText(text: string): TPuzzle;
@@ -14,10 +15,6 @@ export interface PuzzleParser<TPuzzle = CartesianGridPuzzle<unknown>> {
 	/** Align the input without solving it. */
 	format?(text: string): string;
 }
-
-type CatalogPuzzle =
-	| CartesianGridPuzzle<unknown>
-	| PuzzleDefinition<string, unknown>;
 
 export interface GridVariant<TPuzzle extends CatalogPuzzle = CatalogPuzzle> {
 	type: GridType;
@@ -28,16 +25,12 @@ export interface GridVariant<TPuzzle extends CatalogPuzzle = CatalogPuzzle> {
 export type PuzzleRegistration = {
 	name: string;
 	instructions: string;
+	parser: PuzzleParser;
 } & (
-	| { gridFormat?: 'double-resolution' | 'clue-lists'; parser: PuzzleParser }
+	| { gridFormat?: 'double-resolution' | 'clue-lists' | 'plain-text' }
 	| {
 			gridFormat: 'grid';
 			grids: readonly GridVariant[];
-			parser: PuzzleParser<CatalogPuzzle>;
-	  }
-	| {
-			gridFormat: 'plain-text';
-			parser: PuzzleParser<PuzzleDefinition<string, unknown>>;
 	  }
 );
 

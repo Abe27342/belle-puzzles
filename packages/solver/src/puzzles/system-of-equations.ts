@@ -63,24 +63,22 @@ apples = 2 * pears`;
 		);
 		return {
 			keyAssignments: [...variables.values()],
-			output: {
-				resolve(model) {
-					const assignments: string[] = [];
-					for (const [name, variable] of variables) {
-						const value = model.eval(variable, true);
-						if (!context.isIntVal(value)) {
-							throw new Error(
-								`Expected an integer value for ${name}.`
-							);
-						}
-						assignments.push(`${name} = ${value.value()}`);
+			resolve(model) {
+				const assignments: string[] = [];
+				for (const [name, variable] of variables) {
+					const value = model.eval(variable, true);
+					if (!context.isIntVal(value)) {
+						throw new Error(
+							`Expected an integer value for ${name}.`
+						);
 					}
-					return `Assignments:\n${
-						assignments.join('\n') || '(none)'
-					}`;
-				},
+					assignments.push(`${name} = ${value.value()}`);
+				}
+				const output = `Assignments:\n${
+					assignments.join('\n') || '(none)'
+				}`;
+				return { output, solution: output };
 			},
-			decodeSolution: (_model, text) => text,
 		};
 	}
 }

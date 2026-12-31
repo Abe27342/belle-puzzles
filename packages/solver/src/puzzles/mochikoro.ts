@@ -73,7 +73,10 @@ export class MochikoroPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const { And, Exactly, Implies, Not } = context;
 		const grid = this.grid;
 		const model = createFaceValueModel(context, solver, this, {

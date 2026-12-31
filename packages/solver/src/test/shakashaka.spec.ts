@@ -43,9 +43,7 @@ it('allows only the filled white diamond inside the numbered border', async () =
 	// leaving the surrounding white region with a hole.
 	for (const x of [3, 4]) {
 		for (const y of [3, 4]) {
-			expect(result.output.faces.get(puzzle.grid.getFace([x, y]))).toBe(
-				'□'
-			);
+			expect(result.output.split('\n')[y][x]).toBe('□');
 		}
 	}
 	expect((await session.nextSolution()).status).toBe('unsat');

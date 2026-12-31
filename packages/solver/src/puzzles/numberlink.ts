@@ -115,7 +115,7 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<CellPathSolution> {
 		return this.#givens.length / 2;
 	}
 
-	public override build(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): CellPathModel {

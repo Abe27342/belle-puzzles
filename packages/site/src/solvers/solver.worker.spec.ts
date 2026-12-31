@@ -3,7 +3,6 @@ import type { SolverRequest } from './protocol';
 
 const mocks = vi.hoisted(() => ({
 	nextSolution: vi.fn(),
-	render: vi.fn(),
 }));
 
 vi.mock('@belle-puzzles/solver', async (importOriginal) => ({
@@ -16,7 +15,6 @@ vi.mock('@belle-puzzles/solver', async (importOriginal) => ({
 			},
 		},
 	},
-	renderCartesianGrid: mocks.render,
 }));
 vi.mock('@belle-puzzles/solver/runtime', () => ({
 	SolverSession: class {
@@ -29,9 +27,8 @@ beforeEach(() => {
 	vi.resetModules();
 	mocks.nextSolution.mockReset().mockResolvedValue({
 		status: 'sat',
-		output: {},
+		output: 'grid',
 	});
-	mocks.render.mockReset().mockReturnValue('grid');
 });
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -48,7 +45,7 @@ it('sends the original text output with an optional scene for each solution', as
 	const scene = { type: 'square', faceWidth: 1, faceHeight: 1, marks: [] };
 	mocks.nextSolution.mockResolvedValueOnce({
 		status: 'sat',
-		output: {},
+		output: 'grid',
 		scene,
 	});
 	await scope.onmessage(
@@ -73,9 +70,8 @@ it.each(['solve', 'render'] as const)(
 		if (stage === 'solve') {
 			mocks.nextSolution.mockRejectedValue(error);
 		} else {
-			mocks.render.mockImplementation(() => {
-				throw error;
-			});
+			const { SolverRenderError } = await import('@belle-puzzles/solver');
+			mocks.nextSolution.mockRejectedValue(new SolverRenderError(error));
 		}
 		const scope: {
 			postMessage: ReturnType<typeof vi.fn>;

@@ -101,7 +101,10 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 		return new MainarizumuPuzzle(width, tokens);
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
+	override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const clues: SceneMark[] = [];
 		for (const [edge, clue] of this.clues) {
 			clues.push(

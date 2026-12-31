@@ -1,4 +1,4 @@
-import type { Context, Solver } from 'z3-solver';
+import type { Solver } from 'z3-solver';
 import {
 	CartesianGraphTypes,
 	CartesianGridGraph,
@@ -10,7 +10,12 @@ import {
 	GraphDisplay,
 	GraphOutput,
 } from './graph-output.js';
-import type { BuiltPuzzle, PuzzleDefinition } from './puzzle.js';
+import type {
+	BuiltPuzzle,
+	ContextExtended,
+	PuzzleDefinition,
+	PuzzleModel,
+} from './puzzle.js';
 
 export type CartesianGridPuzzleProps = GridSizeProps;
 
@@ -76,7 +81,7 @@ export const outputFactories = {
  */
 export abstract class CartesianGridPuzzle<
 	TSolution = GraphDisplay<CartesianGraphTypes>
-> implements PuzzleDefinition<GraphDisplay<CartesianGraphTypes>, TSolution>
+> implements PuzzleDefinition<TSolution>
 {
 	public readonly grid: CartesianGridGraph;
 	public readonly output: GraphOutput<CartesianGraphTypes>;
@@ -89,10 +94,42 @@ export abstract class CartesianGridPuzzle<
 		this.output = createOutput(this.grid);
 	}
 
-	public abstract build(
-		context: Context<string>,
+	public build(context: ContextExtended<string>, solver: Solver<string>) {
+		return cartesianModel(this.grid, this.buildModel(context, solver));
+	}
+
+	/**
+	 * Build constraints and graph bindings without deciding how to lay out text.
+	 * The base `build` resolves those bindings once per solution, sharing the
+	 * display between the solution decoder and the Cartesian text renderer.
+	 *
+	 * A non-Cartesian puzzle using graph bindings could reuse this pattern by
+	 * generalizing `cartesianModel` over the graph types and passing in a
+	 * display-to-text function that knows the board layout. Puzzles like
+	 * Fillomino that format a grid document directly need only implement `build`.
+	 */
+	public abstract buildModel(
+		context: ContextExtended<string>,
 		solver: Solver<string>
 	): BuiltPuzzle<CartesianGraphTypes, TSolution>;
+}
+
+/** Resolve graph bindings once for both the decoded solution and its text. */
+export function cartesianModel<TSolution>(
+	grid: CartesianGridGraph,
+	model: BuiltPuzzle<CartesianGraphTypes, TSolution>
+): PuzzleModel<TSolution> {
+	return {
+		keyAssignments: model.keyAssignments,
+		renderScene: model.renderScene?.bind(model),
+		resolve(assignment) {
+			const display = model.output.resolve(assignment);
+			return {
+				solution: model.decodeSolution(assignment, display),
+				output: renderCartesianGrid(grid, display),
+			};
+		},
+	};
 }
 
 /**

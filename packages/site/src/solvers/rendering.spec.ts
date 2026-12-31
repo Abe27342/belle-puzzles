@@ -4,7 +4,6 @@ import {
 	HashiPuzzle,
 	MasyuPuzzle,
 	ShingokiPuzzle,
-	renderCartesianGrid,
 } from '@belle-puzzles/solver';
 import { solve, shutdownSolverRuntime } from '@belle-puzzles/solver/runtime';
 
@@ -18,7 +17,7 @@ it('retains the existing double-vertical Hashi bridge', async () => {
 	if (result.status !== 'sat') {
 		throw new Error('Double-bridge fixture is not satisfiable');
 	}
-	expect(renderCartesianGrid(puzzle.grid, result.output)).toBe('2\n‖\n2\n');
+	expect(result.output).toBe('2\n‖\n2\n');
 });
 
 it.each([MasyuPuzzle, ShingokiPuzzle])(
@@ -29,9 +28,8 @@ it.each([MasyuPuzzle, ShingokiPuzzle])(
 		if (result.status !== 'sat') {
 			throw new Error('Pearl fixture is not satisfiable');
 		}
-		const output = renderCartesianGrid(puzzle.grid, result.output);
 		for (const character of ['B', 'W', '-', '|']) {
-			expect(output).toContain(character);
+			expect(result.output).toContain(character);
 		}
 	}
 );

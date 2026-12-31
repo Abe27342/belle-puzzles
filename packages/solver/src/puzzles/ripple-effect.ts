@@ -76,7 +76,7 @@ AAAABBBAA
 		return new RippleEffectPuzzle(parsePolyominoBoard(text));
 	}
 
-	public override build(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): FaceValueModel<number> {
