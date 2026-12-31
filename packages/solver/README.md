@@ -5,7 +5,7 @@ Belle's internal library of solvers for common logic puzzle types uses
 
 ## Grid input
 
-Fillomino supports all three geometries. Select a grid type before loading
+Fillomino supports all three geometries. Select a grid type below the editor before loading
 its example or entering clues. Switching keeps the current text and
 reinterprets it; it does not convert the board. Select **Diagram (Penpa)**
 in the Solutions pane to preview the givens. The first solution replaces

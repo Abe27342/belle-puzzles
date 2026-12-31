@@ -13,7 +13,7 @@ import {
 	type SolverClient,
 } from './client';
 import { errorMessage, formatSolverError } from './errors';
-import { GridHelp, GridPreview, GridTypeSelector } from './gridInput';
+import { GridHelp, GridPreview, GridToolbar } from './gridInput';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
 import { SolutionView } from './solutionView';
@@ -650,15 +650,6 @@ export function SolverPage({
 				aria-labelledby="puzzle-title"
 			>
 				<h1 id="puzzle-title">{definition.name}</h1>
-				<GridTypeSelector
-					types={types}
-					selected={gridType}
-					onChange={(type) => {
-						setGridType(type);
-						onGridChange?.(type);
-						changeInput(text);
-					}}
-				/>
 				<p id="input-help">
 					{instructions}
 					{gridType !== 'square' ? (
@@ -679,25 +670,6 @@ export function SolverPage({
 							text={text}
 							gridType={gridType}
 						/>
-						{parser.format && (
-							<button
-								type="button"
-								disabled={!canFormat}
-								aria-keyshortcuts="Shift+Alt+F"
-								title="Format grid (Shift+Alt+F)"
-								onClick={formatGrid}
-							>
-								Format grid
-							</button>
-						)}
-						{beforeFormat !== undefined && (
-							<button
-								type="button"
-								onClick={() => changeInput(beforeFormat)}
-							>
-								Undo format
-							</button>
-						)}
 						<button
 							type="button"
 							onClick={() => changeInput(example)}
@@ -705,22 +677,42 @@ export function SolverPage({
 							Load example
 						</button>
 					</div>
-					<textarea
-						id="puzzle-input"
-						value={text}
-						placeholder={`${example}\n\n(example)`}
-						onChange={(event) => changeInput(event.target.value)}
-						onKeyDown={handleFormatShortcut}
-						aria-invalid={error?.invalidInput || undefined}
-						aria-describedby={
-							error?.invalidInput
-								? 'input-help solver-error'
-								: 'input-help'
-						}
-						spellCheck={false}
-						rows={12}
-						required
-					/>
+					<div className="solver-grid-editor">
+						<textarea
+							id="puzzle-input"
+							value={text}
+							placeholder={`${example}\n\n(example)`}
+							onChange={(event) =>
+								changeInput(event.target.value)
+							}
+							onKeyDown={handleFormatShortcut}
+							aria-invalid={error?.invalidInput || undefined}
+							aria-describedby={
+								error?.invalidInput
+									? 'input-help solver-error'
+									: 'input-help'
+							}
+							spellCheck={false}
+							rows={12}
+							required
+						/>
+						<GridToolbar
+							types={types}
+							selected={gridType}
+							onChange={(type) => {
+								setGridType(type);
+								onGridChange?.(type);
+								changeInput(text);
+							}}
+							canFormat={canFormat}
+							onFormat={parser.format && formatGrid}
+							onUndo={
+								beforeFormat === undefined
+									? undefined
+									: () => changeInput(beforeFormat)
+							}
+						/>
+					</div>
 					<div className="solver-actions">
 						<button
 							type="button"

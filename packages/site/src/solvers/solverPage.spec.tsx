@@ -96,10 +96,14 @@ describe('solver page', () => {
 		const draft = '|2.\n<.31\n>3.';
 		render(<SolverPage puzzleType="Fillomino" initialText={draft} />);
 		const input = screen.getByLabelText('Puzzle text');
-		fireEvent.click(screen.getByRole('radio', { name: 'Hexagonal' }));
+		const selector = screen.getByRole('combobox', { name: 'Grid type' });
+		fireEvent.change(selector, { target: { value: 'hexagonal' } });
 		expect(input).toHaveValue(draft);
 		fireEvent.click(screen.getByRole('button', { name: 'Format grid' }));
 		expect(input).toHaveValue(' | 2 .\n< . 3 1\n > 3 .');
+		expect(
+			screen.queryByRole('button', { name: 'Format grid' })
+		).not.toBeInTheDocument();
 		fireEvent.click(screen.getByRole('button', { name: 'Undo format' }));
 		expect(input).toHaveValue(draft);
 		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
@@ -110,7 +114,7 @@ describe('solver page', () => {
 			'hexagonal'
 		);
 		send({ type: 'solution', output: 'hex result' });
-		fireEvent.click(screen.getByRole('radio', { name: 'Triangular' }));
+		fireEvent.change(selector, { target: { value: 'triangular' } });
 		expect(dispose).toHaveBeenCalledOnce();
 		send({ type: 'solution', output: 'late result' });
 		expect(screen.queryByText(/result/)).not.toBeInTheDocument();
@@ -131,7 +135,7 @@ describe('solver page', () => {
 				hash="#grid=v2.triangular.*%0A1"
 			/>
 		);
-		expect(screen.getByRole('radio', { name: 'Triangular' })).toBeChecked();
+		expect(screen.getByLabelText('Grid type')).toHaveValue('triangular');
 		expect(screen.getByLabelText('Puzzle text')).toHaveValue('*\n1');
 		await waitFor(() =>
 			expect(renderPenpaScene).toHaveBeenCalledWith(
@@ -143,7 +147,7 @@ describe('solver page', () => {
 		page.rerender(
 			<SolverPage puzzleType="Fillomino" hash="#grid=v1.text.1" />
 		);
-		expect(screen.getByRole('radio', { name: 'Square' })).toBeChecked();
+		expect(screen.getByLabelText('Grid type')).toHaveValue('square');
 		expect(screen.getByLabelText('Puzzle text')).toHaveValue('1');
 		expect(createSolverClient).not.toHaveBeenCalled();
 	});

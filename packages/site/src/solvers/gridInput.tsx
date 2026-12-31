@@ -9,34 +9,77 @@ const labels = {
 	triangular: 'Triangular',
 };
 
-export function GridTypeSelector({
+export function GridToolbar({
 	types,
 	selected,
 	onChange,
+	onFormat,
+	onUndo,
+	canFormat,
 }: {
 	types: GridType[];
 	selected: GridType;
 	onChange: (type: GridType) => void;
+	onFormat?: () => void;
+	onUndo?: () => void;
+	canFormat: boolean;
 }) {
-	if (types.length < 2) {
+	if (types.length < 2 && !onFormat) {
 		return null;
 	}
+	const action = onUndo ? 'Undo format' : 'Format grid';
 	return (
-		<div className="solver-solution-controls">
-			<fieldset>
-				<legend>Grid type</legend>
-				{types.map((type) => (
-					<label key={type}>
-						<input
-							type="radio"
-							name="grid-type"
-							checked={type === selected}
-							onChange={() => onChange(type)}
-						/>{' '}
-						{labels[type]}
-					</label>
-				))}
-			</fieldset>
+		<div className="solver-grid-toolbar">
+			{types.length > 1 && (
+				<select
+					aria-label="Grid type"
+					value={selected}
+					onChange={(event) =>
+						onChange(types[event.currentTarget.selectedIndex])
+					}
+				>
+					{types.map((type) => (
+						<option key={type} value={type}>
+							{labels[type]}
+						</option>
+					))}
+				</select>
+			)}
+			{onFormat && (
+				<button
+					type="button"
+					disabled={!canFormat}
+					aria-label={action}
+					aria-keyshortcuts={onUndo ? undefined : 'Shift+Alt+F'}
+					title={onUndo ? action : 'Format grid (Shift+Alt+F)'}
+					onClick={onUndo ?? onFormat}
+				>
+					<svg
+						aria-hidden="true"
+						width="20"
+						height="20"
+						viewBox="0 0 20 20"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.6"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					>
+						<path
+							d={
+								onUndo
+									? 'M7 3 2 8l5 5M2 8h10a5 5 0 0 1 0 10H8'
+									: 'M2 4h16M5 8h10M2 12h16M5 16h10'
+							}
+						/>
+					</svg>
+					<span>
+						{onUndo ? 'Undo' : 'Format'}
+						<span>{onUndo ? ' format' : ' grid'}</span>
+					</span>
+					{!onUndo && <kbd>Shift+Alt+F</kbd>}
+				</button>
+			)}
 		</div>
 	);
 }
