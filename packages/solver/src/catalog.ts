@@ -19,10 +19,10 @@ type CatalogPuzzle =
 	| CartesianGridPuzzle<unknown>
 	| PuzzleDefinition<string, unknown>;
 
-export interface GridVariant {
+export interface GridVariant<TPuzzle extends CatalogPuzzle = CatalogPuzzle> {
 	type: GridType;
 	instructions: string;
-	parser: PuzzleParser<CatalogPuzzle>;
+	parser: PuzzleParser<TPuzzle>;
 }
 
 export type PuzzleRegistration = {
@@ -94,7 +94,7 @@ export function registerGridPuzzle<
 	preview,
 	layerCount = 1,
 }: GridPuzzleRegistration<T, TPuzzle>) {
-	const variants: GridVariant[] = [];
+	const variants: GridVariant<TPuzzle>[] = [];
 	for (const type in grids) {
 		if (!Object.hasOwn(grids, type)) {
 			continue;
@@ -126,6 +126,7 @@ export function registerGridPuzzle<
 		instructions: first.instructions,
 		parser: first.parser,
 	});
+	return first.parser;
 }
 export type AliasedPuzzleRegistration = PuzzleRegistration & {
 	aliases?: string[];

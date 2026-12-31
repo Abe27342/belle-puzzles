@@ -1,7 +1,7 @@
 import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
 import type { CellGridType } from '../grid/ast.js';
-import type { LatticeGrid, LatticeGridTypes } from '../grid/lattice-grid.js';
-import type { CartesianGridGraph, GridFace } from '../graph/cartesian-grid.js';
+import type { LatticeGrid } from '../grid/lattice-grid.js';
+import type { CellFace, CellGrid } from '../grid/cell-grid.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import type {
 	CellMark,
@@ -12,16 +12,15 @@ import type {
 	SceneMark,
 } from './scene.js';
 
-export type CellFace = GridFace | LatticeGridTypes['face'];
-
 /** Render the same face tiles and shared borders on any supported cell grid. */
 export function createCellSceneRenderer<TSolution>(
-	grid: CartesianGridGraph | LatticeGrid,
+	board: CellGrid,
 	options: CellSceneOptions<CellFace, CellTile, TSolution>
 ): (solution: TSolution) => PuzzleScene {
-	if ('patch' in grid) {
-		return createLatticeSceneRenderer(grid, options);
+	if (board.gridType !== 'square') {
+		return createLatticeSceneRenderer(board, options);
 	}
+	const grid = board.patch;
 	return (solution): CartesianScene => {
 		const marks: SceneMark[] = [];
 		for (const face of grid.faces()) {

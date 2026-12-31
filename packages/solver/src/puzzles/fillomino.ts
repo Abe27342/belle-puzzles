@@ -1,42 +1,25 @@
 import { registerGridPuzzle } from '../catalog.js';
-import {
-	gridCells,
-	type GridCell,
-	type GridDocument,
-} from '../lib/grid/ast.js';
-import { parseGrid } from '../lib/grid/parser.js';
+import type { GridCell, GridDocument } from '../lib/grid/ast.js';
 import { ParseError } from '../lib/parsing/parse-error.js';
 import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
-	CartesianGridPuzzle,
+	createCellGrid,
 	createCellSceneRenderer,
-	createValueVariables,
-	createGraphOutput,
-	createLatticeValuePuzzle,
+	createCellValueModel,
 	DualGraph,
-	Point,
-	setFixedFaceValue,
-	variable,
-	type CartesianGraphTypes,
-	type CartesianGridGraph,
 	type CellFace,
-	type ConcreteGraphTypes,
+	type CellGraphTypes,
+	type CellGrid,
+	type CellValueModel,
 	type ContextExtended,
 	type DualGraphTypes,
-	type FaceGridSizeProps,
-	type GridFace,
-	type LatticeGrid,
-	type PlanarGraph,
+	type PuzzleDefinition,
 	type Solver,
 } from '../lib/index.js';
 
-export interface FillominoPuzzleProps extends FaceGridSizeProps {
-	givens: { coord: Point; value: number }[];
-}
-
-export class FillominoPuzzle extends CartesianGridPuzzle<
-	Map<GridFace, number>
-> {
+export class FillominoPuzzle
+	implements PuzzleDefinition<string, Map<CellFace, number>>
+{
 	static readonly example = `
 . . . 3  .   . . . 5
 . . 8 3 [10] . . 5 .
@@ -49,112 +32,67 @@ export class FillominoPuzzle extends CartesianGridPuzzle<
 6 . . .  .   1 . . .
 `.trim();
 
-	static {
-		registerGridPuzzle({
-			name: 'Fillomino',
-			instructions: 'Enter numeric cell clues.',
-			parser: FillominoPuzzle,
-			preview: (puzzle) => puzzle.preview(),
-			grids: {
-				square: {
-					example: FillominoPuzzle.example,
-					instructions:
-						'Enter a rectangular grid of numeric cell clues.',
-				},
-				hexagonal: {
-					example: ` | 2 .
+	static readonly defaultParser = registerGridPuzzle({
+		name: 'Fillomino',
+		instructions: 'Enter numeric cell clues.',
+		parser: FillominoPuzzle,
+		preview: (puzzle) => puzzle.preview(),
+		grids: {
+			square: {
+				example: FillominoPuzzle.example,
+				instructions: 'Enter a rectangular grid of numeric cell clues.',
+			},
+			hexagonal: {
+				example: ` | 2 .
 < . 3 1
  > 3 .`,
-				},
-				triangular: {
-					example: `* - * - *
+			},
+			triangular: {
+				example: `* - * - *
 ~ ~ 3 ~ ~
 ~ . . . ~
 2 . . . 3`,
-				},
 			},
-		});
-	}
+		},
+	});
 
-	static fromText(text: string) {
-		return FillominoPuzzle.fromGrid(parseGrid(text, 'square', 1));
-	}
-
-	static fromGrid(document: GridDocument<'square'>): FillominoPuzzle;
-	static fromGrid(
-		document: GridDocument
-	): FillominoPuzzle | ReturnType<typeof createLatticeValuePuzzle>;
-	static fromGrid(document: GridDocument) {
-		if (document.gridType !== 'square') {
-			return createLatticeValuePuzzle(document, {
-				parseClue,
-				renderer: fillominoRenderer,
-				build: buildFillomino,
-			});
-		}
-		const { rows } = document.layers[0];
-		const givens: FillominoPuzzleProps['givens'] = [];
-		for (const { address, slots } of gridCells(document)) {
+	static fromGrid(document: GridDocument): FillominoPuzzle {
+		const board = createCellGrid(document);
+		const givens = new Map<CellFace, number>();
+		for (const [face, slots] of board.cells) {
 			const value = parseClue(document.source, slots[0]);
 			if (value !== undefined) {
-				givens.push({ coord: new Point(address.x, address.y), value });
+				givens.set(face, value);
 			}
 		}
-		return new FillominoPuzzle({
-			faceWidth: rows[0].slots.length,
-			faceHeight: rows.length,
-			givens,
-		});
+		return new FillominoPuzzle(board, givens);
 	}
 
-	readonly #givens = new Map<GridFace, number>();
 	readonly #renderScene;
 
-	constructor(props: FillominoPuzzleProps) {
-		super(props);
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(`Given at ${coord} is out of bounds`);
-			}
-			setFixedFaceValue(this.#givens, face, value);
-		}
-		this.#renderScene = fillominoRenderer(this.grid, this.#givens);
+	constructor(
+		readonly board: CellGrid,
+		readonly givens: ReadonlyMap<CellFace, number>
+	) {
+		this.#renderScene = fillominoRenderer(board, givens);
 	}
 
 	preview() {
 		return this.#renderScene(undefined);
 	}
 
-	override build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = buildFillomino<CartesianGraphTypes>(
-			context,
-			solver,
-			this.grid,
-			this.#givens
-		);
-		const output = createGraphOutput(this.output);
-		for (const [face, expression] of model.variables) {
-			output.faces.set(face, variable(expression, model.decode));
-		}
-		for (const edge of this.grid.edges()) {
-			const [a, b] = edge.incidentFaces();
-			if (b) {
-				const boundary = model.variables
-					.forceGet(a)
-					.neq(model.variables.forceGet(b));
-				output.edges.set(
-					edge,
-					variable(
-						boundary,
-						(value) => context.isTrue(value),
-						(divider) =>
-							divider ? (edge.isHorizontal ? '-' : '|') : ' '
-					)
-				);
-			}
-		}
-		return { ...model, output, renderScene: this.#renderScene };
+	build(context: ContextExtended<string>, solver: Solver<string>) {
+		const model = createCellValueModel(context, solver, this.board, {
+			values: Array.from(
+				{ length: this.board.cells.size },
+				(_, i) => i + 1
+			),
+			fixedValues: this.givens,
+			separateRegions: true,
+		});
+		addRegionConstraints(context, solver, this.board, model);
+		model.renderScene = this.#renderScene;
+		return model;
 	}
 }
 
@@ -175,7 +113,7 @@ function parseClue(source: string, token: GridCell) {
 }
 
 function fillominoRenderer(
-	grid: CartesianGridGraph | LatticeGrid,
+	grid: CellGrid,
 	givens: ReadonlyMap<CellFace, number>
 ) {
 	return createCellSceneRenderer(grid, {
@@ -198,22 +136,15 @@ function fillominoRenderer(
 	});
 }
 
-function buildFillomino<G extends ConcreteGraphTypes<G>>(
+function addRegionConstraints(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
-	grid: PlanarGraph<G>,
-	givens: ReadonlyMap<G['face'], number>
+	grid: CellGrid,
+	model: CellValueModel<number>
 ) {
-	const dual = new DualGraph<G>(grid);
-	const model = createValueVariables(context, solver, {
-		keys: grid.faces(),
-		values: Array.from(dual.vertices(), (_, i) => i + 1),
-		name: (_, index) => `cell_${index}`,
-	});
-	for (const [face, value] of givens) {
-		solver.add(model.variables.forceGet(face).eq(value));
-	}
-	const graph = context.graphConstraints<DualGraphTypes<G>>(dual);
+	const dual = new DualGraph<CellGraphTypes>(grid.patch);
+	const graph =
+		context.graphConstraints<DualGraphTypes<CellGraphTypes>>(dual);
 	const { edgeIndicators, subtreeSizes, rootAssignments } =
 		graph.treeStructureVariables();
 	const { Implies } = context;
@@ -246,5 +177,4 @@ function buildFillomino<G extends ConcreteGraphTypes<G>>(
 			)
 		);
 	}
-	return model;
 }

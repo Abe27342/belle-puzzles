@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { PuzzleParser } from '../catalog.js';
+import type { GridVariant, PuzzleParser } from '../catalog.js';
+import type { CartesianGraphTypes } from '../lib/graph/cartesian-grid.js';
+import type { GraphDisplay } from '../lib/graph-output.js';
 import { renderCartesianGrid } from '../lib/cartesian-grid-puzzle.js';
 import { solve } from '../runtime/index.js';
 
@@ -9,22 +11,29 @@ function expectGridSnapshot(text: string) {
 }
 
 export function describeSuiteFromTestData(
-	puzzleClass: PuzzleParser & { name: string },
+	puzzleClass: { name: string } & (
+		| PuzzleParser
+		| { defaultParser: GridVariant['parser'] }
+	),
 	additionalCases: [name: string, input: string][] = []
 ) {
 	describe(`${puzzleClass.name} solver`, () => {
-		const testCases = [
-			['example', puzzleClass.example],
-			...additionalCases,
-		];
+		const parser =
+			'defaultParser' in puzzleClass
+				? puzzleClass.defaultParser
+				: puzzleClass;
+		const testCases = [['example', parser.example], ...additionalCases];
 		for (const [name, input] of testCases) {
 			it(
 				`should solve for input: ${name}`,
 				{ timeout: 60000 },
 				async () => {
-					const puzzle = puzzleClass.fromText(input);
+					const puzzle = parser.fromText(input);
 					expectGridSnapshot(input);
-					const result = await solve(puzzle);
+					const result = await solve<
+						string | GraphDisplay<CartesianGraphTypes>,
+						unknown
+					>(puzzle);
 					if (name === 'example') {
 						expect(result.status).toBe('sat');
 						expect(
@@ -32,11 +41,19 @@ export function describeSuiteFromTestData(
 								result.scene?.marks.length
 						).toBeGreaterThan(0);
 					}
-					const solutionString =
-						result.status === 'sat'
-							? renderCartesianGrid(puzzle.grid, result.output)
-							: result.status;
-					expectGridSnapshot(solutionString);
+					if (result.status !== 'sat') {
+						expectGridSnapshot(result.status);
+					} else if (typeof result.output === 'string') {
+						expectGridSnapshot(result.output);
+					} else if ('grid' in puzzle) {
+						expectGridSnapshot(
+							renderCartesianGrid(puzzle.grid, result.output)
+						);
+					} else {
+						throw new Error(
+							'Expected a Cartesian grid for graph output.'
+						);
+					}
 				}
 			);
 		}

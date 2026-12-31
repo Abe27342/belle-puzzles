@@ -37,12 +37,17 @@ the clues and can switch on `document.gridType` to return different puzzle
 implementations. Omit `preview` if the puzzle has no diagram. Parsing and
 previewing do not load Z3.
 
-[Fillomino](./src/puzzles/fillomino.ts) shares one constraint builder across
-all three grids. Solution values are keyed by primal faces, which correspond
-to vertices of the dual graph. `createValueVariables` declares the values
-without choosing a display. Square puzzles retain Cartesian text borders;
-`createLatticeValuePuzzle` formats a single numeric layer on the original
-lattice layout. Neither output adapter is required by the catalog.
+[Fillomino](./src/puzzles/fillomino.ts) uses the same class for all three
+geometries. Its `fromGrid` method calls `createCellGrid` and reads clues from
+the cells keyed by primal face. Its `build` method calls `createCellValueModel`,
+constrains those faces via the dual graph, and assigns `model.renderScene`.
+The model returns text directly: bordered Cartesian output for squares and
+the original lattice layout with solved values in the first layer otherwise.
+
+Assign the return value of `registerGridPuzzle` to `static readonly defaultParser`
+to use `describeSuiteFromTestData(ExamplePuzzle)` and parse the default
+geometry with `ExamplePuzzle.defaultParser.fromText(text)`. The class itself
+does not need a `fromText` method.
 
 [parseGrid](./src/lib/grid/parser.ts) reads square, hexagonal and
 triangular text grids. Puzzle parsers interpret the clues. Whitespace does

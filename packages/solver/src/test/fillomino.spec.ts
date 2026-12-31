@@ -38,10 +38,12 @@ describeSuiteFromTestData(FillominoPuzzle, [
 
 it('previews square givens at Cartesian face centers without solution borders', () => {
 	expect(
-		FillominoPuzzle.fromText(
-			`.2.
+		FillominoPuzzle.defaultParser
+			.fromText(
+				`.2.
 1..`
-		).preview()
+			)
+			.preview()
 	).toEqual({
 		type: 'square',
 		faceWidth: 3,
@@ -94,9 +96,7 @@ it.each([
 		expect(preview).not.toHaveProperty('faceWidth');
 		expect(preview).not.toHaveProperty('faceHeight');
 		const puzzle = parser.fromText(parser.format!(parser.example));
-		if ('grid' in puzzle) {
-			throw new Error('Expected a non-Cartesian puzzle.');
-		}
+		expect.assert(puzzle instanceof FillominoPuzzle);
 		const session = new SolverSession(puzzle);
 		const result = await session.nextSolution();
 		expect(result).toMatchObject({ status: 'sat', output: expected });
