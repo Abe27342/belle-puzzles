@@ -98,6 +98,16 @@ export abstract class CartesianGridPuzzle<
 		return cartesianModel(this.grid, this.buildGraph(context, solver));
 	}
 
+	/**
+	 * Build constraints and graph bindings without deciding how to lay out text.
+	 * The base `build` resolves those bindings once per solution, sharing the
+	 * display between the solution decoder and the Cartesian text renderer.
+	 *
+	 * A non-Cartesian puzzle using graph bindings could reuse this pattern by
+	 * generalizing `cartesianModel` over the graph types and passing in a
+	 * display-to-text function that knows the board layout. Puzzles like
+	 * Fillomino that format a grid document directly need only implement `build`.
+	 */
 	public abstract buildGraph(
 		context: ContextExtended<string>,
 		solver: Solver<string>
