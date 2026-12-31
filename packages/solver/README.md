@@ -11,7 +11,7 @@ and `scene` is an optional diagram. Consumers don't need to know the grid type.
 
 `PuzzleDefinition<TSolution>.build` returns a model whose `resolve` method
 produces both `output` and `solution` from a Z3 assignment. Subclasses of
-[CartesianGridPuzzle](./src/lib/cartesian-grid-puzzle.ts) implement `buildGraph`
+[CartesianGridPuzzle](./src/lib/cartesian-grid-puzzle.ts) implement `buildModel`
 instead: the base class resolves the graph bindings once, passes the display
 to the solution decoder, and formats it with `renderCartesianGrid`.
 

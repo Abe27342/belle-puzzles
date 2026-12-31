@@ -184,7 +184,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		return new KinKonKanPuzzle(board, clues);
 	}
 
-	override buildGraph(
+	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

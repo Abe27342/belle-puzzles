@@ -73,7 +73,7 @@ export class MochikoroPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
-	override buildGraph(
+	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

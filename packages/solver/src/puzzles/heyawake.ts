@@ -76,7 +76,7 @@ BDCCD
 		return new HeyawakePuzzle(parsePolyominoBoard(text));
 	}
 
-	public override buildGraph(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

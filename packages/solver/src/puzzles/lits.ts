@@ -51,7 +51,7 @@ MMMMKLLLFF
 		return new LitsPuzzle(parsePolyominoBoard(text, { clueGrid: false }));
 	}
 
-	override buildGraph(
+	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

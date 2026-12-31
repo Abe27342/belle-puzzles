@@ -80,7 +80,7 @@ EGGF
 		return new InshiNoHeyaPuzzle(parsePolyominoBoard(text));
 	}
 
-	public override buildGraph(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

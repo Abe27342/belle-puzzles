@@ -96,7 +96,7 @@ E..S
 		});
 	}
 
-	public override buildGraph(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

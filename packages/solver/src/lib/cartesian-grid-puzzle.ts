@@ -95,7 +95,7 @@ export abstract class CartesianGridPuzzle<
 	}
 
 	public build(context: ContextExtended<string>, solver: Solver<string>) {
-		return cartesianModel(this.grid, this.buildGraph(context, solver));
+		return cartesianModel(this.grid, this.buildModel(context, solver));
 	}
 
 	/**
@@ -108,7 +108,7 @@ export abstract class CartesianGridPuzzle<
 	 * display-to-text function that knows the board layout. Puzzles like
 	 * Fillomino that format a grid document directly need only implement `build`.
 	 */
-	public abstract buildGraph(
+	public abstract buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): BuiltPuzzle<CartesianGraphTypes, TSolution>;

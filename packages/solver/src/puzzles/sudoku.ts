@@ -115,7 +115,7 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
-	public override buildGraph(
+	public override buildModel(
 		context: Context<string>,
 		solver: Solver<string>
 	) {

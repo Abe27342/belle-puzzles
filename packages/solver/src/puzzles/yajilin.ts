@@ -90,7 +90,7 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 		});
 	}
 
-	override buildGraph(
+	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): BuiltPuzzle<CartesianGraphTypes, YajilinSolution> {

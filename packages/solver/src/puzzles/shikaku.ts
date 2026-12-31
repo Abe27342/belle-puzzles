@@ -94,7 +94,7 @@ export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
 		);
 	}
 
-	public override buildGraph(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): ShikakuModel {

@@ -80,7 +80,7 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 		return new HitoriPuzzle({ ...size, cells });
 	}
 
-	public override buildGraph(
+	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

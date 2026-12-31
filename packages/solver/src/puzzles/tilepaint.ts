@@ -67,7 +67,7 @@ export class TilepaintPuzzle extends CartesianGridPuzzle<
 		return new TilepaintPuzzle(parseFaceClues(text, ([token]) => token));
 	}
 
-	override buildGraph(
+	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

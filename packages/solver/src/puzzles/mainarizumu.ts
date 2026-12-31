@@ -101,7 +101,7 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 		return new MainarizumuPuzzle(width, tokens);
 	}
 
-	override buildGraph(
+	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {

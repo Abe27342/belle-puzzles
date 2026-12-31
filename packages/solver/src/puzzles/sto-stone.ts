@@ -81,7 +81,7 @@ FFFFEE
 		return new StoStonePuzzle(parsePolyominoBoard(text));
 	}
 
-	override buildGraph(
+	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
