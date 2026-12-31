@@ -76,6 +76,60 @@ function send(response: SolverResponse) {
 }
 
 describe('solver page', () => {
+	it('preserves the draft across grid changes and cancels stale solutions', async () => {
+		const draft = '|2.\n<.31\n>3.';
+		render(<SolverPage puzzleType="Fillomino" initialText={draft} />);
+		const input = screen.getByLabelText('Puzzle text');
+		fireEvent.click(screen.getByRole('radio', { name: 'Hexagonal' }));
+		expect(input).toHaveValue(draft);
+		fireEvent.click(screen.getByRole('button', { name: 'Format grid' }));
+		expect(input).toHaveValue(' | 2 .\n< . 3 1\n > 3 .');
+		fireEvent.click(screen.getByRole('button', { name: 'Undo format' }));
+		expect(input).toHaveValue(draft);
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		expect(createSolverClient).toHaveBeenCalledWith(
+			'Fillomino',
+			draft,
+			expect.any(Function),
+			'hexagonal'
+		);
+		send({ type: 'solution', output: 'hex result' });
+		fireEvent.click(screen.getByRole('radio', { name: 'Triangular' }));
+		expect(dispose).toHaveBeenCalledOnce();
+		send({ type: 'solution', output: 'late result' });
+		expect(screen.queryByText(/result/)).not.toBeInTheDocument();
+		expect(input).toHaveValue(draft);
+		expect(
+			await screen.findByText(/alternating header of/)
+		).toBeInTheDocument();
+		expect(renderPenpaScene).not.toHaveBeenCalled();
+	});
+
+	it('restores grid-specific links and returns to square for legacy links', async () => {
+		renderPenpaScene.mockReturnValue(new Promise(() => {}));
+		const page = render(
+			<SolverPage
+				puzzleType="Fillomino"
+				hash="#grid=v2.triangular.*%0A1"
+			/>
+		);
+		expect(screen.getByRole('radio', { name: 'Triangular' })).toBeChecked();
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue('*\n1');
+		await waitFor(() =>
+			expect(renderPenpaScene).toHaveBeenCalledWith(
+				expect.objectContaining({
+					type: 'triangular',
+				})
+			)
+		);
+		page.rerender(
+			<SolverPage puzzleType="Fillomino" hash="#grid=v1.text.1" />
+		);
+		expect(screen.getByRole('radio', { name: 'Square' })).toBeChecked();
+		expect(screen.getByLabelText('Puzzle text')).toHaveValue('1');
+		expect(createSolverClient).not.toHaveBeenCalled();
+	});
+
 	it('shows all verbal arithmetic diagnostics in one alert without offering grid or diagram controls', () => {
 		const type = 'Verbal Arithmetic';
 		const input = `A +
@@ -658,7 +712,8 @@ Line 3, column 6: Expected end of input; found "C".
 		expect(createSolverClient).toHaveBeenCalledWith(
 			'Sudoku',
 			puzzleTypes.Sudoku.parser.example,
-			expect.any(Function)
+			expect.any(Function),
+			'square'
 		);
 		send({ type: 'solution', output: 'first' });
 		expect(screen.getByLabelText('Solution 1 grid')).toHaveTextContent(

@@ -1,17 +1,22 @@
 import * as React from 'react';
+import type { GridType } from '@belle-puzzles/solver';
 import { puzzleRouteName } from './routes';
 import { solverHomePath } from './solverPaths';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 import { useBackdropDismissHandlers } from '../components/useBackdropDismissHandlers';
 import '../components/feedback.css';
 
-export const gridPrefix = '#grid=v1.text.';
+export function gridPrefix(type: GridType) {
+	return type === 'square' ? '#grid=v1.text.' : `#grid=v2.${type}.`;
+}
 
 export function SharePuzzle({
 	puzzleType,
+	gridType,
 	text,
 }: {
 	puzzleType: string;
+	gridType: GridType;
 	text: string;
 }) {
 	const messageId = React.useId();
@@ -29,7 +34,7 @@ export function SharePuzzle({
 			window.location.origin
 		);
 		try {
-			url.hash = gridPrefix + encodeURIComponent(text);
+			url.hash = gridPrefix(gridType) + encodeURIComponent(text);
 		} catch (error) {
 			if (!(error instanceof URIError)) {
 				throw error;
@@ -55,7 +60,7 @@ export function SharePuzzle({
 			message: 'URL copied to clipboard.',
 			sequence: (previous?.sequence ?? 0) + 1,
 		}));
-	}, [puzzleType, text]);
+	}, [puzzleType, gridType, text]);
 
 	React.useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {

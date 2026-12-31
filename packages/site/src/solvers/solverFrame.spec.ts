@@ -3,6 +3,7 @@ import { connectSolverFrame } from './solverFrame';
 import * as handshake from './solverFrameProtocol';
 import { installSolverHost } from './solverHost';
 import type { SolverResponse } from './protocol';
+import type { GridType } from '@belle-puzzles/solver';
 
 const { prepareSolverWorker } = vi.hoisted(() => ({
 	prepareSolverWorker: vi.fn(),
@@ -94,7 +95,8 @@ function runtime() {
 		(
 			_type: string,
 			_text: string,
-			_callback: (r: SolverResponse) => void
+			_callback: (r: SolverResponse) => void,
+			_gridType?: GridType
 		) => ({
 			next,
 			dispose,
@@ -206,7 +208,12 @@ it('uses a separate port per prepared worker and drains idle and active workers 
 	const bridge = await connection;
 	const prepared = bridge.prepare();
 	const callback = vi.fn();
-	const client = prepared.start('Cave', 'grid', callback);
+	const client = prepared.start(
+		'Fillomino',
+		'|2.\n<.31\n>3.',
+		callback,
+		'hexagonal'
+	);
 	await vi.waitFor(() => expect(active.start).toHaveBeenCalledOnce());
 	bridge.prepare();
 	await vi.waitFor(() =>
@@ -214,8 +221,12 @@ it('uses a separate port per prepared worker and drains idle and active workers 
 	);
 	expect(idle.start).not.toHaveBeenCalled();
 	expect(channels).toHaveLength(2);
-	const [type, text, send] = active.start.mock.calls[0];
-	expect([type, text]).toEqual(['Cave', 'grid']);
+	const [type, text, send, gridType] = active.start.mock.calls[0];
+	expect([type, text, gridType]).toEqual([
+		'Fillomino',
+		'|2.\n<.31\n>3.',
+		'hexagonal',
+	]);
 	send({ type: 'solution', output: 'diagram' });
 	await vi.waitFor(() =>
 		expect(callback).toHaveBeenCalledWith({
@@ -358,7 +369,8 @@ it('releases idle and active workers on bfcache entry and solves with the same b
 		expect(restored.start).toHaveBeenCalledWith(
 			'Cave',
 			'draft',
-			expect.any(Function)
+			expect.any(Function),
+			undefined
 		)
 	);
 	session.dispose();

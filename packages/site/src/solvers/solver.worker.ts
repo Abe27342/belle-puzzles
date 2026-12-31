@@ -1,5 +1,6 @@
 import {
 	isPuzzleType,
+	gridVariant,
 	puzzleTypes,
 	renderCartesianGrid,
 	type PuzzleDefinition,
@@ -76,9 +77,10 @@ self.onmessage = async ({ data }: MessageEvent<SolverRequest>) => {
 			if (!isPuzzleType(data.puzzleType)) {
 				throw new Error(`Unknown puzzle type "${data.puzzleType}".`);
 			}
-			const puzzle = puzzleTypes[data.puzzleType].parser.fromText(
-				data.text
-			);
+			const puzzle = gridVariant(
+				puzzleTypes[data.puzzleType],
+				data.gridType
+			).parser.fromText(data.text);
 			stage = 'build';
 			next =
 				'grid' in puzzle

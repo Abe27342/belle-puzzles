@@ -1,10 +1,10 @@
 // Messages exchanged via postMessage between the main-page solver client and
 // its dedicated Web Worker: requests go to the worker, responses return to the page.
 import type { SolverErrorStage } from './errors';
-import type { PuzzleScene } from '@belle-puzzles/solver';
+import type { GridType, PuzzleScene } from '@belle-puzzles/solver';
 
 export type SolverRequest =
-	| { type: 'start'; puzzleType: string; text: string }
+	| { type: 'start'; puzzleType: string; text: string; gridType?: GridType }
 	| { type: 'next' }
 	| { type: 'dispose' };
 

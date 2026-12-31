@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({
 	render: vi.fn(),
 }));
 
-vi.mock('@belle-puzzles/solver', () => ({
+vi.mock('@belle-puzzles/solver', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@belle-puzzles/solver')>()),
 	isPuzzleType: (type: string) => type === 'Sudoku',
 	puzzleTypes: {
 		Sudoku: {

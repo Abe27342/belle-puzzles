@@ -70,12 +70,12 @@ function prepareInFrame(host: Window, onClose: () => void): FrameWorker {
 		throw error;
 	}
 	return {
-		start(puzzleType, text, onResponse) {
+		start(puzzleType, text, onResponse, gridType) {
 			if (failure || closed || disposing || callback) {
 				throw new Error(failure || unavailable);
 			}
 			callback = onResponse;
-			send({ type: 'start', puzzleType, text });
+			send({ type: 'start', puzzleType, text, gridType });
 			return {
 				next() {
 					if (disposing || closed) {

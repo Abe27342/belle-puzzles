@@ -5,6 +5,18 @@ Belle's internal library of solvers for common logic puzzle types uses
 
 ## Grid input
 
+Fillomino supports all three geometries. Select a grid type before loading
+its example or entering clues. Switching keeps the current text and
+reinterprets it; it does not convert the board. The preview shows only
+givens. **Format grid** aligns the current text, and **Undo format** restores
+the previous draft until the next edit. Shared links include the grid type;
+existing square links still work.
+
+In the [catalog](./src/catalog.ts), a puzzle's parser handles the default
+geometry. Register additional parsers under `variants`, each with its own
+instructions and example. The optional `preview` and `format` methods run
+without loading Z3. The worker selects the same parser when solving.
+
 [parseGrid](./src/lib/grid/parser.ts) reads square, hexagonal and
 triangular text grids. Puzzle parsers interpret the clues. Whitespace does
 not position cells; brackets group a clue such as `[12]` into a single slot.

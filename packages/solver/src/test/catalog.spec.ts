@@ -17,6 +17,19 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 		expect(isPuzzleType(type)).toBe(true);
 		expect(definition.name).not.toBe('');
 		expect(definition.instructions).not.toBe('');
+		for (const { parser } of [definition, ...(definition.variants ?? [])]) {
+			if (parser.preview) {
+				const preview = parser.preview(parser.example);
+				expect(
+					preview.marks.every((mark) => mark.layer === 'given')
+				).toBe(true);
+				if (parser.format) {
+					expect(
+						parser.preview(parser.format(parser.example))
+					).toEqual(preview);
+				}
+			}
+		}
 		if (definition.gridFormat === 'plain-text') {
 			expect(
 				definition.parser.fromText(definition.parser.example).build

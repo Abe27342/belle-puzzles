@@ -6,7 +6,15 @@ import { ErrorMessage } from '../components/errorMessage';
 import { renderPenpaScene } from './penpaRenderer';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 
-function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
+export function Diagram({
+	scene,
+	label,
+	preview = false,
+}: {
+	scene: PuzzleScene;
+	label: string;
+	preview?: boolean;
+}) {
 	const errorId = React.useId();
 	const [image, setImage] = React.useState<{
 		src: string;
@@ -46,8 +54,9 @@ function Diagram({ scene, label }: { scene: PuzzleScene; label: string }) {
 		return (
 			<>
 				<ErrorMessage id={errorId}>
-					Diagram unavailable for {label}. Choose Text to read the
-					solution, or retry the diagram.
+					{preview
+						? 'Preview unavailable.'
+						: `Diagram unavailable for ${label}. Choose Text to read the solution, or retry the diagram.`}
 				</ErrorMessage>
 				<button
 					type="button"
