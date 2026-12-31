@@ -105,6 +105,9 @@ it.each([
 		}
 		expect(result.scene.cells).toEqual(preview.cells);
 		expect(
+			result.scene.marks.filter((mark) => mark.layer === 'given')
+		).toEqual(preview.marks);
+		expect(
 			result.scene.marks.filter((mark) => mark.kind === 'number')
 		).toHaveLength(count);
 		expect(

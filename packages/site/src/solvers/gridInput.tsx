@@ -82,10 +82,15 @@ export function GridPreview({
 		return null;
 	}
 	return preview.scene ? (
-		<Diagram scene={preview.scene} label="Puzzle preview" preview />
+		<>
+			<div className="solver-solution-controls">
+				<h3>Puzzle preview</h3>
+			</div>
+			<Diagram scene={preview.scene} label="Puzzle preview" preview />
+		</>
 	) : (
-		<pre className="site-feedback-error" role="status">
-			{preview.error}
-		</pre>
+		<p className="site-feedback-error" role="status">
+			<samp className="solver-parse-diagnostic">{preview.error}</samp>
+		</p>
 	);
 }

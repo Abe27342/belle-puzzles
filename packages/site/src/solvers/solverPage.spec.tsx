@@ -99,6 +99,7 @@ describe('solver page', () => {
 		send({ type: 'solution', output: 'late result' });
 		expect(screen.queryByText(/result/)).not.toBeInTheDocument();
 		expect(input).toHaveValue(draft);
+		fireEvent.click(screen.getByRole('radio', { name: 'Diagram (Penpa)' }));
 		expect(
 			await screen.findByText(/alternating header of/)
 		).toBeInTheDocument();
@@ -106,6 +107,7 @@ describe('solver page', () => {
 	});
 
 	it('restores grid-specific links and returns to square for legacy links', async () => {
+		store.dispatch(setSolutionFormat('diagram'));
 		renderPenpaScene.mockReturnValue(new Promise(() => {}));
 		const page = render(
 			<SolverPage
@@ -329,6 +331,26 @@ Line 3, column 6: Expected end of input; found "C".
 		});
 		return { createObjectURL, revokeObjectURL };
 	}
+
+	it('keeps the preview in the diagram pane until the first solution replaces it', async () => {
+		setupDiagram();
+		render(<SolverPage puzzleType="Fillomino" initialText="1" />);
+		const output = within(
+			screen.getByRole('region', { name: 'Solutions' })
+		);
+		const diagram = output.getByRole('radio', { name: 'Diagram (Penpa)' });
+		fireEvent.click(diagram);
+		const preview = await output.findByAltText('Puzzle preview diagram');
+		fireEvent.click(output.getByRole('radio', { name: 'Text' }));
+		expect(preview).not.toBeInTheDocument();
+		fireEvent.click(diagram);
+		const current = await output.findByAltText('Puzzle preview diagram');
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		expect(current).toBeVisible();
+		send({ type: 'solution', output: '1', scene });
+		expect(current).not.toBeInTheDocument();
+		expect(await output.findByAltText('Solution 1 diagram')).toBeVisible();
+	});
 
 	it('shows text by default and renders and caches a diagram only on request', async () => {
 		const { createObjectURL, revokeObjectURL } = setupDiagram();

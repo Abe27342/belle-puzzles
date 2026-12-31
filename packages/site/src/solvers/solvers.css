@@ -197,10 +197,6 @@
 	resize: vertical;
 }
 
-.solver-input pre.site-feedback-error {
-	white-space: pre-wrap;
-}
-
 .empty-grid-generator {
 	margin: 1rem 0;
 	padding: 0.75rem;

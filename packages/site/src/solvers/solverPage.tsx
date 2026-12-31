@@ -736,9 +736,6 @@ export function SolverPage({
 							<EmptyGridGenerator />
 						)}
 				</form>
-				{parser.preview && (
-					<GridPreview key={gridType} parser={parser} text={text} />
-				)}
 			</section>
 			{divider}
 			<section
@@ -752,6 +749,17 @@ export function SolverPage({
 						(solutions.length === 0 ||
 							solutions.some((s) => s.scene)) && (
 							<PreferredFormatSelector format={preferredFormat} />
+						)}
+					{!plainText &&
+						preferredFormat === 'diagram' &&
+						solutions.length === 0 &&
+						parser.preview &&
+						!error?.invalidInput && (
+							<GridPreview
+								key={gridType}
+								parser={parser}
+								text={text}
+							/>
 						)}
 					{solutions.map((solution, index) => (
 						<SolutionView
@@ -813,7 +821,7 @@ export function SolverPage({
 				</div>
 				{error && (
 					<ErrorMessage id="solver-error">
-						{plainText && error.invalidInput ? (
+						{(plainText || parser.preview) && error.invalidInput ? (
 							<samp className="solver-parse-diagnostic">
 								{error.message}
 							</samp>
