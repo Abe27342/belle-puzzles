@@ -64,15 +64,15 @@ type FillominoSolution = VertexValueSolution<number>;
 
 export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
 	static readonly example = `
-...3 .   ...5
-..83[10] ..5.
-.3.. .   44..
-13.3 .   .2..
-.2.. 3   ..2.
-..2. .   3.13
-..44 .   ..3.
-.4.. 4   33..
-6... .   1...
+. . . 3  .   . . . 5
+. . 8 3 [10] . . 5 .
+. 3 . .  .   4 4 . .
+1 3 . 3  .   . 2 . .
+. 2 . .  3   . . 2 .
+. . 2 .  .   3 . 1 3
+. . 4 4  .   . . 3 .
+. 4 . .  4   3 3 . .
+6 . . .  .   1 . . .
 `.trim();
 
 	static {
@@ -83,16 +83,16 @@ export class FillominoPuzzle extends CartesianGridPuzzle<FillominoSolution> {
 			variants: [
 				fillominoVariant(
 					'hexagonal',
-					`|2.
-<.31
->3.`
+					` | 2 .
+< . 3 1
+ > 3 .`
 				),
 				fillominoVariant(
 					'triangular',
-					`*-*-*
-~~3~~
-~...~
-2...3`
+					`* - * - *
+~ ~ 3 ~ ~
+~ . . . ~
+2 . . . 3`
 				),
 			],
 		});
