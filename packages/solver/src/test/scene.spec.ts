@@ -2,7 +2,9 @@ import { expect, it } from 'vitest';
 import {
 	CartesianGridGraph,
 	cartesianModel,
+	graphModel,
 	materializeBoard,
+	parsedBoardModel,
 	createCellSceneRenderer,
 	createCellValueModel,
 	createValueSceneRenderer,
@@ -38,21 +40,66 @@ it.each([SudokuPuzzle, RippleEffectPuzzle])(
 	}
 );
 
+it('can render hexagonal bindings without a document or its text layout', async () => {
+	const { gridType, graph } = materializeBoard(
+		parseGrid('| . .', 'hexagonal')
+	);
+	const [a, b] = graph.faces();
+	const result = await solve({
+		build(context, solver) {
+			const model = createCellValueModel(
+				context,
+				solver,
+				{ board: { gridType, graph } },
+				{
+					values: [1, 2],
+					fixedValues: [
+						[a, 1],
+						[b, 2],
+					],
+					glyphs: { 1: 'A', 2: 'B' },
+				}
+			);
+			return graphModel(
+				model,
+				(display) => `${display.faces.get(b)}:${display.faces.get(a)}`
+			);
+		},
+	});
+	expect(result).toMatchObject({ status: 'sat', output: 'B:A' });
+});
+
 it('uses the same fixed values, sparse faces and glyph overrides on a lattice', async () => {
 	const board = materializeBoard(parseGrid('| . A .', 'hexagonal'));
 	const [fixed, clue, free] = board.graph.faces();
 	const session = new SolverSession({
 		build: (context, solver) =>
-			createCellValueModel(context, solver, board, {
-				faces: [fixed, free],
-				values: [0, 1],
-				fixedValues: [[fixed, 0]],
-				glyphs: (face) => ({ 0: String(face.address.x), 1: '#' }),
-				scene: {
-					clues: new Map([[clue, [{ kind: 'label', value: 'A' }]]]),
-					tile: (value) => ({ kind: 'label', value: String(value) }),
-				},
-			}),
+			parsedBoardModel(
+				board,
+				createCellValueModel(
+					context,
+					solver,
+					{ board },
+					{
+						faces: [fixed, free],
+						values: [0, 1],
+						fixedValues: [[fixed, 0]],
+						glyphs: (face) => ({
+							0: String(face.address.x),
+							1: '#',
+						}),
+						scene: {
+							clues: new Map([
+								[clue, [{ kind: 'label', value: 'A' }]],
+							]),
+							tile: (value) => ({
+								kind: 'label',
+								value: String(value),
+							}),
+						},
+					}
+				)
+			),
 	});
 	const outputs = new Set<string>();
 	for (let i = 0; i < 2; i++) {
@@ -82,15 +129,23 @@ it('separates unequal values in both square text and diagrams', async () => {
 	const [a, b, c] = board.cells.keys();
 	const result = await solve({
 		build: (context, solver) =>
-			createCellValueModel(context, solver, board, {
-				values: [1, 2],
-				fixedValues: [
-					[a, 1],
-					[b, 1],
-					[c, 2],
-				],
-				separateRegions: true,
-			}),
+			parsedBoardModel(
+				board,
+				createCellValueModel(
+					context,
+					solver,
+					{ board },
+					{
+						values: [1, 2],
+						fixedValues: [
+							[a, 1],
+							[b, 1],
+							[c, 2],
+						],
+						separateRegions: true,
+					}
+				)
+			),
 	});
 	if (result.status !== 'sat') {
 		throw new Error('Expected a solved board');
@@ -111,7 +166,7 @@ it('fixes a zero and renders it as a numeric given without scene options', async
 				createCellValueModel(
 					context,
 					solver,
-					{ grid },
+					{ board: { gridType: 'square', graph: grid } },
 					{
 						values: [0, 1],
 						fixedValues: new Map([[face, 0]]),
@@ -139,7 +194,7 @@ it('honors explicit given tiles without changing the fixed value or fixing other
 				createCellValueModel(
 					context,
 					solver,
-					{ grid },
+					{ board: { gridType: 'square', graph: grid } },
 					{
 						values: [0, 1],
 						fixedValues: [[fixed, 1]],
@@ -181,7 +236,7 @@ it.each([[0, 1], [2]])(
 					createCellValueModel(
 						context,
 						solver,
-						{ grid },
+						{ board: { gridType: 'square', graph: grid } },
 						{
 							values: [0, 1],
 							fixedValues: values.map((value) => [face, value]),

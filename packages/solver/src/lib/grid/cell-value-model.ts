@@ -1,16 +1,11 @@
-import type { Arith, Context, Model, Solver } from 'z3-solver';
-import { cartesianModel, outputFactories } from '../cartesian-grid-puzzle.js';
-import type {
-	CartesianGraphTypes,
-	CartesianGridGraph,
-	GridFace,
-} from '../graph/index.js';
+import type { Arith, Context, Solver } from 'z3-solver';
+import { outputFactories } from '../cartesian-grid-puzzle.js';
+import type { GridEdge, CartesianGridGraph, GridFace } from '../graph/index.js';
 import {
-	createGraphOutput,
 	variable,
 	type GraphOutput,
+	type RenderBinding,
 } from '../graph-output.js';
-import type { PuzzleModel } from '../puzzle.js';
 import { formatDigit } from '../puzzle-numbers.js';
 import { tileGlyph } from '../scene/scene.js';
 import {
@@ -18,32 +13,23 @@ import {
 	type ValueSceneOptions,
 } from '../scene/value-scene.js';
 import {
-	createValueBindings,
-	type GridValueModelProps,
+	createValueModel,
 	type ValueBindingOptions,
 	type ValueModel,
 	type ValueModelOptions,
-	type ValueVariables,
 } from '../value-model.js';
-import type { GridCell, GridType } from './ast.js';
-import type { Board, BoardFace, ParsedBoard } from './board.js';
-import { formatGrid } from './formatter.js';
+import type { GridType } from './ast.js';
+import type { Board, BoardFace, BoardGraphTypes } from './board.js';
 
 export type CellValueSolution<
 	V extends number,
 	G extends GridType = 'square'
 > = Map<BoardFace<G>, V>;
 
-export type CellValueModel<V extends number> = ValueModel<
-	GridFace,
-	V,
-	CartesianGraphTypes
->;
-export type ParsedCellValueModel<
+export type CellValueModel<
 	V extends number,
-	G extends GridType = GridType
-> = PuzzleModel<CellValueSolution<V, G>> &
-	Pick<ValueVariables<BoardFace<G>, V>, 'variables'>;
+	G extends GridType = 'square'
+> = ValueModel<BoardFace<G>, V, BoardGraphTypes<G>>;
 
 /** Record a given without letting a later clue overwrite a different value. */
 export function setFixedFaceValue(
@@ -81,6 +67,8 @@ export interface CellValueOptions<G extends GridType, V extends number> {
 	 * @default The glyph for `scene.tile(value)` if configured, otherwise the numeric value.
 	 */
 	glyphs?: ValueBindingOptions<BoardFace<G>, V>['glyphs'];
+	/** Place a binding elsewhere or leave an existing clue intact instead of replacing the face. */
+	bind?: ValueModelOptions<BoardFace<G>, V, BoardGraphTypes<G>>['bind'];
 	/**
 	 * Configure diagram tiles, given and clue overlays, and borders.
 	 * Unlike `fixedValues`, diagram givens do not constrain the solution.
@@ -95,133 +83,46 @@ export interface CellValueOptions<G extends GridType, V extends number> {
 	separateRegions?: boolean;
 }
 
-type GraphOptions<V extends number> = CellValueOptions<'square', V> & {
-	bind?: ValueModelOptions<GridFace, V, CartesianGraphTypes>['bind'];
-};
-
-type GraphArgs<V extends number> = [GridValueModelProps, GraphOptions<V>];
-type GridArgs<V extends number> = [ParsedBoard, CellValueOptions<GridType, V>];
-
-function usesGraphOutput<V extends number>(
-	args: GraphArgs<V> | GridArgs<V>
-): args is GraphArgs<V> {
-	return !('gridType' in args[0]);
-}
-
-/** Cartesian buildModel hooks retain mutable graph bindings for composing other outputs. */
-export function createCellValueModel<const V extends number>(
+/** Build face variables and graph bindings without choosing a text layout. */
+export function createCellValueModel<B extends Board, const V extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
-	props: GridValueModelProps,
-	options: GraphOptions<V>
-): CellValueModel<V>;
-/** Materialized boards provide their own layout and return a ready-to-solve text model. */
-export function createCellValueModel<
-	B extends ParsedBoard,
-	const V extends number
->(
-	context: Context<string>,
-	solver: Solver<string>,
-	board: B,
+	{
+		board,
+		output,
+	}: { board: B; output?: GraphOutput<BoardGraphTypes<B['gridType']>> },
 	options: CellValueOptions<B['gridType'], V>
-): ParsedCellValueModel<V, B['gridType']>;
-export function createCellValueModel<V extends number>(
-	context: Context<string>,
-	solver: Solver<string>,
-	...args: GraphArgs<V> | GridArgs<V>
-): CellValueModel<V> | ParsedCellValueModel<V> {
-	if (usesGraphOutput(args)) {
-		const [{ grid, output: source }, options] = args;
-		const { bindings, ...model } = createCells(
-			context,
-			solver,
-			{ gridType: 'square', graph: grid },
-			options,
-			(face) => `f_${face}`
-		);
-		const output = createGraphOutput<CartesianGraphTypes>(source);
-		for (const [face, binding] of bindings) {
-			if (options.bind) {
-				options.bind(output, face, binding);
-			} else {
-				output.faces.set(face, binding);
-			}
-		}
-		if (options.separateRegions) {
-			bindRegionBorders(grid, output, model.variables);
-		}
-		return { ...model, output };
-	}
-	const [board, options] = args;
-	const { bindings, variables, keyAssignments, decodeSolution, renderScene } =
-		createCells(
-			context,
-			solver,
-			board,
-			options,
-			(_, index) => `cell_${index}`
-		);
-	if (board.gridType === 'square') {
-		const output = outputFactories.linedGrid(board.graph);
-		for (const face of board.graph.faces()) {
-			const binding = bindings.get(face);
-			if (binding) {
-				output.faces.set(face, binding);
-			}
-		}
-		if (options.separateRegions) {
-			bindRegionBorders(board.graph, output, variables);
-		}
-		return {
-			variables,
-			...cartesianModel<CellValueSolution<V, GridType>>(board.graph, {
-				keyAssignments,
-				renderScene,
-				output,
-				decodeSolution,
-			}),
-		};
-	}
-	return {
-		variables,
-		keyAssignments,
-		renderScene,
-		resolve(assignment: Model<string>) {
-			const replacements = new Map<GridCell, string>();
-			for (const [face, [cell]] of board.cells) {
-				const binding = bindings.get(face);
-				if (binding) {
-					replacements.set(cell, binding.resolve(assignment));
-				}
-			}
-			return {
-				output: formatGrid(board.document, replacements),
-				solution: decodeSolution(assignment),
-			};
-		},
-	};
-}
-
-function createCells<G extends GridType, V extends number>(
-	context: Context<string>,
-	solver: Solver<string>,
-	board: Board<G>,
-	options: CellValueOptions<G, V>,
-	name: (face: BoardFace<G>, index: number) => string
-) {
+): CellValueModel<V, B['gridType']> {
+	type G = B['gridType'];
 	const { values, fixedValues, scene, glyphs, separateRegions } = options;
 	const tile = scene?.tile;
-	const model = createValueBindings<BoardFace<G>, V>(context, solver, {
-		keys: options.faces ?? board.graph.faces(),
-		values,
-		name,
-		glyphs,
-		format: tile
-			? (value) => tileGlyph(tile(value))
-			: board.gridType !== 'square'
-			? formatDigit
-			: String,
-	});
+	const model = createValueModel<BoardFace<G>, V, BoardGraphTypes<G>>(
+		context,
+		solver,
+		{
+			keys: options.faces ?? board.graph.faces(),
+			values,
+			name: (face, index) =>
+				board.gridType === 'square' ? `f_${face}` : `cell_${index}`,
+			output:
+				output ??
+				(board.gridType === 'square'
+					? outputFactories.linedGrid(board.graph)
+					: undefined),
+			bind:
+				options.bind ??
+				((out, face, binding) => out.faces.set(face, binding)),
+			glyphs,
+			format: tile
+				? (value) => tileGlyph(tile(value))
+				: board.gridType !== 'square'
+				? formatDigit
+				: String,
+		}
+	);
+	if (separateRegions && board.gridType === 'square') {
+		bindRegionBorders(board.graph, model.output.edges, model.variables);
+	}
 	const givens = new Map(scene?.givens);
 	for (const [face, value] of fixedValues ?? []) {
 		solver.add(model.variables.forceGet(face).eq(value));
@@ -230,7 +131,7 @@ function createCells<G extends GridType, V extends number>(
 		}
 	}
 	if (!scene && !fixedValues && !separateRegions) {
-		return { ...model, renderScene: undefined };
+		return model;
 	}
 	const renderScene = createValueSceneRenderer<G, V>(board, {
 		...scene,
@@ -254,7 +155,7 @@ function regionBorder<F>(a: F, b: F, solution?: ReadonlyMap<F, number>) {
 
 function bindRegionBorders(
 	grid: CartesianGridGraph,
-	output: GraphOutput<CartesianGraphTypes>,
+	edges: { set(edge: GridEdge, binding: RenderBinding): void },
 	variables: Pick<ReadonlyMap<GridFace, Arith<string>>, 'get'>
 ) {
 	for (const edge of grid.edges()) {
@@ -262,7 +163,7 @@ function bindRegionBorders(
 		const left = variables.get(a);
 		const right = b && variables.get(b);
 		if (left && right) {
-			output.edges.set(
+			edges.set(
 				edge,
 				variable(
 					left.neq(right),

@@ -266,6 +266,24 @@ export interface BuiltPuzzle<
 	): TSolution;
 }
 
+/** Resolve graph bindings once and share the display between decoding and text layout. */
+export function graphModel<G extends ConcreteGraphTypes<G>, S>(
+	model: BuiltPuzzle<G, S>,
+	render: (display: GraphDisplay<G>) => string
+): PuzzleModel<S> {
+	return {
+		keyAssignments: model.keyAssignments,
+		renderScene: model.renderScene?.bind(model),
+		resolve(assignment) {
+			const display = model.output.resolve(assignment);
+			return {
+				solution: model.decodeSolution(assignment, display),
+				output: render(display),
+			};
+		},
+	};
+}
+
 /** Default model for puzzles whose resolved display is their desired output. */
 export function createGraphModel<TGraph extends ConcreteGraphTypes<TGraph>>(
 	output: GraphOutput<TGraph>,

@@ -4,6 +4,7 @@ import { ParseError } from '../lib/parsing/parse-error.js';
 import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
+	parsedBoardModel,
 	createValueSceneRenderer,
 	createCellValueModel,
 	DualGraph,
@@ -11,7 +12,7 @@ import {
 	type BoardFace,
 	type BoardGraphTypes,
 	type ParsedBoard,
-	type ParsedCellValueModel,
+	type CellValueModel,
 	type CellValueSolution,
 	type ContextExtended,
 	type DualGraphTypes,
@@ -80,7 +81,7 @@ export class FillominoPuzzle
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = createCellValueModel(context, solver, this.board, {
+		const model = createCellValueModel(context, solver, this, {
 			values: Array.from(
 				{ length: this.board.cells.size },
 				(_, i) => i + 1
@@ -103,7 +104,7 @@ export class FillominoPuzzle
 				);
 			}
 		}
-		return model;
+		return parsedBoardModel(this.board, model);
 	}
 }
 
@@ -127,7 +128,7 @@ function addRegionConstraints(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
 	dual: DualGraph<BoardGraphTypes>,
-	model: ParsedCellValueModel<number>
+	model: CellValueModel<number, GridType>
 ) {
 	const graph =
 		context.graphConstraints<DualGraphTypes<BoardGraphTypes>>(dual);
@@ -175,7 +176,7 @@ function smallRegionConstraint(
 	start: CellVertex,
 	size: number,
 	givens: ReadonlyMap<BoardFace, number>,
-	model: ParsedCellValueModel<number>
+	model: CellValueModel<number, GridType>
 ) {
 	const shapes: Bool<string>[] = [];
 	function expand(

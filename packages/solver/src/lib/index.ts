@@ -4,6 +4,7 @@ export * from './edge-value-model.js';
 export * from './graph/index.js';
 export * from './graph-output.js';
 export * from './grid/board.js';
+export * from './grid/board-output.js';
 export * from './grid/cell-value-model.js';
 export * from './puzzle.js';
 export * from './scene/scene.js';
