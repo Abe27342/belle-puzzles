@@ -1,5 +1,15 @@
-import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
-import type { Board, BoardFace, BoardGraph } from '../grid/board.js';
+import type {
+	LatticeEdge,
+	LatticeFace,
+	LatticePatch,
+} from '../graph/lattice-graph.js';
+import type { GridEdge } from '../graph/cartesian-grid.js';
+import type {
+	Board,
+	BoardFace,
+	BoardGraph,
+	BoardGraphTypes,
+} from '../grid/board.js';
 import type { GridType } from '../grid/ast.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import { squareScene } from './scene.js';
@@ -51,6 +61,7 @@ function renderSquare<S>(
 	solution: S
 ): CartesianScene {
 	const marks: SceneMark[] = [...(options.marks ?? [])];
+	const borders: SceneMark[] = options.path ? [] : marks;
 	for (const face of grid.faces()) {
 		const [x, y] = face.center;
 		for (const { tile, layer } of options.tiles?.(face, solution) ?? []) {
@@ -65,8 +76,16 @@ function renderSquare<S>(
 					neighbor.isInBounds() &&
 					options.border(face, neighbor, solution);
 				if (layer) {
-					marks.push({ kind: 'border', layer, side, x, y });
+					borders.push({ kind: 'border', layer, side, x, y });
 				}
+			}
+		}
+	}
+	if (options.path) {
+		marks.push(...borders);
+		for (const edge of grid.edges()) {
+			if (options.path.active.has(edge)) {
+				marks.push(options.path.squareMark(edge));
 			}
 		}
 	}
@@ -75,12 +94,22 @@ function renderSquare<S>(
 
 /** Choose tiles and shared borders independently of how the scene encodes their positions. */
 export interface CellSceneOptions<G extends GridType, TSolution = void>
-	extends CellCallbacks<BoardFace<G>, BoardTile<G>, TSolution> {
+	extends CellCallbacks<
+		BoardFace<G>,
+		BoardGraphTypes<G>['edge'],
+		BoardTile<G>,
+		TSolution
+	> {
 	/** Cartesian marks not attached to cells, such as Mainarizumu edge clues. */
 	marks?: [G] extends ['square'] ? readonly SceneMark[] : never;
 }
 
-interface CellCallbacks<TFace, TTile, TSolution> {
+interface CellCallbacks<TFace, TEdge, TTile, TSolution> {
+	path?: {
+		placement: 'along' | 'across';
+		active: ReadonlySet<TEdge>;
+		squareMark(edge: GridEdge): SceneMark;
+	};
 	/** A cell can carry several marks, such as a label over shading. */
 	tiles?(
 		face: TFace,
@@ -99,7 +128,13 @@ function collectCellMarks<R, TSolution>(
 	{
 		tiles,
 		border,
-	}: CellCallbacks<LatticeFace<NoInfer<R>>, BoardTile<GridType>, TSolution>,
+		path,
+	}: CellCallbacks<
+		LatticeFace<NoInfer<R>>,
+		LatticeEdge<NoInfer<R>>,
+		BoardTile<GridType>,
+		TSolution
+	>,
 	solution: TSolution
 ) {
 	const cells: LatticeAddress<R>[] = [];
@@ -128,6 +163,30 @@ function collectCellMarks<R, TSolution>(
 						to: b.address,
 					});
 				}
+			}
+		}
+	}
+	if (path) {
+		for (const edge of patch.edges()) {
+			if (!path.active.has(edge)) {
+				continue;
+			}
+			const [a, b] = edge.incidentFaces();
+			if (path.placement === 'along') {
+				const side = [...a.incidentEdges()].indexOf(edge);
+				marks.push({
+					kind: 'cell-side',
+					layer: 'answer',
+					at: a.address,
+					side,
+				});
+			} else {
+				marks.push({
+					kind: 'cell-path',
+					layer: 'answer',
+					from: a.address,
+					to: b.address,
+				});
 			}
 		}
 	}

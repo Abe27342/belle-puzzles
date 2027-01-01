@@ -1,23 +1,31 @@
-import { registerPuzzle } from '../catalog.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument, GridType } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
+import { CenterPathPuzzle } from '../lib/grid/path-puzzle.js';
+import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
-	DiagramPuzzle,
-	outputFactories,
-	constant,
-	createCellPathModel,
-	parsePolyominoBoard,
+	materializeBoard,
+	partitionRooms,
+	type ParsedBoard,
+	type BoardFace,
 	type ContextExtended,
-	type CellPathSolution,
-	type GridFace,
-	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
 } from '../lib/index.js';
-import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 
-export class CountryRoadPuzzle extends DiagramPuzzle<CellPathSolution> {
-	// https://www.gmpuzzles.com/blog/2017/02/country-road-bryce-herdt/
-	static readonly example = `
-AAABBBBAAA
+export class CountryRoadPuzzle<
+	G extends GridType = 'square'
+> extends CenterPathPuzzle<G> {
+	static readonly registration = registerGridPuzzle({
+		name: 'Country Road',
+		instructions:
+			'Enter two equally sized grids separated by a blank line: room labels first, then at most one visited-cell count per room. Use dots for empty clues.',
+		parser: CountryRoadPuzzle,
+		layerCount: 2,
+		grids: {
+			square: {
+				// https://www.gmpuzzles.com/blog/2017/02/country-road-bryce-herdt/
+				example: `AAABBBBAAA
 BCCCCDDDDB
 BCCCCDDDDB
 DDDAAAACCC
@@ -37,65 +45,74 @@ DCCCCDDDDC
 ..........
 3.........
 ..........
-.....3....
-`.trim();
+.....3....`,
+			},
+			hexagonal: {
+				example: ` | A A
+< B ~ C
+ > B C
 
-	static {
-		registerPuzzle({
-			name: 'Country Road',
-			instructions:
-				'Enter two equally sized grids separated by a blank line: room labels first, then at most one visited-cell count per room. Use dots for empty clues.',
-			parser: CountryRoadPuzzle,
-		});
-	}
+ | 2 .
+< 2 ~ 2
+ > . .`,
+			},
+			triangular: {
+				example: `* - *
+A A B
+C C B
 
-	readonly partition: PolyominoRooms;
+* - *
+2 . 2
+2 . .`,
+			},
+		},
+	});
+
+	declare readonly partition: PolyominoRooms<BoardFace<G>>;
 	readonly roomClues = new Map<
-		readonly GridFace[],
-		{ face: GridFace; value: number }
+		readonly BoardFace<G>[],
+		{ face: BoardFace<G>; value: number }
 	>();
 
-	constructor(props: PolyominoBoardSpec) {
-		super(props.board, outputFactories.cellPathGrid);
-		this.partition = props.partition;
-		for (const [face, value] of props.givens) {
+	constructor(board: ParsedBoard<G>) {
+		const partition = partitionRooms<G>(
+			board,
+			(face) => board.cells.get(face)![0].value
+		);
+		super(
+			board,
+			numericGivens(board, 1),
+			(value) => ({ kind: 'corner-number', value }),
+			partition
+		);
+		for (const [face, value] of this.givens) {
 			const room = this.partition.roomOf(face);
 			if (this.roomClues.has(room)) {
-				throw new Error(
-					`Multiple clues for the room at ${face.coord()}`
-				);
+				throw clueError(board, face, 'Multiple clues for the room', 1);
 			}
 			this.roomClues.set(room, { face, value });
-			this.output.faces.set(face, constant(value));
 		}
 	}
 
-	static fromText(text: string) {
-		return new CountryRoadPuzzle(parsePolyominoBoard(text));
+	static fromGrid<T extends GridType>(document: GridDocument<T>) {
+		return new CountryRoadPuzzle<T>(materializeBoard(document));
 	}
 
-	get sceneRenderer() {
-		return createCellPathSceneRenderer(
-			this.grid,
-			Array.from(this.roomClues.values(), ({ face, value }) => [
-				face,
-				{ kind: 'corner-number', value },
-			]),
-			this.partition
-		);
+	static fromText(text: string) {
+		return CountryRoadPuzzle.fromGrid(parseGrid(text, 'square', 2));
 	}
 
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createCellPathModel(context, solver, this, [0, 1]);
+		const model = this.pathModel(context, solver);
 
 		const { dual, variables } = model;
 		const { isConnectedLoop, degree } = model.constraints;
-		const used = (face: GridFace) =>
+		const used = (face: BoardFace<G>) =>
 			degree(dual.getVertex(face), variables).eq(2);
-		let smallestRoom: readonly GridFace[] = [];
+		let smallestRoom: readonly BoardFace<G>[] = [];
 		for (const room of this.partition.rooms) {
 			const crossings = room.flatMap((face) =>
 				[...dual.getVertex(face).outgoingEdges()]

@@ -58,6 +58,7 @@ type Colors = {
 
 export interface Puzzle {
 	point: Point[];
+	corner_table: Record<number, Record<number, number>>;
 	centerlist: number[];
 	make_frameline(): void;
 	pu_q: Layer;
@@ -79,7 +80,6 @@ export interface Puzzle {
 export interface SquarePuzzle extends Puzzle {
 	nx0: number;
 	ny0: number;
-	corner_table: Record<number, Record<number, number>>;
 	canvasxy_update(): void;
 	reset_frame(): void;
 }

@@ -170,6 +170,75 @@ it('rejects invalid square cells, extents and out-of-bounds endpoints', async ()
 	).rejects.toThrow('Mark outside Penpa grid.');
 });
 
+function sideAngle(puzzle: Puzzle) {
+	const [key] = Object.keys(puzzle.pu_a.lineE);
+	expect(puzzle.pu_a.lineE).toEqual({ [key]: 2 });
+	expect(puzzle.pu_a_col.lineE[key]).toBeTruthy();
+	const center = puzzle.point[puzzle.centerlist[0]];
+	const [a, b] = key.split(',').map((id) => {
+		expect(center.surround).toContain(Number(id));
+		return puzzle.point[Number(id)];
+	});
+	const dx = (a.x + b.x) / 2 - center.x;
+	const dy = (a.y + b.y) / 2 - center.y;
+	return (Math.round((Math.atan2(dy, dx) * 180) / Math.PI) + 360) % 360;
+}
+
+// Angles of side midpoints clockwise from east, independent of Penpa's ID order.
+it.each([...[300, 0, 60, 120, 180, 240].entries()])(
+	'draws exterior hex side %i at %i degrees',
+	async (side, angle) => {
+		const at = { x: -2, y: -1 };
+		const puzzle = await renderBoard({
+			type: 'hexagonal',
+			cells: [at],
+			marks: [{ kind: 'cell-side', at, side, layer: 'answer' }],
+		});
+		expect(sideAngle(puzzle)).toBe(angle);
+	}
+);
+
+it.each([
+	[true, 0, 330],
+	[true, 1, 90],
+	[true, 2, 210],
+	[false, 0, 270],
+	[false, 1, 30],
+	[false, 2, 150],
+] as const)(
+	'draws triangle up=%s side %i at %i degrees',
+	async (up, side, angle) => {
+		const at = { x: -1, y: -1, representative: { up } };
+		const puzzle = await renderBoard({
+			type: 'triangular',
+			cells: [at],
+			marks: [{ kind: 'cell-side', at, side, layer: 'answer' }],
+		});
+		expect(sideAngle(puzzle)).toBe(angle);
+	}
+);
+
+it('draws a horizontal side along an enclosed missing up triangle', async () => {
+	const cells = [
+		[0, 0],
+		[-1, 0],
+		[-1, 1],
+	].map(([x, y]) => ({ x, y, representative: { up: false } }));
+	const puzzle = await renderBoard({
+		type: 'triangular',
+		cells,
+		marks: [{ kind: 'cell-side', at: cells[2], side: 0, layer: 'answer' }],
+	});
+	const holes = Object.keys(puzzle.pu_q.surface).map(Number);
+	expect(holes).toHaveLength(1);
+	const edge = puzzle.point[holes[0]].surround.filter((id) =>
+		puzzle.point[puzzle.centerlist[2]].surround.includes(id)
+	);
+	expect(Object.keys(puzzle.pu_a.lineE)).toEqual([
+		edge.sort((a, b) => a - b).join(','),
+	]);
+});
+
 it('shades only the enclosed gap in a ring of hexagons', async () => {
 	const cells = [
 		[1, 0],
@@ -182,18 +251,97 @@ it('shades only the enclosed gap in a ring of hexagons', async () => {
 	const puzzle = await renderBoard({
 		type: 'hexagonal',
 		cells,
-		marks: cells.map((at, value) => ({
-			kind: 'number',
-			layer: 'given',
-			at,
-			value,
-		})),
+		marks: [
+			...cells.map((at, value) => ({
+				kind: 'number' as const,
+				layer: 'given' as const,
+				at,
+				value,
+			})),
+			{ kind: 'cell-side', at: cells[0], side: 4, layer: 'answer' },
+		],
 	});
 	const holes = Object.keys(puzzle.pu_q.surface).map(Number);
 	expect(holes).toHaveLength(1);
 	expect(new Set(puzzle.point[holes[0]].adjacent)).toEqual(
 		new Set(Object.keys(puzzle.pu_q.number).map(Number))
 	);
+	const edge = puzzle.point[holes[0]].surround.filter((id) =>
+		puzzle.point[puzzle.centerlist[0]].surround.includes(id)
+	);
+	expect(Object.keys(puzzle.pu_a.lineE)).toEqual([
+		edge.sort((a, b) => a - b).join(','),
+	]);
+});
+
+it('draws one shared hex side and keeps numbered endpoints above paths', async () => {
+	const left = { x: 0, y: 0 };
+	const right = { x: 1, y: 0 };
+	const puzzle = await renderBoard({
+		type: 'hexagonal',
+		cells: [right, left],
+		marks: [
+			{ kind: 'cell-side', at: left, side: 1, layer: 'answer' },
+			{ kind: 'cell-side', at: right, side: 4, layer: 'answer' },
+			{
+				kind: 'circle',
+				at: left,
+				fill: 'white',
+				value: 12,
+				layer: 'given',
+			},
+			{ kind: 'corner-number', at: right, value: 3, layer: 'given' },
+			{
+				kind: 'cell-path',
+				from: right,
+				to: { ...left },
+				layer: 'answer',
+			},
+		],
+	});
+	const [b, a] = puzzle.centerlist;
+	expect(sideAngle(puzzle)).toBe(180);
+	expect(puzzle.pu_a.line).toEqual({ [`${a},${b}`]: 2 });
+	expect(puzzle.pu_a_col.line[`${a},${b}`]).toBeTruthy();
+	expect(puzzle.pu_q.symbol[a]).toEqual([1, 'circle_L', 2]);
+	expect(puzzle.pu_q.number[a]).toEqual(['12', 1, '6']);
+	const corner = puzzle.corner_table[b][puzzle.point[b].surround[0]];
+	expect(puzzle.pu_q.numberS[corner]).toEqual(['3', 1]);
+});
+
+it('matches both triangle sides to a room border and offsets clues from the path', async () => {
+	const up = { x: 0, y: 0, representative: { up: true } };
+	const down = { x: 0, y: 0, representative: { up: false } };
+	const puzzle = await renderBoard({
+		type: 'triangular',
+		cells: [up, down],
+		marks: [
+			{ kind: 'cell-border', from: up, to: down, layer: 'given' },
+			{ kind: 'cell-side', at: up, side: 0, layer: 'answer' },
+			{ kind: 'cell-side', at: down, side: 2, layer: 'answer' },
+			{ kind: 'cell-path', from: down, to: up, layer: 'answer' },
+			{ kind: 'corner-number', at: up, value: 4, layer: 'given' },
+			{ kind: 'corner-number', at: down, value: 2, layer: 'given' },
+			{
+				kind: 'circle',
+				at: down,
+				fill: 'black',
+				value: 7,
+				layer: 'given',
+			},
+		],
+	});
+	const [a, b] = puzzle.centerlist;
+	expect(puzzle.pu_a.lineE).toEqual(puzzle.pu_q.lineE);
+	expect(puzzle.pu_a.line).toEqual({ [`${a},${b}`]: 2 });
+	expect(puzzle.pu_q.symbol[b]).toEqual([2, 'circle_L', 2]);
+	expect(puzzle.pu_q.number[b]).toEqual(['7', 4, '6']);
+	for (const id of [a, b]) {
+		const center = puzzle.point[id];
+		const corner = puzzle.corner_table[id][center.surround[0]];
+		expect(puzzle.point[corner].y).toBeLessThan(center.y);
+		expect(puzzle.pu_q.numberS[corner]).toEqual([id === a ? '4' : '2', 1]);
+	}
 });
 
 it('distinguishes opposite triangles at the same coordinates and resolves borders by value', async () => {

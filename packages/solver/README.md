@@ -17,10 +17,23 @@ to the solution decoder, and formats it with `renderCartesianGrid`.
 
 ## Grid input
 
-Fillomino and Nurikabe support all three geometries. In Nurikabe, islands
+Fillomino, Nurikabe, Slitherlink, Numberlink and Country Road support
+square, hexagonal and triangular grids. In Nurikabe, islands
 and sea connect across shared edges. The sea cannot surround an interior
 vertex (four squares, three hexagons or six triangles). Missing cells break
 the ring, just like the outside of the board.
+
+Slitherlink draws one loop along cell sides. Clues count selected sides
+(up to 4 on squares, 6 on hexagons and 3 on triangles). Numberlink joins
+equal pairs through cell centers, using every cell. Country Road draws a
+single loop through cell centers. Enter room labels and visited-cell counts
+as two matching grids, repeating any row shifts, triangle headers and holes.
+
+In hexagonal and triangular text solutions, `[02]` means sides 0 and 2
+are on the loop (Slitherlink) or crossed by the path (Numberlink and
+Country Road). Count clockwise from zero, starting at the upper-right
+side of a hexagon or up triangle, or the top of a down triangle. Shared
+sides appear in both cells. A dot means no selected sides.
 
 Select a grid type below the editor before loading
 its example or entering clues. Switching keeps the current text and
@@ -121,9 +134,9 @@ has the header's width, counting holes.
 2 . . . 3
 ```
 
-Use `.` for an empty playable cell and `~` for a missing cell. Fillomino and
-Nurikabe accept holes on all grid types. Masyu, Numberlink, Slitherlink,
-Shikaku, Tatamibari, Shingoki and Hotaru Beam also accept square holes.
+Use `.` for an empty playable cell and `~` for a missing cell. All five
+multi-geometry puzzles accept holes. Masyu, Shikaku, Tatamibari, Shingoki
+and Hotaru Beam also accept square holes.
 Square rows must have equal widths, and holes must match across layers.
 Paths cannot cross missing cells, but Slitherlink can follow their boundaries.
 Rectangles must consist entirely of playable cells.
@@ -272,7 +285,9 @@ cell centers. Key cell values and room partitions by `GridFace`.
 Faces already expose `neighbors()` for ordinary connectivity. Reserve
 `GridVertex` for actual intersections, such as Gokigen Naname clues.
 
-For paths through cell centers, use `outputFactories.cellPathGrid` and
+For binary paths on multiple geometries, use [PathPuzzle](./src/lib/grid/path-puzzle.ts)
+for paths along cell sides or `CenterPathPuzzle` for paths across them.
+For square-only paths through cell centers, use `outputFactories.cellPathGrid` and
 [createCellPathModel](./src/lib/edge-value-model.ts). Its variables and
 solutions are keyed by dual edges, and `model.constraints` operates on
 `model.dual`. Each segment crosses its `edge.primal` at right angles.
@@ -397,8 +412,8 @@ nodes to `formatGrid` as replacement keys.
 [createCellSceneRenderer](./src/lib/scene/cell-scene.ts) accepts any `Board`,
 including a `ParsedBoard`. The geometry determines the callback
 face type, available tiles, and returned scene. Code supporting multiple
-geometries can use numbers, labels, and shading; square-only code can also
-use tiles such as arrows and corner numbers.
+geometries can use numbers, corner numbers, circles, labels and shading;
+square-only code can also use tiles such as arrows and mirrors.
 
 ```ts
 const document = parseGrid(

@@ -1,96 +1,94 @@
-import { registerPuzzle } from '../catalog.js';
-import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument, GridType } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
+import { PathPuzzle } from '../lib/grid/path-puzzle.js';
+import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
-	DiagramPuzzle,
-	constant,
-	createEdgeIndicatorModel,
-	parseNumber,
-	parseFaceClues,
-	type ParsedFaceClues,
-	type EdgeIndicatorModel,
-	type EdgeIndicatorSolution,
-	givenAt,
+	materializeBoard,
+	numericTile,
+	type BoardGraphTypes,
+	type ParsedBoard,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
 
-export type SlitherlinkPuzzleProps = ParsedFaceClues<number>;
-
-export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
-	// https://en.wikipedia.org/wiki/Slitherlink
-	static readonly example = `
-....0.
+export class SlitherlinkPuzzle<
+	G extends GridType = 'square'
+> extends PathPuzzle<G, BoardGraphTypes<G>['edge']> {
+	static readonly registration = registerGridPuzzle({
+		name: 'Slitherlink',
+		aliases: ['Fences', 'Takegaki'],
+		instructions:
+			'Enter the number of loop sides per cell. Use ~ for a missing cell.',
+		parser: SlitherlinkPuzzle,
+		grids: {
+			square: {
+				// https://en.wikipedia.org/wiki/Slitherlink
+				example: `....0.
 33..1.
 ..12..
 ..20..
 .1..11
-.2....
-`.trim();
+.2....`,
+				instructions:
+					'Enter single-digit cell clues (0-4). Use ~ for a missing cell.',
+			},
+			hexagonal: {
+				example: ` | 3 3
+< 3 0 3
+ > 3 3`,
+			},
+			triangular: {
+				example: `* - *
+1 1 1
+1 1 1`,
+			},
+		},
+	});
 
-	static {
-		registerPuzzle({
-			name: 'Slitherlink',
-			aliases: ['Fences', 'Takegaki'],
-			instructions:
-				'Enter single-digit cell clues (0-4). Use ~ for a missing cell.',
-			parser: SlitherlinkPuzzle,
-		});
-	}
-
-	readonly #givens: SlitherlinkPuzzleProps['givens'];
-
-	constructor({ board, givens }: SlitherlinkPuzzleProps) {
-		super(board);
-		this.#givens = givens;
+	constructor(board: ParsedBoard<G>) {
+		const givens = numericGivens(board);
+		super(board, givens, numericTile, 'along', (edge) => edge);
 		for (const [face, count] of givens) {
-			this.output.faces.set(face, constant(count));
+			const max = [...face.incidentEdges()].length;
+			if (count > max) {
+				const { x, y } = face.address;
+				throw clueError(
+					board,
+					face,
+					`Slitherlink clue at ${x},${y} must be 0-${max}`
+				);
+			}
 		}
 	}
 
-	public static fromText(text: string) {
-		const props = parseFaceClues(
-			text,
-			([char], coord) => {
-				const digit = parseNumber(char, coord);
-				if (digit > 4) {
-					throw new Error(`Slitherlink clue at ${coord} must be 0-4`);
-				}
-				return digit;
-			},
-			{ allowHoles: true }
-		);
-		return new SlitherlinkPuzzle(props);
+	static fromGrid<T extends GridType>(document: GridDocument<T>) {
+		return new SlitherlinkPuzzle<T>(materializeBoard(document));
 	}
 
-	get sceneRenderer() {
-		return createVertexPathSceneRenderer(
-			this.grid,
-			Array.from(this.#givens, ([face, count]) =>
-				givenAt(face.center, { kind: 'number', value: count })
-			)
-		);
+	static fromText(text: string) {
+		return SlitherlinkPuzzle.fromGrid(parseGrid(text, 'square', 1));
 	}
 
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): EdgeIndicatorModel {
-		const model = createEdgeIndicatorModel(context, solver, this);
+	) {
+		const model = this.indicators(context, solver, this.grid.edges());
 		const edgeVariables = model.variables;
 
-		for (const [face, count] of this.#givens) {
-			const adjacentFaceVariables = Array.from(
-				face.incidentEdges(),
-				(e) => edgeVariables.forceGet(e)
+		for (const [face, count] of this.givens) {
+			const adjacentFaceVariables = [...face.incidentEdges()].map((e) =>
+				edgeVariables.forceGet(e)
 			);
 			solver.add(context.SumArray(adjacentFaceVariables).eq(count));
 		}
 
 		// Pick an arbitrary nonzero constraint to use for the minimalEnabledVariables.
-		const given = [...this.#givens].find(([, count]) => count > 0)?.[0];
+		const given = [...this.givens].find(([, count]) => count > 0)?.[0];
 		solver.add(
 			context
-				.graphConstraints(this.grid)
+				.graphConstraints<BoardGraphTypes<G>>(this.grid)
 				.isConnectedLoop(
 					edgeVariables,
 					given?.incidentEdges() ?? this.grid.edges()

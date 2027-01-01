@@ -1,111 +1,99 @@
-import { registerPuzzle } from '../catalog.js';
-import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument, GridType } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
+import { CenterPathPuzzle } from '../lib/grid/path-puzzle.js';
+import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
-	DiagramPuzzle,
-	outputFactories,
-	constant,
-	createCellPathModel,
-	parseNumber,
-	parseFaceClues,
-	type ParsedFaceClues,
-	type CellPathModel,
-	type CellPathSolution,
+	materializeBoard,
+	type ParsedBoard,
+	type BoardFace,
 	type Solver,
 	ContextExtended,
-	type GridFace,
-	createForceGetMap,
 	getOrCreate,
 } from '../lib/index.js';
 
-export type NumberlinkPuzzleProps = ParsedFaceClues<number>;
-
-export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
-	// https://en.wikipedia.org/wiki/Numberlink
-	static readonly example = `
-...4...
+export class NumberlinkPuzzle<
+	G extends GridType = 'square'
+> extends CenterPathPuzzle<G> {
+	static readonly registration = registerGridPuzzle({
+		name: 'Numberlink',
+		instructions: 'Enter paired cell clues. Use ~ for a missing cell.',
+		parser: NumberlinkPuzzle,
+		grids: {
+			square: {
+				// https://en.wikipedia.org/wiki/Numberlink
+				example: `...4...
 .3..25.
 ...31..
 ...5...
 .......
 ..1....
-2...4..
-`.trim();
+2...4..`,
+			},
+			hexagonal: {
+				example: ` | 1 . .
+< . 2 . .
+ > 2 . 1`,
+			},
+			triangular: {
+				example: `* - * - *
+1 . . . .
+2 . . 2 1`,
+			},
+		},
+	});
 
-	static {
-		registerPuzzle({
-			name: 'Numberlink',
-			instructions: 'Enter paired cell clues. Use ~ for a missing cell.',
-			parser: NumberlinkPuzzle,
-		});
-	}
+	readonly #pathToFaces = new Map<number, BoardFace<G>[]>();
 
-	#pathToFaces: Map<number, GridFace[]> = createForceGetMap();
-	readonly #givens: NumberlinkPuzzleProps['givens'];
-
-	constructor({ board, givens }: NumberlinkPuzzleProps) {
-		super(board, outputFactories.cellPathGrid);
-		this.#givens = givens;
+	constructor(board: ParsedBoard<G>) {
+		const givens = numericGivens(board);
+		super(board, givens, (value) => ({
+			kind: 'circle',
+			fill: 'white',
+			value,
+		}));
 		for (const [face, assignment] of givens) {
-			this.output.faces.set(face, constant(assignment));
 			getOrCreate(this.#pathToFaces, assignment, () => []).push(face);
 		}
 
 		for (const [assignment, faces] of this.#pathToFaces) {
 			if (faces.length !== 2) {
-				throw new Error(
+				throw clueError(
+					board,
+					faces[2] ?? faces[0],
 					`Numberlink assignment ${assignment} must appear exactly twice`
 				);
 			}
 		}
 	}
 
-	public static fromText(text: string) {
-		return new NumberlinkPuzzle(
-			parseFaceClues(text, ([char], coord) => parseNumber(char, coord), {
-				allowHoles: true,
-			})
-		);
+	static fromGrid<T extends GridType>(document: GridDocument<T>) {
+		return new NumberlinkPuzzle<T>(materializeBoard(document));
 	}
 
-	private get uniquePathCount() {
-		return this.#pathToFaces.size;
-	}
-
-	get sceneRenderer() {
-		return createCellPathSceneRenderer(
-			this.grid,
-			Array.from(this.#givens, ([face, assignment]) => [
-				face,
-				{ kind: 'circle', fill: 'white', value: assignment },
-			])
-		);
+	static fromText(text: string) {
+		return NumberlinkPuzzle.fromGrid(parseGrid(text, 'square', 1));
 	}
 
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): CellPathModel {
-		const model = createCellPathModel(context, solver, this, [0, 1]);
+	) {
+		const model = this.pathModel(context, solver);
 		const edgeVariables = model.variables;
 
-		const pathAssignments = context.ints(this.grid.faces(), {
+		const pathAssignments = context.ints<BoardFace<G>>(this.grid.faces(), {
 			min: 0,
-			max: this.uniquePathCount - 1,
+			max: this.#pathToFaces.size - 1,
 		});
 
 		// Each path should have all its faces assigned to the same group.
-		const pathEntries = Array.from(this.#pathToFaces.values());
-		const { isConnected } = model.constraints;
-		for (let i = 0; i < this.uniquePathCount; i++) {
-			const faces = pathEntries[i];
+		const starts = new Set<BoardFace<G>>();
+		for (const [i, faces] of [...this.#pathToFaces.values()].entries()) {
+			starts.add(faces[0]);
 			for (const face of faces) {
 				solver.add(pathAssignments.forceGet(face).eq(i));
 			}
-
-			// All faces assigned to this path must be connected.
-			solver.add(
-				isConnected(pathAssignments, (v) => v.eq(i), [faces[0]])
-			);
 		}
 
 		const { Implies } = context;
@@ -117,18 +105,36 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 			solver.add(Implies(edgeVariables.forceGet(edge).eq(1), a.eq(b)));
 		}
 
+		// A strictly descending sequence of selected links must reach a start.
+		// Connectivity by label alone would allow detached cycles of the same color.
+		const rank = context.ints(model.dual.vertices(), {
+			min: 0,
+			max: this.board.cells.size,
+		});
 		for (const vertex of model.dual.vertices()) {
+			if (!starts.has(vertex.primal)) {
+				solver.add(
+					context.Or(
+						...Array.from(vertex.outgoingEdges(), (edge) =>
+							edgeVariables
+								.forceGet(edge.toUndirected())
+								.eq(1)
+								.and(
+									rank
+										.forceGet(edge.to)
+										.lt(rank.forceGet(vertex))
+								)
+						)
+					)
+				);
+			}
 			const incident = Array.from(vertex.incidentEdges(), (edge) =>
 				edgeVariables.forceGet(edge).eq(1)
 			);
-			// TODO: Wikipedia mentions not all variants of numberlink enforce all faces are used.
-			// This should be possible to implement by relaxing this constraint to allow degree 0.
-			// If doing this, probably makes sense to update the parser to include a config object
-			// so that the person using the solver can say whether or not they want the constraint that all cells are used.
 			solver.add(
 				context.Exactly(
 					incident,
-					this.#givens.has(vertex.primal) ? 1 : 2
+					this.givens.has(vertex.primal) ? 1 : 2
 				)
 			);
 		}

@@ -1,4 +1,10 @@
-import type { GridCell, GridDocument, GridRow, GridSlot } from './ast.js';
+import type {
+	GridCell,
+	GridDocument,
+	GridRow,
+	GridSlot,
+	GridType,
+} from './ast.js';
 
 /** Horizontal position in half-cell steps, including any leading holes. */
 function rowStart(row: GridRow) {
@@ -7,8 +13,8 @@ function rowStart(row: GridRow) {
 }
 
 /** Replace individual cell nodes by identity, leaving holes and shifts intact. */
-export function formatGrid(
-	document: GridDocument,
+export function formatGrid<G extends GridType>(
+	document: GridDocument<G>,
 	replacements?: ReadonlyMap<GridCell, string>
 ): string {
 	function spelling(slot: GridSlot) {
