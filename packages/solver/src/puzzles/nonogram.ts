@@ -3,13 +3,13 @@ import {
 	Arith,
 	CartesianGridPuzzle,
 	createValueSceneRenderer,
-	createFaceValueModel,
+	createCellValueModel,
 	ForceGetMap,
 	outputFactories,
 	type ContextExtended,
 	type EdgeTile,
 	type FaceTile,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type CartesianScene,
 	type SceneMark,
 	type Solver,
@@ -38,7 +38,7 @@ const namedColors = new Map(
 );
 
 export class NonogramPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<number>
+	CellValueSolution<number>
 > {
 	static readonly example = `
 4
@@ -198,7 +198,7 @@ g = green
 		solver: Solver<string>
 	) {
 		const values = [0, ...this.palette.map((_, i) => i + 1)];
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values,
 			glyphs: Object.fromEntries(
 				values.map((id) => [
@@ -297,7 +297,7 @@ g = green
 		return model;
 	}
 
-	renderScene(solution: FaceValueSolution<number>): CartesianScene {
+	renderScene(solution: CellValueSolution<number>): CartesianScene {
 		const renderBoard = createValueSceneRenderer(this.grid, {
 			tile: (id) =>
 				id === 0

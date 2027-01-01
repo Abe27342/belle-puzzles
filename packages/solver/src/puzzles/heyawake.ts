@@ -2,13 +2,13 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	cornerClues,
 	CartesianGridPuzzle,
-	createFaceValueModel,
+	createCellValueModel,
 	createPolyominoRooms,
 	Direction,
 	parsePolyominoBoard,
 	sightLine,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
@@ -23,7 +23,7 @@ enum Shade {
 }
 
 export class HeyawakePuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	// https://en.wikipedia.org/wiki/Heyawake
 	static readonly example = `
@@ -80,7 +80,7 @@ BDCCD
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
 			scene: {

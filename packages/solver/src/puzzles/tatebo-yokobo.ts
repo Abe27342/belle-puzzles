@@ -2,18 +2,16 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createValueSceneRenderer,
-	createValueModel,
+	createCellValueModel,
 	Direction,
 	outputFactories,
 	parseFaceClues,
 	parseNumber,
 	sightLine,
-	tileGlyph,
 	type Bool,
 	type ContextExtended,
 	type FaceTile,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type ParsedFaceClues,
 	type Solver,
@@ -33,7 +31,7 @@ function barTile(bar: Bar): FaceTile {
 }
 
 export class TateboYokoboPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Bar>
+	CellValueSolution<Bar>
 > {
 	static readonly example = `
 ..3..
@@ -96,20 +94,14 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createValueModel(context, solver, {
-			keys: Array.from(this.grid.faces()).filter(
+		const clues = new Map<GridFace, FaceTile[]>();
+		const model = createCellValueModel(context, solver, this, {
+			faces: Array.from(this.grid.faces()).filter(
 				(face) => !this.#walls.has(face)
 			),
 			values: [Bar.Horizontal, Bar.Vertical],
-			output: this.output,
-			name: (face) => `bar_${face}`,
-			bind: (output, face, binding) => output.faces.set(face, binding),
-			glyphs: () => ({
-				[Bar.Horizontal]: tileGlyph(barTile(Bar.Horizontal)),
-				[Bar.Vertical]: tileGlyph(barTile(Bar.Vertical)),
-			}),
+			scene: { clues, tile: barTile },
 		});
-		const clues = new Map<GridFace, FaceTile[]>();
 		const { Exactly, Not } = context;
 		const directions = [
 			[Direction.N, Bar.Vertical],
@@ -173,10 +165,6 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 			solver.add(Exactly(extensions, length - 1));
 		}
 
-		model.renderScene = createValueSceneRenderer(this.grid, {
-			clues,
-			tile: barTile,
-		});
 		return model;
 	}
 }

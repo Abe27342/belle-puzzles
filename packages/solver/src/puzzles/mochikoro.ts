@@ -2,14 +2,14 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createFaceValueModel,
+	createCellValueModel,
 	numericTile,
 	outputFactories,
 	parseFaceClues,
 	parseNumber,
 	twoByTwoBlocks,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type ParsedFaceClues,
 	type Solver,
@@ -23,7 +23,7 @@ enum Shade {
 }
 
 export class MochikoroPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	// https://www.cross-plus-a.com/html/cros7mch.htm
 	static readonly example = `
@@ -79,7 +79,7 @@ export class MochikoroPuzzle extends CartesianGridPuzzle<
 	) {
 		const { And, Exactly, Implies, Not } = context;
 		const grid = this.grid;
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
 			scene: {

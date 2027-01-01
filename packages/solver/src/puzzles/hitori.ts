@@ -2,8 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	createForceGetMap,
-	createValueModel,
-	createValueSceneRenderer,
+	createCellValueModel,
 	Direction,
 	outputFactories,
 	parseNumber,
@@ -12,7 +11,7 @@ import {
 	Vector,
 	type ContextExtended,
 	type FaceGridSizeProps,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type Point,
 	type Solver,
@@ -28,7 +27,7 @@ enum Shade {
 }
 
 export class HitoriPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	// https://en.wikipedia.org/wiki/Hitori
 	static readonly example = `
@@ -83,28 +82,23 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createValueModel(context, solver, {
-			keys: this.grid.faces(),
+		const model = createCellValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
-			output: this.output,
-			name: (face) => `f_${face}`,
-			bind: (output, face, binding) => output.faces.set(face, binding),
 			glyphs: (face) => ({
 				[Shade.White]: String(this.#numbers.forceGet(face)),
 				[Shade.Black]: '#',
 			}),
-		});
-
-		model.renderScene = createValueSceneRenderer(this.grid, {
-			tile: (shade) => ({
-				kind: shade === Shade.Black ? 'shade' : 'blank',
-			}),
-			clues: new Map(
-				Array.from(this.#numbers, ([face, value]) => [
-					face,
-					[{ kind: 'number', value }],
-				])
-			),
+			scene: {
+				tile: (shade) => ({
+					kind: shade === Shade.Black ? 'shade' : 'blank',
+				}),
+				clues: new Map(
+					Array.from(this.#numbers, ([face, value]) => [
+						face,
+						[{ kind: 'number', value }],
+					])
+				),
+			},
 		});
 
 		for (const face of this.grid.faces()) {

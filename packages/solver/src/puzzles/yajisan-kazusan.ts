@@ -1,14 +1,14 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
-	createFaceValueModel,
+	createCellValueModel,
 	Direction,
 	outputFactories,
 	parseFaceClues,
 	parseNumberedArrow,
 	sightLine,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridFace,
 	type ParsedFaceClues,
 	type Solver,
@@ -23,7 +23,7 @@ enum Shade {
 }
 
 export class YajisanKazusanPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<Shade>
+	CellValueSolution<Shade>
 > {
 	static readonly example = `
 22..1
@@ -79,7 +79,7 @@ export class YajisanKazusanPuzzle extends CartesianGridPuzzle<
 		solver: Solver<string>
 	) {
 		const { Exactly, Implies, Or } = context;
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
 			scene: {

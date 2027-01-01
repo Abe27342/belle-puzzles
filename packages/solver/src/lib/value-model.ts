@@ -34,21 +34,30 @@ export interface GridValueModelProps {
 	output?: GraphOutput<CartesianGraphTypes>;
 }
 
-export interface ValueModelOptions<
-	TKey,
-	TValue extends number,
-	TGraph extends ConcreteGraphTypes<TGraph>
-> {
+interface ValueVariableOptions<TKey, TValue extends number> {
 	/** All keys for which values will be assigned. */
 	keys: Iterable<TKey>;
 	/** Domain of possible values to assign. */
 	values: readonly TValue[];
+	/** Name of the variable corresponding to the given key. */
+	name(key: TKey, index: number): string;
+}
+
+export interface ValueBindingOptions<TKey, TValue extends number>
+	extends ValueVariableOptions<TKey, TValue> {
+	/** One text glyph table for the domain, or a different table per key. */
+	glyphs?: Record<TValue, string> | ((key: TKey) => Record<TValue, string>);
+	/** Format decoded values when no glyph table is configured. */
+	format?: (value: TValue) => string;
+}
+
+export interface ValueModelOptions<
+	TKey,
+	TValue extends number,
+	TGraph extends ConcreteGraphTypes<TGraph>
+> extends ValueBindingOptions<TKey, TValue> {
 	output?: GraphOutput<TGraph>;
 	bind(output: GraphOutput<TGraph>, key: TKey, binding: RenderBinding): void;
-	/** Name of the variable corresponding to the given key. */
-	name(key: TKey): string;
-	/** Omit to format decoded values with String instead of a glyph table. */
-	glyphs?(key: TKey): Record<TValue, string>;
 }
 
 /** Decode evaluated integer numerals against a non-empty finite integer domain. */
@@ -96,11 +105,7 @@ export interface ValueVariables<TKey, TValue extends number> {
 export function createValueVariables<TKey, const TValue extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
-	options: {
-		keys: Iterable<TKey>;
-		values: readonly TValue[];
-		name(key: TKey, index: number): string;
-	}
+	options: ValueVariableOptions<TKey, TValue>
 ): ValueVariables<TKey, TValue> {
 	const decode = createValueDecoder(options.values);
 	const domain = [...new Set(options.values)].sort((a, b) => a - b);
@@ -135,18 +140,16 @@ export function createValueVariables<TKey, const TValue extends number>(
 	};
 }
 
-export function createValueModel<
-	TKey,
-	const TValue extends number,
-	TGraph extends ConcreteGraphTypes<TGraph>
->(
+/** Bind each variable to its text glyph independently of the output layout. */
+export function createValueBindings<TKey, const TValue extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
-	options: ValueModelOptions<TKey, TValue, TGraph>
-): ValueModel<TKey, TValue, TGraph> {
+	options: ValueBindingOptions<TKey, TValue>
+) {
+	const { glyphs } = options;
 	const entries = Array.from(options.keys, (key) => ({
 		key,
-		glyphs: options.glyphs?.(key),
+		glyphs: typeof glyphs === 'function' ? glyphs(key) : glyphs,
 	}));
 	if (options.glyphs) {
 		for (const { glyphs } of entries) {
@@ -157,23 +160,42 @@ export function createValueModel<
 			}
 		}
 	}
-	const { variables, decode, keyAssignments, decodeSolution } =
-		createValueVariables(context, solver, {
-			keys: entries.map(({ key }) => key),
-			values: options.values,
-			name: (key) => options.name(key),
-		});
-	const output = createGraphOutput<TGraph>(options.output);
+	const model = createValueVariables(context, solver, {
+		...options,
+		keys: entries.map(({ key }) => key),
+	});
+	const bindings = new Map<TKey, RenderBinding>();
 	for (const { key, glyphs } of entries) {
-		options.bind(
-			output,
+		bindings.set(
 			key,
 			variable(
-				variables.forceGet(key),
-				decode,
-				glyphs === undefined ? undefined : (value) => glyphs[value]
+				model.variables.forceGet(key),
+				model.decode,
+				glyphs === undefined ? options.format : (value) => glyphs[value]
 			)
 		);
 	}
-	return { variables, output, keyAssignments, decodeSolution };
+	const { variables, keyAssignments, decodeSolution } = model;
+	return { variables, keyAssignments, decodeSolution, bindings };
+}
+
+export function createValueModel<
+	TKey,
+	const TValue extends number,
+	TGraph extends ConcreteGraphTypes<TGraph>
+>(
+	context: Context<string>,
+	solver: Solver<string>,
+	options: ValueModelOptions<TKey, TValue, TGraph>
+): ValueModel<TKey, TValue, TGraph> {
+	const { bindings, ...model } = createValueBindings(
+		context,
+		solver,
+		options
+	);
+	const output = createGraphOutput<TGraph>(options.output);
+	for (const [key, binding] of bindings) {
+		options.bind(output, key, binding);
+	}
+	return { ...model, output };
 }

@@ -4,7 +4,7 @@ import {
 	outputFactories,
 	constant,
 	createCellPathModel,
-	createFaceValueModel,
+	createCellValueModel,
 	Direction,
 	parseNumberedArrow,
 	parseFaceClues,
@@ -17,7 +17,7 @@ import {
 	type Point,
 	type Solver,
 	type FaceGridSizeProps,
-	type FaceValueSolution,
+	type CellValueSolution,
 } from '../lib/index.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 
@@ -29,7 +29,7 @@ export interface YajilinPuzzleProps extends FaceGridSizeProps {
 
 export interface YajilinSolution {
 	edges: CellPathSolution;
-	shading: FaceValueSolution<0 | 1>;
+	shading: CellValueSolution<0 | 1>;
 }
 
 export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
@@ -95,7 +95,7 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 		solver: Solver<string>
 	): BuiltPuzzle<CartesianGraphTypes, YajilinSolution> {
 		const edges = createCellPathModel(context, solver, this, [0, 1]);
-		const shading = createFaceValueModel(
+		const shading = createCellValueModel(
 			context,
 			solver,
 			{ grid: this.grid, output: edges.output },

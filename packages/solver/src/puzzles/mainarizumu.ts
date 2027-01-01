@@ -2,12 +2,12 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	constant,
-	createFaceValueModel,
+	createCellValueModel,
 	givenAt,
 	parseDoubledResolutionGrid,
 	parseNumber,
 	type ContextExtended,
-	type FaceValueSolution,
+	type CellValueSolution,
 	type GridEdge,
 	type Point,
 	type SceneMark,
@@ -18,7 +18,7 @@ import {
 type EdgeClue = number | '<' | '>' | '^' | 'v';
 
 export class MainarizumuPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<number>
+	CellValueSolution<number>
 > {
 	static readonly example = `
 .-.-.-.-.-.
@@ -116,7 +116,7 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 				)
 			);
 		}
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			values: Array.from(
 				{ length: this.grid.faceWidth },
 				(_, i) => i + 1

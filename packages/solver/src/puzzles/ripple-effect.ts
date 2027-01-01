@@ -1,11 +1,9 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	createFaceValueModel,
+	createCellValueModel,
 	setFixedFaceValue,
-	FaceValueModel,
-	FaceValueSolution,
-} from '../lib/face-value-model.js';
-import {
+	type CellValueModel,
+	type CellValueSolution,
 	CartesianGridPuzzle,
 	createPolyominoRooms,
 	parsePolyominoBoard,
@@ -20,7 +18,7 @@ import {
 export type RippleEffectPuzzleProps = PolyominoBoardSpec;
 
 export class RippleEffectPuzzle extends CartesianGridPuzzle<
-	FaceValueSolution<number>
+	CellValueSolution<number>
 > {
 	// https://en.wikipedia.org/wiki/Ripple_Effect_(puzzle)
 	static readonly example = `
@@ -79,10 +77,10 @@ AAAABBBAA
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
-	): FaceValueModel<number> {
+	): CellValueModel<number> {
 		const { Distinct, Implies, None } = context;
 		// Number assigned to each face in the grid.
-		const model = createFaceValueModel(context, solver, this, {
+		const model = createCellValueModel(context, solver, this, {
 			fixedValues: this.#givens.entries(),
 			scene: { rooms: this.#partition },
 			values: Array.from(
