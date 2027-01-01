@@ -8,6 +8,22 @@ import type { GridFace, VertexGridSizeProps } from './graph/cartesian-grid.js';
 
 export type TextGridVisitor = (values: readonly string[], coord: Point) => void;
 
+export function parseRectangle(text: string, gridCount?: number) {
+	const document = parseGrid(text, 'square', gridCount);
+	for (const row of document.layers[0].rows) {
+		const hole = row.slots.find((slot) => slot.type === 'hole');
+		if (hole) {
+			throw new ParseError(
+				text,
+				'This puzzle does not support missing cells (~).',
+				hole.span.start,
+				hole.span.end
+			);
+		}
+	}
+	return document;
+}
+
 export interface TextGridParseOptions {
 	/** Require this number of grids, for puzzle formats with a fixed layout. */
 	gridCount?: number;
@@ -106,7 +122,7 @@ export function parseTextGrids(
 	visitor: TextGridVisitor,
 	options: TextGridParseOptions = {}
 ): { width: number; height: number } {
-	const document = parseGrid(text, 'square', options.gridCount);
+	const document = parseRectangle(text, options.gridCount);
 	for (const { address, slots } of gridCells(document)) {
 		const values = slots.map((cell) => cell.value);
 		if (values.some((value) => !isEmptyGridCharacter(value))) {
@@ -136,10 +152,15 @@ type ClueDecoder<T> = (values: readonly string[], coord: Point) => T;
 export function parseFaceClues<T>(
 	text: string,
 	decode: ClueDecoder<T>,
-	{ gridCount = 1 }: TextGridParseOptions = {}
+	{
+		gridCount = 1,
+		allowHoles = false,
+	}: TextGridParseOptions & { allowHoles?: boolean } = {}
 ): ParsedFaceClues<T> {
 	const { gridType, graph, cells } = materializeBoard(
-		parseGrid(text, 'square', gridCount)
+		allowHoles
+			? parseGrid(text, 'square', gridCount)
+			: parseRectangle(text, gridCount)
 	);
 	const givens = new Map<GridFace, T>();
 	for (const [face, slots] of cells) {
@@ -186,7 +207,7 @@ export function parseDoubledResolutionGrid(
 		vertices?: TextGridVisitor;
 	}
 ): { width: number; height: number } {
-	const document = parseGrid(text, 'square', 1);
+	const document = parseRectangle(text, 1);
 	const { width, height } = squareGridSize(document);
 	const { rows } = document.layers[0];
 	if (width % 2 === 0) {

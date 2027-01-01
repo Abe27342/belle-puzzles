@@ -11,6 +11,7 @@ import {
 	outputFactories,
 	parseNumber,
 	parseFaceClues,
+	rectangleConstraints,
 	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
@@ -40,7 +41,7 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 	static {
 		registerPuzzle({
 			name: 'Shikaku',
-			instructions: 'Enter a rectangular grid of numeric cell clues.',
+			instructions: 'Enter numeric cell clues. Use ~ for a missing cell.',
 			parser: ShikakuPuzzle,
 		});
 	}
@@ -60,7 +61,11 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 	 */
 	public static fromText(text: string) {
 		return new ShikakuPuzzle(
-			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
+			parseFaceClues(
+				text,
+				([value], coord) => parseNumber(value, coord),
+				{ allowHoles: true }
+			)
 		);
 	}
 
@@ -77,7 +82,7 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): ShikakuModel {
-		const { And, Or, Bound, If, SumArray, Not, All, Iff, Sum } = context;
+		const { And, Or, Iff } = context;
 
 		const model = createBooleanEdgeModel(context, this);
 		const edgeIndicators = model.variables;
@@ -96,14 +101,9 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 			min: 1,
 			max: this.grid.faceHeight,
 		});
-		const tops = context.ints(givenFaces, {
-			min: 0,
-			max: this.grid.faceHeight - 1,
-		});
-		const lefts = context.ints(givenFaces, {
-			min: 0,
-			max: this.grid.faceWidth - 1,
-		});
+		const { minX, maxX, minY, maxY } = this.grid.bounds;
+		const tops = context.ints(givenFaces, { min: minY, max: maxY });
+		const lefts = context.ints(givenFaces, { min: minX, max: maxX });
 
 		for (const edge of this.grid.edges()) {
 			const edgeVar = edgeIndicators.forceGet(edge);
@@ -137,21 +137,18 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 			const heightVar = heights.forceGet(face);
 			const widthVar = widths.forceGet(face);
 
-			// Whatever we assign to top/left/width/height for this rectangle, indicator variables for contained faces must reflect it.
-			for (const containedFace of this.grid.faces()) {
-				const [x, y] = containedFace.coord('singleGrid');
-				solver.add(
-					Iff(
-						faceAssignments.forceGet(containedFace).eq(i),
-						And(
-							topVar.le(y),
-							Sum(topVar, heightVar).gt(y),
-							leftVar.le(x),
-							Sum(leftVar, widthVar).gt(x)
-						)
-					)
-				);
-			}
+			solver.add(
+				...rectangleConstraints(
+					context,
+					this.grid,
+					faceAssignments,
+					i,
+					leftVar,
+					topVar,
+					widthVar,
+					heightVar
+				)
+			);
 		}
 
 		return model;

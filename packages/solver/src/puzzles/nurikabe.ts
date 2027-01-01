@@ -42,7 +42,8 @@ export class NurikabePuzzle
 		grids: {
 			square: {
 				example: NurikabePuzzle.example,
-				instructions: 'Enter a rectangular grid of numeric cell clues.',
+				instructions:
+					'Enter equal-width rows of numeric clues. Use ~ for a missing cell.',
 			},
 			hexagonal: {
 				example: `  | 1 . 3

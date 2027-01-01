@@ -150,6 +150,39 @@ export function* twoByTwoBlocks<T extends GridCell<T>>(
 	}
 }
 
+/** Assign exactly the playable cells of a full rectangle to one region. */
+export function* rectangleConstraints(
+	context: ContextExtended<string>,
+	grid: CartesianGridGraph,
+	assignments: ForceGetMap<GridFace, Arith<string>>,
+	id: number,
+	left: Arith<string>,
+	top: Arith<string>,
+	width: Arith<string>,
+	height: Arith<string>
+) {
+	const { Sum, And, Not, Iff } = context;
+	const right = Sum(left, width);
+	const bottom = Sum(top, height);
+	const { minX, maxX, minY, maxY } = grid.bounds;
+	yield right.le(maxX + 1);
+	yield bottom.le(maxY + 1);
+	for (let y = minY; y <= maxY; y++) {
+		for (let x = minX; x <= maxX; x++) {
+			const face = grid.getFace([x, y]);
+			const inside = And(
+				top.le(y),
+				bottom.gt(y),
+				left.le(x),
+				right.gt(x)
+			);
+			yield face.isInBounds()
+				? Iff(assignments.forceGet(face).eq(id), inside)
+				: Not(inside);
+		}
+	}
+}
+
 function createGridConstraintUtils<Name extends string>(
 	context: Context<Name>,
 	grid: CartesianGridGraph

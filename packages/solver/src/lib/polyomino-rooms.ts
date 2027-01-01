@@ -1,7 +1,6 @@
 import { UnionFind } from './data-structures/union-find.js';
 import type { GridType } from './grid/ast.js';
 import { materializeBoard, type Board, type BoardFace } from './grid/board.js';
-import { parseGrid } from './grid/parser.js';
 import { constant, type GraphOutput } from './graph-output.js';
 import type {
 	CartesianGraphTypes,
@@ -12,6 +11,7 @@ import type {
 import {
 	isEmptyGridCharacter,
 	parseNumber,
+	parseRectangle,
 	type ParsedFaceClues,
 } from './text-grid.js';
 import { createForceGetMap, getOrCreate } from './utils.js';
@@ -25,7 +25,7 @@ export function parseRoomClues<T>(
 	decode?: (token: string, coord: Point) => T
 ): PolyominoBoardSpec<T> {
 	const { gridType, graph, cells } = materializeBoard(
-		parseGrid(text, 'square', decode ? 2 : 1)
+		parseRectangle(text, decode ? 2 : 1)
 	);
 	const board = { gridType, graph };
 	const givens = new Map<GridFace, T>();

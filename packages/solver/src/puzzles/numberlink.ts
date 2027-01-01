@@ -34,7 +34,7 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 	static {
 		registerPuzzle({
 			name: 'Numberlink',
-			instructions: 'Enter a rectangular grid of paired cell clues.',
+			instructions: 'Enter paired cell clues. Use ~ for a missing cell.',
 			parser: NumberlinkPuzzle,
 		});
 	}
@@ -61,7 +61,9 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 
 	public static fromText(text: string) {
 		return new NumberlinkPuzzle(
-			parseFaceClues(text, ([char], coord) => parseNumber(char, coord))
+			parseFaceClues(text, ([char], coord) => parseNumber(char, coord), {
+				allowHoles: true,
+			})
 		);
 	}
 

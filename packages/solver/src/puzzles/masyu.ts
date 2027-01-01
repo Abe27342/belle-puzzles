@@ -31,7 +31,7 @@ B.W...
 		registerPuzzle({
 			name: 'Masyu',
 			instructions:
-				'Enter B for black pearls and W for white pearls, one character per cell.',
+				'Enter B for black pearls, W for white pearls and ~ for missing cells.',
 			parser: MasyuPuzzle,
 		});
 	}
@@ -51,8 +51,10 @@ B.W...
 
 	public static fromText(text: string) {
 		return new MasyuPuzzle(
-			parseFaceClues(text, ([char], coord) =>
-				parsePearlColor(char, coord)
+			parseFaceClues(
+				text,
+				([char], coord) => parsePearlColor(char, coord),
+				{ allowHoles: true }
 			)
 		);
 	}

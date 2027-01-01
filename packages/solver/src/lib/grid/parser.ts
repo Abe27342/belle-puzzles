@@ -157,7 +157,7 @@ function parseLayer<T extends GridType>(
 			const value = clueValue(lexer.consume());
 			const address = addressOf(slots.length, rows.length, offset);
 			slots.push(
-				gridType !== 'square' && value === '~'
+				value === '~'
 					? { type: 'hole', address, span }
 					: { type: 'cell', value, address, span }
 			);
