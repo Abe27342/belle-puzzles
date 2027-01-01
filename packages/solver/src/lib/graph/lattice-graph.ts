@@ -322,6 +322,16 @@ export class LatticeVertex<
 		return !this.incidentFaces().next().done;
 	}
 
+	/** All faces around the vertex are present, with no gaps at holes or the outer boundary. */
+	isInterior() {
+		for (const edge of this.allOutgoingEdges()) {
+			if (!edge.rightFace.isInBounds()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	private *allOutgoingEdges() {
 		for (const ref of this.representative.outgoingEdges) {
 			yield this.geometry.directedEdge(
