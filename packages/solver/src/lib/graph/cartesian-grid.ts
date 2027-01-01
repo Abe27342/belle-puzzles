@@ -203,7 +203,9 @@ export class CartesianGridGraph extends LatticePatchBase<
 			const row: GridFace[] = [];
 			for (let x = minX; x <= maxX; x++) {
 				const face = this.getFace([x, y]);
-				if (face.isInBounds()) row.push(face);
+				if (face.isInBounds()) {
+					row.push(face);
+				}
 			}
 			yield row;
 		}
@@ -216,7 +218,9 @@ export class CartesianGridGraph extends LatticePatchBase<
 			const column: GridFace[] = [];
 			for (let y = minY; y <= maxY; y++) {
 				const face = this.getFace([x, y]);
-				if (face.isInBounds()) column.push(face);
+				if (face.isInBounds()) {
+					column.push(face);
+				}
 			}
 			yield column;
 		}

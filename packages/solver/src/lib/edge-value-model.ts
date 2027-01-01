@@ -173,7 +173,9 @@ function createLoopFaceClassifier(
 				if (solution.get(face.namedEdges.left) === 1) {
 					inside = !inside;
 				}
-				if (face.isInBounds()) yield [face, inside] as const;
+				if (face.isInBounds()) {
+					yield [face, inside] as const;
+				}
 			}
 		}
 	};

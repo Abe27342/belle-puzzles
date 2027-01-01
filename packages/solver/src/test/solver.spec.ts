@@ -235,7 +235,9 @@ it('enumerates a free Boolean edge as two numeric solutions', async () => {
 		build(context, solver) {
 			const model = createBooleanEdgeModel(context, { grid });
 			for (const [e, variable] of model.variables) {
-				if (e !== edge) solver.add(context.Not(variable));
+				if (e !== edge) {
+					solver.add(context.Not(variable));
+				}
 			}
 			return cartesianModel(grid, model);
 		},
