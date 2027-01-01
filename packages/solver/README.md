@@ -306,10 +306,10 @@ tries all declared symmetries by default. Pass `allowRotations: false` and
 `allowReflections: false` together for translation alone. Tilings without
 declared symmetries always use translation alone.
 
-The Cartesian `getPolyomino(points, interpretation)` API also accepts
-vertex-aligned point templates. `asFaceSet()` converts these to the shared
-representation. Its geometric `translate` and bounding-box `rotate90` and
-`flip` remain available on the point template.
+On square grids `grid.polyominoAt([[0, 0], [1, 0]])` resolves whole-cell
+coordinates to the same shape as `grid.polyomino([face, face.right])` for
+the origin face. [LITS](./src/puzzles/lits.ts) uses `squareTetrominoes(grid)`
+to place L, I, T and S within rooms and forbid filled O shapes anywhere.
 
 ### Cell value models
 
