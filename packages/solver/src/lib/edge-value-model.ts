@@ -165,14 +165,17 @@ function createLoopFaceClassifier(
 	grid: GridValueModelProps['grid']
 ): LoopFaceClassifier['classifyLoopFaces'] {
 	return function* (solution) {
-		for (let y = 0; y < grid.faceHeight; y++) {
+		const { minX, minY, maxX, maxY } = grid.bounds;
+		for (let y = minY; y <= maxY; y++) {
 			let inside = false;
-			for (let x = 0; x < grid.faceWidth; x++) {
+			for (let x = minX; x <= maxX; x++) {
 				const face = grid.getFace([x, y]);
 				if (solution.get(face.namedEdges.left) === 1) {
 					inside = !inside;
 				}
-				yield [face, inside] as const;
+				if (face.isInBounds()) {
+					yield [face, inside] as const;
+				}
 			}
 		}
 	};

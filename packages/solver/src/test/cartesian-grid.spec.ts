@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { twoByTwoBlocks } from '../lib/constraint-utils.js';
 import { Point, Vector } from '../lib/graph/cartesian-grid.js';
 import {
 	CartesianGridGraph,
@@ -6,8 +7,27 @@ import {
 	squareTetrominoes,
 } from '../lib/graph/cartesian-grid.js';
 
+it('preserves source order and uses membership inside translated bounds', () => {
+	const cells = [
+		{ x: 0, y: 4 },
+		{ x: -1, y: 5 },
+		{ x: -1, y: 4 },
+	];
+	const grid = new CartesianGridGraph(cells.values());
+	expect(grid.bounds).toEqual({ minX: -1, maxX: 0, minY: 4, maxY: 5 });
+	expect([...grid.faces()].map((face) => face.address)).toEqual(cells);
+	const [east, south, corner] = grid.faces();
+	expect([...grid.faceRows()]).toEqual([[corner, east], [south]]);
+	expect([...grid.faceColumns()]).toEqual([[corner, south], [east]]);
+	expect(east.down.isInBounds()).toBe(false);
+	expect(east.namedEdges.bottom.isOnBoundary()).toBe(true);
+	expect([...twoByTwoBlocks(grid.faces())]).toEqual([]);
+	expect([...grid.edges()]).toHaveLength(10);
+	expect([...grid.vertices()]).toHaveLength(8);
+});
+
 it('shares specialized entities across lattice, coordinate and boundary navigation', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 1 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 2, faceHeight: 1 });
 	const face = grid.getFace({ x: 0, y: 0 });
 	const east = new Vector(1, 0);
 	expect(face.translateLattice(east)).toBe(face.right);
@@ -45,7 +65,7 @@ it('provides named point and vector components', () => {
 });
 
 it('reports face and vertex dimensions separately', () => {
-	const faceGrid = new CartesianGridGraph({
+	const faceGrid = CartesianGridGraph.rectangle({
 		faceWidth: 4,
 		faceHeight: 3,
 	});
@@ -54,7 +74,7 @@ it('reports face and vertex dimensions separately', () => {
 	expect(faceGrid.vertexWidth).toBe(5);
 	expect(faceGrid.vertexHeight).toBe(4);
 
-	const vertexGrid = new CartesianGridGraph({
+	const vertexGrid = CartesianGridGraph.rectangle({
 		vertexWidth: 5,
 		vertexHeight: 4,
 	});
@@ -65,7 +85,7 @@ it('reports face and vertex dimensions separately', () => {
 });
 
 it('groups the same faces into ordered rows and columns on a rectangular grid', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 2 });
 	const rows = [...grid.faceRows()];
 	const columns = [...grid.faceColumns()];
 	expect(rows).toHaveLength(2);
@@ -85,7 +105,7 @@ it('groups the same faces into ordered rows and columns on a rectangular grid', 
 });
 
 it('uses expanded centers for vertices, edges, and faces', () => {
-	const grid = new CartesianGridGraph({
+	const grid = CartesianGridGraph.rectangle({
 		faceWidth: 2,
 		faceHeight: 2,
 	});
@@ -117,7 +137,7 @@ it('uses expanded centers for vertices, edges, and faces', () => {
 });
 
 it('interns square coordinates and canonical faces as the same set', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 2 });
 	// a     b     intersect   union
 	//  #                       #
 	//  #     ##    #           ##
@@ -150,7 +170,7 @@ it('interns square coordinates and canonical faces as the same set', () => {
 });
 
 it('rotates and reflects square faces about the lattice origin', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 4, faceHeight: 3 });
 	const shape = grid.polyominoAt([
 		[1, 1],
 		[2, 1],
@@ -184,7 +204,7 @@ it('rotates and reflects square faces about the lattice origin', () => {
 });
 
 it('enumerates a translated pentomino at exactly the face positions that fit', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 4, faceHeight: 3 });
 	const fixed = { allowReflections: false, allowRotations: false };
 	const region = grid.polyomino();
 	const template = grid.polyominoAt([
@@ -232,7 +252,7 @@ it('enumerates a translated pentomino at exactly the face positions that fit', (
 });
 
 it('enables rotations and reflections independently on a rectangular board', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 2, faceHeight: 3 });
 	// original   halfTurn   mirror   mirroredHalfTurn
 	// #          ##          #       ##
 	// #           #          #       #
@@ -279,7 +299,7 @@ it('enables rotations and reflections independently on a rectangular board', () 
 });
 
 it('partitions all connected four-face subsets among the five free tetrominoes exactly once', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 4, faceHeight: 3 });
 	const faces = [...grid.faces()];
 	const expected = new Set<string>();
 	// Grow subsets by adjacency, independently of any template or transform.
@@ -330,7 +350,7 @@ it('partitions all connected four-face subsets among the five free tetrominoes e
 });
 
 it('enumerates only placements contained in an offset room, not its bounding box', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 6, faceHeight: 5 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 6, faceHeight: 5 });
 	// Room at (1, 1): the missing top-left corner and central hole
 	// rule out placements that a bounding-box-only search would accept.
 	//  ###

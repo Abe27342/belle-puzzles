@@ -5,6 +5,15 @@ import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(GokigenNanamePuzzle);
 
+it.each(['...', '.\n.\n.'])(
+	'rejects vertex grids without a face: %s',
+	(text) => {
+		expect(() => GokigenNanamePuzzle.fromText(text)).toThrow(
+			/two rows and two columns/
+		);
+	}
+);
+
 it('draws clues at vertices and both solved diagonals from their top endpoints', async () => {
 	const result = await solve(GokigenNanamePuzzle.fromText('0..\n..1'));
 	if (result.status !== 'sat' || !result.scene) {

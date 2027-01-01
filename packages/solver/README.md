@@ -236,13 +236,15 @@ specialized patch can preserve its entity types through every lookup.
 `translateLattice` takes integer coefficients of the basis vectors, not a
 displacement in drawing coordinates. It never changes the representative.
 
-`CartesianGridGraph` specializes the same patch machinery for a rectangle
-of squares. Its basis is `(2, 0), (0, 2)`, with the first square centered
+`CartesianGridGraph` takes an iterable of square addresses in source order.
+The patch's `bounds` give inclusive min/max translation coordinates; use
+`isInBounds()` for membership, not the bounding rectangle. Its basis is
+`(2, 0), (0, 2)`, with the origin square centered
 at `(1, 1)`. On a square face, `face.right`, `face.translate(Direction.E)`
 and `face.translateLattice(new Vector(1, 0))` return the same object.
 Geometric `translate` uses doubled coordinates and can even move a horizontal
-edge to a vertical one. A degenerate rectangle with no faces retains its
-single line of vertices and edges for vertex-based puzzles.
+edge to a vertical one. A square patch needs at least one face, so vertex
+grids require at least two rows and two columns.
 
 `getFace`, `translateLattice` and the two faces of a directed edge let you navigate
 the infinite tiling. Use `isInBounds()` to check membership. Visiting a hole
@@ -280,7 +282,7 @@ not the coordinates of cell centers.
 | Vertex surrounded by included faces | Face                                          |
 
 ```ts
-const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 3 });
+const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 3 });
 const dual = new DualGraph<CartesianGraphTypes>(grid);
 const cell = grid.getFace([0, 0]);
 const vertex = dual.getVertex(cell);

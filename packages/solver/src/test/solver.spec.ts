@@ -31,11 +31,11 @@ afterAll(async () => {
 });
 
 it('allows an unhinted component anywhere but not an empty or disconnected one', async () => {
-	const grid = new CartesianGridGraph({ vertexWidth: 3, vertexHeight: 1 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 1 });
 	const z = new z3.Context<string>('optional-root');
 	const solver = new z.Solver();
 	const context = createConstraintExtensions(z, solver);
-	const enabled = context.indicators(grid.vertices());
+	const enabled = context.indicators(grid.faces());
 	const [a, b, c] = enabled.values();
 	solver.add(
 		context.graphConstraints(grid).isConnected(enabled, (v) => v.gt(0))
@@ -46,7 +46,10 @@ it('allows an unhinted component anywhere but not an empty or disconnected one',
 });
 
 it('connects diagonal vertices but cannot jump over a missing step', async () => {
-	const grid = new CartesianGridGraph({ vertexWidth: 3, vertexHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({
+		vertexWidth: 3,
+		vertexHeight: 3,
+	});
 	const z = new z3.Context<string>('eight-neighbors');
 	const solver = new z.Solver();
 	const context = createConstraintExtensions(z, solver);
@@ -71,7 +74,7 @@ it('connects diagonal vertices but cannot jump over a missing step', async () =>
 });
 
 it('forbids a full 2x2 even when only the last overlapping block matches', async () => {
-	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 2 });
 	const z = new z3.Context<string>('face-blocks');
 	const solver = new z.Solver();
 	const context = createConstraintExtensions(z, solver);
@@ -88,7 +91,7 @@ it('forbids a full 2x2 even when only the last overlapping block matches', async
 });
 
 it('checks vertex blocks even when the grid has only one row of faces', async () => {
-	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 1 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 2, faceHeight: 1 });
 	const z = new z3.Context<string>('vertex-blocks');
 	const solver = new z.Solver();
 	const context = createConstraintExtensions(z, solver);
@@ -106,7 +109,10 @@ it('checks vertex blocks even when the grid has only one row of faces', async ()
 });
 
 it('aligns face columns independently and extends their horizontal edges', () => {
-	const grid = new CartesianGridGraph({ vertexWidth: 3, vertexHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({
+		vertexWidth: 3,
+		vertexHeight: 3,
+	});
 	const display = {
 		vertices: new Map<GridVertex, string>(),
 		edges: new Map<GridEdge, string>(),
@@ -133,7 +139,10 @@ it('aligns face columns independently and extends their horizontal edges', () =>
 });
 
 it('aligns multi-digit vertex values with vertical edges', () => {
-	const grid = new CartesianGridGraph({ vertexWidth: 2, vertexHeight: 2 });
+	const grid = CartesianGridGraph.rectangle({
+		vertexWidth: 2,
+		vertexHeight: 2,
+	});
 	const display = {
 		vertices: new Map<GridVertex, string>(),
 		edges: new Map<GridEdge, string>(),
@@ -157,7 +166,7 @@ it('aligns multi-digit vertex values with vertical edges', () => {
 });
 
 it('keeps explicitly empty separator rows and columns collapsed', () => {
-	const grid = new CartesianGridGraph({
+	const grid = CartesianGridGraph.rectangle({
 		vertexWidth: 2,
 		vertexHeight: 2,
 	});
@@ -178,7 +187,7 @@ it('keeps explicitly empty separator rows and columns collapsed', () => {
 });
 
 it('omits whitespace-only vertex rows but keeps visible horizontal edges', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 2 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 1, faceHeight: 2 });
 	const display = {
 		vertices: new Map<GridVertex, string>(),
 		edges: new Map<GridEdge, string>(),
@@ -220,11 +229,18 @@ it('loads the shared Z3 runtime and solves constraints', async () => {
 }, 15000);
 
 it('enumerates a free Boolean edge as two numeric solutions', async () => {
-	const grid = new CartesianGridGraph({ vertexWidth: 2, vertexHeight: 1 });
-	const [edge] = grid.edges();
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 1, faceHeight: 1 });
+	const edge = grid.getFace([0, 0]).namedEdges.top;
 	const session = new SolverSession({
-		build: (context) =>
-			cartesianModel(grid, createBooleanEdgeModel(context, { grid })),
+		build(context, solver) {
+			const model = createBooleanEdgeModel(context, { grid });
+			for (const [e, variable] of model.variables) {
+				if (e !== edge) {
+					solver.add(context.Not(variable));
+				}
+			}
+			return cartesianModel(grid, model);
+		},
 	});
 	const values = new Set<number>();
 	for (let i = 0; i < 2; i++) {
@@ -237,14 +253,14 @@ it('enumerates a free Boolean edge as two numeric solutions', async () => {
 			throw new Error('Expected a decoded edge');
 		}
 		values.add(value);
-		expect(result.output).toBe(value ? '·-·\n' : '· ·\n');
+		expect(result.output.split('\n')[0]).toBe(value ? '·-·' : '· ·');
 	}
 	expect(values).toEqual(new Set([0, 1]));
 	expect(await session.nextSolution()).toEqual({ status: 'unsat' });
 });
 
 it('classifies faces between nested edge loops, excluding the hole', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 3 });
 	const context = new z3.Context<string>('loop-faces');
 	const center = grid.getFace([1, 1]);
 	const inner = new Set(center.incidentEdges());
@@ -270,7 +286,7 @@ it('classifies faces between nested edge loops, excluding the hole', () => {
 it('supports sparse integer edge domains with orientation-specific glyphs', async () => {
 	const context = new z3.Context<string>('edge-values');
 	const solver = new context.Solver();
-	const grid = new CartesianGridGraph({
+	const grid = CartesianGridGraph.rectangle({
 		vertexWidth: 2,
 		vertexHeight: 2,
 	});
@@ -366,7 +382,7 @@ it('isolates puzzle contexts within the shared runtime', async () => {
 }, 15000);
 
 it('renders mixed graph bindings and enumerates only solution-defining assignments', async () => {
-	const grid = new CartesianGridGraph({
+	const grid = CartesianGridGraph.rectangle({
 		vertexWidth: 2,
 		vertexHeight: 2,
 	});
@@ -426,7 +442,7 @@ it('renders mixed graph bindings and enumerates only solution-defining assignmen
 }, 15000);
 
 it('supports display-only models and treats empty keys as one solution', async () => {
-	const grid = new CartesianGridGraph({
+	const grid = CartesianGridGraph.rectangle({
 		vertexWidth: 2,
 		vertexHeight: 2,
 	});
@@ -495,7 +511,7 @@ it('enumerates plain-text results without a graph or scene', async () => {
 });
 
 it('renders and enumerates vertex values while preserving other output bindings', async () => {
-	const grid = new CartesianGridGraph({
+	const grid = CartesianGridGraph.rectangle({
 		vertexWidth: 2,
 		vertexHeight: 2,
 	});
@@ -549,9 +565,9 @@ it.each(['edges', 'vertices'] as const)(
 	async (kind) => {
 		const context = new z3.Context<string>('numeric-output');
 		const solver = new context.Solver();
-		const grid = new CartesianGridGraph({
+		const grid = CartesianGridGraph.rectangle({
 			vertexWidth: 2,
-			vertexHeight: 1,
+			vertexHeight: 2,
 		});
 		const options = { values: [-2, 2] as const };
 		const model =
@@ -579,9 +595,9 @@ it.each(['edges', 'vertices'] as const)(
 it('rejects incomplete explicit glyph maps instead of using numeric fallback', () => {
 	const context = new z3.Context<string>('incomplete-glyphs');
 	const solver = new context.Solver();
-	const grid = new CartesianGridGraph({
-		vertexWidth: 1,
-		vertexHeight: 1,
+	const grid = CartesianGridGraph.rectangle({
+		vertexWidth: 2,
+		vertexHeight: 2,
 	});
 	const values: number[] = [0, 1];
 	expect(() =>

@@ -20,7 +20,7 @@ it('partitions the original faces by edge connectivity, not label identity', () 
 		{ coord: new Point(2, 0), value: 0 },
 		{ coord: new Point(0, 1), value: 12 },
 	]);
-	const grid = new CartesianGridGraph(board);
+	const grid = CartesianGridGraph.rectangle(board);
 	const { rooms, sameRoom, roomOf } = createPolyominoRooms(
 		grid,
 		board.polyominoGrid
@@ -67,7 +67,7 @@ AABA`,
 
 it('draws boundaries on an otherwise borderless grid', async () => {
 	const board = parsePolyominoBoard('AA\nAB\n\n..\n..');
-	const grid = new CartesianGridGraph(board);
+	const grid = CartesianGridGraph.rectangle(board);
 	const output = outputFactories.faceOnlyGrid(grid);
 	bindRoomBorders(
 		grid,

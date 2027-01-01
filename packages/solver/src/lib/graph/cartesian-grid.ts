@@ -68,11 +68,10 @@ export class Direction {
 }
 
 /**
- * A rectangular patch of the square tiling. `translate` takes a displacement
+ * A patch of the square tiling. `translate` takes a displacement
  * in doubled coordinates; `translateLattice` takes whole square steps.
  *
- * Centers use an expanded coordinate system from (0,0) through
- * (2*faceWidth,2*faceHeight), inclusive.
+ * Centers use doubled coordinates relative to the lattice origin.
  *
  * - Vertices are at even/even centers.
  * - Horizontal/vertical edges are at even/odd or odd/even centers.
@@ -87,7 +86,24 @@ export class CartesianGridGraph extends LatticePatchBase<
 	public readonly vertexWidth: number;
 	public readonly vertexHeight: number;
 
-	public constructor(dimensions: GridSizeProps) {
+	public constructor(addresses: Iterable<LatticeAddress>) {
+		super(squareTiling, addresses, {
+			face: GridFace,
+			vertex: GridVertex,
+			edge: GridEdge,
+			directedEdge: GridDirectedEdge,
+		});
+		const { minX, minY, maxX, maxY } = this.bounds;
+		this.faceWidth = maxX - minX + 1;
+		this.faceHeight = maxY - minY + 1;
+		if (!this.faceWidth) {
+			throw new Error('A square grid must contain at least one face.');
+		}
+		this.vertexWidth = this.faceWidth + 1;
+		this.vertexHeight = this.faceHeight + 1;
+	}
+
+	static rectangle(dimensions: GridSizeProps) {
 		const width =
 			'faceWidth' in dimensions
 				? dimensions.faceWidth
@@ -99,68 +115,14 @@ export class CartesianGridGraph extends LatticePatchBase<
 		if (
 			!Number.isSafeInteger(width) ||
 			!Number.isSafeInteger(height) ||
-			width < 0 ||
-			height < 0
+			width < 1 ||
+			height < 1
 		) {
-			throw new Error('Expected nonnegative integer face dimensions.');
+			throw new Error(
+				'A square grid needs at least two rows and two columns of vertices.'
+			);
 		}
-		super(squareTiling, rectangle(width, height), {
-			face: GridFace,
-			vertex:
-				width && height
-					? GridVertex
-					: class extends GridVertex {
-							override isInBounds() {
-								const { x, y } = this.coord();
-								return (
-									x >= 0 &&
-									y >= 0 &&
-									x <= width &&
-									y <= height
-								);
-							}
-					  },
-			edge:
-				width && height
-					? GridEdge
-					: class extends GridEdge {
-							override isInBounds() {
-								return this.vertices.every((v) =>
-									v.isInBounds()
-								);
-							}
-					  },
-			directedEdge: GridDirectedEdge,
-		});
-		this.faceWidth = width;
-		this.faceHeight = height;
-		this.vertexWidth = width + 1;
-		this.vertexHeight = height + 1;
-	}
-
-	// A single row or column of vertices has no faces to induce its graph.
-	override *vertices(): Generator<GridVertex> {
-		if (this.faceWidth && this.faceHeight) {
-			yield* super.vertices();
-			return;
-		}
-		for (let i = 0; i <= this.faceWidth + this.faceHeight; i++) {
-			yield this.getVertex(this.faceWidth ? [i, 0] : [0, i]);
-		}
-	}
-
-	override *edges(): Generator<GridEdge> {
-		if (this.faceWidth && this.faceHeight) {
-			yield* super.edges();
-			return;
-		}
-		let previous: GridVertex | undefined;
-		for (const vertex of this.vertices()) {
-			if (previous) {
-				yield this.getEdge(previous, vertex);
-			}
-			previous = vertex;
-		}
+		return new CartesianGridGraph(rectangle(width, height));
 	}
 
 	public getFromCenter(coord: PointLike): GridVertex | GridFace | GridEdge {
@@ -236,19 +198,31 @@ export class CartesianGridGraph extends LatticePatchBase<
 
 	/** Rows from top to bottom, each containing its faces from left to right. */
 	public *faceRows(): Iterable<readonly GridFace[]> {
-		for (let y = 0; y < this.faceHeight; y++) {
-			yield Array.from({ length: this.faceWidth }, (_, x) =>
-				this.getFace([x, y])
-			);
+		const { minX, minY, maxX, maxY } = this.bounds;
+		for (let y = minY; y <= maxY; y++) {
+			const row: GridFace[] = [];
+			for (let x = minX; x <= maxX; x++) {
+				const face = this.getFace([x, y]);
+				if (face.isInBounds()) {
+					row.push(face);
+				}
+			}
+			yield row;
 		}
 	}
 
 	/** Columns from left to right, each containing its faces from top to bottom. */
 	public *faceColumns(): Iterable<readonly GridFace[]> {
-		for (let x = 0; x < this.faceWidth; x++) {
-			yield Array.from({ length: this.faceHeight }, (_, y) =>
-				this.getFace([x, y])
-			);
+		const { minX, minY, maxX, maxY } = this.bounds;
+		for (let x = minX; x <= maxX; x++) {
+			const column: GridFace[] = [];
+			for (let y = minY; y <= maxY; y++) {
+				const face = this.getFace([x, y]);
+				if (face.isInBounds()) {
+					column.push(face);
+				}
+			}
+			yield column;
 		}
 	}
 

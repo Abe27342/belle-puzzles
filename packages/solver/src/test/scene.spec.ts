@@ -157,7 +157,7 @@ it('separates unequal values in both square text and diagrams', async () => {
 });
 
 it('fixes a zero and renders it as a numeric given without scene options', async () => {
-	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 1, faceHeight: 1 });
 	const face = grid.getFace([0, 0]);
 	const session = new SolverSession({
 		build: (context, solver) =>
@@ -185,7 +185,7 @@ it('fixes a zero and renders it as a numeric given without scene options', async
 });
 
 it('honors explicit given tiles without changing the fixed value or fixing other clues', async () => {
-	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 1 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 2, faceHeight: 1 });
 	const [fixed, clue] = grid.faces();
 	const session = new SolverSession({
 		build: (context, solver) =>
@@ -227,7 +227,10 @@ it('honors explicit given tiles without changing the fixed value or fixing other
 it.each([[0, 1], [2]])(
 	'does not silently ignore conflicting or out-of-domain fixed values (%s)',
 	async (...values) => {
-		const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
+		const grid = CartesianGridGraph.rectangle({
+			faceWidth: 1,
+			faceHeight: 1,
+		});
 		const face = grid.getFace([0, 0]);
 		const result = await solve({
 			build: (context, solver) =>
@@ -249,7 +252,7 @@ it.each([[0, 1], [2]])(
 );
 
 it('places arbitrary cell tiles and visits each shared square edge once', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 2 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 2, faceHeight: 2 });
 	const edges = new Set<GridEdge>();
 	const render = createCellSceneRenderer(
 		{ gridType: 'square', graph: grid },
@@ -285,7 +288,7 @@ it('places arbitrary cell tiles and visits each shared square edge once', () => 
 });
 
 it('draws the complete given instead of the solved tile for that face', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 1, faceHeight: 1 });
 	const face = grid.getFace([0, 0]);
 	const render = createValueSceneRenderer(
 		{ gridType: 'square', graph: grid },

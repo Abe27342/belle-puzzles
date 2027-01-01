@@ -7,14 +7,9 @@ import {
 	type LatticeGraphTypes,
 } from '../graph/lattice-graph.js';
 import { hexagonalTiling, triangularTiling } from '../graph/tilings.js';
-import type { PeriodicTiling } from '../graph/periodic-tiling.js';
-import type {
-	LatticeAddress,
-	TriangleRepresentative,
-} from '../lattice-address.js';
+import type { TriangleRepresentative } from '../lattice-address.js';
 import {
 	gridCells,
-	squareGridSize,
 	type GridCell,
 	type GridDocument,
 	type GridType,
@@ -55,53 +50,43 @@ export function materializeBoard<T extends GridType>(
 ): ParsedBoard<T>;
 export function materializeBoard(document: GridDocument): ParsedBoard {
 	switch (document.gridType) {
-		case 'square': {
-			const { width, height } = squareGridSize(document);
-			const graph = new CartesianGridGraph({
-				faceWidth: width,
-				faceHeight: height,
-			});
+		case 'square':
 			return {
 				gridType: document.gridType,
 				document,
-				graph,
-				cells: indexCells(graph, gridCells(document)),
+				...materializePatch(
+					[...gridCells(document)],
+					(addresses) => new CartesianGridGraph(addresses)
+				),
 			};
-		}
 		case 'hexagonal':
 			return {
 				gridType: document.gridType,
 				document,
-				...materializePatch(hexagonalTiling, [...gridCells(document)]),
+				...materializePatch(
+					[...gridCells(document)],
+					(addresses) => new LatticePatch(hexagonalTiling, addresses)
+				),
 			};
 		case 'triangular':
 			return {
 				gridType: document.gridType,
 				document,
-				...materializePatch(triangularTiling, [...gridCells(document)]),
+				...materializePatch(
+					[...gridCells(document)],
+					(addresses) => new LatticePatch(triangularTiling, addresses)
+				),
 			};
 	}
 }
 
-function materializePatch<R, S>(
-	tiling: PeriodicTiling<R>,
-	entries: readonly { address: LatticeAddress<R>; slots: S }[]
+function materializePatch<A, S, G, F>(
+	entries: readonly { address: A; slots: S }[],
+	create: (addresses: A[]) => G & { getFace(address: A): F }
 ) {
-	const graph = new LatticePatch(
-		tiling,
-		entries.map((entry) => entry.address)
+	const graph = create(entries.map((entry) => entry.address));
+	const cells = new Map(
+		entries.map(({ address, slots }) => [graph.getFace(address), slots])
 	);
-	return { graph, cells: indexCells(graph, entries) };
-}
-
-function indexCells<A, F, S>(
-	graph: { getFace(address: A): F },
-	entries: Iterable<{ address: A; slots: S }>
-) {
-	return new Map(
-		Array.from(
-			entries,
-			({ address, slots }) => [graph.getFace(address), slots] as const
-		)
-	);
+	return { graph, cells };
 }

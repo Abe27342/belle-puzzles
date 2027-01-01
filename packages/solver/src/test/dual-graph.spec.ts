@@ -15,7 +15,7 @@ import {
 import type { TriangleRepresentative } from '../lib/lattice-address.js';
 
 it('maps a Cartesian board to its interior without creating an exterior vertex', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 3 });
 	const dual = new DualGraph<CartesianGraphTypes>(grid);
 	expect([...dual.vertices()]).toHaveLength(9);
 	expect([...dual.edges()]).toHaveLength(12);
@@ -35,7 +35,7 @@ it('maps a Cartesian board to its interior without creating an exterior vertex',
 });
 
 it('crosses each border from right to left and preserves identity through inversion', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 1 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 2, faceHeight: 1 });
 	const dual = new DualGraph<CartesianGraphTypes>(grid);
 	const left = dual.getVertex(grid.getFace([0, 0]));
 	const right = dual.getVertex(grid.getFace([1, 0]));
@@ -54,7 +54,7 @@ it('crosses each border from right to left and preserves identity through invers
 });
 
 it('walks clockwise around interior vertices and supports taking the restricted dual again', () => {
-	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 3 });
+	const grid = CartesianGridGraph.rectangle({ faceWidth: 3, faceHeight: 3 });
 	const dual = new DualGraph<CartesianGraphTypes>(grid);
 	const center = dual.getVertex(grid.getFace([1, 1]));
 	expect([...center.incidentFaces()]).toHaveLength(4);
