@@ -3,14 +3,14 @@ import type { GridCell, GridDocument } from '../lib/grid/ast.js';
 import { ParseError } from '../lib/parsing/parse-error.js';
 import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
-	createCellGrid,
+	materializeBoard,
 	createValueSceneRenderer,
 	createCellValueModel,
 	DualGraph,
 	type Bool,
-	type CellFace,
-	type CellGraphTypes,
-	type CellGrid,
+	type BoardFace,
+	type BoardGraphTypes,
+	type ParsedBoard,
 	type CellValueModel,
 	type CellValueSolution,
 	type ContextExtended,
@@ -20,7 +20,7 @@ import {
 } from '../lib/index.js';
 
 export class FillominoPuzzle
-	implements PuzzleDefinition<CellValueSolution<number, CellGrid>>
+	implements PuzzleDefinition<CellValueSolution<number, ParsedBoard>>
 {
 	static readonly example = `
 . . . 3  .   . . . 5
@@ -59,8 +59,8 @@ export class FillominoPuzzle
 	});
 
 	static fromGrid(document: GridDocument): FillominoPuzzle {
-		const board = createCellGrid(document);
-		const givens = new Map<CellFace, number>();
+		const board = materializeBoard(document);
+		const givens = new Map<BoardFace, number>();
 		for (const [face, slots] of board.cells) {
 			const value = parseClue(document.source, slots[0]);
 			if (value !== undefined) {
@@ -71,8 +71,8 @@ export class FillominoPuzzle
 	}
 
 	constructor(
-		readonly board: CellGrid,
-		readonly givens: ReadonlyMap<CellFace, number>
+		readonly board: ParsedBoard,
+		readonly givens: ReadonlyMap<BoardFace, number>
 	) {}
 
 	preview() {
@@ -88,7 +88,7 @@ export class FillominoPuzzle
 			fixedValues: this.givens,
 			separateRegions: true,
 		});
-		const dual = new DualGraph<CellGraphTypes>(this.board.patch);
+		const dual = new DualGraph<BoardGraphTypes>(this.board.graph);
 		addRegionConstraints(context, solver, dual, model);
 		for (const [face, size] of this.givens) {
 			if (size >= 1 && size <= 5) {
@@ -126,11 +126,11 @@ function parseClue(source: string, token: GridCell) {
 function addRegionConstraints(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
-	dual: DualGraph<CellGraphTypes>,
-	model: CellValueModel<number, CellGrid>
+	dual: DualGraph<BoardGraphTypes>,
+	model: CellValueModel<number, ParsedBoard>
 ) {
 	const graph =
-		context.graphConstraints<DualGraphTypes<CellGraphTypes>>(dual);
+		context.graphConstraints<DualGraphTypes<BoardGraphTypes>>(dual);
 	const { edgeIndicators, subtreeSizes, rootAssignments } =
 		graph.treeStructureVariables();
 	const { Implies } = context;
@@ -166,7 +166,7 @@ function addRegionConstraints(
 	}
 }
 
-type CellVertex = DualGraphTypes<CellGraphTypes>['vertex'];
+type CellVertex = DualGraphTypes<BoardGraphTypes>['vertex'];
 
 // Performance optimization only: the tree constraints already imply these
 // alternatives. Enumerate small regions so Z3 can rule out whole shapes at once.
@@ -174,8 +174,8 @@ function smallRegionConstraint(
 	context: ContextExtended<string>,
 	start: CellVertex,
 	size: number,
-	givens: ReadonlyMap<CellFace, number>,
-	model: CellValueModel<number, CellGrid>
+	givens: ReadonlyMap<BoardFace, number>,
+	model: CellValueModel<number, ParsedBoard>
 ) {
 	const shapes: Bool<string>[] = [];
 	function expand(

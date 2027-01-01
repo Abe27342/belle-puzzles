@@ -27,10 +27,10 @@ import {
 	type ValueVariables,
 } from '../value-model.js';
 import type { GridCell } from './ast.js';
-import type { CellGrid } from './cell-grid.js';
+import type { ParsedBoard } from './board.js';
 import { formatGrid } from './formatter.js';
 
-type Board = CartesianGridGraph | CellGrid;
+type Board = CartesianGridGraph | ParsedBoard;
 export type CellValueSolution<
 	V extends number,
 	G extends Board = CartesianGridGraph
@@ -102,7 +102,10 @@ type GraphOptions<V extends number> = CellValueOptions<
 };
 
 type GraphArgs<V extends number> = [GridValueModelProps, GraphOptions<V>];
-type GridArgs<V extends number> = [CellGrid, CellValueOptions<CellGrid, V>];
+type GridArgs<V extends number> = [
+	ParsedBoard,
+	CellValueOptions<ParsedBoard, V>
+];
 
 function usesGraphOutput<V extends number>(
 	args: GraphArgs<V> | GridArgs<V>
@@ -119,7 +122,7 @@ export function createCellValueModel<const V extends number>(
 ): CellValueModel<V>;
 /** Materialized boards provide their own layout and return a ready-to-solve text model. */
 export function createCellValueModel<
-	G extends CellGrid,
+	G extends ParsedBoard,
 	const V extends number
 >(
 	context: Context<string>,
@@ -131,7 +134,7 @@ export function createCellValueModel<V extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
 	...args: GraphArgs<V> | GridArgs<V>
-): CellValueModel<V> | CellValueModel<V, CellGrid> {
+): CellValueModel<V> | CellValueModel<V, ParsedBoard> {
 	if (usesGraphOutput(args)) {
 		const [{ grid, output: source }, options] = args;
 		const { bindings, ...model } = createCells(
@@ -166,19 +169,19 @@ export function createCellValueModel<V extends number>(
 			(_, index) => `cell_${index}`
 		);
 	if (board.gridType === 'square') {
-		const output = outputFactories.linedGrid(board.patch);
-		for (const face of board.patch.faces()) {
+		const output = outputFactories.linedGrid(board.graph);
+		for (const face of board.graph.faces()) {
 			const binding = bindings.get(face);
 			if (binding) {
 				output.faces.set(face, binding);
 			}
 		}
 		if (options.separateRegions) {
-			bindRegionBorders(board.patch, output, variables);
+			bindRegionBorders(board.graph, output, variables);
 		}
 		return {
 			variables,
-			...cartesianModel<CellValueSolution<V, CellGrid>>(board.patch, {
+			...cartesianModel<CellValueSolution<V, ParsedBoard>>(board.graph, {
 				keyAssignments,
 				renderScene,
 				output,

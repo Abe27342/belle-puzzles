@@ -1,4 +1,5 @@
 import type { Solver } from 'z3-solver';
+import type { Board } from './grid/board.js';
 import {
 	CartesianGraphTypes,
 	CartesianGridGraph,
@@ -83,14 +84,20 @@ export abstract class CartesianGridPuzzle<
 	TSolution = GraphDisplay<CartesianGraphTypes>
 > implements PuzzleDefinition<TSolution>
 {
-	public readonly grid: CartesianGridGraph;
+	public readonly board: Board<'square'>;
+	public get grid() {
+		return this.board.graph;
+	}
 	public readonly output: GraphOutput<CartesianGraphTypes>;
 
 	constructor(
 		props: CartesianGridPuzzleProps,
 		createOutput: CreateOutput = linedGrid
 	) {
-		this.grid = new CartesianGridGraph(props);
+		this.board = {
+			gridType: 'square',
+			graph: new CartesianGridGraph(props),
+		};
 		this.output = createOutput(this.grid);
 	}
 

@@ -1,14 +1,33 @@
 import { assert, expect, expectTypeOf, it } from 'vitest';
 import { DualGraph } from '../lib/graph/dual-graph.js';
 import type { LatticeGraphTypes } from '../lib/graph/lattice-graph.js';
-import type { CellGridType, GridDocument } from '../lib/grid/ast.js';
+import type { GridDocument } from '../lib/grid/ast.js';
 import { formatGrid } from '../lib/grid/formatter.js';
-import { createLatticeGrid } from '../lib/grid/lattice-grid.js';
+import { materializeBoard } from '../lib/grid/board.js';
 import { parseGrid } from '../lib/grid/parser.js';
 import type { PuzzleModel } from '../lib/puzzle.js';
 import { createCellSceneRenderer } from '../lib/scene/cell-scene.js';
 import { createValueSceneRenderer } from '../lib/scene/value-scene.js';
-import type { HexagonalScene, TriangularScene } from '../lib/scene/scene.js';
+import type {
+	CartesianScene,
+	HexagonalScene,
+	TriangularScene,
+} from '../lib/scene/scene.js';
+
+it('retains the square document and indexes its cells in graph order', () => {
+	const document = parseGrid(
+		`. A
+B .`,
+		'square'
+	);
+	const board = materializeBoard(document);
+	expect(board.document).toBe(document);
+	const faces = [...board.graph.faces()];
+	expect([...board.cells.keys()]).toEqual(faces);
+	expect(board.cells.get(faces[0].down)?.[0]).toBe(
+		document.layers[0].rows[1].slots[0]
+	);
+});
 
 it('links each patch face to its original cells across layers, including through the dual', () => {
 	const document = parseGrid(
@@ -20,12 +39,12 @@ it('links each patch face to its original cells across layers, including through
 		'hexagonal',
 		2
 	);
-	const grid = createLatticeGrid(document);
-	const dual = new DualGraph<LatticeGraphTypes>(grid.patch);
-	const face = grid.patch.getFace({ x: -1, y: 1 });
+	const grid = materializeBoard(document);
+	const dual = new DualGraph<LatticeGraphTypes>(grid.graph);
+	const face = grid.graph.getFace({ x: -1, y: 1 });
 	const cells = grid.cells.get(dual.getVertex(face).primal);
 	expect(grid.cells.size).toBe(3);
-	expect(grid.cells.has(grid.patch.getFace({ x: 0, y: 1 }))).toBe(false);
+	expect(grid.cells.has(grid.graph.getFace({ x: 0, y: 1 }))).toBe(false);
 	assert.isDefined(cells);
 	expect(cells[0]).toBe(document.layers[0].rows[1].slots[0]);
 	expect(cells[1]).toBe(document.layers[1].rows[1].slots[0]);
@@ -38,7 +57,7 @@ it('links each patch face to its original cells across layers, including through
 });
 
 it('emits only present hexagons and visits each shared edge once in input order', () => {
-	const grid = createLatticeGrid(
+	const grid = materializeBoard(
 		parseGrid(
 			`| . ~ .
 < ~ . .`,
@@ -76,7 +95,7 @@ it('emits only present hexagons and visits each shared edge once in input order'
 });
 
 it('keeps opposite orientations at the same coordinates distinct in previews and answers', () => {
-	const grid = createLatticeGrid(
+	const grid = materializeBoard(
 		parseGrid(
 			`*-
 3.`,
@@ -126,8 +145,8 @@ it('keeps opposite orientations at the same coordinates distinct in previews and
 });
 
 it('previews numeric givens and keeps overlays alongside solved lattice values', () => {
-	const grid = createLatticeGrid(parseGrid('| . .', 'hexagonal'));
-	const [a, b] = grid.patch.faces();
+	const grid = materializeBoard(parseGrid('| . .', 'hexagonal'));
+	const [a, b] = grid.graph.faces();
 	const render = createValueSceneRenderer(grid, {
 		givens: new Map([[a, 0]]),
 		clues: new Map([[b, [{ kind: 'shade' }]]]),
@@ -158,7 +177,7 @@ it('previews numeric givens and keeps overlays alongside solved lattice values',
 });
 
 it('accepts the decoded solution type from the model render hook', () => {
-	const grid = createLatticeGrid(parseGrid('| .', 'hexagonal'));
+	const grid = materializeBoard(parseGrid('| .', 'hexagonal'));
 	const model: Pick<PuzzleModel<number>, 'renderScene'> = {};
 	model.renderScene = createCellSceneRenderer(grid, {
 		tiles(_face, value) {
@@ -172,20 +191,27 @@ it('accepts the decoded solution type from the model render hook', () => {
 });
 
 it('narrows a dynamically selected grid together with its scene and cell addresses', () => {
-	function check(document: GridDocument<CellGridType>) {
-		const grid = createLatticeGrid(document);
+	function check(document: GridDocument) {
+		const grid = materializeBoard(document);
 		if (grid.gridType === 'triangular') {
-			const [face] = grid.patch.faces();
+			const [face] = grid.graph.faces();
 			expect(face.address.representative.up).toBe(false);
 			expectTypeOf(
 				createCellSceneRenderer(grid)()
 			).toEqualTypeOf<TriangularScene>();
-		} else {
+		} else if (grid.gridType === 'hexagonal') {
 			expectTypeOf(
 				createCellSceneRenderer(grid)()
 			).toEqualTypeOf<HexagonalScene>();
+		} else {
+			const [face] = grid.graph.faces();
+			expect(face.right).toBe(grid.graph.getFace([1, 0]));
+			expectTypeOf(
+				createCellSceneRenderer(grid)()
+			).toEqualTypeOf<CartesianScene>();
 		}
 	}
+	check(parseGrid('..', 'square'));
 	check(parseGrid('-\n.', 'triangular'));
 	check(parseGrid('| .', 'hexagonal'));
 });

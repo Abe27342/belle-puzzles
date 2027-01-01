@@ -1,7 +1,7 @@
 import type { CartesianGridGraph, GridFace } from '../graph/cartesian-grid.js';
 import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
-import type { LatticeGrid } from '../grid/lattice-grid.js';
-import type { CellGrid } from '../grid/cell-grid.js';
+import type { ParsedBoard } from '../grid/board.js';
+import type { GridType } from '../grid/ast.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import type {
 	CellMark,
@@ -12,12 +12,11 @@ import type {
 	SceneMark,
 } from './scene.js';
 
-type SquareBoard =
-	| CartesianGridGraph
-	| Extract<CellGrid, { gridType: 'square' }>;
+type SquareBoard = CartesianGridGraph | ParsedBoard<'square'>;
+type LatticeGrid = ParsedBoard<Exclude<GridType, 'square'>>;
 export type SceneBoard = SquareBoard | LatticeGrid;
 export type SceneFace<G extends SceneBoard> = G extends LatticeGrid
-	? ReturnType<G['patch']['getFace']>
+	? ReturnType<G['graph']['getFace']>
 	: GridFace;
 export type SceneTile<G extends SceneBoard> =
 	| CellTile
@@ -56,16 +55,16 @@ export function createCellSceneRenderer<TSolution>(
 		if (board.gridType === 'hexagonal') {
 			return (solution) => ({
 				type: 'hexagonal',
-				...collectCellMarks(board.patch, options, solution),
+				...collectCellMarks(board.graph, options, solution),
 			});
 		}
 		return (solution) => ({
 			type: 'triangular',
-			...collectCellMarks(board.patch, options, solution),
+			...collectCellMarks(board.graph, options, solution),
 		});
 	}
 	const [board, options = {}] = args;
-	const grid = 'patch' in board ? board.patch : board;
+	const grid = 'graph' in board ? board.graph : board;
 	return (solution: TSolution): CartesianScene => {
 		const marks: SceneMark[] = [...(options.marks ?? [])];
 		for (const face of grid.faces()) {
