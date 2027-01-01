@@ -82,8 +82,6 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 	}
 
 	public static fromText(text: string) {
-		const { width: faceWidth, height: faceHeight } =
-			parseDoubledResolutionGrid(text, {});
 		const pearls: ConstructionSpiralGalaxyPearl[] = [];
 		const pushPearl: TextGridVisitor = (values, coord) => {
 			const [value] = values;
@@ -92,15 +90,15 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 			}
 			pearls.push({ coord });
 		};
-		parseDoubledResolutionGrid(text, {
+		const { width, height } = parseDoubledResolutionGrid(text, {
 			faces: pushPearl,
 			edges: pushPearl,
 			vertices: pushPearl,
 		});
 
 		return new SpiralGalaxiesPuzzle({
-			faceWidth,
-			faceHeight,
+			faceWidth: width,
+			faceHeight: height,
 			pearls,
 		});
 	}

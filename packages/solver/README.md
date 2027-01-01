@@ -66,6 +66,14 @@ Blank lines separate layers, which must describe the same layout.
 
 **Square:** Each row has the same number of slots.
 
+The [rectangular helpers](./src/lib/text-grid.ts) use the same square parser.
+`parseTextGrids` visits aligned values in row-major order, skipping positions
+that are dots in every layer. `parseFaceClues` and `parseVertexClues` collect
+decoded clues and name the dimensions accordingly. `parseDoubledResolutionGrid`
+reads one odd-sized layer and dispatches by coordinate parity, using different
+placeholders for vertices, edges and faces. All validate the entire layout
+before calling puzzle code.
+
 **Hexagonal:** Start with `|`. Prefix each subsequent row with `<` or `>`
 to shift its first slot half a cell left or right relative to the previous
 row. Rows may have different lengths.
@@ -276,8 +284,8 @@ rooms. Rooms and their members follow board order, using the graph's own faces.
 const rooms = partitionRooms(board, (face) => board.cells.get(face)![0].value);
 ```
 
-For rectangular coordinate labels, `createPolyominoRooms` adapts the older
-parser's map. Pass the partition to `scene.rooms` for diagrams or call
+For rectangular coordinate labels, `createPolyominoRooms` adapts the map
+from `parsePolyominoBoard`. Pass the partition to `scene.rooms` for diagrams or call
 `bindRoomBorders(grid, rooms, output)` for Cartesian text borders.
 
 ### Shapes and placements
