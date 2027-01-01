@@ -1,6 +1,7 @@
 import type { CartesianScene } from '@belle-puzzles/solver';
 import { setResolution } from './penpa';
 
+/** [Doubled solver coordinates and Penpa point IDs](./square-coordinates.svg) */
 export function prepareCartesianBoard(
 	scene: CartesianScene,
 	pixelRatio: number
