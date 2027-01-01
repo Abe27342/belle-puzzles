@@ -38,7 +38,6 @@ export class FillominoPuzzle
 		name: 'Fillomino',
 		instructions: 'Enter numeric cell clues.',
 		parser: FillominoPuzzle,
-		preview: (puzzle) => puzzle.preview(),
 		grids: {
 			square: {
 				example: FillominoPuzzle.example,

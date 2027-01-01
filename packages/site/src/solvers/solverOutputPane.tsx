@@ -120,7 +120,7 @@ export function SolverOutputPane({
 		>
 			<h2 id="solutions-title">Solutions</h2>
 			<div>
-				{editor.definition.diagrams &&
+				{!plainText &&
 					(solutions.length === 0 ||
 						solutions.some((s) => s.scene)) && (
 						<PreferredFormatSelector format={format} />
@@ -150,8 +150,7 @@ export function SolverOutputPane({
 			<SolverStatus session={session} error={error} />
 			{error && (
 				<ErrorMessage id="solver-error">
-					{(plainText || editor.parser.preview) &&
-					error.invalidInput ? (
+					{error.invalidInput ? (
 						<samp className="solver-parse-diagnostic">
 							{error.message}
 						</samp>

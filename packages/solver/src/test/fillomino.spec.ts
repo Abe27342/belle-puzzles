@@ -70,13 +70,14 @@ it.each([
 ] as const)(
 	'solves the %s example uniquely and previews only givens',
 	async (type, count) => {
-		const { parser } = puzzleInput(puzzleTypes.Fillomino, type);
-		const preview = parser.preview?.(parser.example);
-		expect(preview?.marks).toHaveLength(type === 'hexagonal' ? 4 : 3);
-		expect(preview?.marks.every((mark) => mark.layer === 'given')).toBe(
+		const { parser, geometry } = puzzleInput(puzzleTypes.Fillomino, type);
+		expect.assert(geometry === type);
+		const preview = parser.preview(parser.example);
+		expect(preview.marks).toHaveLength(type === 'hexagonal' ? 4 : 3);
+		expect(preview.marks.every((mark) => mark.layer === 'given')).toBe(
 			true
 		);
-		if (preview?.type !== type) {
+		if (preview.type !== type) {
 			throw new Error(`Expected ${type} preview.`);
 		}
 		expect(preview.cells).toHaveLength(count);

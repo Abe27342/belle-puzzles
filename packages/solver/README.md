@@ -33,8 +33,8 @@ existing square links still work.
 
 Catalog entries list inputs in default-first order. `registerPuzzle` defaults
 to square grid syntax. Set `syntax` for doubled resolution, clue lists or
-plain text, and independently set `diagrams: false` for text-only output.
-Formatting and preview controls depend on the selected parser's methods.
+plain text. Every grid parser must provide `preview(text)`. Only
+`syntax: 'plain-text'` skips diagrams. Formatting remains optional.
 
 For Cartesian puzzles, choose the simplest preview implementation that fits:
 
@@ -61,14 +61,13 @@ registerGridPuzzle({
 		triangular: { example: '* -\n1 .' },
 	},
 	parser: ExamplePuzzle,
-	preview: (puzzle) => puzzle.preview(),
 });
 ```
 
 The catalog parses the grid structure and handles formatting, so even
 unfinished clues can be aligned. `ExamplePuzzle.fromGrid(document)` interprets
 the clues and can switch on `document.gridType` to return different puzzle
-implementations. Omit `preview` if the puzzle has no diagram. Parsing and
+implementations. Each must implement `preview()` on the parsed puzzle. Parsing and
 previewing do not load Z3.
 
 [Fillomino](./src/puzzles/fillomino.ts) uses the same class for all three

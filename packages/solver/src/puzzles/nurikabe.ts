@@ -39,7 +39,6 @@ export class NurikabePuzzle
 		instructions:
 			'Enter island sizes. The sea must be connected and cannot completely surround a vertex.',
 		parser: NurikabePuzzle,
-		preview: (puzzle) => puzzle.preview(),
 		grids: {
 			square: {
 				example: NurikabePuzzle.example,

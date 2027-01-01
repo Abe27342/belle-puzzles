@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PuzzleParser, PuzzleRegistration } from '../catalog.js';
+import type { GridParser, GridInput } from '../catalog.js';
 import { solve } from '../runtime/index.js';
 
 function expectGridSnapshot(text: string) {
@@ -9,19 +9,16 @@ function expectGridSnapshot(text: string) {
 
 export function describeSuiteFromTestData(
 	puzzleClass: { name: string } & (
-		| PuzzleParser
-		| { registration: PuzzleRegistration }
+		| GridParser
+		| { registration: { inputs: readonly GridInput[] } }
 	),
 	additionalCases: [name: string, input: string][] = []
 ) {
 	describe(`${puzzleClass.name} solver`, () => {
-		const { inputs, diagrams } =
+		const inputs =
 			'registration' in puzzleClass
-				? puzzleClass.registration
-				: {
-						inputs: [{ parser: puzzleClass, geometry: undefined }],
-						diagrams: true,
-				  };
+				? puzzleClass.registration.inputs
+				: [{ parser: puzzleClass, geometry: undefined }];
 		for (const { geometry, parser } of inputs) {
 			testInput(geometry ? `example (${geometry})` : 'example', parser);
 		}
@@ -31,7 +28,7 @@ export function describeSuiteFromTestData(
 
 		function testInput(
 			name: string,
-			parser: PuzzleParser,
+			parser: GridParser,
 			testData?: string
 		) {
 			it(
@@ -42,7 +39,7 @@ export function describeSuiteFromTestData(
 					const puzzle = parser.fromText(input);
 					expectGridSnapshot(input);
 					const result = await solve(puzzle);
-					if (parser.preview && result.status === 'sat') {
+					if (result.status === 'sat') {
 						expect.assert(result.scene);
 						expect(parser.preview(input)).toEqual({
 							...result.scene,
@@ -53,12 +50,10 @@ export function describeSuiteFromTestData(
 					}
 					if (testData === undefined) {
 						expect(result.status).toBe('sat');
-						if (diagrams) {
-							expect(
-								result.status === 'sat' &&
-									result.scene?.marks.length
-							).toBeGreaterThan(0);
-						}
+						expect(
+							result.status === 'sat' &&
+								result.scene?.marks.length
+						).toBeGreaterThan(0);
 					}
 					expectGridSnapshot(
 						result.status === 'sat' ? result.output : result.status

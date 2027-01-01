@@ -10,28 +10,47 @@ export interface PuzzleParser<TPuzzle extends CatalogPuzzle = CatalogPuzzle> {
 	/** Example input shared by the catalog and the parser's solver test suite. */
 	readonly example: string;
 	fromText(text: string): TPuzzle;
-	/** Render givens without building a solver model. */
-	preview?(text: string): PuzzleScene;
 	/** Align the input without solving it. */
 	format?(text: string): string;
 }
 
-export interface PuzzleInput<TPuzzle extends CatalogPuzzle = CatalogPuzzle> {
-	geometry?: GridType;
+export interface GridParser<TPuzzle extends CatalogPuzzle = CatalogPuzzle>
+	extends PuzzleParser<TPuzzle> {
+	/** Render givens without building a solver model. */
+	preview(text: string): PuzzleScene;
+}
+
+type GridSyntax = 'grid' | 'double-resolution' | 'clue-lists';
+
+export interface GridInput<TPuzzle extends CatalogPuzzle = CatalogPuzzle> {
+	geometry: GridType;
+	instructions: string;
+	parser: GridParser<TPuzzle>;
+}
+
+interface TextInput<TPuzzle extends CatalogPuzzle> {
+	geometry?: undefined;
 	instructions: string;
 	parser: PuzzleParser<TPuzzle>;
 }
 
-export interface PuzzleRegistration<
-	TPuzzle extends CatalogPuzzle = CatalogPuzzle
-> {
-	name: string;
-	syntax: 'grid' | 'double-resolution' | 'clue-lists' | 'plain-text';
-	/** All solvers provide text. Some also provide diagrams. */
-	diagrams: boolean;
-	/** The first input is the default. */
-	inputs: readonly PuzzleInput<TPuzzle>[];
+export type PuzzleInput<TPuzzle extends CatalogPuzzle = CatalogPuzzle> =
+	| GridInput<TPuzzle>
+	| TextInput<TPuzzle>;
+
+export function isGridInput<TPuzzle extends CatalogPuzzle>(
+	input: PuzzleInput<TPuzzle>
+): input is GridInput<TPuzzle> {
+	return input.geometry !== undefined;
 }
+
+export type PuzzleRegistration<TPuzzle extends CatalogPuzzle = CatalogPuzzle> =
+	{
+		name: string;
+	} & (
+		| { syntax: GridSyntax; inputs: readonly GridInput<TPuzzle>[] }
+		| { syntax: 'plain-text'; inputs: readonly TextInput<TPuzzle>[] }
+	);
 
 /** Resolve the input controls and solver parser from the same catalog entry. */
 export function puzzleInput<TPuzzle extends CatalogPuzzle>(
@@ -48,14 +67,15 @@ export function puzzleInput<TPuzzle extends CatalogPuzzle>(
 	return variant;
 }
 
+type GridPuzzle = CatalogPuzzle & { preview(): PuzzleScene };
+
 /** Declare grid syntax once. The first geometry is the default. */
 export interface GridPuzzleRegistration<
 	T extends GridType,
-	TPuzzle extends CatalogPuzzle
+	TPuzzle extends GridPuzzle
 > {
 	name: string;
 	aliases?: string[];
-	diagrams?: boolean;
 	instructions: string;
 	grids: Record<T, { example: string; instructions?: string }>;
 	layerCount?: number;
@@ -63,25 +83,21 @@ export interface GridPuzzleRegistration<
 	parser: {
 		fromGrid(document: GridDocument<T>): TPuzzle;
 	};
-	/** Optional preview of a parsed puzzle, before building a model. */
-	preview?(puzzle: TPuzzle): PuzzleScene;
 }
 
 /** Provide text parsing and formatting for each supported geometry. */
 export function registerGridPuzzle<
 	T extends GridType,
-	TPuzzle extends CatalogPuzzle
+	TPuzzle extends GridPuzzle
 >({
 	name,
 	aliases,
-	diagrams = true,
 	instructions,
 	grids,
 	parser,
-	preview,
 	layerCount = 1,
 }: GridPuzzleRegistration<T, TPuzzle>) {
-	const inputs: PuzzleInput<TPuzzle>[] = [];
+	const inputs: GridInput<TPuzzle>[] = [];
 	for (const type in grids) {
 		if (!Object.hasOwn(grids, type)) {
 			continue;
@@ -97,7 +113,7 @@ export function registerGridPuzzle<
 				fromText,
 				format: (text) =>
 					formatGrid(parseGrid<GridType>(text, type, layerCount)),
-				preview: preview && ((text) => preview(fromText(text))),
+				preview: (text) => fromText(text).preview(),
 			},
 		});
 	}
@@ -107,20 +123,19 @@ export function registerGridPuzzle<
 	const registration: PuzzleRegistration<TPuzzle> = {
 		name,
 		syntax: 'grid',
-		diagrams,
 		inputs,
 	};
 	registerWithAliases(registration, aliases);
 	return registration;
 }
-export interface AliasedPuzzleRegistration {
+export type AliasedPuzzleRegistration = {
 	name: string;
 	aliases?: string[];
-	syntax?: PuzzleRegistration['syntax'];
-	diagrams?: boolean;
 	instructions: string;
-	parser: PuzzleParser;
-}
+} & (
+	| { syntax?: GridSyntax; parser: GridParser }
+	| { syntax: 'plain-text'; parser: PuzzleParser }
+);
 
 const registrations: Record<string, PuzzleRegistration> = {};
 
@@ -156,19 +171,18 @@ function registerWithAliases(
 export function registerPuzzle({
 	name,
 	aliases,
-	syntax = 'grid',
-	diagrams = true,
+	syntax,
 	instructions,
 	parser,
 }: AliasedPuzzleRegistration): void {
-	const geometry = syntax === 'plain-text' ? undefined : 'square';
 	registerWithAliases(
-		{
-			name,
-			syntax,
-			diagrams,
-			inputs: [{ geometry, instructions, parser }],
-		},
+		syntax === 'plain-text'
+			? { name, syntax, inputs: [{ instructions, parser }] }
+			: {
+					name,
+					syntax: syntax ?? 'grid',
+					inputs: [{ geometry: 'square', instructions, parser }],
+			  },
 		aliases
 	);
 }

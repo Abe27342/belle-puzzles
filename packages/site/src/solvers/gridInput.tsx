@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { GridType, PuzzleParser } from '@belle-puzzles/solver';
+import type { GridType, GridParser } from '@belle-puzzles/solver';
 import { errorMessage } from './errors';
 import { useDebouncedValue } from './timing';
 
@@ -97,10 +97,10 @@ export function GridHelp({ type }: { type: Exclude<GridType, 'square'> }) {
 	);
 }
 
-export function useGridPreview(parser: PuzzleParser, text: string) {
+export function useGridPreview(parser: GridParser | undefined, text: string) {
 	const draft = useDebouncedValue(text, 450);
 	return React.useMemo(() => {
-		if (!draft || draft !== text || !parser.preview) {
+		if (!parser || !draft || draft !== text) {
 			return {};
 		}
 		try {

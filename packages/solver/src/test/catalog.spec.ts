@@ -21,24 +21,19 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 		expect(isPuzzleType(type)).toBe(true);
 		expect(definition.name).not.toBe('');
 		expect(definition.inputs.length).toBeGreaterThan(0);
-		for (const { parser, instructions } of definition.inputs) {
+		for (const { geometry, parser, instructions } of definition.inputs) {
 			expect(instructions).not.toBe('');
 			const puzzle = parser.fromText(parser.example);
 			expect(puzzle.build).toBeTypeOf('function');
-			if (definition.diagrams) {
-				expect(parser.preview, type).toBeTypeOf('function');
-			}
 			if (puzzle instanceof CartesianGridPuzzle) {
 				expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
 				expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
 			}
-			if (puzzle instanceof PreviewPuzzle) {
-				expect(parser.preview?.(parser.example)).toEqual(
-					puzzle.preview()
-				);
-			}
-			if (parser.preview) {
+			if (geometry) {
 				const preview = parser.preview(parser.example);
+				if (puzzle instanceof PreviewPuzzle) {
+					expect(preview).toEqual(puzzle.preview());
+				}
 				expect(
 					preview.marks.every((mark) => mark.layer === 'given')
 				).toBe(true);
@@ -54,7 +49,7 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 	expect(isPuzzleType('toString')).toBe(false);
 });
 
-it('supports a triangle-only parser without a square fallback or preview', () => {
+it('previews a triangle-only parser without a square fallback', () => {
 	const name = 'Triangle input test';
 	registerGridPuzzle({
 		name,
@@ -65,6 +60,11 @@ it('supports a triangle-only parser without a square fallback or preview', () =>
 				const first = document.layers[0].rows[0].slots[0];
 				expect(first.address.representative.up).toBe(true);
 				return {
+					preview: () => ({
+						type: 'triangular' as const,
+						cells: [],
+						marks: [],
+					}),
 					build(): never {
 						throw new Error('Parsing must not build a model.');
 					},
@@ -73,8 +73,9 @@ it('supports a triangle-only parser without a square fallback or preview', () =>
 		},
 	});
 	const definition = puzzleTypes[name];
-	const { parser } = puzzleInput(definition);
-	expect(parser.preview).toBeUndefined();
+	const { parser, geometry } = puzzleInput(definition);
+	expect.assert(geometry === 'triangular');
+	expect(parser.preview(parser.example).type).toBe('triangular');
 	expect(parser.format?.(parser.example)).toBe('* -\n. .');
 	expect(parser.fromText(parser.example).build).toBeTypeOf('function');
 	expect(() => puzzleInput(definition, 'square')).toThrow(
@@ -85,7 +86,11 @@ it('supports a triangle-only parser without a square fallback or preview', () =>
 it('rejects duplicate puzzle registrations without replacing the parser', () => {
 	const sudoku = puzzleTypes.Sudoku;
 	expect(() =>
-		registerPuzzle({ name: sudoku.name, ...puzzleInput(sudoku) })
+		registerPuzzle({
+			name: sudoku.name,
+			instructions: '',
+			parser: SudokuPuzzle,
+		})
 	).toThrow('Puzzle type "Sudoku" is already registered.');
 	expect(puzzleTypes.Sudoku).toBe(sudoku);
 });
