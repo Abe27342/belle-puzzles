@@ -53,12 +53,13 @@ export class HitoriPuzzle {
 	constructor(readonly board: ParsedBoard) {
 		this.numbers = numericGivens(board);
 		for (const face of board.cells.keys()) {
-			if (!this.numbers.has(face))
+			if (!this.numbers.has(face)) {
 				throw clueError(
 					board,
 					face,
 					'Expected a number in every cell.'
 				);
+			}
 		}
 	}
 

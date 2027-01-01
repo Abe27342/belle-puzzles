@@ -53,12 +53,13 @@ export class KuromasuPuzzle {
 	constructor(readonly board: ParsedBoard) {
 		this.givens = numericGivens(board);
 		for (const [face, value] of this.givens) {
-			if (!value)
+			if (!value) {
 				throw clueError(
 					board,
 					face,
 					'Expected a positive Kuromasu clue.'
 				);
+			}
 		}
 	}
 
@@ -97,7 +98,9 @@ export class KuromasuPuzzle {
 					clear = clear.and(white(face));
 					const other = visible.get(face);
 					visible.set(face, other ? other.or(clear) : clear);
-					if (++distance >= count) break;
+					if (++distance >= count) {
+						break;
+					}
 				}
 			}
 			solver.add(

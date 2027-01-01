@@ -53,7 +53,9 @@ export class LightUpPuzzle {
 	readonly walls = new Map<BoardFace, number | null>();
 	constructor(readonly board: ParsedBoard) {
 		for (const [face, [cell]] of board.cells) {
-			if (cell.value === '.') continue;
+			if (cell.value === '.') {
+				continue;
+			}
 			const count =
 				cell.value === '#' ? null : parseDecimalInteger(cell.value);
 			const max = [...face.incidentEdges()].length;
@@ -114,18 +116,21 @@ export class LightUpPuzzle {
 			const count = walls.get(face);
 			if (count !== undefined) {
 				solver.add(bulb(face).eq(0));
-				if (count !== null)
+				if (count !== null) {
 					solver.add(
 						context
 							.SumArray([...face.neighbors()].map(bulb))
 							.eq(count)
 					);
+				}
 				continue;
 			}
 			const sources = new Set([face]);
 			for (const ray of lines.rays(face)) {
 				for (const neighbor of ray) {
-					if (walls.has(neighbor)) break;
+					if (walls.has(neighbor)) {
+						break;
+					}
 					sources.add(neighbor);
 				}
 			}
