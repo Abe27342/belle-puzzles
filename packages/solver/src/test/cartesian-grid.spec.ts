@@ -3,7 +3,7 @@ import { Point, Vector } from '../lib/graph/cartesian-grid.js';
 import {
 	CartesianGridGraph,
 	Direction,
-	TetronimoShapes,
+	squareTetrominoes,
 } from '../lib/graph/cartesian-grid.js';
 
 it('shares specialized entities across lattice, coordinate and boundary navigation', () => {
@@ -116,113 +116,97 @@ it('uses expanded centers for vertices, edges, and faces', () => {
 	expect(grid.getFromCenter(new Point(1, 1))).toBe(face);
 });
 
-it('treats a placement as a set of coordinates, independent of order or point identity', () => {
+it('interns square coordinates and canonical faces as the same set', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 3, faceHeight: 2 });
 	// a     b     intersect   union
 	//  #                       #
 	//  #     ##    #           ##
-	const a = grid.getPolyomino([
+	const a = grid.polyominoAt([
 		[1, 0],
 		[1, 1],
 	]);
-	const b = grid.getPolyomino([
+	const b = grid.polyominoAt([
 		[1, 1],
 		[2, 1],
 	]);
-	expect(
-		grid.getPolyomino(
-			[
-				[3, 3],
-				[3, 1],
-			],
-			'doubleGrid'
-		)
-	).toBe(a);
-	expect(a.intersect(b)).toBe(grid.getPolyomino([[1, 1]]));
+	expect(grid.polyomino([grid.getFace([1, 1]), grid.getFace([1, 0])])).toBe(
+		a
+	);
+	expect(a.intersect(b)).toBe(grid.polyominoAt([[1, 1]]));
 	expect(a.union(b)).toBe(
-		grid.getPolyomino([
+		grid.polyominoAt([
 			[1, 0],
 			[1, 1],
 			[2, 1],
 		])
 	);
-	expect(b.intersect(grid.getPolyomino([[0, 0]])).size).toBe(0);
+	expect(b.intersect(grid.polyominoAt([[0, 0]])).size).toBe(0);
 	expect(() =>
-		grid.getPolyomino([
+		grid.polyominoAt([
 			[2, 0],
 			[2, 0],
 		])
-	).toThrow(/unique points/);
+	).toThrow(/unique polyomino faces/);
 });
 
-it('transforms about the bounding box in doubled grid space', () => {
+it('rotates and reflects square faces about the lattice origin', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
-	// Omitting the empty top row in all three views:
-	// shape   rotate90 / flip   translate one cell right
-	//  ##      ##                 ##
-	//   #      #                   #
-	const shape = grid.getPolyomino([
+	const shape = grid.polyominoAt([
 		[1, 1],
 		[2, 1],
 		[2, 2],
 	]);
-	expect(shape.topLeft).toEqual(new Point(3, 3));
-	expect(shape.bottomRight).toEqual(new Point(5, 5));
-	expect(shape.rotate90()).toBe(
-		grid.getPolyomino([
-			[1, 2],
-			[1, 1],
-			[2, 1],
+	expect(shape.rotate()).toBe(
+		grid.polyominoAt([
+			[1, -1],
+			[1, -2],
+			[2, -2],
 		])
 	);
 	expect(shape.flip()).toBe(
-		grid.getPolyomino([
-			[2, 1],
-			[1, 1],
-			[1, 2],
+		grid.polyominoAt([
+			[-1, 1],
+			[-2, 1],
+			[-2, 2],
 		])
 	);
-	const shifted = shape.translate(new Vector(2, 0));
+	const shifted = shape.translateLattice(new Vector(1, 0));
 	expect(shifted).toBe(
-		grid.getPolyomino([
+		grid.polyominoAt([
 			[2, 1],
 			[3, 1],
 			[3, 2],
 		])
 	);
 	expect(shifted.isInBounds()).toBe(true);
-	expect(shifted.translate(new Vector(2, 0)).isInBounds()).toBe(false);
-	expect(shifted.translate(new Vector(0, 2)).isInBounds()).toBe(false);
+	expect(shifted.translateLattice(new Vector(1, 0)).isInBounds()).toBe(false);
+	expect(shifted.translateLattice(new Vector(0, 1)).isInBounds()).toBe(false);
 });
 
 it('enumerates a translated pentomino at exactly the face positions that fit', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 4, faceHeight: 3 });
 	const fixed = { allowReflections: false, allowRotations: false };
-	const placements = [
-		...grid.polyominos(
-			[
-				[5, -2],
-				[4, -1],
-				[5, -1],
-				[6, -1],
-				[5, 0],
-			],
-			'singleGrid',
-			fixed
-		),
-	];
+	const region = grid.polyomino();
+	const template = grid.polyominoAt([
+		[5, -2],
+		[4, -1],
+		[5, -1],
+		[6, -1],
+		[5, 0],
+	]);
+	const placements = [...region.placementsForShape(template, fixed)];
 	// left   right
 	//  #       #
 	// ###     ###
 	//  #       #
-	const left = grid.getPolyomino([
+	const left = grid.polyominoAt([
 		[1, 0],
 		[0, 1],
 		[1, 1],
 		[2, 1],
 		[1, 2],
 	]);
-	const right = grid.getPolyomino([
+	const right = grid.polyominoAt([
 		[2, 0],
 		[1, 1],
 		[2, 1],
@@ -231,26 +215,20 @@ it('enumerates a translated pentomino at exactly the face positions that fit', (
 	]);
 	expect(placements).toHaveLength(2);
 	expect(new Set(placements)).toEqual(new Set([left, right]));
-	expect([
-		...grid.polyominos(
-			[
-				[0, 0],
-				[0, 6],
-			],
-			'doubleGrid',
-			fixed
-		),
-	]).toHaveLength(0);
-	expect(() => [
-		...grid.polyominos(
-			[
-				[0, 0],
-				[1, 2],
-			],
-			'doubleGrid'
-		),
-	]).toThrow(/same grid object type/);
-	expect(() => [...grid.polyominos([], 'singleGrid')]).toThrow(/empty/);
+	const tooTall = grid.polyominoAt([
+		[0, 0],
+		[0, 3],
+	]);
+	expect([...region.placementsForShape(tooTall, fixed)]).toHaveLength(0);
+	expect(() =>
+		grid.polyominoAt([
+			[0, 0],
+			[0.5, 1],
+		])
+	).toThrow(/integer lattice/);
+	expect(() => [...region.placementsForShape(grid.polyomino([]))]).toThrow(
+		/empty/
+	);
 });
 
 it('enables rotations and reflections independently on a rectangular board', () => {
@@ -259,25 +237,25 @@ it('enables rotations and reflections independently on a rectangular board', () 
 	// #          ##          #       ##
 	// #           #          #       #
 	// ##          #         ##       #
-	const original = grid.getPolyomino([
+	const original = grid.polyominoAt([
 		[0, 0],
 		[0, 1],
 		[0, 2],
 		[1, 2],
 	]);
-	const halfTurn = grid.getPolyomino([
+	const halfTurn = grid.polyominoAt([
 		[0, 0],
 		[1, 0],
 		[1, 1],
 		[1, 2],
 	]);
-	const mirror = grid.getPolyomino([
+	const mirror = grid.polyominoAt([
 		[1, 0],
 		[1, 1],
 		[0, 2],
 		[1, 2],
 	]);
-	const mirroredHalfTurn = grid.getPolyomino([
+	const mirroredHalfTurn = grid.polyominoAt([
 		[0, 0],
 		[1, 0],
 		[0, 1],
@@ -290,7 +268,7 @@ it('enables rotations and reflections independently on a rectangular board', () 
 		[true, true, [original, halfTurn, mirror, mirroredHalfTurn]],
 	] as const) {
 		const placements = [
-			...grid.polyominos(TetronimoShapes.L, 'doubleGrid', {
+			...grid.polyomino().placementsForShape(original, {
 				allowRotations,
 				allowReflections,
 			}),
@@ -327,19 +305,24 @@ it('partitions all connected four-face subsets among the five free tetrominoes e
 		grow([face]);
 	}
 	const actual: string[] = [];
+	const shapes = squareTetrominoes(grid);
+	const region = grid.polyomino();
 	for (const [name, count] of [
 		['O', 6],
-		['straight', 3],
+		['I', 3],
 		['T', 14],
-		['skew', 14],
+		['S', 14],
 		['L', 28],
 	] as const) {
-		const placements = [
-			...grid.polyominos(TetronimoShapes[name], 'doubleGrid'),
-		];
+		const placements = [...region.placementsForShape(shapes[name])];
 		expect(placements, name).toHaveLength(count);
 		for (const placement of placements) {
-			actual.push(placement.points.map(String).sort().join(';'));
+			actual.push(
+				placement.faces
+					.map((face) => face.center.toString())
+					.sort()
+					.join(';')
+			);
 		}
 	}
 	expect(actual).toHaveLength(expected.size);
@@ -353,7 +336,7 @@ it('enumerates only placements contained in an offset room, not its bounding box
 	//  ###
 	// # ##
 	// ####
-	const room = grid.getPolyomino([
+	const room = grid.polyominoAt([
 		[2, 1],
 		[3, 1],
 		[4, 1],
@@ -366,8 +349,8 @@ it('enumerates only placements contained in an offset room, not its bounding box
 		[4, 3],
 	]);
 	const roomFaces = new Set(room.faces);
-	for (const shape of Object.values(TetronimoShapes)) {
-		const template = grid.getPolyomino(shape, 'doubleGrid');
+	const region = grid.polyomino();
+	for (const template of Object.values(squareTetrominoes(grid))) {
 		for (const options of [
 			undefined,
 			{ allowRotations: false, allowReflections: false },
@@ -375,14 +358,13 @@ it('enumerates only placements contained in an offset room, not its bounding box
 			{ allowRotations: false, allowReflections: true },
 		]) {
 			const expected = [
-				...grid.polyominos(shape, 'doubleGrid', options),
+				...region.placementsForShape(template, options),
 			].filter((placement) =>
 				placement.faces.every((face) => roomFaces.has(face))
 			);
 			const actual = [...room.placementsForShape(template, options)];
-			expect(actual.map(String).sort()).toEqual(
-				expected.map(String).sort()
-			);
+			expect(actual).toHaveLength(expected.length);
+			expect(new Set(actual)).toEqual(new Set(expected));
 		}
 	}
 });

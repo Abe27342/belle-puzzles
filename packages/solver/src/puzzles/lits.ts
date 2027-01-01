@@ -6,9 +6,10 @@ import {
 	bindRoomBorders,
 	createPolyominoRooms,
 	parsePolyominoBoard,
-	TetronimoShapes,
+	squareTetrominoes,
 	type ContextExtended,
 	type CellValueSolution,
+	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
@@ -53,16 +54,13 @@ MMMMKLLLFF
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		// Omit "O" on purpose as it automatically violates the above 2x2 constraint.
+		const { L, I, T, S, O } = squareTetrominoes(this.grid);
 		const tetrominoes = [
-			{ shape: TetronimoShapes.T, glyph: 'T', color: '#b58ac5' },
-			{ shape: TetronimoShapes.L, glyph: 'L', color: '#e69f50' },
-			{ shape: TetronimoShapes.skew, glyph: 'S', color: '#63ad91' },
-			{ shape: TetronimoShapes.straight, glyph: 'I', color: '#6aaed6' },
+			{ shape: T, glyph: 'T', color: '#b58ac5' },
+			{ shape: L, glyph: 'L', color: '#e69f50' },
+			{ shape: S, glyph: 'S', color: '#63ad91' },
+			{ shape: I, glyph: 'I', color: '#6aaed6' },
 		];
-		const shapes = tetrominoes.map(({ shape }) =>
-			this.grid.getPolyomino(shape, 'doubleGrid')
-		);
 
 		const model = createCellValueModel(context, solver, this, {
 			// "0" is empty, rest correspond to values in tetrominoes above.
@@ -80,6 +78,7 @@ MMMMKLLLFF
 			},
 		});
 
+		const shaded = (face: GridFace) => model.variables.forceGet(face).gt(0);
 		solver.add(
 			context
 				.graphConstraints(this.grid)
@@ -90,30 +89,18 @@ MMMMKLLLFF
 				)
 		);
 
-		const { And, Implies, Exactly, Or } = context;
+		const { And, Implies, Exactly, Not, Or } = context;
 
-		// No 2x2 blocks of shaded cells
-		solver.add(
-			context
-				.gridConstraints(this.grid)
-				.noTwoByTwoSatisfies('face', (face) =>
-					model.variables.forceGet(face).gt(0)
-				)
-		);
+		// A filled 2x2 square is forbidden even when it spans multiple rooms.
+		for (const square of this.grid.polyomino().placementsForShape(O)) {
+			solver.add(Not(And(...square.faces.map(shaded))));
+		}
 
 		for (const [i, room] of this.partition.rooms.entries()) {
-			solver.add(
-				Exactly(
-					room.map((face) => model.variables.forceGet(face).gt(0)),
-					4
-				)
-			);
-			const roomPolyomino = this.grid.getPolyomino(
-				room.map((f) => f.center),
-				'doubleGrid'
-			);
+			solver.add(Exactly(room.map(shaded), 4));
+			const roomPolyomino = this.grid.polyomino(room);
 			const candidateAssignments: Bool<string>[] = [];
-			for (const [shapeIndex, shape] of shapes.entries()) {
+			for (const [shapeIndex, { shape }] of tetrominoes.entries()) {
 				const shapeAssignment = shapeIndex + 1;
 				for (const placement of roomPolyomino.placementsForShape(
 					shape

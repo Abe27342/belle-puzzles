@@ -1,4 +1,7 @@
-import type { LatticeAddress } from '../lattice-address.js';
+import {
+	assertLatticeOffset,
+	type LatticeAddress,
+} from '../lattice-address.js';
 import { getOrCreate } from '../utils.js';
 import type { PlanarGraph } from './grid.js';
 import type {
@@ -10,6 +13,7 @@ import type {
 	Translated,
 } from './periodic-tiling.js';
 import { Point, Vector } from './point.js';
+import { PolyominoSpace } from './polyomino.js';
 
 export interface LatticeGraphTypes<R = never> {
 	coord: Point;
@@ -42,11 +46,7 @@ type Constructors<R, T extends PatchTypes<R, T>> = {
 };
 
 function offsetKey(offset: Vector) {
-	if (!Number.isSafeInteger(offset.dx) || !Number.isSafeInteger(offset.dy)) {
-		throw new Error(
-			`Expected integer lattice coordinates, received ${offset}.`
-		);
-	}
+	assertLatticeOffset(offset);
 	return offset.toString();
 }
 
@@ -147,6 +147,7 @@ export abstract class LatticePatchBase<R, T extends PatchTypes<R, T>>
 	implements PlanarGraph<T>
 {
 	protected readonly geometry: PatchGeometry<R, T>;
+	#polyominoes?: PolyominoSpace<R, T['face']>;
 
 	protected constructor(
 		tiling: PeriodicTiling<R>,
@@ -154,6 +155,15 @@ export abstract class LatticePatchBase<R, T extends PatchTypes<R, T>>
 		constructors: Constructors<R, T>
 	) {
 		this.geometry = new PatchGeometry(tiling, addresses, constructors);
+	}
+
+	/** Construct a canonical shape, defaulting to the entire patch as a placement region. */
+	polyomino(faces: Iterable<T['face']> = this.faces()) {
+		this.#polyominoes ??= new PolyominoSpace(
+			this.geometry.tiling,
+			(address) => this.getFace(address)
+		);
+		return this.#polyominoes.get(faces);
 	}
 
 	/** Resolve an address even if it lies outside the patch. */

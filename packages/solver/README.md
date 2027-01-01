@@ -280,6 +280,37 @@ For rectangular coordinate labels, `createPolyominoRooms` adapts the older
 parser's map. Pass the partition to `scene.rooms` for diagrams or call
 `bindRoomBorders(grid, rooms, output)` for Cartesian text borders.
 
+### Shapes and placements
+
+Every lattice patch, including a Cartesian grid, can intern a
+[polyomino](./src/lib/graph/polyomino.ts) from its faces. Use `graph.polyomino()`
+for the whole patch or supply a subset, such as a room:
+
+```ts
+const region = graph.polyomino(rooms.roomOf(start));
+const pair = graph.polyomino([start, neighbor]);
+for (const placement of region.placementsForShape(pair)) {
+	// placement.faces contains canonical faces of the target graph.
+}
+```
+
+`union` and `intersect` combine sets on one patch. `translateLattice` moves
+by integer basis steps, even beyond the patch. An out-of-bounds shape can
+still serve as a template. Placements must fit entirely in the target set,
+including around holes. Each distinct placement appears once.
+
+The built-in tilings declare a counterclockwise turn and a vertical mirror.
+`rotate()` turns squares by 90 degrees and hexagons and triangles by 60.
+On triangles a turn swaps up and down; translation never does. Placement
+tries all declared symmetries by default. Pass `allowRotations: false` and
+`allowReflections: false` together for translation alone. Tilings without
+declared symmetries always use translation alone.
+
+On square grids `grid.polyominoAt([[0, 0], [1, 0]])` resolves whole-cell
+coordinates to the same shape as `grid.polyomino([face, face.right])` for
+the origin face. [LITS](./src/puzzles/lits.ts) uses `squareTetrominoes(grid)`
+to place L, I, T and S within rooms and forbid filled O shapes anywhere.
+
 ### Cell value models
 
 [createCellValueModel](./src/lib/grid/cell-value-model.ts) assigns a finite-domain
