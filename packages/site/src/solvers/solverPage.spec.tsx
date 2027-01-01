@@ -352,6 +352,21 @@ Line 3, column 6: Expected end of input; found "C".
 		return { createObjectURL, revokeObjectURL };
 	}
 
+	it('shows a skeleton with a screen-reader announcement only until the first preview arrives', async () => {
+		setupDiagram();
+		store.dispatch(setSolutionFormat('diagram'));
+		const { container } = render(
+			<SolverPage puzzleType="Fillomino" initialText="1" />
+		);
+		const loading = await screen.findByText('Preparing preview…');
+		expect(loading).toHaveClass('solver-visually-hidden');
+		const skeleton = container.querySelector('.solver-skeleton-preview');
+		expect(skeleton).toBeInTheDocument();
+		await screen.findByAltText('Puzzle preview diagram');
+		expect(skeleton).not.toBeInTheDocument();
+		expect(loading).toBeEmptyDOMElement();
+	});
+
 	it('keeps the preview in the diagram pane until the first solution replaces it', async () => {
 		setupDiagram();
 		render(<SolverPage puzzleType="Fillomino" initialText="1" />);
@@ -367,9 +382,83 @@ Line 3, column 6: Expected end of input; found "C".
 		const current = await output.findByAltText('Puzzle preview diagram');
 		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
 		expect(current).toBeVisible();
+		let finish!: () => void;
+		renderPenpaScene.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () =>
+						resolve({ png: new Blob(), width: 72, height: 72 });
+				})
+		);
 		send({ type: 'solution', output: '1', scene });
+		expect(current).toBeVisible();
+		expect(
+			output.queryByRole('heading', { name: 'Solution 1' })
+		).toBeNull();
+		await act(async () => finish());
 		expect(current).not.toBeInTheDocument();
 		expect(await output.findByAltText('Solution 1 diagram')).toBeVisible();
+	});
+
+	it('keeps a failed solution in the solution view during retry', async () => {
+		const { revokeObjectURL } = setupDiagram();
+		store.dispatch(setSolutionFormat('diagram'));
+		render(<SolverPage puzzleType="Fillomino" initialText="1" />);
+		await screen.findByAltText('Puzzle preview diagram');
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		renderPenpaScene.mockRejectedValueOnce(
+			new Error('renderer unavailable')
+		);
+		send({ type: 'solution', output: '1', scene });
+		const retry = await screen.findByRole('button', {
+			name: 'Retry diagram',
+		});
+		expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+		fireEvent.click(retry);
+		expect(
+			screen.getByRole('heading', { name: 'Solution 1' })
+		).toBeVisible();
+		expect(await screen.findByAltText('Solution 1 diagram')).toBeVisible();
+		expect(renderPenpaScene).toHaveBeenCalledTimes(3);
+	});
+
+	it('keeps the last good preview through incomplete rows and discards superseded renders', async () => {
+		const { createObjectURL, revokeObjectURL } = setupDiagram();
+		store.dispatch(setSolutionFormat('diagram'));
+		render(<SolverPage puzzleType="Fillomino" initialText="1." />);
+		const image = await screen.findByAltText('Puzzle preview diagram');
+		const edit = (value: string) =>
+			fireEvent.change(screen.getByLabelText('Puzzle text'), {
+				target: { value },
+			});
+		edit('1.\n.');
+		expect(image).toBeVisible();
+		expect(await screen.findByText('Preview out of date')).toBeVisible();
+		expect(image).toBeVisible();
+		expect(renderPenpaScene).toHaveBeenCalledTimes(1);
+		let finish!: () => void;
+		renderPenpaScene.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () =>
+						resolve({ png: new Blob(), width: 144, height: 144 });
+				})
+		);
+		edit('1.\n..');
+		await waitFor(() => expect(renderPenpaScene).toHaveBeenCalledTimes(2));
+		expect(image).toBeVisible();
+		expect(revokeObjectURL).not.toHaveBeenCalled();
+		createObjectURL.mockReturnValueOnce('blob:latest');
+		edit('1.\n.2');
+		await waitFor(() =>
+			expect(image).toHaveAttribute('src', 'blob:latest')
+		);
+		await act(async () => finish());
+		expect(createObjectURL).toHaveBeenCalledTimes(2);
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:diagram');
+		edit('');
+		expect(image).not.toBeInTheDocument();
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:latest');
 	});
 
 	it('shows text by default and renders and caches a diagram only on request', async () => {

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import type { GridType, PuzzleParser } from '@belle-puzzles/solver';
-import { Diagram } from './solutionView';
 import { errorMessage } from './errors';
+import { useDebouncedValue } from './timing';
 
 const labels = {
 	square: 'Square',
@@ -97,21 +97,11 @@ export function GridHelp({ type }: { type: Exclude<GridType, 'square'> }) {
 	);
 }
 
-export function GridPreview({
-	parser,
-	text,
-}: {
-	parser: PuzzleParser;
-	text: string;
-}) {
-	const [draft, setDraft] = React.useState<string>();
-	React.useEffect(() => {
-		const timer = window.setTimeout(() => setDraft(text), 200);
-		return () => window.clearTimeout(timer);
-	}, [text]);
-	const preview = React.useMemo(() => {
-		if (!draft?.trim() || !parser.preview) {
-			return;
+export function useGridPreview(parser: PuzzleParser, text: string) {
+	const draft = useDebouncedValue(text, 450);
+	return React.useMemo(() => {
+		if (!draft || draft !== text || !parser.preview) {
+			return {};
 		}
 		try {
 			return { scene: parser.preview(draft) };
@@ -120,20 +110,5 @@ export function GridPreview({
 				error: errorMessage(error) || 'Could not preview this input.',
 			};
 		}
-	}, [parser, draft]);
-	if (draft !== text || !preview) {
-		return null;
-	}
-	return preview.scene ? (
-		<>
-			<div className="solver-solution-controls">
-				<h3>Puzzle preview</h3>
-			</div>
-			<Diagram scene={preview.scene} label="Puzzle preview" preview />
-		</>
-	) : (
-		<p className="site-feedback-error" role="status">
-			<samp className="solver-parse-diagnostic">{preview.error}</samp>
-		</p>
-	);
+	}, [parser, draft, text]);
 }

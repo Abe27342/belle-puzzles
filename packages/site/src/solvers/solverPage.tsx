@@ -13,10 +13,10 @@ import {
 	type SolverClient,
 } from './client';
 import { errorMessage, formatSolverError } from './errors';
-import { GridHelp, GridPreview, GridToolbar } from './gridInput';
+import { GridHelp, GridToolbar, useGridPreview } from './gridInput';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
-import { SolutionView } from './solutionView';
+import { SolverOutput } from './solutionView';
 import { gridPrefix, SharePuzzle } from './sharePuzzle';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
@@ -640,6 +640,12 @@ export function SolverPage({
 	};
 	const busy =
 		phase === 'first' || phase === 'uniqueness' || phase === 'next';
+	const format = diagrams ? preferredFormat : 'text';
+	const canPreview = format === 'diagram' && parser.preview && text.trim();
+	const preview = useGridPreview(
+		parser,
+		canPreview && !solutions.length ? text : ''
+	);
 	return (
 		<>
 			<section
@@ -745,6 +751,13 @@ export function SolverPage({
 						</div>
 					</div>
 					{syntax === 'double-resolution' && <EmptyGridGenerator />}
+					{preview.error && !error && (
+						<p role="status">
+							<samp className="solver-parse-diagnostic">
+								{preview.error}
+							</samp>
+						</p>
+					)}
 				</form>
 			</section>
 			{divider}
@@ -760,26 +773,22 @@ export function SolverPage({
 							solutions.some((s) => s.scene)) && (
 							<PreferredFormatSelector format={preferredFormat} />
 						)}
-					{diagrams &&
-						preferredFormat === 'diagram' &&
-						solutions.length === 0 &&
-						parser.preview &&
-						!error?.invalidInput && (
-							<GridPreview
-								key={gridType}
-								parser={parser}
-								text={text}
-							/>
-						)}
-					{solutions.map((solution, index) => (
-						<SolutionView
-							key={index}
-							number={index + 1}
-							solution={solution}
-							format={diagrams ? preferredFormat : 'text'}
-							plainText={plainText}
-						/>
-					))}
+					<SolverOutput
+						key={gridType}
+						solutions={solutions}
+						format={format}
+						plainText={plainText}
+						preview={
+							canPreview
+								? {
+										scene: preview.scene,
+										invalid: !!(
+											preview.error || error?.invalidInput
+										),
+								  }
+								: undefined
+						}
+					/>
 					{uniqueness === 'multiple' && !exhausted && (
 						<p className="solver-solution-more">
 							This puzzle has multiple solutions.{' '}
