@@ -1,7 +1,7 @@
 import type { CartesianGridGraph, GridFace } from '../graph/cartesian-grid.js';
 import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
 import type { ParsedBoard } from '../grid/board.js';
-import type { LatticeGridType } from '../grid/ast.js';
+import type { GridType } from '../grid/ast.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import type {
 	CellMark,
@@ -13,7 +13,7 @@ import type {
 } from './scene.js';
 
 type SquareBoard = CartesianGridGraph | ParsedBoard<'square'>;
-type LatticeGrid = ParsedBoard<LatticeGridType>;
+type LatticeGrid = ParsedBoard<Exclude<GridType, 'square'>>;
 export type SceneBoard = SquareBoard | LatticeGrid;
 export type SceneFace<G extends SceneBoard> = G extends LatticeGrid
 	? ReturnType<G['graph']['getFace']>
