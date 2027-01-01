@@ -11,7 +11,7 @@ import {
 	type GridEdge,
 	type GridFace,
 	parseGrid,
-	parsePolyominoBoard,
+	materializeRoomBoard,
 	RippleEffectPuzzle,
 	ShakashakaPuzzle,
 	SudokuPuzzle,
@@ -22,14 +22,14 @@ it.each([SudokuPuzzle, RippleEffectPuzzle])(
 	'%s uses the parsed board and its faces for fixed values',
 	(Puzzle) => {
 		const empty = Array(9).fill('.........').join('\n');
-		const props = parsePolyominoBoard(
-			`${empty}\n\n${empty.replace('.', '3')}`
+		const props = materializeRoomBoard(
+			parseGrid(`${empty}\n\n${empty.replace('.', '3')}`, 'square', 2)
 		);
 		const puzzle = new Puzzle(props);
 		expect(puzzle.board).toBe(props.board);
-		expect(puzzle.cellGivens.givens?.get(puzzle.grid.getFace([0, 0]))).toBe(
-			3
-		);
+		expect(
+			puzzle.cellGivens.givens?.get(props.board.graph.getFace([0, 0]))
+		).toBe(3);
 	}
 );
 

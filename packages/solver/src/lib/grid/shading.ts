@@ -21,7 +21,7 @@ export function createShadingModel(
 	whiteGlyph: (face: BoardFace) => string
 ) {
 	const output =
-		board.gridType === 'square'
+		board.gridType === 'square' && !cellGivens.rooms
 			? outputFactories.faceOnlyGrid(board.graph)
 			: undefined;
 	return createCellValueModel(

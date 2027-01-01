@@ -18,7 +18,7 @@ to the solution decoder, and formats it with `renderCartesianGrid`.
 ## Grid input
 
 Fillomino, Nurikabe, Slitherlink, Numberlink, Country Road, Kuromasu,
-Light Up and Hitori support
+Light Up, Hitori, Ripple Effect and Heyawake support
 square, hexagonal and triangular grids. In Nurikabe, islands
 and sea connect across shared edges. The sea cannot surround an interior
 vertex (four squares, three hexagons or six triangles). Missing cells break
@@ -43,6 +43,13 @@ orientation. Holes split lines. Kuromasu counts each visible white cell once,
 even when two rays reach it. Light Up walls block light and count bulbs only
 across shared edges. Hitori compares numbers along a whole line, including
 across shaded cells.
+
+Ripple Effect and Heyawake use two aligned grids: room labels, then
+numeric clues. Repeat any shifts, triangle headers and holes on both layers.
+In Ripple Effect a room of size `n` contains 1 through `n` once each.
+Two copies of `k` on a line need at least `k` intervening cells. In
+Heyawake a clue counts shaded cells in its room, and an unbroken white
+run cannot cross two room borders, even if it returns to the same room.
 
 Select a grid type below the editor before loading
 its example or entering clues. Switching keeps the current text and
@@ -339,6 +346,11 @@ rooms. Rooms and their members follow board order, using the graph's own faces.
 ```ts
 const rooms = partitionRooms(board, (face) => board.cells.get(face)![0].value);
 ```
+
+For two-layer inputs on any geometry, `materializeRoomBoard` returns the
+parsed board, its partition and face-keyed givens. Use `roomCounts` when
+only one clue is allowed per room. `withRoomTextOutput` draws square room
+borders or fills the second layer while preserving non-square room labels.
 
 `parsePolyominoBoard` returns the board, its room partition, and numeric
 givens. Pass the partition to `scene.rooms` for diagrams or call

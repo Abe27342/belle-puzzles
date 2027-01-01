@@ -1,6 +1,30 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`HeyawakePuzzle solver > should solve for input: example 1`] = `
+exports[`HeyawakePuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | A B C
+< A A B C
+ > B B D
+
+ | 1 2 0
+< . . . .
+ > . . .
+"
+`;
+
+exports[`HeyawakePuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+ | A B C
+< A A B C
+ > B B D
+
+ | # . .
+< . . # .
+ > # . .
+"
+`;
+
+exports[`HeyawakePuzzle solver > should solve for input: example (square) 1`] = `
 "
 AABBC
 AACCD
@@ -16,7 +40,7 @@ BDCCD
 "
 `;
 
-exports[`HeyawakePuzzle solver > should solve for input: example 2`] = `
+exports[`HeyawakePuzzle solver > should solve for input: example (square) 2`] = `
 "
 ·-·-·-·-·-·
 |# .|. .|#|
@@ -29,5 +53,33 @@ exports[`HeyawakePuzzle solver > should solve for input: example 2`] = `
 · · · · · ·
 |#|.|. #|.|
 ·-·-·-·-·-·
+"
+`;
+
+exports[`HeyawakePuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - *
+A A A A B
+C C C B B
+D C B B E
+
+* - * - *
+0 . . . 0
+2 . . . .
+1 . . . .
+"
+`;
+
+exports[`HeyawakePuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - *
+A A A A B
+C C C B B
+D C B B E
+
+* - * - *
+. . . . .
+# . # . .
+# . . . #
 "
 `;
