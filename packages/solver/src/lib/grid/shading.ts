@@ -43,20 +43,24 @@ export function createShadingModel(
 	);
 }
 
-export function* blackCellsIndependent(
+export function blackCellsIndependent(
 	context: ContextExtended<string>,
 	board: Board,
 	{ variables }: CellValueModel<Shade, GridType>
 ) {
+	const constraints = [];
 	for (const edge of board.graph.edges()) {
 		const [a, b] = edge.incidentFaces();
 		if (a && b) {
-			yield context.Or(
-				variables.forceGet(a).eq(Shade.White),
-				variables.forceGet(b).eq(Shade.White)
+			constraints.push(
+				context.Or(
+					variables.forceGet(a).eq(Shade.White),
+					variables.forceGet(b).eq(Shade.White)
+				)
 			);
 		}
 	}
+	return context.All(constraints);
 }
 
 export function whiteCellsConnected(

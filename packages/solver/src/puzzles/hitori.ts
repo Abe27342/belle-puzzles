@@ -95,7 +95,7 @@ export class HitoriPuzzle {
 		const model = createShadingModel(context, solver, this, (face) =>
 			String(this.numbers.get(face))
 		);
-		solver.add(...blackCellsIndependent(context, this.board, model));
+		solver.add(blackCellsIndependent(context, this.board, model));
 		solver.add(whiteCellsConnected(context, this.board, model));
 
 		for (const line of sightLines(this.board).axes.flat()) {

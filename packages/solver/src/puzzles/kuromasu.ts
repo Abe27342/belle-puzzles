@@ -88,7 +88,7 @@ export class KuromasuPuzzle {
 			{ board, cellGivens: { givens } },
 			(face) => String(givens.get(face) ?? '.')
 		);
-		solver.add(...blackCellsIndependent(context, board, model));
+		solver.add(blackCellsIndependent(context, board, model));
 		solver.add(
 			whiteCellsConnected(
 				context,
