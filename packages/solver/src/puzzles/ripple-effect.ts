@@ -1,24 +1,28 @@
-import { registerPuzzle } from '../catalog.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
 import {
 	createCellValueModel,
-	type CellValueModel,
-	CellValuePuzzle,
-	bindRoomBorders,
-	parsePolyominoBoard,
-	type PolyominoBoardSpec,
-	type PolyominoRooms,
+	materializeRoomBoard,
+	renderCellGivens,
+	sightLines,
+	withRoomTextOutput,
+	type ContextExtended,
+	type RoomBoard,
 	type Solver,
-	ContextExtended,
-	GridFace,
-	Direction,
 } from '../lib/index.js';
 
-export type RippleEffectPuzzleProps = PolyominoBoardSpec;
-
-export class RippleEffectPuzzle extends CellValuePuzzle<number> {
-	// https://en.wikipedia.org/wiki/Ripple_Effect_(puzzle)
-	static readonly example = `
-AABBAAAAA
+export class RippleEffectPuzzle {
+	static readonly registration = registerGridPuzzle({
+		name: 'Ripple Effect',
+		instructions:
+			'Enter two matching grids separated by a blank line: room labels first, then known numbers. Use dots for unknown numbers.',
+		parser: RippleEffectPuzzle,
+		layerCount: 2,
+		grids: {
+			square: {
+				// https://en.wikipedia.org/wiki/Ripple_Effect_(puzzle)
+				example: `AABBAAAAA
 ACDBBCBBA
 ACCCBCBBB
 BBBCAAABA
@@ -36,109 +40,91 @@ AAAABBBAA
 .........
 .........
 .........
-4........
-`.trim();
+4........`,
+			},
+			hexagonal: {
+				example: ` | A B C
+< A B C D
+ > B C C
 
-	static {
-		registerPuzzle({
-			name: 'Ripple Effect',
-			instructions:
-				'Enter two equally sized grids separated by a blank line. The first grid should have arbitrary characters distinguishing polyomino tiles. The second grid should have any known values for tiles.',
-			parser: RippleEffectPuzzle,
-		});
+ | 2 . 3
+< 1 . . .
+ > . 1 .`,
+			},
+			triangular: {
+				example: `* - * - *
+A A A A B
+C C C B B
+D C B B E
+
+* - * - *
+. . . 4 1
+4 . . . .
+. 3 . . .`,
+			},
+		},
+	});
+
+	constructor(readonly rooms: RoomBoard) {}
+
+	static fromGrid(document: GridDocument) {
+		return new RippleEffectPuzzle(materializeRoomBoard(document));
 	}
 
-	readonly #givens: Map<GridFace, number>;
-
-	#partition: PolyominoRooms;
-
-	constructor(props: RippleEffectPuzzleProps) {
-		super(props.board);
-
-		this.#givens = props.givens;
-
-		this.#partition = props.partition;
-		bindRoomBorders(this.grid, this.#partition, this.output);
+	static fromText(text: string) {
+		return this.fromGrid(parseGrid(text, 'square', 2));
 	}
 
-	public static fromText(text: string) {
-		return new RippleEffectPuzzle(parsePolyominoBoard(text));
+	get board() {
+		return this.rooms.board;
 	}
 
 	get cellGivens() {
-		return { givens: this.#givens, rooms: this.#partition };
+		return { givens: this.rooms.givens, rooms: this.rooms.partition };
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): CellValueModel<number> {
-		const { Distinct, Implies, None } = context;
-		// Number assigned to each face in the grid.
-		const model = createCellValueModel(context, solver, this, {
-			fixedValues: this.#givens,
-			values: Array.from(
-				{ length: this.grid.faceWidth * this.grid.faceHeight },
-				(_, i) => i + 1
-			),
-		});
+	preview() {
+		return renderCellGivens(this.board, this.cellGivens);
+	}
 
+	build(context: ContextExtended<string>, solver: Solver<string>) {
+		const { partition, givens } = this.rooms;
+		const largest = Math.max(...partition.rooms.map((room) => room.length));
+		const model = createCellValueModel(context, solver, this, {
+			fixedValues: givens,
+			values: Array.from({ length: largest }, (_, i) => i + 1),
+		});
 		const { variables } = model;
 
-		// Each tile must have unique numbers within its polyomino.
-		for (const faces of this.#partition.rooms) {
-			solver.add(
-				Distinct(...faces.map((face) => variables.forceGet(face)))
-			);
+		// Each room of size n contains each number from 1 through n once.
+		for (const room of partition.rooms) {
+			const values = room.map((face) => variables.forceGet(face));
+			solver.add(context.Distinct(...values));
+			for (const value of values) {
+				solver.add(value.le(room.length));
+			}
+		}
 
-			for (const face of faces) {
-				const faceVar = variables.forceGet(face);
-				solver.add(faceVar.le(faces.length));
-
-				// Grid cells assigned the same number cannot be near each other.
-				for (
-					let assignment = 1;
-					assignment <= faces.length;
-					assignment++
-				) {
-					solver.add(
-						Implies(
-							faceVar.eq(assignment),
-							None(
-								Array.from(
-									nearestStraightLineNeighbors(
-										face,
-										assignment
-									),
-									(v) => variables.forceGet(v).eq(assignment)
-								)
+		// Equal numbers n need at least n intervening cells on the line.
+		for (const line of sightLines(this.board).axes.flat()) {
+			for (const [i, face] of line.entries()) {
+				const value = variables.forceGet(face);
+				const limit = Math.min(
+					line.length - 1,
+					i + partition.roomOf(face).length
+				);
+				for (let j = i + 1; j <= limit; j++) {
+					if (!partition.sameRoom(face, line[j])) {
+						solver.add(
+							context.Implies(
+								value.eq(variables.forceGet(line[j])),
+								value.lt(j - i)
 							)
-						)
-					);
+						);
+					}
 				}
 			}
 		}
-
-		return model;
-	}
-}
-
-/**
- * @returns an iterable of all neighbors that are at most `steps` away from the given vertex.
- */
-function* nearestStraightLineNeighbors(
-	face: GridFace,
-	steps: number
-): Iterable<GridFace> {
-	for (const direction of Direction.cardinals) {
-		let currentFace = face;
-		for (let step = 0; step < steps; step++) {
-			const nextFace = currentFace.translate(direction);
-			if (!nextFace.isInBounds()) {
-				break;
-			}
-			yield nextFace;
-			currentFace = nextFace;
-		}
+		return withRoomTextOutput(this.rooms, model);
 	}
 }

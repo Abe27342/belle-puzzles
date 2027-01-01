@@ -1,10 +1,16 @@
 import { UnionFind } from './data-structures/union-find.js';
-import type { GridType } from './grid/ast.js';
-import { materializeBoard, type Board, type BoardFace } from './grid/board.js';
-import { constant, type GraphOutput } from './graph-output.js';
+import type { GridDocument, GridType } from './grid/ast.js';
+import {
+	materializeBoard,
+	type Board,
+	type BoardFace,
+	type ParsedBoard,
+} from './grid/board.js';
+import { clueError, numericGivens } from './puzzle-numbers.js';
+import { constant, type RenderBinding } from './graph-output.js';
 import type {
-	CartesianGraphTypes,
 	CartesianGridGraph,
+	GridEdge,
 	GridFace,
 	Point,
 } from './graph/index.js';
@@ -18,6 +24,44 @@ import { createForceGetMap, getOrCreate } from './utils.js';
 
 export interface PolyominoBoardSpec<T = number> extends ParsedFaceClues<T> {
 	partition: PolyominoRooms;
+}
+
+export interface RoomBoard<G extends GridType = GridType> {
+	board: ParsedBoard<G>;
+	partition: PolyominoRooms<BoardFace<G>>;
+	givens: Map<BoardFace<G>, number>;
+}
+
+/** Room labels and numeric clues on the same canonical faces. */
+export function materializeRoomBoard<G extends GridType>(
+	document: GridDocument<G>
+): RoomBoard<G> {
+	const board = materializeBoard(document);
+	const partition = partitionRooms<G>(
+		board,
+		(face) => board.cells.get(face)![0].value
+	);
+	return { board, partition, givens: numericGivens(board, 1) };
+}
+
+/** For puzzles whose number applies to the whole room rather than an individual face. */
+export function roomCounts<G extends GridType>({
+	board,
+	partition,
+	givens,
+}: RoomBoard<G>) {
+	const counts = new Map<
+		readonly BoardFace<G>[],
+		{ face: BoardFace<G>; value: number }
+	>();
+	for (const [face, value] of givens) {
+		const room = partition.roomOf(face);
+		if (counts.has(room)) {
+			throw clueError(board, face, 'Multiple clues for the room', 1);
+		}
+		counts.set(room, { face, value });
+	}
+	return counts;
 }
 
 export function parseRoomClues<T>(
@@ -91,8 +135,8 @@ export function partitionRooms<G extends GridType>(
 /** Draw shared room borders in Cartesian text without changing the outer frame. */
 export function bindRoomBorders(
 	grid: CartesianGridGraph,
-	partition: PolyominoRooms,
-	output: GraphOutput<CartesianGraphTypes>
+	partition: Pick<PolyominoRooms, 'sameRoom'>,
+	output: { edges: { set(edge: GridEdge, binding: RenderBinding): void } }
 ) {
 	const blank = constant(' ');
 	const horizontal = constant('-');

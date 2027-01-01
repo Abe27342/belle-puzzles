@@ -36,10 +36,8 @@ export function wallClues<F>(walls: ReadonlyMap<F, number | null>) {
 	return clues;
 }
 
-export function cornerClues(
-	clues: Iterable<{ face: GridFace; value: number }>
-) {
-	const tiles = new Map<GridFace, FaceTile[]>();
+export function cornerClues<F>(clues: Iterable<{ face: F; value: number }>) {
+	const tiles = new Map<F, CellTile[]>();
 	for (const { face, value } of clues) {
 		tiles.set(face, [{ kind: 'corner-number', value }]);
 	}

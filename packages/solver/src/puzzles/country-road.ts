@@ -2,11 +2,10 @@ import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument, GridType } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
 import { CenterPathPuzzle } from '../lib/grid/path-puzzle.js';
-import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
-	materializeBoard,
-	partitionRooms,
-	type ParsedBoard,
+	materializeRoomBoard,
+	roomCounts,
+	type RoomBoard,
 	type BoardFace,
 	type ContextExtended,
 	type PolyominoRooms,
@@ -69,33 +68,20 @@ C C B
 	});
 
 	declare readonly partition: PolyominoRooms<BoardFace<G>>;
-	readonly roomClues = new Map<
-		readonly BoardFace<G>[],
-		{ face: BoardFace<G>; value: number }
-	>();
+	readonly roomClues: ReturnType<typeof roomCounts<G>>;
 
-	constructor(board: ParsedBoard<G>) {
-		const partition = partitionRooms<G>(
-			board,
-			(face) => board.cells.get(face)![0].value
-		);
+	constructor(rooms: RoomBoard<G>) {
 		super(
-			board,
-			numericGivens(board, 1),
+			rooms.board,
+			rooms.givens,
 			(value) => ({ kind: 'corner-number', value }),
-			partition
+			rooms.partition
 		);
-		for (const [face, value] of this.givens) {
-			const room = this.partition.roomOf(face);
-			if (this.roomClues.has(room)) {
-				throw clueError(board, face, 'Multiple clues for the room', 1);
-			}
-			this.roomClues.set(room, { face, value });
-		}
+		this.roomClues = roomCounts(rooms);
 	}
 
 	static fromGrid<T extends GridType>(document: GridDocument<T>) {
-		return new CountryRoadPuzzle<T>(materializeBoard(document));
+		return new CountryRoadPuzzle<T>(materializeRoomBoard(document));
 	}
 
 	static fromText(text: string) {

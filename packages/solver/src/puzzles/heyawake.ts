@@ -1,30 +1,36 @@
-import { registerPuzzle } from '../catalog.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
+import {
+	blackCellsIndependent,
+	createShadingModel,
+	Shade,
+	whiteCellsConnected,
+} from '../lib/grid/shading.js';
 import {
 	cornerClues,
-	CellValuePuzzle,
-	createCellValueModel,
-	bindRoomBorders,
-	Direction,
-	parsePolyominoBoard,
-	sightLine,
+	materializeRoomBoard,
+	renderCellGivens,
+	roomCounts,
+	sightLines,
+	withRoomTextOutput,
+	type BoardFace,
 	type ContextExtended,
-	type GridFace,
-	type PolyominoBoardSpec,
-	type PolyominoRooms,
+	type RoomBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export type HeyawakePuzzleProps = PolyominoBoardSpec;
-
-enum Shade {
-	White,
-	Black,
-}
-
-export class HeyawakePuzzle extends CellValuePuzzle<Shade> {
-	// https://en.wikipedia.org/wiki/Heyawake
-	static readonly example = `
-AABBC
+export class HeyawakePuzzle {
+	static readonly registration = registerGridPuzzle({
+		name: 'Heyawake',
+		instructions:
+			'Enter two equally sized grids separated by a blank line: room labels first, then at most one shaded-cell count per room. Use dots for empty clues.',
+		parser: HeyawakePuzzle,
+		layerCount: 2,
+		grids: {
+			square: {
+				// https://en.wikipedia.org/wiki/Heyawake
+				example: `AABBC
 AACCD
 BDCCD
 BDCCD
@@ -34,137 +40,89 @@ BDCCD
 ..4..
 2....
 .....
-.....
-`.trim();
+.....`,
+			},
+			hexagonal: {
+				example: ` | A B C
+< A A B C
+ > B B D
 
-	static {
-		registerPuzzle({
-			name: 'Heyawake',
-			instructions:
-				'Enter two equally sized grids separated by a blank line: room labels first, then at most one shaded-cell count per room. Use dots for empty clues.',
-			parser: HeyawakePuzzle,
-		});
+ | 1 2 0
+< . . . .
+ > . . .`,
+			},
+			triangular: {
+				example: `* - * - *
+A A A A B
+C C C B B
+D C B B E
+
+* - * - *
+0 . . . 0
+2 . . . .
+1 . . . .`,
+			},
+		},
+	});
+
+	readonly roomClues: ReturnType<typeof roomCounts>;
+	constructor(readonly rooms: RoomBoard) {
+		this.roomClues = roomCounts(rooms);
 	}
 
-	readonly #partition: PolyominoRooms;
-	readonly #roomClues = new Map<
-		readonly GridFace[],
-		{ face: GridFace; value: number }
-	>();
-
-	constructor(props: HeyawakePuzzleProps) {
-		super(props.board);
-		this.#partition = props.partition;
-		bindRoomBorders(this.grid, this.#partition, this.output);
-		for (const [face, value] of props.givens) {
-			const room = this.#partition.roomOf(face);
-			if (this.#roomClues.has(room)) {
-				throw new Error(
-					`Multiple clues for the room at ${face.coord()}`
-				);
-			}
-			this.#roomClues.set(room, { face, value });
-		}
+	static fromGrid(document: GridDocument) {
+		return new HeyawakePuzzle(materializeRoomBoard(document));
 	}
 
-	public static fromText(text: string) {
-		return new HeyawakePuzzle(parsePolyominoBoard(text));
+	static fromText(text: string) {
+		return this.fromGrid(parseGrid(text, 'square', 2));
+	}
+
+	get board() {
+		return this.rooms.board;
 	}
 
 	get cellGivens() {
 		return {
-			rooms: this.#partition,
-			clues: cornerClues(this.#roomClues.values()),
+			rooms: this.rooms.partition,
+			clues: cornerClues(this.roomClues.values()),
 		};
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [Shade.White, Shade.Black],
-			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
-			scene: {
-				tile: (shade) => ({
-					kind: shade === Shade.Black ? 'shade' : 'blank',
-				}),
-			},
-		});
+	preview() {
+		return renderCellGivens(this.board, this.cellGivens);
+	}
 
-		const faceIndicators = model.variables;
-		for (const face of this.grid.faces()) {
+	build(context: ContextExtended<string>, solver: Solver<string>) {
+		const model = createShadingModel(context, solver, this, () => '.');
+		solver.add(blackCellsIndependent(context, this.board, model));
+		solver.add(whiteCellsConnected(context, this.board, model));
+		const black = (face: BoardFace) =>
+			model.variables.forceGet(face).eq(Shade.Black);
+		for (const [room, { value }] of this.roomClues) {
 			solver.add(
-				context.Implies(
-					faceIndicators.forceGet(face).eq(Shade.Black),
-					context.All(
-						Array.from(face.neighbors(), (neighbor) =>
-							faceIndicators.forceGet(neighbor).eq(Shade.White)
-						)
-					)
-				)
+				value > room.length
+					? context.off
+					: context.Exactly(room.map(black), value)
 			);
 		}
 
-		const minimalEnabled = Array.from(this.#roomClues).find(
-			([room, { value }]) => room.length > value
-		)?.[0];
-		solver.add(
-			context
-				.graphConstraints(this.grid)
-				.isConnected(
-					faceIndicators,
-					(v) => v.eq(Shade.White),
-					minimalEnabled
-				)
-		);
-
-		for (const [room, { value }] of this.#roomClues) {
-			solver.add(
-				context.Exactly(
-					Array.from(room, (face) =>
-						faceIndicators.forceGet(face).eq(Shade.Black)
-					),
-					value
-				)
-			);
-		}
-
-		for (const face of this.grid.faces()) {
-			for (const direction of Direction.cardinals) {
-				let totalRegionCount = 1;
-				const allFaces: GridFace[] = [];
-				for (const f of sightLine(face, direction)) {
-					allFaces.push(f);
-					if (
-						allFaces.length > 1 &&
-						!this.#partition.sameRoom(
-							allFaces.at(-1)!,
-							allFaces.at(-2)!
-						)
-					) {
-						totalRegionCount++;
-					}
-					if (totalRegionCount > 2) {
-						break;
-					}
+		// A white run cannot cross two room borders. It suffices to break
+		// the shortest span containing each consecutive pair of crossings.
+		for (const line of sightLines(this.board).axes.flat()) {
+			let previous: number | undefined;
+			for (let i = 1; i < line.length; i++) {
+				if (this.rooms.partition.sameRoom(line[i - 1], line[i])) {
+					continue;
 				}
-
-				if (totalRegionCount > 2) {
+				if (previous !== undefined) {
 					solver.add(
-						context.Implies(
-							faceIndicators.forceGet(face).eq(Shade.White),
-							context.Some(
-								allFaces.map((f) =>
-									faceIndicators.forceGet(f).eq(Shade.Black)
-								)
-							)
-						)
+						context.Some(line.slice(previous - 1, i + 1).map(black))
 					);
 				}
+				previous = i;
 			}
 		}
-
-		return model;
+		return withRoomTextOutput(this.rooms, model);
 	}
 }
