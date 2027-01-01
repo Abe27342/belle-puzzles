@@ -200,10 +200,13 @@ export function renderCartesianGrid(
 			}
 			if (y <= maxY) {
 				const edge = grid.getEdge(current, current.down);
-				verticalEdgeLine.push(display.edges.get(edge) ?? ' ');
+				verticalEdgeLine.push(
+					display.edges.get(edge) ?? (edge.isInBounds() ? ' ' : '')
+				);
 				if (x <= maxX) {
+					const face = grid.getFace([x, y]);
 					verticalEdgeLine.push(
-						display.faces.get(grid.getFace([x, y])) ?? ' '
+						face.isInBounds() ? display.faces.get(face) ?? ' ' : '~'
 					);
 				}
 			}

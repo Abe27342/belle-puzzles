@@ -41,7 +41,7 @@ E..S
 		registerPuzzle({
 			name: 'Hotaru Beam',
 			instructions:
-				'Enter two equally sized grids separated by a blank line. In the first, mark each firefly with its beam direction (N, S, E, or W). In the second, enter its turn count if given. Use dots for empty positions.',
+				'Enter two equally sized grids separated by a blank line. In the first, mark each firefly with its beam direction (N, S, E, or W). In the second, enter its turn count if given. Mark missing cells with ~ in both grids.',
 			parser: HotaruBeamPuzzle,
 		});
 	}
@@ -80,7 +80,7 @@ E..S
 						: parseNumber(clue, coord),
 				} as const;
 			},
-			{ gridCount: 2 }
+			{ gridCount: 2, allowHoles: true }
 		);
 		return new HotaruBeamPuzzle(props);
 	}

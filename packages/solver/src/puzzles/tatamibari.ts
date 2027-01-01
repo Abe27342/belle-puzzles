@@ -11,6 +11,7 @@ import {
 	oob,
 	outputFactories,
 	parseFaceClues,
+	rectangleConstraints,
 	twoByTwoBlocks,
 	type ParsedFaceClues,
 	type Solver,
@@ -38,7 +39,7 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 	static {
 		registerPuzzle({
 			name: 'Tatamibari',
-			instructions: 'Enter a rectangular grid of +, -, and | clues.',
+			instructions: 'Enter +, -, and | clues. Use ~ for a missing cell.',
 			parser: TatamibariPuzzle,
 		});
 	}
@@ -63,10 +64,13 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 	 */
 	public static fromText(text: string) {
 		return new TatamibariPuzzle(
-			parseFaceClues(text, ([char]) =>
-				['-', '|', '+'].includes(char)
-					? (char as TatamiChar)
-					: oob(char)
+			parseFaceClues(
+				text,
+				([char]) =>
+					['-', '|', '+'].includes(char)
+						? (char as TatamiChar)
+						: oob(char),
+				{ allowHoles: true }
 			)
 		);
 	}
@@ -85,7 +89,7 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 		solver: Solver<string>
 	): TatamibariModel {
 		const grid = this.grid;
-		const { And, Iff, Sum, AtLeast } = context;
+		const { Iff, AtLeast } = context;
 
 		const model = createEdgeIndicatorModel(context, solver, this);
 		const edgeIndicators = model.variables;
@@ -106,14 +110,9 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 			min: 1,
 			max: faceHeight,
 		});
-		const tops = context.ints(givenFaces, {
-			min: 0,
-			max: faceHeight - 1,
-		});
-		const lefts = context.ints(givenFaces, {
-			min: 0,
-			max: faceWidth - 1,
-		});
+		const { minX, maxX, minY, maxY } = grid.bounds;
+		const tops = context.ints(givenFaces, { min: minY, max: maxY });
+		const lefts = context.ints(givenFaces, { min: minX, max: maxX });
 
 		for (const edge of this.grid.edges()) {
 			const edgeVar = edgeIndicators.forceGet(edge);
@@ -136,9 +135,6 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 			const heightVar = heights.forceGet(face);
 			const widthVar = widths.forceGet(face);
 
-			solver.add(Sum(heightVar, topVar).le(faceHeight));
-			solver.add(Sum(widthVar, leftVar).le(faceWidth));
-
 			if (value === '+') {
 				solver.add(heightVar.eq(widthVar));
 			} else if (value === '|') {
@@ -147,21 +143,18 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 				solver.add(heightVar.lt(widthVar));
 			}
 
-			// Whatever we assign to top/left/width/height for this rectangle, indicator variables for contained faces must reflect it.
-			for (const containedFace of this.grid.faces()) {
-				const [x, y] = containedFace.coord('singleGrid');
-				solver.add(
-					Iff(
-						faceAssignments.forceGet(containedFace).eq(i),
-						And(
-							topVar.le(y),
-							Sum(topVar, heightVar).gt(y),
-							leftVar.le(x),
-							Sum(leftVar, widthVar).gt(x)
-						)
-					)
-				);
-			}
+			solver.add(
+				...rectangleConstraints(
+					context,
+					grid,
+					faceAssignments,
+					i,
+					leftVar,
+					topVar,
+					widthVar,
+					heightVar
+				)
+			);
 		}
 
 		// No four rectangles meet at the same corner.

@@ -29,6 +29,27 @@ B .`,
 	);
 });
 
+it('excludes missing squares from adjacency, rows, columns and scenes', () => {
+	const board = materializeBoard(parseGrid('~..\n.~.\n...', 'square'));
+	const grid = board.graph;
+	const center = grid.getFace([1, 1]);
+	expect(center.isInBounds()).toBe(false);
+	expect(grid.getVertex([0, 0]).isInBounds()).toBe(false);
+	expect(grid.getVertex([2, 2]).isInterior()).toBe(false);
+	expect([...grid.faces()]).toEqual([...board.cells.keys()]);
+	expect([...grid.faceRows()][1]).toEqual([center.left, center.right]);
+	expect([...grid.faceColumns()][1]).toEqual([center.up, center.down]);
+	expect([...center.right.namedEdges.left.incidentFaces()]).toEqual([
+		center.right,
+	]);
+	const render = createCellSceneRenderer(board, { border: () => 'given' });
+	const scene = render();
+	expect(scene.cells).toHaveLength(7);
+	expect(scene.cells).not.toContainEqual({ x: 0, y: 0 });
+	expect(scene.cells).not.toContainEqual({ x: 1, y: 1 });
+	expect(scene.marks).toHaveLength(6);
+});
+
 it('links each patch face to its original cells across layers, including through the dual', () => {
 	const document = parseGrid(
 		`| A .

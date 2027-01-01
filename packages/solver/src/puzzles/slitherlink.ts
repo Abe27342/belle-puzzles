@@ -32,7 +32,7 @@ export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 			name: 'Slitherlink',
 			aliases: ['Fences', 'Takegaki'],
 			instructions:
-				'Enter a rectangular grid of single-digit cell clues (0-4).',
+				'Enter single-digit cell clues (0-4). Use ~ for a missing cell.',
 			parser: SlitherlinkPuzzle,
 		});
 	}
@@ -48,13 +48,17 @@ export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 	}
 
 	public static fromText(text: string) {
-		const props = parseFaceClues(text, ([char], coord) => {
-			const digit = parseNumber(char, coord);
-			if (digit > 4) {
-				throw new Error(`Slitherlink clue at ${coord} must be 0-4`);
-			}
-			return digit;
-		});
+		const props = parseFaceClues(
+			text,
+			([char], coord) => {
+				const digit = parseNumber(char, coord);
+				if (digit > 4) {
+					throw new Error(`Slitherlink clue at ${coord} must be 0-4`);
+				}
+				return digit;
+			},
+			{ allowHoles: true }
+		);
 		return new SlitherlinkPuzzle(props);
 	}
 

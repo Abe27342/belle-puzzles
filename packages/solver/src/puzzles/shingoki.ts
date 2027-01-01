@@ -45,7 +45,7 @@ WB..B.
 		registerPuzzle({
 			name: 'Shingoki',
 			instructions:
-				'Enter two equally sized grids separated by a blank line: B/W pearl colors, then numeric lengths at the same positions.',
+				'Enter two equally sized grids separated by a blank line: B/W pearl colors, then numeric lengths at the same positions. Mark missing cells with ~ in both grids.',
 			parser: ShingokiPuzzle,
 		});
 	}
@@ -84,7 +84,7 @@ WB..B.
 					length: parseNumber(lengthChar, coord),
 				};
 			},
-			{ gridCount: 2 }
+			{ gridCount: 2, allowHoles: true }
 		);
 		return new ShingokiPuzzle(props);
 	}

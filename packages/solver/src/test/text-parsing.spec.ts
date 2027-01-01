@@ -6,6 +6,12 @@ import { ShingokiPuzzle } from '../puzzles/shingoki.js';
 import { SlitherlinkPuzzle } from '../puzzles/slitherlink.js';
 
 describe('puzzle text parsing', () => {
+	it('rejects holes in puzzles that require a rectangle', () => {
+		expect(() => CavePuzzle.fromText('..\n.~')).toThrow(
+			/Line 2, column 2: .*missing cells/
+		);
+	});
+
 	it('Shingoki parses tab-indented color and length grids', () => {
 		const puzzle = ShingokiPuzzle.fromText(
 			'\n\t\t.W....\n\t\t..B...\n\t\t......\n\t\tB....W\n\t\tWB..B.\n\t\t......\n\n\t\t.3....\n\t\t..2...\n\t\t......\n\t\t6....5\n\t\t22..2.\n\t\t......\n\t\t'

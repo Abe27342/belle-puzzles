@@ -87,7 +87,9 @@ Blank lines separate layers, which must describe the same layout.
 
 **Square:** Each row has the same number of slots.
 
-The [rectangular helpers](./src/lib/text-grid.ts) use the same square parser.
+The [rectangular helpers](./src/lib/text-grid.ts) use the same square parser
+but reject holes by default. Pass `{ allowHoles: true }` to `parseFaceClues`
+when a puzzle supports missing faces.
 `parseTextGrids` visits aligned values in row-major order, skipping positions
 that are dots in every layer. `parseFaceClues` returns a square `board` and a
 `givens` map keyed by its faces. Pass that board to `super(board)` so the
@@ -119,7 +121,12 @@ has the header's width, counting holes.
 2 . . . 3
 ```
 
-On non-square grids, `~` reserves a slot without creating a cell.
+Use `.` for an empty playable cell and `~` for a missing cell. Fillomino and
+Nurikabe accept holes on all grid types. Masyu, Numberlink, Slitherlink,
+Shikaku, Tatamibari, Shingoki and Hotaru Beam also accept square holes.
+Square rows must have equal widths, and holes must match across layers.
+Paths cannot cross missing cells, but Slitherlink can follow their boundaries.
+Rectangles must consist entirely of playable cells.
 The [grid AST](./src/lib/grid/ast.ts) stores the selected `gridType` and the
 original `source` on the document. Each node's span uses zero-based, half-open
 UTF-16 offsets into that string. The formatter uses these spans to preserve

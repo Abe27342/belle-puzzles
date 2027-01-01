@@ -41,7 +41,8 @@ export class FillominoPuzzle
 		grids: {
 			square: {
 				example: FillominoPuzzle.example,
-				instructions: 'Enter a rectangular grid of numeric cell clues.',
+				instructions:
+					'Enter equal-width rows of numeric clues. Use ~ for a missing cell.',
 			},
 			hexagonal: {
 				example: ` | 2 .

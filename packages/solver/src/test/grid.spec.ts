@@ -60,17 +60,16 @@ it('keeps square coordinates and replaces only the selected token', () => {
 	expect(cells.map((cell) => cell.address)).toEqual([
 		{ x: 0, y: 0 },
 		{ x: 1, y: 0 },
-		{ x: 0, y: 1 },
 		{ x: 1, y: 1 },
 	]);
-	const formatted = formatGrid(document, new Map([[cells[3].slots[0], '4']]));
+	const formatted = formatGrid(document, new Map([[cells[2].slots[0], '4']]));
 	expect(formatted).toBe(`. [12]
 ~  4`);
 	expect(
 		[...gridCells(parseGrid(formatted, 'square'))].map(
 			(cell) => cell.slots[0].value
 		)
-	).toEqual(['.', '12', '~', '4']);
+	).toEqual(['.', '12', '4']);
 });
 
 it('sizes square columns across layers using the replacement spellings', () => {
@@ -187,6 +186,8 @@ it('preserves bracket spelling, shifts, source spans and layer correspondence', 
 
 it.each([
 	['square', '..\n.', /Expected 2 slots/],
+	['square', '~~\n~~', /at least one cell/],
+	['square', '.~\n\n..', /^Line 3, column 2: Expected a missing cell/],
 	['hexagonal', '|.\n..', /^Line 2, column 1:/],
 	['hexagonal', '|. ~\n\n|..', /^Line 3, column 3: Expected a missing cell/],
 	[

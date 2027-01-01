@@ -1,6 +1,6 @@
 import { FillominoPuzzle } from '../puzzles/fillomino.js';
 import { expect, it } from 'vitest';
-import { SolverSession } from '../runtime/index.js';
+import { solve, SolverSession } from '../runtime/index.js';
 import { puzzleInput, puzzleTypes } from '../catalog.js';
 import { describeSuiteFromTestData } from './utils.js';
 
@@ -35,6 +35,22 @@ describeSuiteFromTestData(FillominoPuzzle, [
 `.trim(),
 	],
 ]);
+
+it('solves around a missing square without joining regions across a gap', async () => {
+	const parser = FillominoPuzzle.registration.inputs[0].parser;
+	const input = '8..\n.~.\n...';
+	const result = await solve(parser.fromText(input));
+	expect.assert(result.status === 'sat' && result.scene);
+	expect(result.output).toContain('~');
+	expect(
+		result.scene.marks.filter((mark) => mark.kind === 'number')
+	).toHaveLength(8);
+	expect(parser.preview(input)).toEqual({
+		...result.scene,
+		marks: result.scene.marks.filter((mark) => mark.layer === 'given'),
+	});
+	expect((await solve(parser.fromText('2~.'))).status).toBe('unsat');
+});
 
 it('previews square givens at Cartesian face centers without solution borders', () => {
 	expect(
