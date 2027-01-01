@@ -10,14 +10,15 @@
  * connections intact. `centerlist` selects the centers of the playable cells
  * from this larger array, which also contains points outside the board.
  *
- * In `create_point()` in Penpa's `class_hex.js` and `class_tri.js`, each
- * successive pair of nested row and column loops appends a square array of
+ * In `create_point()` each pair of nested row and column loops appends an array of
  * points. We call one such array a *block* and its row length the *stride*.
- * With stride `s`, the zero-based ID at column `i`, row `j` in block `b` is
+ * With stride `s` and `r` rows, the ID at column `i`, row `j` in block `b` is
  *
- *     id = b * s * s + j * s + i
+ *     id = b * s * r + j * s + i
  *
- * The two grids use the same arrangement of points but exchange the roles
+ * Squares use `nx0` columns and `ny0` rows (the cell bounds plus two slots
+ * of padding on each side), with centers in block 0. Hexagons and triangles
+ * use square blocks with the same arrangement of points but exchange the roles
  * of centers and vertices: each hexagon center is a triangular grid vertex.
  *
  *     Block     Hexagonal grid          Triangular grid
@@ -57,6 +58,8 @@ type Colors = {
 
 export interface Puzzle {
 	point: Point[];
+	centerlist: number[];
+	make_frameline(): void;
 	pu_q: Layer;
 	pu_a: Layer;
 	pu_q_col: Colors;
@@ -75,16 +78,15 @@ export interface Puzzle {
 
 export interface SquarePuzzle extends Puzzle {
 	nx0: number;
+	ny0: number;
 	corner_table: Record<number, Record<number, number>>;
 	canvasxy_update(): void;
 	reset_frame(): void;
 }
 
 export interface CellPuzzle extends Puzzle {
-	centerlist: number[];
 	create_point(): void;
 	point_move(dx: number, dy: number, angle: number): void;
-	make_frameline(): void;
 	canvas_size_setting(): void;
 }
 

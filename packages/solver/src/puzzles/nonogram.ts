@@ -345,26 +345,22 @@ function addGutterClues(
 		tile: ClueTile | Extract<EdgeTile, { kind: 'border' }>
 	) => marks.push({ ...tile, layer: 'given', x: 2 * x + 1, y: 2 * y + 1 });
 
-	for (let y = 0; y < top; y++) {
-		for (let x = 0; x < left; x++) {
-			place(x, y, { kind: 'shade' });
+	const cells = [];
+	for (let y = -top; y < rows.length; y++) {
+		for (let x = -left; x < columns.length; x++) {
+			cells.push({ x, y });
+			if (x < 0 && y < 0) {
+				place(x, y, { kind: 'shade' });
+			}
 		}
 	}
 	rows.forEach((line, i) => {
-		line.forEach((tile, j) => place(left - line.length + j, top + i, tile));
-		place(left - 1, top + i, { kind: 'border', side: 'right' });
+		line.forEach((tile, j) => place(j - line.length, i, tile));
+		place(-1, i, { kind: 'border', side: 'right' });
 	});
 	columns.forEach((line, i) => {
-		line.forEach((tile, j) => place(left + i, top - line.length + j, tile));
-		place(left + i, top - 1, { kind: 'border', side: 'bottom' });
+		line.forEach((tile, j) => place(i, j - line.length, tile));
+		place(i, -1, { kind: 'border', side: 'bottom' });
 	});
-	for (const mark of board.marks) {
-		marks.push({ ...mark, x: mark.x + 2 * left, y: mark.y + 2 * top });
-	}
-	return {
-		type: 'square',
-		faceWidth: board.faceWidth + left,
-		faceHeight: board.faceHeight + top,
-		marks,
-	};
+	return { type: 'square', cells, marks: [...marks, ...board.marks] };
 }

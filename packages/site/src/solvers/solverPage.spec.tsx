@@ -330,8 +330,7 @@ Line 3, column 6: Expected end of input; found "C".
 	});
 	const scene = {
 		type: 'square' as const,
-		faceWidth: 1,
-		faceHeight: 1,
+		cells: [{ x: 0, y: 0 }],
 		marks: [],
 	};
 	function setupDiagram() {
@@ -472,7 +471,10 @@ Line 3, column 6: Expected end of input; found "C".
 		);
 		const page = start();
 		send({ type: 'solution', output: 'first\nline', scene });
-		const secondScene = { ...scene, faceWidth: 2 };
+		const secondScene = {
+			...scene,
+			cells: [...scene.cells, { x: 1, y: 0 }],
+		};
 		send({ type: 'solution', output: 'second', scene: secondScene });
 
 		const first = within(

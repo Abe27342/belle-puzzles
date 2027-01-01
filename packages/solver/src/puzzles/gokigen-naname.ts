@@ -14,6 +14,7 @@ import {
 	type CellValueSolution,
 	type GridVertex,
 	type CartesianScene,
+	squareScene,
 	type Solver,
 	type VertexGridSizeProps,
 	rectangularBoard,
@@ -89,7 +90,6 @@ export class GokigenNanamePuzzle extends PreviewPuzzle<
 	}
 
 	preview(): CartesianScene {
-		const { faceWidth, faceHeight } = this.grid;
 		const marks = Array.from(this.#clues, ([vertex, value]) => {
 			const [x, y] = vertex.center;
 			return {
@@ -100,7 +100,7 @@ export class GokigenNanamePuzzle extends PreviewPuzzle<
 				value,
 			} as const;
 		});
-		return { type: 'square', faceWidth, faceHeight, marks };
+		return squareScene(this.grid, marks);
 	}
 
 	public override buildModel(

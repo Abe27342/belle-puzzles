@@ -114,30 +114,32 @@ it('draws mirrors on the board, and prints each endpoint as entered in its gutte
 			[puzzle.grid.getFace([1, 1]), Mirror.Backslash],
 		])
 	);
-	expect([scene.faceWidth, scene.faceHeight]).toEqual([4, 4]);
+	expect(scene.cells).toEqual(
+		[-1, 0, 1, 2].flatMap((y) => [-1, 0, 1, 2].map((x) => ({ x, y })))
+	);
 	expect(
 		scene.marks
 			.filter((m) => m.kind === 'label')
 			.map((m) => [m.x, m.y, m.value])
 	).toEqual([
-		[3, 1, 'A12'],
-		[7, 3, 'A'],
-		[1, 3, 'B'],
-		[5, 7, 'B'],
+		[1, -1, 'A12'],
+		[5, 1, 'A'],
+		[-1, 1, 'B'],
+		[3, 5, 'B'],
 	]);
 	expect(scene.marks.filter((m) => m.layer === 'answer')).toEqual([
 		{
 			kind: 'vertex-line',
 			layer: 'answer',
-			x: 4,
-			y: 2,
+			x: 2,
+			y: 0,
 			direction: 'down-left',
 		},
 		{
 			kind: 'vertex-line',
 			layer: 'answer',
-			x: 4,
-			y: 4,
+			x: 2,
+			y: 2,
 			direction: 'down-right',
 		},
 	]);

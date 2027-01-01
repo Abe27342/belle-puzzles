@@ -2,6 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	givenAt,
+	squareScene,
 	PreviewPuzzle,
 	constant,
 	createEdgeIndicatorModel,
@@ -54,11 +55,10 @@ export class CavePuzzle extends PreviewPuzzle<EdgeIndicatorSolution> {
 	}
 
 	preview(): CartesianScene {
-		const { faceWidth, faceHeight } = this.grid;
 		const marks = Array.from(this.#givens, ([face, count]) =>
 			givenAt(face.center, { kind: 'number', value: count })
 		);
-		return { type: 'square', faceWidth, faceHeight, marks };
+		return squareScene(this.grid, marks);
 	}
 
 	protected createSceneRenderer(

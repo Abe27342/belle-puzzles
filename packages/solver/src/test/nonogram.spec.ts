@@ -45,7 +45,9 @@ it('aligns colored clues with a hand-filled rectangular board', () => {
 			[puzzle.grid.getFace([2, 1]), 2],
 		])
 	);
-	expect([scene.faceWidth, scene.faceHeight]).toEqual([5, 3]);
+	expect(scene.cells).toEqual(
+		[-1, 0, 1].flatMap((y) => [-2, -1, 0, 1, 2].map((x) => ({ x, y })))
+	);
 	expect(puzzle.preview()).toEqual({
 		...scene,
 		marks: scene.marks.filter((mark) => mark.layer === 'given'),
@@ -55,35 +57,35 @@ it('aligns colored clues with a hand-filled rectangular board', () => {
 			.filter((m) => m.kind === 'border')
 			.map((m) => [m.x, m.y, m.side])
 	).toEqual([
-		[3, 3, 'right'],
-		[3, 5, 'right'],
-		[5, 1, 'bottom'],
-		[7, 1, 'bottom'],
-		[9, 1, 'bottom'],
+		[-1, 1, 'right'],
+		[-1, 3, 'right'],
+		[1, -1, 'bottom'],
+		[3, -1, 'bottom'],
+		[5, -1, 'bottom'],
 	]);
 	expect(
 		scene.marks
 			.filter((m) => m.kind === 'number')
 			.map((m) => [m.x, m.y, m.value, m.color])
 	).toEqual([
-		[1, 3, 1, '#dd2266'],
-		[3, 3, 1, '#008000'],
-		[3, 5, 2, '#008000'],
-		[5, 1, 1, '#dd2266'],
-		[7, 1, 1, '#008000'],
-		[9, 1, 2, '#008000'],
+		[-3, 1, 1, '#dd2266'],
+		[-1, 1, 1, '#008000'],
+		[-1, 3, 2, '#008000'],
+		[1, -1, 1, '#dd2266'],
+		[3, -1, 1, '#008000'],
+		[5, -1, 2, '#008000'],
 	]);
 	expect(
 		scene.marks
 			.filter((m) => m.kind === 'shade')
 			.map((m) => [m.x, m.y, m.color])
 	).toEqual([
-		[1, 1, undefined],
-		[3, 1, undefined],
-		[5, 3, '#dd2266'],
-		[9, 3, '#008000'],
-		[7, 5, '#008000'],
-		[9, 5, '#008000'],
+		[-3, -1, undefined],
+		[-1, -1, undefined],
+		[1, 1, '#dd2266'],
+		[5, 1, '#008000'],
+		[3, 3, '#008000'],
+		[5, 3, '#008000'],
 	]);
 });
 

@@ -66,8 +66,9 @@ it('draws numbered Hashi islands and only the occupied bridge segments', async (
 	if (result.status !== 'sat' || result.scene?.type !== 'square') {
 		throw new Error('No scene');
 	}
-	const { faceWidth, faceHeight, marks } = result.scene;
-	expect([faceWidth, faceHeight]).toEqual([3, 2]);
+	const { cells, marks } = result.scene;
+	expect(cells).toHaveLength(6);
+	expect(cells).toContainEqual({ x: 2, y: 1 });
 	const island = { kind: 'circle', fill: 'white', layer: 'given' };
 	const path = { kind: 'path', layer: 'answer' };
 	expect(marks).toHaveLength(6);

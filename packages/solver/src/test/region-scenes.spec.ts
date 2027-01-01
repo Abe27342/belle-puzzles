@@ -17,11 +17,7 @@ import { solve } from '../runtime/index.js';
 
 async function scene(puzzle: Parameters<typeof solve>[0]) {
 	const result = await solve(puzzle);
-	if (
-		result.status !== 'sat' ||
-		!result.scene ||
-		!('faceWidth' in result.scene)
-	) {
+	if (result.status !== 'sat' || result.scene?.type !== 'square') {
 		throw new Error('Expected a Cartesian diagram');
 	}
 	return result.scene;
@@ -52,10 +48,14 @@ it('shades only exterior cave cells, including outside a loop touching the frame
 });
 
 it('renders Fillomino face values separated only at value changes', async () => {
-	const { faceWidth, faceHeight, marks } = await scene(
+	const { cells, marks } = await scene(
 		FillominoPuzzle.registration.inputs[0].parser.fromText('1.2')
 	);
-	expect([faceWidth, faceHeight]).toEqual([3, 1]);
+	expect(cells).toEqual([
+		{ x: 0, y: 0 },
+		{ x: 1, y: 0 },
+		{ x: 2, y: 0 },
+	]);
 	expect(marks.filter((m) => m.kind === 'border')).toEqual([
 		{ kind: 'border', side: 'right', x: 1, y: 1, layer: 'answer' },
 	]);
@@ -69,10 +69,14 @@ it('renders Fillomino face values separated only at value changes', async () => 
 });
 
 it('draws Nurikabe sea without leaking internal island IDs', async () => {
-	const { faceWidth, faceHeight, marks } = await scene(
+	const { cells, marks } = await scene(
 		NurikabePuzzle.fromGrid(parseGrid('2..', 'square'))
 	);
-	expect([faceWidth, faceHeight]).toEqual([3, 1]);
+	expect(cells).toEqual([
+		{ x: 0, y: 0 },
+		{ x: 1, y: 0 },
+		{ x: 2, y: 0 },
+	]);
 	expect(marks).toEqual([
 		{ kind: 'number', x: 1, y: 1, value: 2, layer: 'given' },
 		{ kind: 'shade', x: 5, y: 1, layer: 'answer' },

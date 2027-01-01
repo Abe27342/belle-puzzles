@@ -35,9 +35,9 @@
  */
 import type { HexagonalScene, TriangularScene } from '@belle-puzzles/solver';
 import { SurfaceStyle } from './constants';
-import { setResolution, type CellPuzzle } from './penpa';
+import { setResolution, type CellPuzzle, type Puzzle } from './penpa';
 
-/** A scene whose playable cells are listed explicitly by lattice address. */
+/** Scenes using Penpa's staggered rows. */
 type CellScene = HexagonalScene | TriangularScene;
 type Address = CellScene['cells'][number];
 
@@ -148,24 +148,20 @@ function indexCellPoints(
 }
 
 // Flood from the padding so only enclosed gaps are painted black.
-function shadeEnclosedHoles(
-	puzzle: CellPuzzle,
+export function shadeEnclosedHoles(
+	puzzle: Puzzle,
 	stride: number,
+	rows: number,
 	blocks: number[]
 ) {
 	const missing = new Set<number>();
 	const outside: number[] = [];
 	for (const block of blocks) {
-		for (let y = 1; y < stride - 1; y++) {
+		for (let y = 1; y < rows - 1; y++) {
 			for (let x = 1; x < stride - 1; x++) {
-				const id = block * stride * stride + y * stride + x;
+				const id = block * stride * rows + y * stride + x;
 				missing.add(id);
-				if (
-					x === 1 ||
-					y === 1 ||
-					x === stride - 2 ||
-					y === stride - 2
-				) {
+				if (x === 1 || y === 1 || x === stride - 2 || y === rows - 2) {
 					outside.push(id);
 				}
 			}
@@ -213,7 +209,7 @@ export function prepareCellBoard(scene: CellScene, pixelRatio: number) {
 	// reset_frame would replace the mask with a regular hexagon or triangle.
 	const indices = indexCellPoints(layout, stride);
 	puzzle.centerlist = [...indices.values()];
-	shadeEnclosedHoles(puzzle, stride, geometry.centerBlocks);
+	shadeEnclosedHoles(puzzle, stride, stride, geometry.centerBlocks);
 	fitCanvasToCells(puzzle, size);
 	puzzle.make_frameline();
 	setResolution(puzzle, pixelRatio);

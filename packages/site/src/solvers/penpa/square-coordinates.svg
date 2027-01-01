@@ -36,8 +36,8 @@
   <rect width="1040" height="680" fill="white"/>
   <text x="36" y="43" class="title">Squares · the same points on a 2 × 2 board</text>
   <path d="M36 64 H1004 M520 88 V455" stroke="#cad5df"/>
-  <text x="36" y="108" class="heading">Solver · (x, y) in half-cell steps</text>
-  <text x="36" y="137" class="note">+x steps right. +y steps down.</text>
+  <text x="36" y="108" class="heading">Solver marks · half-cell steps</text>
+  <text x="36" y="137" class="note">Cell (x, y) has center (2x + 1, 2y + 1).</text>
   <text x="552" y="108" class="heading">Penpa · point IDs</text>
   <text x="552" y="137" class="note">Each point type has its own row-major block.</text>
   <g transform="translate(136 194)">

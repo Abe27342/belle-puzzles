@@ -16,7 +16,7 @@ import {
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
-	type SceneMark,
+	type CartesianScene,
 	type Solver,
 	type CellValueSolution,
 } from '../lib/index.js';
@@ -94,7 +94,7 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 			const endpoints = ends.get(label) ?? [];
 			endpoints.push({
 				edge,
-				gutter: coord,
+				gutter: new Point(x - 1, y - 1),
 				reflections: match[2]
 					? parseNumber(match[2], coord)
 					: undefined,
@@ -320,31 +320,34 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 		return this.renderScene();
 	}
 
-	renderScene(solution?: CellValueSolution<Mirror>) {
+	renderScene(solution?: CellValueSolution<Mirror>): CartesianScene {
 		const { faceWidth: width, faceHeight: height } = this.grid;
-		const marks: SceneMark[] = [];
-		for (const mark of cellRoomBorders(this.grid, this.partition)) {
-			marks.push({ ...mark, x: mark.x + 2, y: mark.y + 2 });
+		const cells = [];
+		for (let y = -1; y <= height; y++) {
+			for (let x = -1; x <= width; x++) {
+				cells.push({ x, y });
+			}
 		}
+		const marks = cellRoomBorders(this.grid, this.partition);
 		for (let x = 0; x < width; x++) {
-			for (const y of [1, 2 * height + 1]) {
+			for (const y of [-1, 2 * height - 1]) {
 				marks.push({
 					kind: 'border',
 					layer: 'given',
 					side: 'bottom',
-					x: 2 * x + 3,
+					x: 2 * x + 1,
 					y,
 				});
 			}
 		}
 		for (let y = 0; y < height; y++) {
-			for (const x of [1, 2 * width + 1]) {
+			for (const x of [-1, 2 * width - 1]) {
 				marks.push({
 					kind: 'border',
 					layer: 'given',
 					side: 'right',
 					x,
-					y: 2 * y + 3,
+					y: 2 * y + 1,
 				});
 			}
 		}
@@ -363,7 +366,7 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 				continue;
 			}
 			const slash = mirror === Mirror.Slash;
-			const [x, y] = face.center.add([slash ? 3 : 1, 1]);
+			const [x, y] = face.center.add([slash ? 1 : -1, -1]);
 			marks.push({
 				kind: 'vertex-line',
 				layer: 'answer',
@@ -372,11 +375,6 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 				direction: slash ? 'down-left' : 'down-right',
 			});
 		}
-		return {
-			type: 'square' as const,
-			faceWidth: width + 2,
-			faceHeight: height + 2,
-			marks,
-		};
+		return { type: 'square', cells, marks };
 	}
 }

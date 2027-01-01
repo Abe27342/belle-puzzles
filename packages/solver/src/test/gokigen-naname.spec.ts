@@ -19,8 +19,11 @@ it('draws clues at vertices and both solved diagonals from their top endpoints',
 	if (result.status !== 'sat' || !result.scene) {
 		throw new Error('Expected diagram');
 	}
-	const { faceWidth, faceHeight, marks } = result.scene;
-	expect([faceWidth, faceHeight]).toEqual([2, 1]);
+	const { cells, marks } = result.scene;
+	expect(cells).toEqual([
+		{ x: 0, y: 0 },
+		{ x: 1, y: 0 },
+	]);
 	expect(marks).toHaveLength(4);
 	expect(marks).toEqual(
 		expect.arrayContaining([
