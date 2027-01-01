@@ -1,8 +1,9 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	createForceGetMap,
 	createCellValueModel,
+	type CellGivens,
 	Direction,
 	outputFactories,
 	parseNumber,
@@ -11,7 +12,6 @@ import {
 	Vector,
 	type ContextExtended,
 	type FaceGridSizeProps,
-	type CellValueSolution,
 	type GridFace,
 	type Point,
 	type Solver,
@@ -26,9 +26,7 @@ enum Shade {
 	Black,
 }
 
-export class HitoriPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class HitoriPuzzle extends CellValuePuzzle<Shade> {
 	// https://en.wikipedia.org/wiki/Hitori
 	static readonly example = `
 48163257
@@ -78,6 +76,17 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 		return new HitoriPuzzle({ ...size, cells });
 	}
 
+	get cellGivens(): CellGivens {
+		return {
+			clues: new Map(
+				Array.from(this.#numbers, ([face, value]) => [
+					face,
+					[{ kind: 'number', value }],
+				])
+			),
+		};
+	}
+
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -92,12 +101,6 @@ export class HitoriPuzzle extends CartesianGridPuzzle<
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
-				clues: new Map(
-					Array.from(this.#numbers, ([face, value]) => [
-						face,
-						[{ kind: 'number', value }],
-					])
-				),
 			},
 		});
 

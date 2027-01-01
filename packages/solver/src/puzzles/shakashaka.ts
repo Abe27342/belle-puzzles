@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createVertexValueModel,
 	ensureNonEmpty,
@@ -12,7 +12,6 @@ import {
 	type VertexGridSizeProps,
 	type FaceGridSizeProps,
 	type CellValueModel,
-	type CellValueSolution,
 	type FaceTile,
 	numericTile,
 	tileGlyph,
@@ -134,9 +133,7 @@ interface ConstructionGiven {
 
 type ShakashakaModel = CellValueModel<number>;
 
-type ShakashakaSolution = CellValueSolution<number>;
-
-export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
+export class ShakashakaPuzzle extends CellValuePuzzle<number> {
 	// https://en.wikipedia.org/wiki/Shakashaka
 	static readonly example = `
 #....
@@ -182,6 +179,18 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 		);
 	}
 
+	get cellGivens() {
+		const givens = new Map<GridFace, FaceTile[]>();
+		for (const { face, value } of this.#givens) {
+			const tiles: FaceTile[] = [{ kind: 'shade' }];
+			if (value !== undefined) {
+				tiles.push(numericTile(value));
+			}
+			givens.set(face, tiles);
+		}
+		return { givens };
+	}
+
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -222,18 +231,9 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 
 		const black = assignmentSatisfying((cell) => cell instanceof BlackFace);
 
-		const givens = new Map<GridFace, FaceTile[]>();
-		for (const { face, value } of this.#givens) {
-			const tiles: FaceTile[] = [{ kind: 'shade' }];
-			if (value !== undefined) {
-				tiles.push(numericTile(value));
-			}
-			givens.set(face, tiles);
-		}
 		const model = createCellValueModel(context, solver, this, {
 			values: shakashakaCellOptions.map((_, i) => i),
 			scene: {
-				givens,
 				tile: (value) => shakashakaCellOptions[value].tile,
 			},
 		});
@@ -268,8 +268,9 @@ export class ShakashakaPuzzle extends CartesianGridPuzzle<ShakashakaSolution> {
 			}
 		}
 
+		const givenFaces = new Set(this.#givens.map(({ face }) => face));
 		for (const face of this.grid.faces()) {
-			if (!givens.has(face)) {
+			if (!givenFaces.has(face)) {
 				solver.add(faceAssignments.forceGet(face).neq(black));
 			}
 		}

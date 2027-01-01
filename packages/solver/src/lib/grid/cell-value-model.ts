@@ -10,6 +10,7 @@ import { formatDigit } from '../puzzle-numbers.js';
 import { tileGlyph } from '../scene/scene.js';
 import {
 	createValueSceneRenderer,
+	type CellGivens,
 	type ValueSceneOptions,
 } from '../scene/value-scene.js';
 import {
@@ -90,11 +91,19 @@ export function createCellValueModel<B extends Board, const V extends number>(
 	{
 		board,
 		output,
-	}: { board: B; output?: GraphOutput<BoardGraphTypes<B['gridType']>> },
+		cellGivens,
+	}: {
+		board: B;
+		output?: GraphOutput<BoardGraphTypes<B['gridType']>>;
+		cellGivens?: CellGivens<B['gridType']>;
+	},
 	options: CellValueOptions<B['gridType'], V>
 ): CellValueModel<V, B['gridType']> {
 	type G = B['gridType'];
-	const { values, fixedValues, scene, glyphs, separateRegions } = options;
+	const { values, fixedValues, glyphs, separateRegions } = options;
+	const scene = cellGivens
+		? { ...cellGivens, ...options.scene }
+		: options.scene;
 	const tile = scene?.tile;
 	const model = createValueModel<BoardFace<G>, V, BoardGraphTypes<G>>(
 		context,

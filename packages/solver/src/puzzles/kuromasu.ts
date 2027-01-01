@@ -1,16 +1,14 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createCellValueModel,
 	faceSightLineSumConstraints,
-	numericTile,
 	outputFactories,
 	parseNumber,
 	parseFaceClues,
 	type ContextExtended,
 	type FaceGridSizeProps,
-	type CellValueSolution,
 	type GridFace,
 	type Point,
 	type Solver,
@@ -25,9 +23,7 @@ enum Shade {
 	Black = 1,
 }
 
-export class KuromasuPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class KuromasuPuzzle extends CellValuePuzzle<Shade> {
 	static readonly example = `
 ..9.....8..
 ........7..
@@ -74,6 +70,10 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
+	get cellGivens() {
+		return { givens: this.#givens };
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -85,12 +85,6 @@ export class KuromasuPuzzle extends CartesianGridPuzzle<
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
-				givens: new Map(
-					Array.from(this.#givens, ([face, value]) => [
-						face,
-						[numericTile(value)],
-					])
-				),
 			},
 		});
 

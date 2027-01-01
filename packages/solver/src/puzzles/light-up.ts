@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createCellValueModel,
 	Direction,
@@ -10,15 +10,12 @@ import {
 	sightLine,
 	type ContextExtended,
 	type ParsedFaceClues,
-	type CellValueSolution,
 	type GridFace,
-	type FaceTile,
+	wallClues,
 	type Solver,
 } from '../lib/index.js';
 
-export class LightUpPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<0 | 1>
-> {
+export class LightUpPuzzle extends CellValuePuzzle<0 | 1> {
 	static readonly example = `
 #..#.....#
 .......#..
@@ -65,18 +62,14 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
+	get cellGivens() {
+		return { clues: wallClues(this.walls) };
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const clues = new Map<GridFace, FaceTile[]>();
-		for (const [face, count] of this.walls) {
-			const wall: FaceTile[] = [{ kind: 'shade' }];
-			if (count !== null) {
-				wall.push({ kind: 'number', value: count });
-			}
-			clues.set(face, wall);
-		}
 		const model = createCellValueModel(context, solver, this, {
 			values: [0, 1],
 			bind: (output, face, binding) => {
@@ -86,7 +79,6 @@ export class LightUpPuzzle extends CartesianGridPuzzle<
 			},
 			glyphs: { 0: '.', 1: 'o' },
 			scene: {
-				clues,
 				tile: (bulb) =>
 					bulb
 						? { kind: 'circle', fill: 'white' }

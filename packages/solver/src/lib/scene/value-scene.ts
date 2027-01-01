@@ -11,6 +11,31 @@ import { numericTile, type FaceTile } from './scene.js';
 
 type Values<G extends GridType, T> = ReadonlyMap<BoardFace<G>, T>;
 
+/** Keep clues on the parsed board's faces until the renderer places both layers. */
+export type CellGivens<G extends GridType = 'square'> = Pick<
+	ValueSceneOptions<G>,
+	'givens' | 'clues' | 'rooms' | 'marks'
+>;
+
+export function renderCellGivens<G extends GridType>(
+	board: Board<G>,
+	cellGivens: CellGivens<G>
+) {
+	return createValueSceneRenderer(board, cellGivens)();
+}
+
+export function wallClues(walls: ReadonlyMap<GridFace, number | null>) {
+	const clues = new Map<GridFace, FaceTile[]>();
+	for (const [face, count] of walls) {
+		const wall: FaceTile[] = [{ kind: 'shade' }];
+		if (count !== null) {
+			wall.push(numericTile(count));
+		}
+		clues.set(face, wall);
+	}
+	return clues;
+}
+
 export function cornerClues(
 	clues: Iterable<{ face: GridFace; value: number }>
 ) {

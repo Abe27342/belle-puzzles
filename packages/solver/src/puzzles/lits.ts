@@ -1,21 +1,20 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	Bool,
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
 	createPolyominoRooms,
 	parsePolyominoBoard,
 	squareTetrominoes,
 	type ContextExtended,
-	type CellValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
 } from '../lib/index.js';
 
-export class LitsPuzzle extends CartesianGridPuzzle<CellValueSolution<number>> {
+export class LitsPuzzle extends CellValuePuzzle<number> {
 	static readonly example = `
 AAAAABCCCC
 ADAAABBEEE
@@ -50,6 +49,10 @@ MMMMKLLLFF
 		return new LitsPuzzle(parsePolyominoBoard(text, { clueGrid: false }));
 	}
 
+	get cellGivens() {
+		return { rooms: this.partition };
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -74,7 +77,6 @@ MMMMKLLLFF
 								kind: 'shade',
 								color: tetrominoes[value - 1].color,
 						  },
-				rooms: this.partition,
 			},
 		});
 

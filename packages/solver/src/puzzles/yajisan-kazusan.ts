@@ -1,14 +1,14 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	createCellValueModel,
+	type CellGivens,
 	Direction,
 	outputFactories,
 	parseFaceClues,
 	parseNumberedArrow,
 	sightLine,
 	type ContextExtended,
-	type CellValueSolution,
 	type GridFace,
 	type ParsedFaceClues,
 	type Solver,
@@ -22,9 +22,7 @@ enum Shade {
 	Black,
 }
 
-export class YajisanKazusanPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class YajisanKazusanPuzzle extends CellValuePuzzle<Shade> {
 	static readonly example = `
 22..1
 ..1.0
@@ -74,6 +72,17 @@ export class YajisanKazusanPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
+	get cellGivens(): CellGivens {
+		return {
+			clues: new Map(
+				Array.from(this.#clues, ([face, { heading, value }]) => [
+					face,
+					[{ kind: 'arrow', direction: heading, value }],
+				])
+			),
+		};
+	}
+
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -86,18 +95,6 @@ export class YajisanKazusanPuzzle extends CartesianGridPuzzle<
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
-				clues: new Map(
-					Array.from(this.#clues, ([face, { heading, value }]) => [
-						face,
-						[
-							{
-								kind: 'arrow',
-								direction: heading,
-								value,
-							},
-						],
-					])
-				),
 			},
 		});
 

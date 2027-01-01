@@ -1,8 +1,9 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createCellValueModel,
+	wallClues,
 	Direction,
 	outputFactories,
 	parseFaceClues,
@@ -11,7 +12,6 @@ import {
 	type Bool,
 	type ContextExtended,
 	type FaceTile,
-	type CellValueSolution,
 	type GridFace,
 	type ParsedFaceClues,
 	type Solver,
@@ -30,9 +30,7 @@ function barTile(bar: Bar): FaceTile {
 	return { kind: 'bar', vertical: bar === Bar.Vertical };
 }
 
-export class TateboYokoboPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Bar>
-> {
+export class TateboYokoboPuzzle extends CellValuePuzzle<Bar> {
 	static readonly example = `
 ..3..
 .[#0].[#0]2
@@ -90,17 +88,24 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
+	get cellGivens() {
+		const clues = wallClues(this.#walls);
+		for (const [face, length] of this.#lengths) {
+			clues.set(face, [{ kind: 'number', value: length }]);
+		}
+		return { clues };
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const clues = new Map<GridFace, FaceTile[]>();
 		const model = createCellValueModel(context, solver, this, {
 			faces: Array.from(this.grid.faces()).filter(
 				(face) => !this.#walls.has(face)
 			),
 			values: [Bar.Horizontal, Bar.Vertical],
-			scene: { clues, tile: barTile },
+			scene: { tile: barTile },
 		});
 		const { Exactly, Not } = context;
 		const directions = [
@@ -112,12 +117,9 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 
 		// Enforce wall constraints for black cells
 		for (const [face, count] of this.#walls) {
-			const wall: FaceTile[] = [{ kind: 'shade' }];
-			clues.set(face, wall);
 			if (count === null) {
 				continue;
 			}
-			wall.push({ kind: 'number', value: count });
 			const touching: Bool<string>[] = [];
 			for (const [direction, bar] of directions) {
 				const neighbor = model.variables.get(face.translate(direction));
@@ -130,7 +132,6 @@ export class TateboYokoboPuzzle extends CartesianGridPuzzle<
 
 		// Enforce length constraints for white cells
 		for (const [face, length] of this.#lengths) {
-			clues.set(face, [{ kind: 'number', value: length }]);
 			// Contains "extension" expressions, one for each face on the rays
 			// extending from the clue cell.
 			// An entry for a given face is true if the line going through the

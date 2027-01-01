@@ -1,15 +1,13 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createCellValueModel,
-	numericTile,
 	outputFactories,
 	parseFaceClues,
 	parseNumber,
 	twoByTwoBlocks,
 	type ContextExtended,
-	type CellValueSolution,
 	type GridFace,
 	type ParsedFaceClues,
 	type Solver,
@@ -22,9 +20,7 @@ enum Shade {
 	Black,
 }
 
-export class MochikoroPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class MochikoroPuzzle extends CellValuePuzzle<Shade> {
 	// https://www.cross-plus-a.com/html/cros7mch.htm
 	static readonly example = `
 ...6......
@@ -73,6 +69,10 @@ export class MochikoroPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
+	get cellGivens() {
+		return { givens: this.#givens };
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -86,12 +86,6 @@ export class MochikoroPuzzle extends CartesianGridPuzzle<
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
-				givens: new Map(
-					Array.from(this.#givens, ([face, value]) => [
-						face,
-						[numericTile(value)],
-					])
-				),
 			},
 		});
 		const isWhite = (face: GridFace) =>

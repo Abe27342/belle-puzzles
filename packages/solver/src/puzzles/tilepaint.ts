@@ -1,13 +1,12 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createCellValueModel,
 	bindRoomBorders,
 	createPolyominoRooms,
 	parseFaceClues,
 	type ContextExtended,
-	type CellValueSolution,
 	type ParsedFaceClues,
 	type PolyominoRooms,
 	type Solver,
@@ -19,9 +18,7 @@ enum Shade {
 	Black,
 }
 
-export class TilepaintPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class TilepaintPuzzle extends CellValuePuzzle<Shade> {
 	// https://www.nikoli.co.jp/en/puzzles/tilepaint/
 	static readonly example = `
 #1412
@@ -68,18 +65,20 @@ export class TilepaintPuzzle extends CartesianGridPuzzle<
 		return new TilepaintPuzzle(parseFaceClues(text, ([token]) => token));
 	}
 
+	get cellGivens() {
+		return { rooms: this.#tiles, clues: this.#board.clues };
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const { playable, clues, runs } = this.#board;
+		const { playable, runs } = this.#board;
 		const model = createCellValueModel(context, solver, this, {
 			faces: playable,
 			values: [Shade.White, Shade.Black],
 			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
 			scene: {
-				rooms: this.#tiles,
-				clues,
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),

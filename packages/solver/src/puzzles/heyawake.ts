@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	cornerClues,
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
 	createPolyominoRooms,
@@ -9,7 +9,6 @@ import {
 	parsePolyominoBoard,
 	sightLine,
 	type ContextExtended,
-	type CellValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
@@ -23,9 +22,7 @@ enum Shade {
 	Black,
 }
 
-export class HeyawakePuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class HeyawakePuzzle extends CellValuePuzzle<Shade> {
 	// https://en.wikipedia.org/wiki/Heyawake
 	static readonly example = `
 AABBC
@@ -74,6 +71,13 @@ BDCCD
 		return new HeyawakePuzzle(parsePolyominoBoard(text));
 	}
 
+	get cellGivens() {
+		return {
+			rooms: this.#partition,
+			clues: cornerClues(this.#roomClues.values()),
+		};
+	}
+
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -85,8 +89,6 @@ BDCCD
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
-				rooms: this.#partition,
-				clues: cornerClues(this.#roomClues.values()),
 			},
 		});
 

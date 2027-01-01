@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	createCellValueModel,
 	createForceGetMap,
 	bindRoomBorders,
@@ -8,7 +8,6 @@ import {
 	cornerClues,
 	parsePolyominoBoard,
 	type ContextExtended,
-	type CellValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
@@ -22,9 +21,7 @@ enum Shade {
 	Black,
 }
 
-export class StoStonePuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class StoStonePuzzle extends CellValuePuzzle<Shade> {
 	// https://www.nikoli.co.jp/en/puzzles/sto_stone/
 	static readonly example = `
 AABBCC
@@ -79,6 +76,13 @@ FFFFEE
 		return new StoStonePuzzle(parsePolyominoBoard(text));
 	}
 
+	get cellGivens() {
+		return {
+			rooms: this.#partition,
+			clues: cornerClues(this.#roomClues.values()),
+		};
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -92,8 +96,6 @@ FFFFEE
 				tile: (shade) => ({
 					kind: shade === Shade.Black ? 'shade' : 'blank',
 				}),
-				rooms: this.#partition,
-				clues: cornerClues(this.#roomClues.values()),
 			},
 		});
 
