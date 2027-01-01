@@ -1,4 +1,7 @@
-import type { CartesianGridGraph, GridEdge, GridFace } from '../graph/index.js';
+import type { GridEdge, CartesianGridGraph, GridFace } from '../graph/index.js';
+import type { GridType } from '../grid/ast.js';
+import type { Board, BoardFace, BoardGraphTypes } from '../grid/board.js';
+import { createCellSceneRenderer } from './cell-scene.js';
 import type { CellPathGraphTypes } from '../edge-value-model.js';
 import type { PolyominoRooms } from '../polyomino-rooms.js';
 import { cellRoomBorders } from './value-scene.js';
@@ -8,6 +11,7 @@ import {
 	type FaceTile,
 	type CartesianScene,
 	type SceneMark,
+	type CellTile,
 } from './scene.js';
 
 function renderActiveEdges<E, T extends 1 | 2>(
@@ -45,20 +49,20 @@ export function createCellPathSceneRenderer(
 	return renderActiveEdges<CellPathGraphTypes['edge'], 1 | 2>(
 		grid,
 		givens,
-		(edge, count) => {
-			const [a, b] = edge.vertices;
-			const x = Math.min(a.primal.center.x, b.primal.center.x);
-			const y = Math.min(a.primal.center.y, b.primal.center.y);
-			return {
-				kind: 'path',
-				x,
-				y,
-				side: edge.primal.isHorizontal ? 'bottom' : 'right',
-				layer: 'answer',
-				...(count === 2 && { double: true }),
-			};
-		}
+		(edge, count) => squarePath(edge.primal, count)
 	);
+}
+
+function squarePath(edge: GridEdge, count: 1 | 2): SceneMark {
+	const [a, b] = edge.incidentFaces();
+	return {
+		kind: 'path',
+		x: Math.min(a.center.x, b.center.x),
+		y: Math.min(a.center.y, b.center.y),
+		side: edge.isHorizontal ? 'bottom' : 'right',
+		layer: 'answer',
+		...(count === 2 && { double: true }),
+	};
 }
 
 /**
@@ -69,14 +73,39 @@ export function createVertexPathSceneRenderer(
 	grid: CartesianGridGraph,
 	givens: readonly SceneMark[]
 ) {
-	return renderActiveEdges<GridEdge, 1>(grid, givens, (edge) => {
-		const [x, y] = edge.vertices[0].center;
-		return {
-			kind: 'vertex-line',
-			x,
-			y,
-			direction: edge.isHorizontal ? 'right' : 'down',
-			layer: 'answer',
-		};
-	});
+	return renderActiveEdges<GridEdge, 1>(grid, givens, squareSide);
+}
+
+function squareSide(edge: GridEdge): SceneMark {
+	const [x, y] = edge.vertices[0].center;
+	return {
+		kind: 'vertex-line',
+		x,
+		y,
+		direction: edge.isHorizontal ? 'right' : 'down',
+		layer: 'answer',
+	};
+}
+
+export function renderBoardPath<G extends GridType>(
+	board: Board<G>,
+	clues: ReadonlyMap<BoardFace<G>, CellTile>,
+	rooms: PolyominoRooms<BoardFace<G>> | undefined,
+	placement: 'along' | 'across',
+	active: ReadonlySet<BoardGraphTypes<G>['edge']>
+) {
+	return createCellSceneRenderer<G>(board, {
+		*tiles(face) {
+			const tile = clues.get(face);
+			if (tile) yield { tile, layer: 'given' };
+		},
+		border: (a, b) =>
+			rooms && !rooms.sameRoom(a, b) ? 'given' : undefined,
+		path: {
+			placement,
+			active,
+			squareMark: (edge) =>
+				placement === 'along' ? squareSide(edge) : squarePath(edge, 1),
+		},
+	})();
 }

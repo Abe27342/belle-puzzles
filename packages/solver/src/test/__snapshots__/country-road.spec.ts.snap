@@ -1,6 +1,30 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`CountryRoadPuzzle solver > should solve for input: example 1`] = `
+exports[`CountryRoadPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | A A
+< B ~ C
+ > B C
+
+ | 2 .
+< 2 ~ 2
+ > . .
+"
+`;
+
+exports[`CountryRoadPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+   |  [13]  [24]
+<  [02]   ~    [35]
+   >  [15]  [04]
+
+   |   2     .
+<   2     ~     2
+   >   .     .
+"
+`;
+
+exports[`CountryRoadPuzzle solver > should solve for input: example (square) 1`] = `
 "
 AAABBBBAAA
 BCCCCDDDDB
@@ -26,7 +50,7 @@ DCCCCDDDDC
 "
 `;
 
-exports[`CountryRoadPuzzle solver > should solve for input: example 2`] = `
+exports[`CountryRoadPuzzle solver > should solve for input: example (square) 2`] = `
 "
 1 · ·-·-·-·-· 2 ·-·
     |       |   | |
@@ -47,5 +71,29 @@ exports[`CountryRoadPuzzle solver > should solve for input: example 2`] = `
 · · · ·-· ·-· ·-·-·
 |       |   |     |
 ·-·-·-·-· 3 ·-·-·-·
+"
+`;
+
+exports[`CountryRoadPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - *
+A A B
+C C B
+
+* - *
+2 . 2
+2 . .
+"
+`;
+
+exports[`CountryRoadPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+ *    -    *
+[01] [12] [12]
+[01] [02] [02]
+
+ *    -    *
+ 2    .    2
+ 2    .    .
 "
 `;

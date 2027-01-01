@@ -1,6 +1,22 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`SlitherlinkPuzzle solver > should solve for input: example 1`] = `
+exports[`SlitherlinkPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | 3 3
+< 3 0 3
+ > 3 3
+"
+`;
+
+exports[`SlitherlinkPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+   | [045] [015]
+< [345]   .   [012]
+   > [234] [123]
+"
+`;
+
+exports[`SlitherlinkPuzzle solver > should solve for input: example (square) 1`] = `
 "
 ....0.
 33..1.
@@ -11,7 +27,7 @@ exports[`SlitherlinkPuzzle solver > should solve for input: example 1`] = `
 "
 `;
 
-exports[`SlitherlinkPuzzle solver > should solve for input: example 2`] = `
+exports[`SlitherlinkPuzzle solver > should solve for input: example (square) 2`] = `
 "
 ·-·-·-· · · ·
 |     |  0   
@@ -26,5 +42,21 @@ exports[`SlitherlinkPuzzle solver > should solve for input: example 2`] = `
 ·-·-·-· ·-· ·
 |  2    | | |
 ·-·-·-·-· ·-·
+"
+`;
+
+exports[`SlitherlinkPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - *
+1 1 1
+1 1 1
+"
+`;
+
+exports[`SlitherlinkPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+ *   -   *
+[2] [0] [0]
+[2] [1] [1]
 "
 `;

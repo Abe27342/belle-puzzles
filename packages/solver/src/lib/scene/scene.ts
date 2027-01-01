@@ -105,7 +105,7 @@ export function squareScene(
 /** Face tiles supported by both hexagonal and triangular scenes. */
 export type CellTile = Extract<
 	FaceTile,
-	{ kind: 'number' | 'label' | 'shade' }
+	{ kind: 'number' | 'label' | 'shade' | 'circle' | 'corner-number' }
 >;
 
 /** Addresses identify cells by value, independent of their order in the scene. */
@@ -119,6 +119,19 @@ export type CellMark<TRepresentative = never> =
 			layer: 'given' | 'answer';
 			from: LatticeAddress<TRepresentative>;
 			to: LatticeAddress<TRepresentative>;
+	  }
+	| {
+			kind: 'cell-path';
+			layer: 'answer';
+			from: LatticeAddress<TRepresentative>;
+			to: LatticeAddress<TRepresentative>;
+	  }
+	| {
+			kind: 'cell-side';
+			layer: 'answer';
+			at: LatticeAddress<TRepresentative>;
+			/** Zero-based index in the face's incidentEdges() order. */
+			side: number;
 	  };
 
 export interface HexagonalScene {

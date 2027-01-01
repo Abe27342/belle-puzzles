@@ -78,18 +78,19 @@ function applyKakuroClue(
 
 function applyCircle({ layer, id }: Target, mark: OfKind<'circle'>) {
 	const black = mark.fill === 'black';
+	const cell = 'at' in mark;
 	layer.symbol[id] = mark.direction
 		? [FireflySymbol[mark.direction], 'firefly', SymbolPass.AboveGrid]
 		: [
 				black ? CircleSymbol.Black : CircleSymbol.White,
-				'circle_M',
+				cell ? 'circle_L' : 'circle_M',
 				SymbolPass.AboveGrid,
 		  ];
 	if (mark.value !== undefined) {
 		layer.number[id] = [
 			String(mark.value),
 			black ? NumberStyle.White : NumberStyle.Black,
-			NumberMode.Normal,
+			cell ? NumberMode.Medium : NumberMode.Normal,
 		];
 	}
 }
@@ -110,14 +111,35 @@ function applyCellBorder(
 	target.line('lineE', start, end);
 }
 
-type SharedMark = OfKind<'shade' | 'number' | 'label'>;
+function applyCellSide(
+	{ puzzle }: CellBoard,
+	{ id, line }: Target,
+	{ at, side }: OfKind<'cell-side'>
+) {
+	const { surround } = puzzle.point[id];
+	const n = surround.length;
+	if (!Number.isInteger(side) || side < 0 || side >= n) {
+		throw new Error('Invalid Penpa cell side.');
+	}
+	// The tilings walk clockwise from the top (top-left for down triangles).
+	// Penpa starts hexes at NW and walks up triangles counterclockwise.
+	const index =
+		n === 6 ? (side + 1) % n : at.representative?.up ? 2 - side : side;
+	const a = surround[index];
+	const b = surround[(index + 1) % n];
+	line('lineE', Math.min(a, b), Math.max(a, b));
+}
+
+type SharedMark = OfKind<
+	'shade' | 'number' | 'label' | 'circle' | 'corner-number'
+>;
 
 function applyCartesianMark(
 	{ puzzle, point }: CartesianBoard,
 	target: Target,
 	mark: Exclude<SceneMark, SharedMark>
 ) {
-	const { id, layer, colors, answer, line, ink, shaded } = target;
+	const { id, layer, colors, answer, line, ink } = target;
 	const { x, y } = mark;
 	switch (mark.kind) {
 		case 'arrow':
@@ -134,19 +156,8 @@ function applyCartesianMark(
 				NumberMode.Normal,
 			];
 			break;
-		case 'corner-number': {
-			const nw = puzzle.corner_table[id][puzzle.point[id].surround[0]];
-			layer.numberS[nw] = [
-				String(mark.value),
-				shaded ? NumberStyle.White : NumberStyle.Black,
-			];
-			break;
-		}
 		case 'kakuro-clue':
 			applyKakuroClue(puzzle, target, mark);
-			break;
-		case 'circle':
-			applyCircle(target, mark);
 			break;
 		case 'dot':
 			layer.symbol[id] = [
@@ -202,7 +213,16 @@ export function applyMarks(board: CartesianBoard | CellBoard) {
 	const shades = new Set<number>();
 	function applyShared(target: Target, mark: SharedMark) {
 		const { id, layer, colors, answer, ink } = target;
-		if (mark.kind === 'shade') {
+		if (mark.kind === 'circle') {
+			applyCircle(target, mark);
+		} else if (mark.kind === 'corner-number') {
+			const corner =
+				puzzle.corner_table[id][puzzle.point[id].surround[0]];
+			layer.numberS[corner] = [
+				String(mark.value),
+				target.shaded ? NumberStyle.White : NumberStyle.Black,
+			];
+		} else if (mark.kind === 'shade') {
 			layer.surface[id] = SurfaceStyle.SolidBlack;
 			if (mark.color) {
 				colors.surface[id] = mark.color;
@@ -231,6 +251,8 @@ export function applyMarks(board: CartesianBoard | CellBoard) {
 			const id = board.point(mark.x, mark.y);
 			const target = markTarget(puzzle, mark, id, shades.has(id));
 			switch (mark.kind) {
+				case 'circle':
+				case 'corner-number':
 				case 'shade':
 				case 'number':
 				case 'label':
@@ -247,12 +269,15 @@ export function applyMarks(board: CartesianBoard | CellBoard) {
 			}
 		}
 		for (const mark of board.marks) {
-			const id = board.point(
-				mark.kind === 'cell-border' ? mark.from : mark.at
-			);
+			const id = board.point('from' in mark ? mark.from : mark.at);
 			const target = markTarget(puzzle, mark, id, shades.has(id));
 			if (mark.kind === 'cell-border') {
 				applyCellBorder(board, target, mark);
+			} else if (mark.kind === 'cell-path') {
+				const to = board.point(mark.to);
+				target.line('line', Math.min(id, to), Math.max(id, to));
+			} else if (mark.kind === 'cell-side') {
+				applyCellSide(board, target, mark);
 			} else {
 				applyShared(target, mark);
 			}
