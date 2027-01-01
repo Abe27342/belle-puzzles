@@ -134,7 +134,8 @@ export class VerbalArithmeticPuzzle implements PuzzleDefinition<string> {
 				'Cryptarithm',
 				'Word Addition',
 			],
-			gridFormat: 'plain-text',
+			syntax: 'plain-text',
+			diagrams: false,
 			instructions:
 				'Enter one equation per line using =, <, >, <=, or >=. Use letters A-Z or a-z for words. Numbers are decimal unless the last line sets a different base, e.g. "base: 12". Solutions display digits above 9 as [10], [11], etc. Brackets are not accepted in input.',
 			parser: VerbalArithmeticPuzzle,

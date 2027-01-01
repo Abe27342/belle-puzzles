@@ -1,21 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SudokuPuzzle } from '@belle-puzzles/solver';
 import type { SolverRequest } from './protocol';
 
 const mocks = vi.hoisted(() => ({
 	nextSolution: vi.fn(),
 }));
 
-vi.mock('@belle-puzzles/solver', async (importOriginal) => ({
-	...(await importOriginal<typeof import('@belle-puzzles/solver')>()),
-	isPuzzleType: (type: string) => type === 'Sudoku',
-	puzzleTypes: {
-		Sudoku: {
-			parser: {
-				fromText: () => ({ grid: {} }),
-			},
-		},
-	},
-}));
+const start = {
+	type: 'start',
+	puzzleType: 'Sudoku',
+	text: SudokuPuzzle.example,
+} satisfies SolverRequest;
+
 vi.mock('@belle-puzzles/solver/runtime', () => ({
 	SolverSession: class {
 		nextSolution = mocks.nextSolution;
@@ -48,11 +44,7 @@ it('sends the original text output with an optional scene for each solution', as
 		output: 'grid',
 		scene,
 	});
-	await scope.onmessage(
-		new MessageEvent('message', {
-			data: { type: 'start', puzzleType: 'Sudoku', text: 'example' },
-		})
-	);
+	await scope.onmessage(new MessageEvent('message', { data: start }));
 	await scope.onmessage(
 		new MessageEvent('message', { data: { type: 'next' } })
 	);
@@ -82,11 +74,7 @@ it.each(['solve', 'render'] as const)(
 		if (!scope.onmessage) {
 			throw new Error('Worker handler was not installed');
 		}
-		await scope.onmessage(
-			new MessageEvent('message', {
-				data: { type: 'start', puzzleType: 'Sudoku', text: 'example' },
-			})
-		);
+		await scope.onmessage(new MessageEvent('message', { data: start }));
 		expect(log).toHaveBeenCalledExactlyOnceWith(error);
 		expect(scope.postMessage).toHaveBeenCalledWith({
 			type: 'error',

@@ -86,7 +86,7 @@ g = green
 		registerPuzzle({
 			name: 'Nonogram',
 			aliases: ['Edel'],
-			gridFormat: 'clue-lists',
+			syntax: 'clue-lists',
 			instructions: `Enter row clues first (which constrain cells left-to-right), then column clues (which constrain cells top-to-bottom), separated by a blank line. Use one line per row or column, spaces between run lengths, and 0 for no runs. For color, add three additional blank-line-separated sections: row symbols, column symbols (one symbol per run, or 0 for no runs), and a palette with one "symbol = color" per line. Use #RGB, #RRGGBB, or one of: ${[
 				...namedColors.keys(),
 			].join(', ')}.`,
