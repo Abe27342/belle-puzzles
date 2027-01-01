@@ -10,9 +10,8 @@ import {
 	createSolverClient,
 	prepareSolverWorker,
 	type PreparedSolverWorker,
-	type SolverClient,
 } from './client';
-import { errorMessage, formatSolverError } from './errors';
+import { errorMessage } from './errors';
 import { GridHelp, GridToolbar, useGridPreview } from './gridInput';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
@@ -28,7 +27,8 @@ import {
 	setSolutionFormat,
 	type SolutionFormat,
 } from '../store/solutionFormat';
-import type { SolverResponse, SolverSolution } from './protocol';
+import type { SolverDiagnostic, SolverSession } from './solverSession';
+import { useSolverSession } from './useSolverSession';
 import { puzzleRouteName, puzzleTypeFromRouteParam } from './routes';
 import {
 	isIsolatedSolverPath,
@@ -37,16 +37,18 @@ import {
 } from './solverPaths';
 import './solvers.css';
 
-type Phase = 'idle' | 'first' | 'uniqueness' | 'ready' | 'next' | 'done';
-type Uniqueness =
-	| 'unchecked'
-	| 'checking'
-	| 'unique'
-	| 'multiple'
-	| 'unknown'
-	| 'cancelled';
+const outcomeLabels = {
+	unsatisfiable:
+		'This puzzle has no solutions. Check that the clues are correct and do not contradict each other.',
+	unknown:
+		'The solver returned unknown. This does not prove that no further solutions exist.',
+	cancelled:
+		'Solving cancelled. Displayed solutions are preserved; solve again to start a new session.',
+	exhausted: 'No more solutions.',
+	unique: '',
+};
 
-const uniquenessLabels: Record<Uniqueness, string> = {
+const uniquenessLabels: Record<SolverSession['uniqueness'], string> = {
 	unchecked: '',
 	checking: 'Checking whether the solution is unique...',
 	unique: 'This solution is unique.',
@@ -434,55 +436,28 @@ export function SolverPage({
 	const [beforeFormat, setBeforeFormat] = React.useState<string>();
 	const preferredFormat = useAppSelector((state) => state.solutionFormat);
 	const [text, setText] = React.useState(initialText);
-	const [solutions, setSolutions] = React.useState<SolverSolution[]>([]);
-	const [cachedSecond, setCachedSecond] =
-		React.useState<SolverSolution | null>(null);
-	const [phase, setPhase] = React.useState<Phase>('idle');
-	const [uniqueness, setUniqueness] = React.useState<Uniqueness>('unchecked');
-	const [exhausted, setExhausted] = React.useState(false);
-	const [message, setMessage] = React.useState('');
-	const [error, setError] = React.useState<{
-		message: string;
-		invalidInput?: boolean;
-	}>();
-	const client = React.useRef<SolverClient>();
-	const generation = React.useRef(0);
-	const stop = React.useCallback(() => {
-		generation.current++;
-		client.current?.dispose();
-		client.current = undefined;
-	}, []);
-	React.useEffect(() => {
-		const onPageHide = () => {
-			stop();
-			setCachedSecond(null);
-			setPhase('idle');
-			setUniqueness((value) =>
-				value === 'checking' ? 'cancelled' : value
-			);
-		};
-		window.addEventListener('pagehide', onPageHide);
-		return () => {
-			window.removeEventListener('pagehide', onPageHide);
-			stop();
-		};
-	}, [stop]);
-
+	const { state, reset, solve, next, busy, cancel, canCancel } =
+		useSolverSession(puzzleType, createClient);
+	const { phase, solutions, uniqueness } = state;
+	const message = state.phase === 'done' ? outcomeLabels[state.outcome] : '';
+	const exhausted = state.phase === 'done' && state.outcome === 'exhausted';
+	const [editorError, setError] = React.useState<SolverDiagnostic>();
+	const error =
+		editorError ?? (state.phase === 'failed' ? state.error : undefined);
+	const start = (event: React.FormEvent) => {
+		event.preventDefault();
+		setError(undefined);
+		solve(text, gridType);
+	};
 	const changeInput = React.useCallback(
 		(value: string) => {
-			stop();
+			reset();
 			setBeforeFormat(undefined);
 			setText(value);
 			onTextChange?.(value);
-			setSolutions([]);
-			setCachedSecond(null);
-			setPhase('idle');
-			setUniqueness('unchecked');
-			setExhausted(false);
-			setMessage('');
 			setError(undefined);
 		},
-		[stop, onTextChange]
+		[reset, onTextChange]
 	);
 	React.useEffect(() => {
 		const shared = inputs.find((input) =>
@@ -549,97 +524,6 @@ export function SolverPage({
 			formatGrid();
 		}
 	};
-	const reportError = (message: string, invalidInput = false) => {
-		stop();
-		setError({ message, invalidInput });
-		setPhase('done');
-		setUniqueness((value) => (value === 'checking' ? 'unknown' : value));
-	};
-	const start = (event: React.FormEvent) => {
-		event.preventDefault();
-		stop();
-		const id = generation.current;
-		setSolutions([]);
-		setCachedSecond(null);
-		setUniqueness('unchecked');
-		setExhausted(false);
-		setMessage('');
-		setError(undefined);
-		setPhase('first');
-		let receivedFirst = false;
-		let probing = false;
-		try {
-			const onResponse = (response: SolverResponse) => {
-				if (generation.current !== id) {
-					return;
-				}
-				if (response.type === 'solution') {
-					if (!receivedFirst) {
-						receivedFirst = true;
-						probing = true;
-						setSolutions([response]);
-						setPhase('uniqueness');
-						setUniqueness('checking');
-						client.current.next();
-					} else if (probing) {
-						probing = false;
-						setCachedSecond(response);
-						setUniqueness('multiple');
-						setPhase('ready');
-					} else {
-						setSolutions((previous) => [...previous, response]);
-						setPhase('ready');
-					}
-				} else if (response.type === 'terminal') {
-					setExhausted(response.status === 'unsat' && receivedFirst);
-					stop();
-					setPhase('done');
-					if (response.status === 'unknown') {
-						if (probing) {
-							setUniqueness('unknown');
-						}
-						setMessage(
-							'The solver returned unknown. This does not prove that no further solutions exist.'
-						);
-					} else if (!receivedFirst) {
-						setMessage(
-							'This puzzle has no solutions. Check that the clues are correct and do not contradict each other.'
-						);
-					} else if (probing) {
-						setUniqueness('unique');
-					} else {
-						setMessage('No more solutions.');
-					}
-				} else if (response.type === 'error') {
-					reportError(response.message, response.stage === 'parse');
-				}
-			};
-			client.current = createClient(
-				puzzleType,
-				text,
-				onResponse,
-				gridType
-			);
-		} catch (error) {
-			reportError(formatSolverError(error, 'runtime', puzzleType));
-		}
-	};
-	const next = () => {
-		if (cachedSecond !== null) {
-			setSolutions((previous) => [...previous, cachedSecond]);
-			setCachedSecond(null);
-			return;
-		}
-		setPhase('next');
-		try {
-			client.current.next();
-		} catch (error) {
-			console.log(error);
-			reportError(formatSolverError(error, 'solve', puzzleType));
-		}
-	};
-	const busy =
-		phase === 'first' || phase === 'uniqueness' || phase === 'next';
 	const format = diagrams ? preferredFormat : 'text';
 	const canPreview = format === 'diagram' && parser.preview && text.trim();
 	const preview = useGridPreview(
@@ -719,18 +603,8 @@ export function SolverPage({
 					<div className="solver-actions">
 						<button
 							type="button"
-							disabled={!client.current}
-							onClick={() => {
-								stop();
-								setCachedSecond(null);
-								setPhase('idle');
-								setUniqueness((value) =>
-									value === 'checking' ? 'cancelled' : value
-								);
-								setMessage(
-									'Solving cancelled. Displayed solutions are preserved; solve again to start a new session.'
-								);
-							}}
+							disabled={!canCancel}
+							onClick={cancel}
 						>
 							Cancel
 						</button>
