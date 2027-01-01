@@ -6,41 +6,15 @@ import {
 	createEdgeIndicatorModel,
 	parseNumber,
 	parseFaceClues,
-	Point,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type EdgeIndicatorModel,
 	type EdgeIndicatorSolution,
-	type GridFace,
 	givenAt,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
 
-export interface SlitherlinkPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGivens[];
-}
-
-interface Given {
-	face: GridFace;
-	/**
-	 * Number of enabled edges bordering this face.
-	 */
-	count: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link SlitherlinkPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGivens {
-	coord: Point;
-	/**
-	 * Number of enabled edges bordering this face.
-	 */
-	count: number;
-}
+export type SlitherlinkPuzzleProps = ParsedFaceClues<number>;
 
 export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 	// https://en.wikipedia.org/wiki/Slitherlink
@@ -63,41 +37,31 @@ export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 		});
 	}
 
-	#givens: Given[];
+	readonly #givens: SlitherlinkPuzzleProps['givens'];
 
-	constructor(props: SlitherlinkPuzzleProps) {
-		super(props);
-
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			count: p.count,
-		}));
-		for (const given of this.#givens) {
-			if (!given.face.isInBounds()) {
-				throw new Error(`Given at ${given.face} is out of bounds`);
-			}
-			this.output.faces.set(given.face, constant(given.count));
+	constructor({ board, givens }: SlitherlinkPuzzleProps) {
+		super(board);
+		this.#givens = givens;
+		for (const [face, count] of givens) {
+			this.output.faces.set(face, constant(count));
 		}
 	}
 
 	public static fromText(text: string) {
-		const { givens, ...size } = parseFaceClues(text, ([char], coord) => {
+		const props = parseFaceClues(text, ([char], coord) => {
 			const digit = parseNumber(char, coord);
 			if (digit > 4) {
 				throw new Error(`Slitherlink clue at ${coord} must be 0-4`);
 			}
 			return digit;
 		});
-		return new SlitherlinkPuzzle({
-			...size,
-			givens: givens.map(({ coord, value: count }) => ({ coord, count })),
-		});
+		return new SlitherlinkPuzzle(props);
 	}
 
 	get sceneRenderer() {
 		return createVertexPathSceneRenderer(
 			this.grid,
-			this.#givens.map(({ face, count }) =>
+			Array.from(this.#givens, ([face, count]) =>
 				givenAt(face.center, { kind: 'number', value: count })
 			)
 		);
@@ -110,7 +74,7 @@ export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 		const model = createEdgeIndicatorModel(context, solver, this);
 		const edgeVariables = model.variables;
 
-		for (const { count, face } of this.#givens) {
+		for (const [face, count] of this.#givens) {
 			const adjacentFaceVariables = Array.from(
 				face.incidentEdges(),
 				(e) => edgeVariables.forceGet(e)
@@ -119,13 +83,13 @@ export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 		}
 
 		// Pick an arbitrary nonzero constraint to use for the minimalEnabledVariables.
-		const given = this.#givens.find((g) => g.count > 0);
+		const given = [...this.#givens].find(([, count]) => count > 0)?.[0];
 		solver.add(
 			context
 				.graphConstraints(this.grid)
 				.isConnectedLoop(
 					edgeVariables,
-					given?.face.incidentEdges() ?? this.grid.edges()
+					given?.incidentEdges() ?? this.grid.edges()
 				)
 		);
 		return model;

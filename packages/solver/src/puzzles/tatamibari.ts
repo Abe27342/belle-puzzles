@@ -8,40 +8,17 @@ import {
 	createEdgeIndicatorModel,
 	EdgeIndicatorModel,
 	EdgeIndicatorSolution,
-	GridFace,
 	oob,
 	outputFactories,
 	parseFaceClues,
-	Point,
 	twoByTwoBlocks,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
 
-export interface TatamibariPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGiven[];
-}
-
 type TatamiChar = '-' | '|' | '+';
 
-interface Given {
-	face: GridFace;
-	/**
-	 * Value of the Tatamibari cell at this vertex.
-	 */
-	value: TatamiChar;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link TatamibariPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGiven {
-	coord: Point;
-	value: TatamiChar;
-}
+export type TatamibariPuzzleProps = ParsedFaceClues<TatamiChar>;
 
 type TatamibariModel = EdgeIndicatorModel;
 
@@ -66,24 +43,17 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 		});
 	}
 
-	#givens: Given[];
+	readonly #givens: TatamibariPuzzleProps['givens'];
 
-	constructor(props: TatamibariPuzzleProps) {
-		super(props, outputFactories.vertexOnlyGrid);
-
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			value: p.value,
-		}));
+	constructor({ board, givens }: TatamibariPuzzleProps) {
+		super(board, outputFactories.vertexOnlyGrid);
+		this.#givens = givens;
 		const glyphs = {
 			'-': 'H',
 			'|': 'V',
 			'+': '+',
 		};
-		for (const { face, value } of this.#givens) {
-			if (!face.isInBounds()) {
-				throw new Error(`Given at ${face} is out of bounds`);
-			}
+		for (const [face, value] of givens) {
 			this.output.faces.set(face, constant(glyphs[value]));
 		}
 	}
@@ -104,7 +74,7 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 	get sceneRenderer() {
 		return createRegionSceneRenderer(
 			this.grid,
-			this.#givens.map(({ face, value }) =>
+			Array.from(this.#givens, ([face, value]) =>
 				givenAt(face.center, { kind: 'label', value })
 			)
 		);
@@ -121,10 +91,10 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 		const edgeIndicators = model.variables;
 		const faceAssignments = context.ints(this.grid.faces(), {
 			min: 0,
-			max: this.#givens.length - 1,
+			max: this.#givens.size - 1,
 		});
 
-		const givenFaces = this.#givens.map((g) => g.face);
+		const givenFaces = [...this.#givens.keys()];
 		// For each given, variables for its rectangle's sizes and positions.
 		const faceWidth = this.grid.faceWidth;
 		const faceHeight = this.grid.faceHeight;
@@ -157,7 +127,8 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 			}
 		}
 
-		for (const [i, { face, value }] of this.#givens.entries()) {
+		for (const [i, face] of givenFaces.entries()) {
+			const value = this.#givens.get(face)!;
 			solver.add(faceAssignments.forceGet(face).eq(i));
 
 			const topVar = tops.forceGet(face);

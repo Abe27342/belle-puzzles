@@ -1,36 +1,23 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CellValuePuzzle,
-	constant,
-	createVertexValueModel,
-	ensureNonEmpty,
-	oob,
+	createCellValueModel,
+	Direction,
 	outputFactories,
 	parseNumber,
 	parseFaceClues,
-	Point,
-	type VertexGridSizeProps,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type CellValueModel,
 	type FaceTile,
 	numericTile,
 	tileGlyph,
 	type GridFace,
-	type Context,
-	type CreateOutput,
-	type GridVertex,
+	type ContextExtended,
 	type Solver,
-	type VertexValueModel,
-	type VertexValueSolution,
-	createCellValueModel,
-	Vector,
-	Direction,
-	ContextExtended,
+	type Vector,
 } from '../lib/index.js';
 
-export interface ShakashakaPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGiven[];
-}
+export type ShakashakaPuzzleProps = ParsedFaceClues<number | undefined>;
 
 interface ShakashakaFaceType {
 	/**
@@ -110,27 +97,6 @@ class CornerFace implements ShakashakaFaceType {
 	}
 }
 
-interface Given {
-	face: GridFace;
-	/**
-	 * Value of the Shakashaka cell at this vertex.
-	 *
-	 * If undefined, the cell is known to be black but no known adjacent numbers.
-	 */
-	value?: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link ShakashakaPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGiven {
-	coord: Point;
-	value?: number;
-}
-
 type ShakashakaModel = CellValueModel<number>;
 
 export class ShakashakaPuzzle extends CellValuePuzzle<number> {
@@ -152,20 +118,11 @@ export class ShakashakaPuzzle extends CellValuePuzzle<number> {
 		});
 	}
 
-	#givens: Given[];
+	readonly #givens: Map<GridFace, number | undefined>;
 
-	constructor(props: ShakashakaPuzzleProps) {
-		super(props, outputFactories.faceOnlyGrid);
-
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			value: p.value,
-		}));
-		for (const given of this.#givens) {
-			if (!given.face.isInBounds()) {
-				throw new Error(`Given at ${given.face} is out of bounds`);
-			}
-		}
+	constructor({ board, givens }: ShakashakaPuzzleProps) {
+		super(board, outputFactories.faceOnlyGrid);
+		this.#givens = givens;
 	}
 
 	/**
@@ -181,7 +138,7 @@ export class ShakashakaPuzzle extends CellValuePuzzle<number> {
 
 	get cellGivens() {
 		const givens = new Map<GridFace, FaceTile[]>();
-		for (const { face, value } of this.#givens) {
+		for (const [face, value] of this.#givens) {
 			const tiles: FaceTile[] = [{ kind: 'shade' }];
 			if (value !== undefined) {
 				tiles.push(numericTile(value));
@@ -240,7 +197,7 @@ export class ShakashakaPuzzle extends CellValuePuzzle<number> {
 
 		const faceAssignments = model.variables;
 
-		for (const { face, value } of this.#givens) {
+		for (const [face, value] of this.#givens) {
 			solver.add(faceAssignments.forceGet(face).eq(black));
 
 			if (value !== undefined) {
@@ -268,9 +225,8 @@ export class ShakashakaPuzzle extends CellValuePuzzle<number> {
 			}
 		}
 
-		const givenFaces = new Set(this.#givens.map(({ face }) => face));
 		for (const face of this.grid.faces()) {
-			if (!givenFaces.has(face)) {
+			if (!this.#givens.has(face)) {
 				solver.add(faceAssignments.forceGet(face).neq(black));
 			}
 		}

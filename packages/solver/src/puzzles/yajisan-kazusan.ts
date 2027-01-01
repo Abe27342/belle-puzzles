@@ -46,19 +46,11 @@ export class YajisanKazusanPuzzle extends CellValuePuzzle<Shade> {
 		});
 	}
 
-	readonly #clues = new Map<GridFace, YajisanKazusanClue>();
+	readonly #clues: Map<GridFace, YajisanKazusanClue>;
 
-	constructor(props: YajisanKazusanPuzzleProps) {
-		super(props, outputFactories.faceOnlyGrid);
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(
-					`Yajisan-Kazusan clue at ${coord} is out of bounds`
-				);
-			}
-			this.#clues.set(face, value);
-		}
+	constructor({ board, givens }: YajisanKazusanPuzzleProps) {
+		super(board, outputFactories.faceOnlyGrid);
+		this.#clues = givens;
 	}
 
 	public static fromText(text: string) {

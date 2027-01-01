@@ -45,21 +45,19 @@ export class MochikoroPuzzle extends CellValuePuzzle<Shade> {
 		});
 	}
 
-	readonly #givens = new Map<GridFace, number>();
+	readonly #givens: Map<GridFace, number>;
 
-	constructor(props: MochikoroPuzzleProps) {
-		super(props, outputFactories.faceOnlyGrid);
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(`Mochikoro clue at ${coord} is out of bounds`);
-			}
+	constructor({ board, givens }: MochikoroPuzzleProps) {
+		super(board, outputFactories.faceOnlyGrid);
+		this.#givens = givens;
+		for (const [face, value] of givens) {
 			if (!Number.isSafeInteger(value) || value < 1) {
 				throw new Error(
-					`Expected a positive Mochikoro clue at ${coord}`
+					`Expected a positive Mochikoro clue at ${face.coord(
+						'singleGrid'
+					)}`
 				);
 			}
-			this.#givens.set(face, value);
 		}
 	}
 

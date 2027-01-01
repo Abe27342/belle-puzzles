@@ -3,13 +3,10 @@ import {
 	CellValuePuzzle,
 	constant,
 	createCellValueModel,
-	setFixedFaceValue,
-	createPolyominoRooms,
+	partitionRooms,
 	parseNumber,
-	parseTextGrids,
 	parseFaceClues,
-	type Point,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type Context,
 	type CreateOutput,
 	type GridFace,
@@ -18,27 +15,9 @@ import {
 	outputFactories,
 } from '../lib/index.js';
 
-export interface SudokuPuzzleProps extends FaceGridSizeProps {
-	givens: { coord: Point; value: number }[];
-}
+export type SudokuPuzzleProps = ParsedFaceClues<number>;
 
 type SudokuDigit = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-
-const blockLabels = new Map<string, string>();
-parseTextGrids(
-	`
-AAABBBAAA
-AAABBBAAA
-AAABBBAAA
-BBBAAABBB
-BBBAAABBB
-BBBAAABBB
-AAABBBAAA
-AAABBBAAA
-AAABBBAAA
-`,
-	([label], coord) => blockLabels.set(JSON.stringify(coord), label)
-);
 
 const sudokuOutput: CreateOutput = (grid) => {
 	const output = outputFactories.faceOnlyGrid(grid);
@@ -82,25 +61,22 @@ export class SudokuPuzzle extends CellValuePuzzle<SudokuDigit> {
 		});
 	}
 
-	readonly #givens = new Map<GridFace, number>();
-	#blocks: PolyominoRooms;
+	readonly #givens: Map<GridFace, number>;
+	readonly #blocks: PolyominoRooms;
 
-	constructor(props: SudokuPuzzleProps) {
-		super(props, sudokuOutput);
-		if (props.faceWidth !== 9 || props.faceHeight !== 9) {
+	constructor({ board, givens }: SudokuPuzzleProps) {
+		super(board, sudokuOutput);
+		const { faceWidth, faceHeight } = this.grid;
+		if (faceWidth !== 9 || faceHeight !== 9) {
 			throw new Error(
-				`Invalid Sudoku grid size: ${props.faceWidth}x${props.faceHeight}`
+				`Invalid Sudoku grid size: ${faceWidth}x${faceHeight}`
 			);
 		}
-		this.#blocks = createPolyominoRooms(this.grid, blockLabels);
-
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(`Given at ${face} is out of bounds`);
-			}
-			setFixedFaceValue(this.#givens, face, value);
-		}
+		this.#givens = givens;
+		this.#blocks = partitionRooms(board, (face) => {
+			const [x, y] = face.coord();
+			return `${Math.floor(x / 3)},${Math.floor(y / 3)}`;
+		});
 	}
 
 	/**

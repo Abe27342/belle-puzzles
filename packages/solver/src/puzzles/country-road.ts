@@ -4,7 +4,6 @@ import {
 	outputFactories,
 	constant,
 	createCellPathModel,
-	createPolyominoRooms,
 	parsePolyominoBoard,
 	type ContextExtended,
 	type CellPathSolution,
@@ -57,13 +56,14 @@ DCCCCDDDDC
 	>();
 
 	constructor(props: PolyominoBoardSpec) {
-		super(props, outputFactories.cellPathGrid);
-		this.partition = createPolyominoRooms(this.grid, props.polyominoGrid);
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
+		super(props.board, outputFactories.cellPathGrid);
+		this.partition = props.partition;
+		for (const [face, value] of props.givens) {
 			const room = this.partition.roomOf(face);
 			if (this.roomClues.has(room)) {
-				throw new Error(`Multiple clues for the room at ${coord}`);
+				throw new Error(
+					`Multiple clues for the room at ${face.coord()}`
+				);
 			}
 			this.roomClues.set(room, { face, value });
 			this.output.faces.set(face, constant(value));

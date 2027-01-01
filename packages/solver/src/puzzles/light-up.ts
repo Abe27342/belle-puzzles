@@ -39,13 +39,12 @@ export class LightUpPuzzle extends CellValuePuzzle<0 | 1> {
 		});
 	}
 
-	readonly walls = new Map<GridFace, number | null>();
+	readonly walls: Map<GridFace, number | null>;
 
-	private constructor({ givens, ...size }: ParsedFaceClues<number | null>) {
-		super(size, outputFactories.faceOnlyGrid);
-		for (const { coord, value: count } of givens) {
-			const face = this.grid.getFace(coord);
-			this.walls.set(face, count);
+	private constructor({ board, givens }: ParsedFaceClues<number | null>) {
+		super(board, outputFactories.faceOnlyGrid);
+		this.walls = givens;
+		for (const [face, count] of givens) {
 			this.output.faces.set(face, constant(count ?? '#'));
 		}
 	}

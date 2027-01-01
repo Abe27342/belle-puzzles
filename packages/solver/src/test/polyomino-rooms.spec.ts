@@ -1,13 +1,10 @@
 import { expect, it } from 'vitest';
 import {
-	CartesianGridGraph,
 	bindRoomBorders,
 	materializeBoard,
 	partitionRooms,
-	createPolyominoRooms,
 	parsePolyominoBoard,
 	outputFactories,
-	Point,
 	renderCartesianGrid,
 	resolveGraphOutput,
 } from '../lib/index.js';
@@ -16,15 +13,10 @@ import { z3 } from '../runtime/index.js';
 
 it('partitions the original faces by edge connectivity, not label identity', () => {
 	const board = parsePolyominoBoard('AAB\nABA\n\n..0\n[12]..');
-	expect(board.givens).toEqual([
-		{ coord: new Point(2, 0), value: 0 },
-		{ coord: new Point(0, 1), value: 12 },
-	]);
-	const grid = CartesianGridGraph.rectangle(board);
-	const { rooms, sameRoom, roomOf } = createPolyominoRooms(
-		grid,
-		board.polyominoGrid
-	);
+	const grid = board.board.graph;
+	expect(board.givens.get(grid.getFace([2, 0]))).toBe(0);
+	expect(board.givens.get(grid.getFace([0, 1]))).toBe(12);
+	const { rooms, sameRoom, roomOf } = board.partition;
 	const a = grid.getFace([1, 0]);
 	const b = grid.getFace([0, 1]);
 	expect(sameRoom(a, b)).toBe(true);
@@ -66,14 +58,10 @@ AABA`,
 });
 
 it('draws boundaries on an otherwise borderless grid', async () => {
-	const board = parsePolyominoBoard('AA\nAB\n\n..\n..');
-	const grid = CartesianGridGraph.rectangle(board);
+	const { board, partition } = parsePolyominoBoard('AA\nAB\n\n..\n..');
+	const grid = board.graph;
 	const output = outputFactories.faceOnlyGrid(grid);
-	bindRoomBorders(
-		grid,
-		createPolyominoRooms(grid, board.polyominoGrid),
-		output
-	);
+	bindRoomBorders(grid, partition, output);
 	const context = new z3.Context<string>('room-output');
 	const solver = new context.Solver();
 	expect(await solver.check()).toBe('sat');

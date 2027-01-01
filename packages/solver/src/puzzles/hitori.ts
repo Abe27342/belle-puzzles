@@ -1,7 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CellValuePuzzle,
-	createForceGetMap,
 	createCellValueModel,
 	type CellGivens,
 	Direction,
@@ -9,17 +8,13 @@ import {
 	parseNumber,
 	parseFaceClues,
 	sightLine,
-	Vector,
 	type ContextExtended,
-	type FaceGridSizeProps,
 	type GridFace,
-	type Point,
+	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
 
-export interface HitoriPuzzleProps extends FaceGridSizeProps {
-	cells: { coord: Point; value: number }[];
-}
+export type HitoriPuzzleProps = ParsedFaceClues<number>;
 
 enum Shade {
 	White,
@@ -48,17 +43,11 @@ export class HitoriPuzzle extends CellValuePuzzle<Shade> {
 		});
 	}
 
-	readonly #numbers = createForceGetMap<GridFace, number>();
+	readonly #numbers: Map<GridFace, number>;
 
-	constructor(props: HitoriPuzzleProps) {
-		super(props, outputFactories.faceOnlyGrid);
-		for (const { coord, value } of props.cells) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(`Cell at ${coord} is out of bounds`);
-			}
-			this.#numbers.set(face, value);
-		}
+	constructor({ board, givens }: HitoriPuzzleProps) {
+		super(board, outputFactories.faceOnlyGrid);
+		this.#numbers = givens;
 		for (const face of this.grid.faces()) {
 			if (!this.#numbers.has(face)) {
 				throw new Error(
@@ -69,11 +58,9 @@ export class HitoriPuzzle extends CellValuePuzzle<Shade> {
 	}
 
 	public static fromText(text: string) {
-		const { givens: cells, ...size } = parseFaceClues(
-			text,
-			([value], coord) => parseNumber(value, coord)
+		return new HitoriPuzzle(
+			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
 		);
-		return new HitoriPuzzle({ ...size, cells });
 	}
 
 	get cellGivens(): CellGivens {
@@ -94,7 +81,7 @@ export class HitoriPuzzle extends CellValuePuzzle<Shade> {
 		const model = createCellValueModel(context, solver, this, {
 			values: [Shade.White, Shade.Black],
 			glyphs: (face) => ({
-				[Shade.White]: String(this.#numbers.forceGet(face)),
+				[Shade.White]: String(this.#numbers.get(face)),
 				[Shade.Black]: '#',
 			}),
 			scene: {
@@ -110,8 +97,7 @@ export class HitoriPuzzle extends CellValuePuzzle<Shade> {
 				.filter(
 					(f) =>
 						f !== face &&
-						this.#numbers.forceGet(f) ===
-							this.#numbers.forceGet(face)
+						this.#numbers.get(f) === this.#numbers.get(face)
 				);
 
 			solver.add(

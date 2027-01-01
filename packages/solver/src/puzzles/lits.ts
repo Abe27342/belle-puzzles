@@ -4,7 +4,6 @@ import {
 	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
-	createPolyominoRooms,
 	parsePolyominoBoard,
 	squareTetrominoes,
 	type ContextExtended,
@@ -40,8 +39,8 @@ MMMMKLLLFF
 	readonly partition: PolyominoRooms;
 
 	private constructor(props: PolyominoBoardSpec) {
-		super(props);
-		this.partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		super(props.board);
+		this.partition = props.partition;
 		bindRoomBorders(this.grid, this.partition, this.output);
 	}
 

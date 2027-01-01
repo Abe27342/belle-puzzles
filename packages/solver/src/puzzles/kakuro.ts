@@ -34,8 +34,8 @@ export class KakuroPuzzle extends CellValuePuzzle<number> {
 	private readonly playable: GridFace[];
 	private readonly clues: SumRunBoard['clues'];
 
-	private constructor({ givens, ...size }: ParsedFaceClues<string>) {
-		super(size, outputFactories.faceOnlyGrid);
+	private constructor({ board, givens }: ParsedFaceClues<string>) {
+		super(board, outputFactories.faceOnlyGrid);
 		const { blocked, playable, clues, runs } = createSumRuns(
 			this.grid,
 			givens,

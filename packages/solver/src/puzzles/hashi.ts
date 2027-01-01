@@ -8,37 +8,14 @@ import {
 	createCellPathModel,
 	parseNumber,
 	parseFaceClues,
-	Point,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type CellPathModel,
 	type CellPathSolution,
-	type GridFace,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
 
-export interface HashiPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGiven[];
-}
-
-interface Given {
-	face: GridFace;
-	/**
-	 * Number of bridges that must exit this face.
-	 */
-	count: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link HashiPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGiven {
-	coord: Point;
-	count: number;
-}
+export type HashiPuzzleProps = ParsedFaceClues<number>;
 
 export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 	static readonly example = `
@@ -61,20 +38,13 @@ export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 		});
 	}
 
-	#givens: Given[];
+	readonly #givens: HashiPuzzleProps['givens'];
 
-	constructor(props: HashiPuzzleProps) {
-		super(props, outputFactories.cellPathGrid);
-
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			count: p.count,
-		}));
-		for (const given of this.#givens) {
-			if (!given.face.isInBounds()) {
-				throw new Error(`Island at ${given.face} is out of bounds`);
-			}
-			this.output.faces.set(given.face, constant(given.count, String));
+	constructor({ board, givens }: HashiPuzzleProps) {
+		super(board, outputFactories.cellPathGrid);
+		this.#givens = givens;
+		for (const [face, count] of givens) {
+			this.output.faces.set(face, constant(count, String));
 		}
 	}
 
@@ -82,19 +52,15 @@ export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 	 * @param text Text representation of the Hashi puzzle grid.
 	 */
 	public static fromText(text: string) {
-		const { givens, ...size } = parseFaceClues(text, ([count], coord) =>
-			parseNumber(count, coord)
+		return new HashiPuzzle(
+			parseFaceClues(text, ([char], coord) => parseNumber(char, coord))
 		);
-		return new HashiPuzzle({
-			...size,
-			givens: givens.map(({ coord, value: count }) => ({ coord, count })),
-		});
 	}
 
 	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
-			this.#givens.map(({ face, count }) => [
+			Array.from(this.#givens, ([face, count]) => [
 				face,
 				{ kind: 'circle', fill: 'white', value: count },
 			])
@@ -114,18 +80,16 @@ export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 		const gridUtils = createCellPathConstraintUtils(context, model);
 		const { degree, isConnected } = model.constraints;
 
-		const islandFaces = new Set<GridFace>();
 		const { getEdgeVar, goesHorizontallyThrough, goesVerticallyThrough } =
 			gridUtils.edges;
-		for (const { face, count } of this.#givens) {
+		for (const [face, count] of this.#givens) {
 			solver.add(
 				degree(model.dual.getVertex(face), edgeVariables).eq(count)
 			);
-			islandFaces.add(face);
 		}
 
 		for (const v of this.grid.faces()) {
-			if (!islandFaces.has(v)) {
+			if (!this.#givens.has(v)) {
 				// Non-island faces must have equal opposite edges and cannot have both horizontal and vertical edges.
 				const { top, bottom, left, right } = v.namedEdges;
 				solver.add(
@@ -144,13 +108,15 @@ export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 			}
 		}
 
-		const selectedGiven = this.#givens.find((given) => given.count > 0);
+		const selectedGiven = [...this.#givens].find(
+			([, count]) => count > 0
+		)?.[0];
 		solver.add(
 			isConnected(
 				edgeVariables,
 				(v) => v.gt(0),
 				selectedGiven
-					? model.dual.getVertex(selectedGiven.face).incidentEdges()
+					? model.dual.getVertex(selectedGiven).incidentEdges()
 					: undefined
 			)
 		);

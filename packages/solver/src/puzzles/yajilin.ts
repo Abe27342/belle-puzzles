@@ -13,19 +13,15 @@ import {
 	type CartesianGraphTypes,
 	type ContextExtended,
 	type CellPathSolution,
-	type GridFace,
-	type Point,
 	type Solver,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type CellValueSolution,
 } from '../lib/index.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 
 type YajilinClue = ReturnType<typeof parseNumberedArrow>;
 
-export interface YajilinPuzzleProps extends FaceGridSizeProps {
-	clues: (YajilinClue & { coord: Point })[];
-}
+export type YajilinPuzzleProps = ParsedFaceClues<YajilinClue>;
 
 export interface YajilinSolution {
 	edges: CellPathSolution;
@@ -64,30 +60,23 @@ export class YajilinPuzzle extends DiagramPuzzle<YajilinSolution> {
 		});
 	}
 
-	readonly clues = new Map<GridFace, YajilinClue>();
+	readonly clues: YajilinPuzzleProps['givens'];
 
-	constructor(props: YajilinPuzzleProps) {
-		super(props, outputFactories.cellPathGrid);
-		for (const { coord, value, heading } of props.clues) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(`Yajilin clue at ${coord} is out of bounds`);
-			}
-			this.clues.set(face, { value, heading });
+	constructor({ board, givens }: YajilinPuzzleProps) {
+		super(board, outputFactories.cellPathGrid);
+		this.clues = givens;
+		for (const [face, { value, heading }] of givens) {
 			this.output.faces.set(face, constant(`${value}${heading}`));
 		}
 	}
 
 	static fromText(text: string) {
-		const { givens, ...size } = parseFaceClues(
+		const props = parseFaceClues(
 			text,
 			(values, coord) => parseNumberedArrow(values, coord, 'Yajilin'),
 			{ gridCount: 2 }
 		);
-		return new YajilinPuzzle({
-			...size,
-			clues: givens.map(({ coord, value }) => ({ coord, ...value })),
-		});
+		return new YajilinPuzzle(props);
 	}
 
 	get sceneRenderer() {

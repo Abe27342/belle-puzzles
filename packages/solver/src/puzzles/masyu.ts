@@ -8,34 +8,14 @@ import {
 	createCellPathModel,
 	parsePearlColor,
 	parseFaceClues,
-	Point,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type CellPathModel,
 	type CellPathSolution,
-	type GridFace,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
 
-export interface MasyuPuzzleProps extends FaceGridSizeProps {
-	pearls: ConstructionPearl[];
-}
-
-interface Pearl {
-	face: GridFace;
-	color: 'black' | 'white';
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link MasyuPuzzle}.
- *
- * {@link Pearl} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionPearl {
-	coord: Point;
-	color: 'black' | 'white';
-}
+export type MasyuPuzzleProps = ParsedFaceClues<'black' | 'white'>;
 
 export class MasyuPuzzle extends DiagramPuzzle<CellPathSolution> {
 	static readonly example = `
@@ -56,42 +36,31 @@ B.W...
 		});
 	}
 
-	#pearls: Pearl[];
+	readonly #pearls: MasyuPuzzleProps['givens'];
 
-	constructor(props: MasyuPuzzleProps) {
-		super(props, outputFactories.cellPathGrid);
-
-		this.#pearls = props.pearls.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			color: p.color,
-		}));
-		for (const pearl of this.#pearls) {
-			if (!pearl.face.isInBounds()) {
-				throw new Error(`Pearl at ${pearl.face} is out of bounds`);
-			}
+	constructor({ board, givens }: MasyuPuzzleProps) {
+		super(board, outputFactories.cellPathGrid);
+		this.#pearls = givens;
+		for (const [face, color] of givens) {
 			this.output.faces.set(
-				pearl.face,
-				constant(pearl.color, (color) =>
-					color === 'black' ? 'B' : 'W'
-				)
+				face,
+				constant(color, (c) => (c === 'black' ? 'B' : 'W'))
 			);
 		}
 	}
 
 	public static fromText(text: string) {
-		const { givens, ...size } = parseFaceClues(text, ([char], coord) =>
-			parsePearlColor(char, coord)
+		return new MasyuPuzzle(
+			parseFaceClues(text, ([char], coord) =>
+				parsePearlColor(char, coord)
+			)
 		);
-		return new MasyuPuzzle({
-			...size,
-			pearls: givens.map(({ coord, value: color }) => ({ coord, color })),
-		});
 	}
 
 	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
-			this.#pearls.map(({ face, color }) => [
+			Array.from(this.#pearls, ([face, color]) => [
 				face,
 				{ kind: 'circle', fill: color },
 			])
@@ -104,7 +73,7 @@ B.W...
 	): CellPathModel {
 		const model = createCellPathModel(context, solver, this, [0, 1]);
 		const { masyu } = createCellPathConstraintUtils(context, model);
-		for (const { color, face } of this.#pearls) {
+		for (const [face, color] of this.#pearls) {
 			solver.add(
 				color === 'black'
 					? masyu.blackPearl(face)
@@ -112,13 +81,11 @@ B.W...
 			);
 		}
 
-		const first = this.#pearls[0];
+		const [first] = this.#pearls.keys();
 		solver.add(
 			model.constraints.isConnectedLoop(
 				model.variables,
-				first
-					? model.dual.getVertex(first.face).incidentEdges()
-					: undefined
+				first ? model.dual.getVertex(first).incidentEdges() : undefined
 			)
 		);
 		return model;

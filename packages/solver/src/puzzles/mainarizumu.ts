@@ -12,6 +12,7 @@ import {
 	type SceneMark,
 	type Solver,
 	type TextGridVisitor,
+	rectangularBoard,
 } from '../lib/index.js';
 
 type EdgeClue = number | '<' | '>' | '^' | 'v';
@@ -44,7 +45,7 @@ export class MainarizumuPuzzle extends CellValuePuzzle<number> {
 	readonly clues = new Map<GridEdge, EdgeClue>();
 
 	private constructor(size: number, tokens: Map<Point, string>) {
-		super({ faceWidth: size, faceHeight: size });
+		super(rectangularBoard({ faceWidth: size, faceHeight: size }));
 		for (const [coord, token] of tokens) {
 			const edge = this.grid.getFromCenter(coord);
 			if (edge.type !== 'edge' || edge.isOnBoundary()) {

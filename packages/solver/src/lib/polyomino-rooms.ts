@@ -1,32 +1,46 @@
 import { UnionFind } from './data-structures/union-find.js';
 import type { GridType } from './grid/ast.js';
-import type { Board, BoardFace } from './grid/board.js';
+import { materializeBoard, type Board, type BoardFace } from './grid/board.js';
+import { parseGrid } from './grid/parser.js';
 import { constant, type GraphOutput } from './graph-output.js';
 import type {
 	CartesianGraphTypes,
 	CartesianGridGraph,
-	FaceGridSizeProps,
 	GridFace,
 	Point,
 } from './graph/index.js';
 import {
 	isEmptyGridCharacter,
 	parseNumber,
-	parseTextGrids,
+	type ParsedFaceClues,
 } from './text-grid.js';
 import { createForceGetMap, getOrCreate } from './utils.js';
 
-/** A room-label grid and a numeric clue grid of the same face dimensions. */
-export interface PolyominoBoardSpec extends FaceGridSizeProps {
-	/** Labels keyed by JSON.stringify([x, y]) in single-grid coordinates. */
-	polyominoGrid: Map<string, string>;
-	/** Nonempty clues from the second grid. Their meaning is puzzle-specific. */
-	givens: {
-		/** Zero-based face coordinate, measured from the top left. */
-		coord: Point;
-		/** Nonnegative integer written at that coordinate, including zero. */
-		value: number;
-	}[];
+export interface PolyominoBoardSpec<T = number> extends ParsedFaceClues<T> {
+	partition: PolyominoRooms;
+}
+
+export function parseRoomClues<T>(
+	text: string,
+	decode?: (token: string, coord: Point) => T
+): PolyominoBoardSpec<T> {
+	const { gridType, graph, cells } = materializeBoard(
+		parseGrid(text, 'square', decode ? 2 : 1)
+	);
+	const board = { gridType, graph };
+	const givens = new Map<GridFace, T>();
+	if (decode) {
+		for (const [face, [, clue]] of cells) {
+			if (!isEmptyGridCharacter(clue.value)) {
+				givens.set(face, decode(clue.value, face.coord()));
+			}
+		}
+	}
+	const partition = partitionRooms(
+		board,
+		(face) => cells.get(face)![0].value
+	);
+	return { board, partition, givens };
 }
 
 /** Parse room labels, optionally followed by a second grid of numeric clues (the default). */
@@ -34,19 +48,7 @@ export function parsePolyominoBoard(
 	text: string,
 	{ clueGrid = true } = {}
 ): PolyominoBoardSpec {
-	const polyominoGrid = new Map<string, string>();
-	const givens: PolyominoBoardSpec['givens'] = [];
-	const { width, height } = parseTextGrids(
-		text,
-		([label, clue], coord) => {
-			polyominoGrid.set(JSON.stringify(coord), label);
-			if (clue !== undefined && !isEmptyGridCharacter(clue)) {
-				givens.push({ coord, value: parseNumber(clue, coord) });
-			}
-		},
-		{ gridCount: clueGrid ? 2 : 1 }
-	);
-	return { faceWidth: width, faceHeight: height, polyominoGrid, givens };
+	return parseRoomClues(text, clueGrid ? parseNumber : undefined);
 }
 
 export interface PolyominoRooms<T = GridFace> {
@@ -84,17 +86,6 @@ export function partitionRooms<G extends GridType>(
 		sameRoom: (a, b) => byCell.forceGet(a) === byCell.forceGet(b),
 		roomOf: (cell) => byCell.forceGet(cell),
 	};
-}
-
-/** Adapt single-grid coordinate labels from the rectangular text parser. */
-export function createPolyominoRooms(
-	grid: CartesianGridGraph,
-	polyominoGrid: ReadonlyMap<string, string>
-): PolyominoRooms {
-	return partitionRooms(
-		{ gridType: 'square', graph: grid },
-		(face) => polyominoGrid.get(JSON.stringify(face.coord())) ?? '.'
-	);
 }
 
 /** Draw shared room borders in Cartesian text without changing the outer frame. */

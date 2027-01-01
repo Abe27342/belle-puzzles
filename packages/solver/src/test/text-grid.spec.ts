@@ -97,19 +97,28 @@ describe('grid character parsing', () => {
 
 describe('clue grids', () => {
 	it('collects face clues in row-major order, even when the decoded value is zero or undefined', () => {
-		expect(
-			parseFaceClues('.[12]#\n0..', ([token], coord) =>
+		const { board, givens } = parseFaceClues(
+			'.[12]#\n0..',
+			([token], coord) =>
 				token === '#' ? undefined : parseNumber(token, coord)
-			)
-		).toEqual({
-			faceWidth: 3,
-			faceHeight: 2,
-			givens: [
-				{ coord: [1, 0], value: 12 },
-				{ coord: [2, 0], value: undefined },
-				{ coord: [0, 1], value: 0 },
-			],
-		});
+		);
+		expect(board.graph).toMatchObject({ faceWidth: 3, faceHeight: 2 });
+		expect([...givens.values()]).toEqual([12, undefined, 0]);
+		const [first, second, third] = givens.keys();
+		expect(first).toBe(board.graph.getFace([1, 0]));
+		expect(second).toBe(board.graph.getFace([2, 0]));
+		expect(third).toBe(board.graph.getFace([0, 1]));
+	});
+
+	it('decodes aligned layers once per face, including clues only in the second layer', () => {
+		const { board, givens } = parseFaceClues(
+			'.W.\n...\n\n.[10].\n.2.',
+			(values) => values,
+			{ gridCount: 2 }
+		);
+		expect(givens.size).toBe(2);
+		expect(givens.get(board.graph.getFace([1, 0]))).toEqual(['W', '10']);
+		expect(givens.get(board.graph.getFace([1, 1]))).toEqual(['.', '2']);
 	});
 
 	it('returns vertex dimensions and passes all aligned layers to the decoder', () => {

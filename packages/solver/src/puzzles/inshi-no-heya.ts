@@ -4,7 +4,6 @@ import {
 	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
-	createPolyominoRooms,
 	ensureNonEmpty,
 	parsePolyominoBoard,
 	type ContextExtended,
@@ -45,21 +44,22 @@ EGGF
 	>();
 
 	constructor(props: InshiNoHeyaPuzzleProps) {
-		super(props);
-		if (props.faceWidth !== props.faceHeight) {
+		super(props.board);
+		if (this.grid.faceWidth !== this.grid.faceHeight) {
 			throw new Error('Expected a square Inshi no Heya grid');
 		}
-		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		this.#partition = props.partition;
 		bindRoomBorders(this.grid, this.#partition, this.output);
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
+		for (const [face, value] of props.givens) {
 			const room = this.#partition.roomOf(face);
 			if (this.#products.has(room)) {
-				throw new Error(`Multiple products for the room at ${coord}`);
+				throw new Error(
+					`Multiple products for the room at ${face.coord()}`
+				);
 			}
 			if (!Number.isSafeInteger(value) || value < 1) {
 				throw new Error(
-					`Expected a positive integer product at ${coord}`
+					`Expected a positive integer product at ${face.coord()}`
 				);
 			}
 			this.#products.set(room, { face, value });

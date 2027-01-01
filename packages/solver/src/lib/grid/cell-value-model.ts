@@ -32,21 +32,6 @@ export type CellValueModel<
 	G extends GridType = 'square'
 > = ValueModel<BoardFace<G>, V, BoardGraphTypes<G>>;
 
-/** Record a given without letting a later clue overwrite a different value. */
-export function setFixedFaceValue(
-	givens: Map<GridFace, number>,
-	face: GridFace,
-	value: number
-): void {
-	const previous = givens.get(face);
-	if (previous !== undefined && previous !== value) {
-		throw new Error(
-			`Conflicting givens at ${face.coord()}: ${previous} and ${value}`
-		);
-	}
-	givens.set(face, value);
-}
-
 export interface CellValueOptions<G extends GridType, V extends number> {
 	/** The nonempty set of integers each cell's solution variable may take. */
 	values: readonly V[];

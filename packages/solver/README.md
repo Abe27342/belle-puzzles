@@ -89,8 +89,11 @@ Blank lines separate layers, which must describe the same layout.
 
 The [rectangular helpers](./src/lib/text-grid.ts) use the same square parser.
 `parseTextGrids` visits aligned values in row-major order, skipping positions
-that are dots in every layer. `parseFaceClues` and `parseVertexClues` collect
-decoded clues and name the dimensions accordingly. `parseDoubledResolutionGrid`
+that are dots in every layer. `parseFaceClues` returns a square `board` and a
+`givens` map keyed by its faces. Pass that board to `super(board)` so the
+model and preview use the same faces. `parseVertexClues` returns vertex
+coordinates and dimensions; use `rectangularBoard(size)` for this and other
+custom rectangular formats. `parseDoubledResolutionGrid`
 reads one odd-sized layer and dispatches by coordinate parity, using different
 placeholders for vertices, edges and faces. All validate the entire layout
 before calling puzzle code.
@@ -257,9 +260,8 @@ key, not its address: addresses identify positions by value.
 
 ### Dual graphs
 
-Represent displayed cells by primal faces. For a rectangular board, use
-`faceWidth` and `faceHeight` for the input dimensions, and `parseFaceClues`
-for clues at cell centers. Key cell values and room partitions by `GridFace`.
+Represent displayed cells by primal faces. Use `parseFaceClues` for clues at
+cell centers. Key cell values and room partitions by `GridFace`.
 Faces already expose `neighbors()` for ordinary connectivity. Reserve
 `GridVertex` for actual intersections, such as Gokigen Naname clues.
 
@@ -307,8 +309,8 @@ rooms. Rooms and their members follow board order, using the graph's own faces.
 const rooms = partitionRooms(board, (face) => board.cells.get(face)![0].value);
 ```
 
-For rectangular coordinate labels, `createPolyominoRooms` adapts the map
-from `parsePolyominoBoard`. Pass the partition to `scene.rooms` for diagrams or call
+`parsePolyominoBoard` returns the board, its room partition, and numeric
+givens. Pass the partition to `scene.rooms` for diagrams or call
 `bindRoomBorders(grid, rooms, output)` for Cartesian text borders.
 
 ### Shapes and placements

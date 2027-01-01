@@ -2,7 +2,6 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	PreviewPuzzle,
 	cellRoomBorders,
-	createPolyominoRooms,
 	createCellValueModel,
 	givenAt,
 	getOrCreate,
@@ -70,8 +69,11 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 	readonly partition: PolyominoRooms;
 	readonly pairs: BeamPair[] = [];
 
-	private constructor(board: PolyominoBoardSpec, cells: Map<Point, string>) {
-		const { faceWidth: width, faceHeight: height } = board;
+	private constructor(
+		{ board, partition }: PolyominoBoardSpec,
+		cells: Map<Point, string>
+	) {
+		const { faceWidth: width, faceHeight: height } = board.graph;
 		super(board, outputFactories.faceOnlyGrid);
 		const ends = new Map<string, Endpoint[]>();
 		for (const [coord, token] of cells) {
@@ -117,7 +119,7 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 				reflections: a.reflections ?? b.reflections,
 			});
 		}
-		this.partition = createPolyominoRooms(this.grid, board.polyominoGrid);
+		this.partition = partition;
 	}
 
 	static fromText(text: string) {
@@ -173,13 +175,13 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 		if (bottom + 1 < lines.length) {
 			readGutter(lines[bottom + 1], 1, rows.length + 1, width);
 		}
-		const board = parsePolyominoBoard(rooms.join('\n'), {
+		const parsed = parsePolyominoBoard(rooms.join('\n'), {
 			clueGrid: false,
 		});
-		if (board.faceWidth !== width) {
+		if (parsed.board.graph.faceWidth !== width) {
 			throw new Error('Frame width must match the room grid');
 		}
-		return new KinKonKanPuzzle(board, clues);
+		return new KinKonKanPuzzle(parsed, clues);
 	}
 
 	override buildModel(
