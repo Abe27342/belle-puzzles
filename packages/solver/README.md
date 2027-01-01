@@ -40,10 +40,10 @@ For Cartesian puzzles, choose the simplest preview implementation that fits:
 
 -   Extend `CellValuePuzzle` and supply `cellGivens` for values on faces.
 -   For paths and regions, extend `DiagramPuzzle` and implement
-    `createSceneRenderer()` as in [Masyu](./src/puzzles/masyu.ts) or
+    the `sceneRenderer` getter as in [Masyu](./src/puzzles/masyu.ts) or
     [Shikaku](./src/puzzles/shikaku.ts). The preview calls the renderer without
-    a solution. In `buildModel`, set `model.renderScene = this.createSceneRenderer()`
-    to draw the same clues with the solved edges.
+    a solution. Pass `this` to the edge model factory to use the same renderer
+    for solved diagrams.
 -   If the solution renderer needs solver state, extend `PreviewPuzzle` directly
     and implement `preview()` on the parsed puzzle. Keep the solver-specific
     rendering in `buildModel`.

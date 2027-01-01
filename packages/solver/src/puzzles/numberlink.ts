@@ -115,7 +115,7 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 		return this.#givens.length / 2;
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, assignment }) => [
@@ -130,7 +130,6 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 		solver: Solver<string>
 	): CellPathModel {
 		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = this.createSceneRenderer();
 		const edgeVariables = model.variables;
 
 		const pathAssignments = context.ints(this.grid.faces(), {

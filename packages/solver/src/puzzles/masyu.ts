@@ -88,7 +88,7 @@ B.W...
 		});
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
 			this.#pearls.map(({ face, color }) => [
@@ -103,7 +103,6 @@ B.W...
 		solver: Solver<string>
 	): CellPathModel {
 		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = this.createSceneRenderer();
 		const { masyu } = createCellPathConstraintUtils(context, model);
 		for (const { color, face } of this.#pearls) {
 			solver.add(

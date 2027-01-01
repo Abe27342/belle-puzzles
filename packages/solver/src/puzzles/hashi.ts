@@ -91,7 +91,7 @@ export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 		});
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, count }) => [
@@ -106,7 +106,6 @@ export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 		solver: Solver<string>
 	): CellPathModel<0 | 1 | 2> {
 		const model = createCellPathModel(context, solver, this, [0, 1, 2]);
-		model.renderScene = this.createSceneRenderer();
 
 		const edgeVariables = model.variables;
 

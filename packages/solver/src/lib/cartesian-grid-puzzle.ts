@@ -142,12 +142,10 @@ export abstract class PreviewPuzzle<
 export abstract class DiagramPuzzle<
 	TSolution
 > extends PreviewPuzzle<TSolution> {
-	protected abstract createSceneRenderer(): (
-		solution?: TSolution
-	) => CartesianScene;
+	abstract get sceneRenderer(): (solution?: TSolution) => CartesianScene;
 
 	preview() {
-		return this.createSceneRenderer()();
+		return this.sceneRenderer();
 	}
 }
 

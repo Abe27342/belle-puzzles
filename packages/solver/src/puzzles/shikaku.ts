@@ -94,7 +94,7 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 		);
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createRegionSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, value }) =>
@@ -110,7 +110,6 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 		const { And, Or, Bound, If, SumArray, Not, All, Iff, Sum } = context;
 
 		const model = createBooleanEdgeModel(context, this);
-		model.renderScene = this.createSceneRenderer();
 		const edgeIndicators = model.variables;
 		const faceAssignments = context.ints(this.grid.faces(), {
 			min: 0,

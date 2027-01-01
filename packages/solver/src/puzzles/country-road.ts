@@ -74,7 +74,7 @@ DCCCCDDDDC
 		return new CountryRoadPuzzle(parsePolyominoBoard(text));
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
 			Array.from(this.roomClues.values(), ({ face, value }) => [
@@ -90,7 +90,6 @@ DCCCCDDDDC
 		solver: Solver<string>
 	) {
 		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = this.createSceneRenderer();
 
 		const { dual, variables } = model;
 		const { isConnectedLoop, degree } = model.constraints;

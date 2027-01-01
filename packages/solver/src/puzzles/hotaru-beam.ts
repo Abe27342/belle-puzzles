@@ -96,7 +96,7 @@ E..S
 		});
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
 			Array.from(this.#fireflies, ([face, { heading, turns }]) => [
@@ -116,7 +116,6 @@ E..S
 		solver: Solver<string>
 	) {
 		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = this.createSceneRenderer();
 		// The constraints represent firefly dots being the starting points of paths.
 		const { dual } = model;
 		const directedEdges = context.indicators(dual.directedEdges());

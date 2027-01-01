@@ -94,7 +94,7 @@ export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 		});
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createVertexPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, count }) =>
@@ -108,7 +108,6 @@ export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 		solver: Solver<string>
 	): EdgeIndicatorModel {
 		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = this.createSceneRenderer();
 		const edgeVariables = model.variables;
 
 		for (const { count, face } of this.#givens) {

@@ -123,7 +123,7 @@ WB..B.
 		});
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
 			this.#pearls.map(({ face, color, length }) => [
@@ -138,7 +138,6 @@ WB..B.
 		solver: Solver<string>
 	): CellPathModel {
 		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = this.createSceneRenderer();
 		const { edges, shingoki } = createCellPathConstraintUtils(
 			context,
 			model

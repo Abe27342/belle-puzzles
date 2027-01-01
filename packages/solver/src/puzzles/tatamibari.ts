@@ -101,7 +101,7 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 		);
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createRegionSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, value }) =>
@@ -118,7 +118,6 @@ export class TatamibariPuzzle extends DiagramPuzzle<TatamibariSolution> {
 		const { And, Iff, Sum, AtLeast } = context;
 
 		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = this.createSceneRenderer();
 		const edgeIndicators = model.variables;
 		const faceAssignments = context.ints(this.grid.faces(), {
 			min: 0,

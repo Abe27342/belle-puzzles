@@ -103,7 +103,7 @@ export class SpiralGalaxiesPuzzle extends DiagramPuzzle<SpiralGalaxiesSolution> 
 		});
 	}
 
-	protected createSceneRenderer() {
+	get sceneRenderer() {
 		return createRegionSceneRenderer(
 			this.grid,
 			this.#pearls.map(({ center: [x, y] }) => ({
@@ -126,7 +126,6 @@ export class SpiralGalaxiesPuzzle extends DiagramPuzzle<SpiralGalaxiesSolution> 
 		});
 
 		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = this.createSceneRenderer();
 		for (const edge of this.grid.edges()) {
 			const [a, b] = Array.from(edge.incidentFaces());
 			const edgeIndicator = model.variables.forceGet(edge);
