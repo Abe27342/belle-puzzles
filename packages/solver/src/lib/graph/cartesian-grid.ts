@@ -1,5 +1,13 @@
 import { getOrCreate } from '../utils.js';
-import type { Edge, PlanarGraph, Vertex, Face, DirectedEdge } from './grid.js';
+import type { LatticeAddress } from '../lattice-address.js';
+import {
+	LatticePatchBase,
+	LatticeFace,
+	LatticeVertex,
+	LatticeEdge,
+	LatticeDirectedEdge,
+} from './lattice-graph.js';
+import { squareTiling } from './tilings.js';
 import { Point, PointLike, Vector, VectorLike } from './point.js';
 
 export { Point, Vector };
@@ -61,7 +69,8 @@ export class Direction {
 }
 
 /**
- * A {@link PlanarGraph} representation of a 2D cartesian grid.
+ * A rectangular patch of the square tiling. `translate` takes a displacement
+ * in doubled coordinates; `translateLattice` takes whole square steps.
  *
  * Centers use an expanded coordinate system from (0,0) through
  * (2*faceWidth,2*faceHeight), inclusive.
@@ -70,11 +79,10 @@ export class Direction {
  * - Horizontal/vertical edges are at even/odd or odd/even centers.
  * - Faces are at odd/odd centers.
  */
-export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
-	#vertexCache = new Map<string, GridVertex>();
-	#edgeCache = new Map<string, GridEdge>();
-	#directedEdgeCache = new Map<string, GridDirectedEdge>();
-	#faceCache = new Map<string, GridFace>();
+export class CartesianGridGraph extends LatticePatchBase<
+	never,
+	CartesianGraphTypes
+> {
 	#polyominoCache = new Map<string, GridPolyomino>();
 
 	public readonly faceWidth: number;
@@ -83,33 +91,150 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 	public readonly vertexHeight: number;
 
 	public constructor(dimensions: GridSizeProps) {
-		if ('faceWidth' in dimensions) {
-			this.faceWidth = dimensions.faceWidth;
-			this.faceHeight = dimensions.faceHeight;
-		} else {
-			this.vertexWidth = dimensions.vertexWidth;
-			this.vertexHeight = dimensions.vertexHeight;
-			this.faceWidth = dimensions.vertexWidth - 1;
-			this.faceHeight = dimensions.vertexHeight - 1;
+		const width =
+			'faceWidth' in dimensions
+				? dimensions.faceWidth
+				: dimensions.vertexWidth - 1;
+		const height =
+			'faceHeight' in dimensions
+				? dimensions.faceHeight
+				: dimensions.vertexHeight - 1;
+		if (
+			!Number.isSafeInteger(width) ||
+			!Number.isSafeInteger(height) ||
+			width < 0 ||
+			height < 0
+		) {
+			throw new Error('Expected nonnegative integer face dimensions.');
 		}
-		this.vertexWidth = this.faceWidth + 1;
-		this.vertexHeight = this.faceHeight + 1;
+		super(squareTiling, rectangle(width, height), {
+			face: GridFace,
+			vertex:
+				width && height
+					? GridVertex
+					: class extends GridVertex {
+							override isInBounds() {
+								const { x, y } = this.coord();
+								return (
+									x >= 0 &&
+									y >= 0 &&
+									x <= width &&
+									y <= height
+								);
+							}
+					  },
+			edge:
+				width && height
+					? GridEdge
+					: class extends GridEdge {
+							override isInBounds() {
+								return this.vertices.every((v) =>
+									v.isInBounds()
+								);
+							}
+					  },
+			directedEdge: GridDirectedEdge,
+		});
+		this.faceWidth = width;
+		this.faceHeight = height;
+		this.vertexWidth = width + 1;
+		this.vertexHeight = height + 1;
+	}
+
+	// A single row or column of vertices has no faces to induce its graph.
+	override *vertices(): Generator<GridVertex> {
+		if (this.faceWidth && this.faceHeight) {
+			yield* super.vertices();
+			return;
+		}
+		for (let i = 0; i <= this.faceWidth + this.faceHeight; i++) {
+			yield this.getVertex(this.faceWidth ? [i, 0] : [0, i]);
+		}
+	}
+
+	override *edges(): Generator<GridEdge> {
+		if (this.faceWidth && this.faceHeight) {
+			yield* super.edges();
+			return;
+		}
+		let previous: GridVertex | undefined;
+		for (const vertex of this.vertices()) {
+			if (previous) {
+				yield this.getEdge(previous, vertex);
+			}
+			previous = vertex;
+		}
 	}
 
 	public getFromCenter(coord: PointLike): GridVertex | GridFace | GridEdge {
-		const point = Point.from(coord);
-		const [x, y] = point;
-		const xEven = x % 2 === 0;
-		const yEven = y % 2 === 0;
-		if (xEven && yEven) {
-			return this.getExpandedVertex(point);
-		} else if (!xEven && !yEven) {
-			return this.getExpandedFace(point);
-		} else {
-			const start = xEven ? new Point(x, y - 1) : new Point(x - 1, y);
-			const end = xEven ? new Point(x, y + 1) : new Point(x + 1, y);
-			return this.getExpandedEdge(start, end);
+		const [x, y] = coord;
+		if (x % 2 === 0 && y % 2 === 0) {
+			return this.getVertex(coord, 'doubleGrid');
 		}
+		if (x % 2 !== 0 && y % 2 !== 0) {
+			return this.getFace(coord, 'doubleGrid');
+		}
+		return x % 2 === 0
+			? this.getEdge([x, y - 1], [x, y + 1], 'doubleGrid')
+			: this.getEdge([x - 1, y], [x + 1, y], 'doubleGrid');
+	}
+
+	override getFace(
+		coord: PointLike | LatticeAddress,
+		interpretation: GridInterpretation = 'singleGrid'
+	): GridFace {
+		const { x, y } = 'x' in coord ? coord : Point.from(coord);
+		return super.getFace(
+			interpretation === 'singleGrid'
+				? { x, y }
+				: { x: (x - 1) / 2, y: (y - 1) / 2 }
+		);
+	}
+
+	getVertex(
+		coord: PointLike,
+		interpretation: GridInterpretation = 'singleGrid'
+	): GridVertex {
+		const [x, y] = coord;
+		const offset =
+			interpretation === 'singleGrid'
+				? new Vector(x, y)
+				: new Vector(x / 2, y / 2);
+		return this.geometry.vertex(squareTiling.vertices[0], offset);
+	}
+
+	getEdge(
+		start: PointLike | GridVertex,
+		end: PointLike | GridVertex,
+		interpretation: GridInterpretation = 'singleGrid'
+	): GridEdge {
+		return this.getDirectedEdge(start, end, interpretation).toUndirected();
+	}
+
+	getDirectedEdge(
+		from: PointLike | GridVertex,
+		to: PointLike | GridVertex,
+		interpretation: GridInterpretation = 'singleGrid'
+	): GridDirectedEdge {
+		const a = this.#normalizeToCoord(from, interpretation);
+		const b = this.#normalizeToCoord(to, interpretation);
+		const delta = b.subtract(a);
+		// The top, right, bottom and left sides run clockwise in this order.
+		const side = [
+			Direction.E,
+			Direction.S,
+			Direction.W,
+			Direction.N,
+		].findIndex((d) => d.equals(delta));
+		if (side === -1) {
+			throw new Error(`Expected adjacent grid vertices: ${a}, ${b}`);
+		}
+		const { representative } = squareTiling.faces[0].boundary[side];
+		const start = representative.from;
+		const offset = latticeOffset(
+			a.subtract(start.representative.point)
+		).subtract(start.offset);
+		return this.geometry.directedEdge(representative, offset);
 	}
 
 	public isPointInBounds(p: Point, interpretation: GridInterpretation) {
@@ -120,22 +245,6 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 			0 <= y &&
 			y < 2 * this.faceHeight + 1
 		);
-	}
-
-	public *vertices(): Iterable<GridVertex> {
-		for (let y = 0; y < this.vertexHeight; y++) {
-			for (let x = 0; x < this.vertexWidth; x++) {
-				yield this.getVertex(new Point(x, y), 'singleGrid');
-			}
-		}
-	}
-
-	public *faces(): Iterable<GridFace> {
-		for (let y = 0; y < this.faceHeight; y++) {
-			for (let x = 0; x < this.faceWidth; x++) {
-				yield this.getFace(new Point(x, y), 'singleGrid');
-			}
-		}
 	}
 
 	/** Rows from top to bottom, each containing its faces from left to right. */
@@ -154,113 +263,6 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 				this.getFace([x, y])
 			);
 		}
-	}
-
-	public *edges(): Iterable<GridEdge> {
-		for (const vertex of this.vertices()) {
-			if (vertex.right.isInBounds()) {
-				yield this.getEdge(vertex, vertex.right);
-			}
-
-			if (vertex.down.isInBounds()) {
-				yield this.getEdge(vertex, vertex.down);
-			}
-		}
-	}
-
-	public *directedEdges(): Iterable<GridDirectedEdge> {
-		for (const vertex of this.vertices()) {
-			for (const neighbor of vertex.neighbors()) {
-				if (neighbor.isInBounds()) {
-					yield this.getDirectedEdge(vertex, neighbor);
-				}
-			}
-		}
-	}
-
-	public getVertex(
-		coord: PointLike,
-		interpretation: GridInterpretation = 'singleGrid'
-	): GridVertex {
-		const point = Point.from(coord);
-		const center =
-			interpretation === 'singleGrid'
-				? new Point(point.x * 2, point.y * 2)
-				: point;
-		return this.getExpandedVertex(center);
-	}
-
-	private getExpandedVertex(point: Point): GridVertex {
-		return getOrCreate(
-			this.#vertexCache,
-			point.toString(),
-			() => new GridVertexImpl(point, this)
-		);
-	}
-
-	/**
-	 * @remarks
-	 * Caches edge objects to allow reuse based on object identity.
-	 */
-	public getEdge(
-		start: PointLike | GridVertex,
-		end: PointLike | GridVertex,
-		interpretation: GridInterpretation = 'singleGrid'
-	): GridEdge {
-		let normalizedStart = this.#normalizeToCoord(start, interpretation);
-		let normalizedEnd = this.#normalizeToCoord(end, interpretation);
-		return this.getExpandedEdge(normalizedStart, normalizedEnd);
-	}
-
-	private getExpandedEdge(start: Point, end: Point): GridEdge {
-		return getOrCreate(
-			this.#edgeCache,
-			this.#getEdgeKey(start, end),
-			() =>
-				new GridEdgeImpl(
-					this.getExpandedVertex(start),
-					this.getExpandedVertex(end),
-					this
-				)
-		);
-	}
-
-	public getDirectedEdge(
-		from: PointLike | GridVertex,
-		to: PointLike | GridVertex,
-		interpretation: GridInterpretation = 'singleGrid'
-	): GridDirectedEdge {
-		let normalizedFrom = this.#normalizeToCoord(from, interpretation);
-		let normalizedTo = this.#normalizeToCoord(to, interpretation);
-		return this.getExpandedDirectedEdge(normalizedFrom, normalizedTo);
-	}
-
-	private getExpandedDirectedEdge(from: Point, to: Point): GridDirectedEdge {
-		return getOrCreate(
-			this.#directedEdgeCache,
-			`${JSON.stringify(from)}->${JSON.stringify(to)}`,
-			() =>
-				new GridDirectedEdgeImpl(
-					this.getExpandedVertex(from),
-					this.getExpandedVertex(to),
-					this
-				)
-		);
-	}
-
-	/**
-	 * @returns The face whose top-left corner is at the given coordinate.
-	 */
-	public getFace(
-		coord: PointLike,
-		interpretation: GridInterpretation = 'singleGrid'
-	): GridFace {
-		const point = Point.from(coord);
-		const center =
-			interpretation === 'singleGrid'
-				? new Point(point.x * 2 + 1, point.y * 2 + 1)
-				: point;
-		return this.getExpandedFace(center);
 	}
 
 	public getPolyomino(
@@ -310,36 +312,17 @@ export class CartesianGridGraph implements PlanarGraph<CartesianGraphTypes> {
 		}
 	}
 
-	private getExpandedFace(point: Point): GridFace {
-		return getOrCreate(
-			this.#faceCache,
-			point.toString(),
-			() => new GridFaceImpl(point, this)
-		);
-	}
-
 	#normalizeToCoord(
 		input: PointLike | GridVertex,
 		interpretation: GridInterpretation
 	): Point {
-		if (input instanceof GridVertexImpl) {
+		if (input instanceof GridVertex) {
 			return input.center;
 		}
-		const point = Point.from(input as PointLike);
+		const point = Point.from(input);
 		return interpretation === 'singleGrid'
 			? new Point(point.x * 2, point.y * 2)
 			: point;
-	}
-
-	#getEdgeKey(start: Point, end: Point) {
-		let normalizedStart = start;
-		let normalizedEnd = end;
-		if (compareCoords(normalizedStart, normalizedEnd) < 0) {
-			[normalizedStart, normalizedEnd] = [normalizedEnd, normalizedStart];
-		}
-		return `${JSON.stringify(normalizedStart)}-${JSON.stringify(
-			normalizedEnd
-		)}`;
 	}
 }
 
@@ -359,413 +342,116 @@ const compareCoords = (start: Point, end: Point) => {
 	return 0;
 };
 
-export interface GridVertex extends Vertex<CartesianGraphTypes> {
-	center: Point;
-	coord(interpretation?: GridInterpretation): Point;
-	/**
-	 * The vertex above this vertex. Can return out-of-bounds vertices.
-	 */
-	up: GridVertex;
-	/**
-	 * The vertex below this vertex. Can return out-of-bounds vertices.
-	 */
-	down: GridVertex;
-	/**
-	 * The vertex to the left of this vertex. Can return out-of-bounds vertices.
-	 */
-	left: GridVertex;
-	/**
-	 * The vertex to the right of this vertex. Can return out-of-bounds vertices.
-	 */
-	right: GridVertex;
-
-	/**
-	 * Compares this vertex with another vertex.
-	 * @param other The other vertex to compare with.
-	 * @returns A negative number if this vertex is less than the other, a positive number if greater, or 0 if equal.
-	 */
-	compare(other: GridVertex): number;
-
-	/**
-	 * Whether this vertex is within the bounds of the {@link CartesianGridGraph} it is part of.
-	 */
-	isInBounds(): boolean;
-
-	translate(vector: Vector): GridVertex;
+function* rectangle(width: number, height: number) {
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			yield { x, y };
+		}
+	}
 }
 
-abstract class CartesianTranslatable<T> {
-	abstract translate(vector: Vector): T;
+function latticeOffset(vector: Vector) {
+	return vector.scale(0.5);
+}
 
-	public get up() {
+export class GridVertex extends LatticeVertex<never, CartesianGraphTypes> {
+	get center() {
+		return this.point;
+	}
+	coord(interpretation: GridInterpretation = 'singleGrid') {
+		const point = this.center;
+		return interpretation === 'singleGrid'
+			? new Point(point.x / 2, point.y / 2)
+			: point;
+	}
+	translate(vector: Vector): GridVertex {
+		return this.translateLattice(latticeOffset(vector));
+	}
+	get up() {
 		return this.translate(Direction.N);
 	}
-	public get down() {
+	get down() {
 		return this.translate(Direction.S);
 	}
-	public get left() {
+	get left() {
 		return this.translate(Direction.W);
 	}
-	public get right() {
+	get right() {
 		return this.translate(Direction.E);
 	}
-}
-
-class GridVertexImpl
-	extends CartesianTranslatable<GridVertex>
-	implements GridVertex
-{
-	#grid: CartesianGridGraph;
-	constructor(public readonly center: Point, grid: CartesianGridGraph) {
-		super();
-		this.#grid = grid;
-	}
-
-	public get type(): 'vertex' {
-		return 'vertex';
-	}
-
-	public *neighbors(): Iterable<GridVertex> {
-		const predicate = (v: GridVertex) => v.isInBounds();
-
-		if (predicate(this.up)) {
-			yield this.up;
-		}
-		if (predicate(this.down)) {
-			yield this.down;
-		}
-		if (predicate(this.left)) {
-			yield this.left;
-		}
-		if (predicate(this.right)) {
-			yield this.right;
-		}
-	}
-
-	public *incidentEdges() {
-		for (const neighbor of this.neighbors()) {
-			yield this.#grid.getEdge(this, neighbor);
-		}
-	}
-
-	public *outgoingEdges() {
-		for (const neighbor of this.neighbors()) {
-			yield this.#grid.getDirectedEdge(this, neighbor);
-		}
-	}
-
-	public *incomingEdges() {
-		for (const neighbor of this.neighbors()) {
-			yield this.#grid.getDirectedEdge(neighbor, this);
-		}
-	}
-
-	public coord(interpretation: GridInterpretation = 'singleGrid'): Point {
-		return interpretation === 'singleGrid'
-			? new Point(this.center.x / 2, this.center.y / 2)
-			: this.center;
-	}
-
-	public toString(): string {
-		return `(${this.center.x},${this.center.y})`;
-	}
-
-	public compare(other: GridVertex): number {
+	compare(other: GridVertex) {
 		return compareCoords(this.center, other.center);
 	}
-
-	public isInBounds(): boolean {
-		return this.#grid.isPointInBounds(
-			this.coord('doubleGrid'),
-			'doubleGrid'
-		);
-	}
-
-	public translate(vector: Vector): GridVertex {
-		const point = this.center.add(vector);
-		const vertex = this.#grid.getFromCenter(point);
-		if (vertex.type !== 'vertex') {
-			throw new Error(`Expected vertex at ${point}`);
-		}
-		return vertex;
-	}
-
-	public *incidentFaces(): Iterable<GridFace> {
-		const faces = new Set<GridFace>(
-			Array.from(this.incidentEdges()).flatMap((e) =>
-				Array.from(e.incidentFaces())
-			)
-		);
-
-		for (const face of faces) {
-			yield face;
-		}
+	override toString() {
+		return `(${this.center})`;
 	}
 }
 
-export interface GridFace extends Face<CartesianGraphTypes> {
-	center: Point;
-	coord(interpretation?: GridInterpretation): Point;
-	namedEdges: {
-		top: GridEdge;
-		bottom: GridEdge;
-		left: GridEdge;
-		right: GridEdge;
-	};
-	/**
-	 * The face above this face. Can return out-of-bounds faces.
-	 */
-	up: GridFace;
-	/**
-	 * The face below this face. Can return out-of-bounds faces.
-	 */
-	down: GridFace;
-	/**
-	 * The face to the left of this face. Can return out-of-bounds faces.
-	 */
-	left: GridFace;
-	/**
-	 * The face to the right of this face. Can return out-of-bounds faces.
-	 */
-	right: GridFace;
-
-	/**
-	 * Compares this face with another face.
-	 * @param other The other face to compare with.
-	 * @returns A negative number if this face is less than the other, a positive number if greater, or 0 if equal.
-	 */
-	compare(other: GridFace): number;
-
-	/**
-	 * Whether this face is within the bounds of the {@link CartesianGridGraph} it is part of.
-	 */
-	isInBounds(): boolean;
-
-	translate(vector: Vector): GridFace;
-}
-
-class GridFaceImpl extends CartesianTranslatable<GridFace> implements GridFace {
-	#grid: CartesianGridGraph;
-	constructor(public readonly center: Point, grid: CartesianGridGraph) {
-		super();
-		this.#grid = grid;
-	}
-
-	public get type(): 'face' {
-		return 'face';
-	}
-
-	public coord(interpretation: GridInterpretation = 'singleGrid'): Point {
+export class GridFace extends LatticeFace<never, CartesianGraphTypes> {
+	coord(interpretation: GridInterpretation = 'singleGrid') {
 		return interpretation === 'singleGrid'
-			? new Point((this.center.x - 1) / 2, (this.center.y - 1) / 2)
+			? new Point(this.address.x, this.address.y)
 			: this.center;
 	}
-
-	public get namedEdges() {
-		const indices = this.coord('singleGrid');
-		const topLeft = this.#grid.getVertex(indices, 'singleGrid');
-		const topRight = topLeft.right;
-		const bottomLeft = topLeft.down;
-		const bottomRight = topRight.down;
-
-		const top = this.#grid.getEdge(topLeft, topRight);
-		const bottom = this.#grid.getEdge(bottomLeft, bottomRight);
-		const left = this.#grid.getEdge(topLeft, bottomLeft);
-		const right = this.#grid.getEdge(topRight, bottomRight);
-
-		return { top, bottom, left, right };
+	translate(vector: Vector): GridFace {
+		return this.translateLattice(latticeOffset(vector));
 	}
-
-	public *neighbors(): Iterable<GridFace> {
-		const predicate = (v: GridFace) => v.isInBounds();
-
-		if (predicate(this.up)) {
-			yield this.up;
-		}
-		if (predicate(this.down)) {
-			yield this.down;
-		}
-		if (predicate(this.left)) {
-			yield this.left;
-		}
-		if (predicate(this.right)) {
-			yield this.right;
-		}
+	get up() {
+		return this.translate(Direction.N);
 	}
-
-	public *incidentVertices(): Iterable<GridVertex> {
-		const indices = this.coord('singleGrid');
-		const topLeft = this.#grid.getVertex(indices, 'singleGrid');
-		const topRight = topLeft.right;
-		const bottomLeft = topLeft.down;
-		const bottomRight = topRight.down;
-
-		yield topLeft;
-		yield topRight;
-		yield bottomLeft;
-		yield bottomRight;
+	get down() {
+		return this.translate(Direction.S);
 	}
-
-	public *incidentEdges() {
-		yield* Object.values(this.namedEdges);
+	get left() {
+		return this.translate(Direction.W);
 	}
-
-	public *boundary() {
-		const topLeft = this.#grid.getVertex(this.coord());
-		const topRight = topLeft.right;
-		const bottomRight = topRight.down;
-		const bottomLeft = topLeft.down;
-		yield this.#grid.getDirectedEdge(topLeft, topRight);
-		yield this.#grid.getDirectedEdge(topRight, bottomRight);
-		yield this.#grid.getDirectedEdge(bottomRight, bottomLeft);
-		yield this.#grid.getDirectedEdge(bottomLeft, topLeft);
+	get right() {
+		return this.translate(Direction.E);
 	}
-
-	public toString(): string {
-		const indices = this.coord('singleGrid');
-		return `(${indices.x}, ${indices.y})`;
+	get namedEdges() {
+		const [top, right, bottom, left] = this.incidentEdges();
+		return { top, right, bottom, left };
 	}
-
-	public compare(other: GridFace): number {
+	compare(other: GridFace) {
 		return compareCoords(this.center, other.center);
 	}
-
-	public isInBounds(): boolean {
-		return this.#grid.isPointInBounds(
-			this.coord('doubleGrid'),
-			'doubleGrid'
-		);
-	}
-
-	public translate(vector: Vector): GridFace {
-		const point = this.center.add(vector);
-		const face = this.#grid.getFromCenter(point);
-		if (face.type !== 'face') {
-			throw new Error(`Expected face at ${point}`);
-		}
-		return face;
+	toString() {
+		return `(${this.address.x}, ${this.address.y})`;
 	}
 }
 
-export interface GridEdge extends Edge<CartesianGraphTypes> {
-	center: Point;
-	coord(interpretation?: GridInterpretation): Point;
-
-	translate(vector: Vector): GridEdge;
-
-	isHorizontal: boolean;
-	isOnBoundary(): boolean;
-
-	bearingFrom(incident: GridVertex | GridFace): Vector;
-}
-
-class GridEdgeImpl implements GridEdge {
-	#start: GridVertex;
-	#end: GridVertex;
-	#grid: CartesianGridGraph;
-
-	constructor(start: GridVertex, end: GridVertex, grid: CartesianGridGraph) {
-		if (start.compare(end) < 0) {
-			this.#start = start;
-			this.#end = end;
-		} else {
-			this.#start = end;
-			this.#end = start;
-		}
-		this.#grid = grid;
-	}
-
-	public get center(): Point {
-		return new Point(
-			(this.#start.center.x + this.#end.center.x) / 2,
-			(this.#start.center.y + this.#end.center.y) / 2
-		);
-	}
-
-	public coord(interpretation: GridInterpretation = 'singleGrid'): Point {
-		if (interpretation === 'doubleGrid') {
-			return this.center;
-		}
-		if (this.isHorizontal) {
-			return new Point(this.center.x / 2, this.center.y / 2);
-		}
-		return new Point(this.center.x / 2, this.center.y / 2);
-	}
-
-	public get type(): 'edge' {
-		return 'edge';
-	}
-
-	public get vertices(): [GridVertex, GridVertex] {
-		return [this.#start, this.#end];
-	}
-
-	public get isHorizontal(): boolean {
-		return this.#start.center.y === this.#end.center.y;
-	}
-
-	public isOnBoundary(): boolean {
-		if (this.isHorizontal) {
-			return this.vertices.some((v) => {
-				const coord = v.coord('singleGrid');
-				return coord.y === 0 || coord.y === this.#grid.vertexHeight - 1;
-			});
-		} else {
-			return this.vertices.some((v) => {
-				const coord = v.coord('singleGrid');
-				return coord.x === 0 || coord.x === this.#grid.vertexWidth - 1;
-			});
-		}
-	}
-
-	public *incidentFaces(): Iterable<GridFace> {
+export class GridEdge extends LatticeEdge<never, CartesianGraphTypes> {
+	get center() {
 		const [a, b] = this.vertices;
-		const aIndex = a.coord('singleGrid');
-		const bIndex = b.coord('singleGrid');
-		const minX = Math.min(aIndex.x, bIndex.x);
-		const minY = Math.min(aIndex.y, bIndex.y);
-		const afterFace = this.#grid.getFace(
-			new Point(minX, minY),
-			'singleGrid'
+		return Point.center(a.center, b.center);
+	}
+	coord(interpretation: GridInterpretation = 'singleGrid') {
+		const point = this.center;
+		return interpretation === 'singleGrid'
+			? new Point(point.x / 2, point.y / 2)
+			: point;
+	}
+	get isHorizontal() {
+		return this.center.y % 2 === 0;
+	}
+	isOnBoundary() {
+		return this.incidentFaces().length === 1;
+	}
+	translate(vector: Vector): GridEdge {
+		const { x, y } = this.center.add(vector);
+		const face = this.geometry.face(
+			squareTiling.faces[0],
+			new Vector(Math.floor(x / 2), Math.floor(y / 2))
 		);
-		if (afterFace.isInBounds()) {
-			yield afterFace;
+		if (x % 2 === 0 && Math.abs(y % 2) === 1) {
+			return face.namedEdges.left;
 		}
-
-		const beforeIndex = this.isHorizontal
-			? new Point(minX, minY - 1)
-			: new Point(minX - 1, minY);
-		const beforeFace = this.#grid.getFace(beforeIndex, 'singleGrid');
-		if (beforeFace.isInBounds()) {
-			yield beforeFace;
+		if (y % 2 === 0 && Math.abs(x % 2) === 1) {
+			return face.namedEdges.top;
 		}
+		throw new Error(`Expected edge at ${x},${y}`);
 	}
-
-	public toString(): string {
-		return `(${JSON.stringify(this.#start)}, ${JSON.stringify(this.#end)})`;
-	}
-
-	public *neighbors(): Iterable<GridEdge> {
-		for (const [current, other] of [
-			[this.#start, this.#end],
-			[this.#end, this.#start],
-		]) {
-			for (const neighbor of current.neighbors()) {
-				if (neighbor !== other) {
-					yield this.#grid.getEdge(current, neighbor);
-				}
-			}
-		}
-	}
-	public translate(vector: Vector): GridEdge {
-		const translated = this.#grid.getFromCenter(this.center.add(vector));
-		if (translated.type !== 'edge') {
-			throw new Error(`Expected edge at ${translated.center}`);
-		}
-		return translated;
-	}
-
-	public bearingFrom(incident: GridVertex | GridFace): Vector {
+	bearingFrom(incident: GridVertex | GridFace): Vector {
 		if (![...incident.incidentEdges()].includes(this)) {
 			throw new Error(
 				`Edge is not incident to the given vertex/face: ${incident}`
@@ -773,78 +459,26 @@ class GridEdgeImpl implements GridEdge {
 		}
 		return this.center.subtract(incident.center);
 	}
+	toString() {
+		return `edge(${this.center})`;
+	}
 }
 
-export interface GridDirectedEdge extends DirectedEdge<CartesianGraphTypes> {
-	translate(vector: Vector): GridDirectedEdge;
-
-	center: Point;
-}
-
-class GridDirectedEdgeImpl implements GridDirectedEdge {
-	#from: GridVertex;
-	#to: GridVertex;
-	#grid: CartesianGridGraph;
-
-	constructor(from: GridVertex, to: GridVertex, grid: CartesianGridGraph) {
-		this.#from = from;
-		this.#to = to;
-		this.#grid = grid;
+export class GridDirectedEdge extends LatticeDirectedEdge<
+	never,
+	CartesianGraphTypes
+> {
+	get vertices(): [GridVertex, GridVertex] {
+		return [this.from, this.to];
 	}
-
-	public get from(): GridVertex {
-		return this.#from;
+	get center() {
+		return Point.center(this.from.center, this.to.center);
 	}
-
-	public get to(): GridVertex {
-		return this.#to;
+	translate(vector: Vector): GridDirectedEdge {
+		return this.translateLattice(latticeOffset(vector));
 	}
-
-	public get type(): 'directedEdge' {
-		return 'directedEdge';
-	}
-
-	public get vertices(): [GridVertex, GridVertex] {
-		return [this.#from, this.#to];
-	}
-
-	public get center(): Point {
-		return Point.center(this.#from.center, this.#to.center);
-	}
-
-	public toString(): string {
-		return `(${this.#from}->${this.#to})`;
-	}
-
-	public *neighbors(): Iterable<GridDirectedEdge> {
-		yield* this.predecessors();
-		yield* this.successors();
-	}
-
-	public *successors(): Iterable<GridDirectedEdge> {
-		for (const neighbor of this.#to.neighbors()) {
-			yield this.#grid.getDirectedEdge(this.#to, neighbor);
-		}
-	}
-
-	public *predecessors(): Iterable<GridDirectedEdge> {
-		for (const neighbor of this.#from.neighbors()) {
-			yield this.#grid.getDirectedEdge(neighbor, this.#from);
-		}
-	}
-
-	public translate(vector: Vector): GridDirectedEdge {
-		const newStart = this.#from.translate(vector);
-		const newEnd = this.#to.translate(vector);
-		return this.#grid.getDirectedEdge(newStart, newEnd);
-	}
-
-	public invert(): GridDirectedEdge {
-		return this.#grid.getDirectedEdge(this.#to, this.#from);
-	}
-
-	public toUndirected(): GridEdge {
-		return this.#grid.getEdge(this.#from, this.#to);
+	toString() {
+		return `(${this.from}->${this.to})`;
 	}
 }
 

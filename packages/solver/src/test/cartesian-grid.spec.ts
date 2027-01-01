@@ -2,8 +2,32 @@ import { expect, it } from 'vitest';
 import { Point, Vector } from '../lib/graph/cartesian-grid.js';
 import {
 	CartesianGridGraph,
+	Direction,
 	TetronimoShapes,
 } from '../lib/graph/cartesian-grid.js';
+
+it('shares specialized entities across lattice, coordinate and boundary navigation', () => {
+	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 1 });
+	const face = grid.getFace({ x: 0, y: 0 });
+	const east = new Vector(1, 0);
+	expect(face.translateLattice(east)).toBe(face.right);
+	expect(face.translate(Direction.E)).toBe(grid.getFace([1, 0]));
+	expect(face.translate(new Vector(2, 0))).toBe(face.right);
+	expect(face.left.right).toBe(face);
+	expect(face.left.isInBounds()).toBe(false);
+	for (const side of face.boundary()) {
+		expect(grid.getDirectedEdge(side.from, side.to)).toBe(side);
+		expect(grid.getDirectedEdge(side.to, side.from)).toBe(side.invert());
+		expect(side.from.right).toBe(side.translateLattice(east).from);
+		expect(side.rightFace.right).toBe(face.right);
+		expect(side.toUndirected().translate(Direction.E)).toBe(
+			side.translateLattice(east).toUndirected()
+		);
+	}
+	expect(face.namedEdges.top.translate(new Vector(-1, 1))).toBe(
+		face.namedEdges.left
+	);
+});
 
 it('provides named point and vector components', () => {
 	const point = new Point(2, 3);
