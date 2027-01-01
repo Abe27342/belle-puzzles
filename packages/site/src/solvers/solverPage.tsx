@@ -13,10 +13,10 @@ import {
 	type SolverClient,
 } from './client';
 import { errorMessage, formatSolverError } from './errors';
-import { GridHelp, GridPreview, GridToolbar } from './gridInput';
+import { GridHelp, GridToolbar, useGridPreview } from './gridInput';
 import { SolverDivider } from './solverDivider';
 import { EmptyGridGenerator } from './emptyGridGenerator';
-import { SolutionView } from './solutionView';
+import { Diagram, SolutionView } from './solutionView';
 import { gridPrefix, SharePuzzle } from './sharePuzzle';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
@@ -640,6 +640,17 @@ export function SolverPage({
 	};
 	const busy =
 		phase === 'first' || phase === 'uniqueness' || phase === 'next';
+	const first = solutions[0];
+	const [settled, setSettled] = React.useState<SolverSolution>();
+	const finishDiagram = React.useCallback(() => setSettled(first), [first]);
+	const showPreview = !!(
+		diagrams &&
+		preferredFormat === 'diagram' &&
+		parser.preview &&
+		text.trim() &&
+		(!first || (first.scene && first !== settled))
+	);
+	const preview = useGridPreview(parser, showPreview && !first ? text : '');
 	return (
 		<>
 			<section
@@ -745,6 +756,13 @@ export function SolverPage({
 						</div>
 					</div>
 					{syntax === 'double-resolution' && <EmptyGridGenerator />}
+					{preview.error && !error && (
+						<p role="status">
+							<samp className="solver-parse-diagnostic">
+								{preview.error}
+							</samp>
+						</p>
+					)}
 				</form>
 			</section>
 			{divider}
@@ -760,17 +778,19 @@ export function SolverPage({
 							solutions.some((s) => s.scene)) && (
 							<PreferredFormatSelector format={preferredFormat} />
 						)}
-					{diagrams &&
-						preferredFormat === 'diagram' &&
-						solutions.length === 0 &&
-						parser.preview &&
-						!error?.invalidInput && (
-							<GridPreview
-								key={gridType}
-								parser={parser}
-								text={text}
-							/>
-						)}
+					{showPreview && (
+						<Diagram
+							key={gridType}
+							label="Puzzle preview"
+							scene={preview.scene}
+							preview={{
+								invalid: !!(
+									preview.error || error?.invalidInput
+								),
+								preparingSolution: !!first,
+							}}
+						/>
+					)}
 					{solutions.map((solution, index) => (
 						<SolutionView
 							key={index}
@@ -778,6 +798,10 @@ export function SolverPage({
 							solution={solution}
 							format={diagrams ? preferredFormat : 'text'}
 							plainText={plainText}
+							waitForDiagram={showPreview}
+							onDiagramSettled={
+								index === 0 ? finishDiagram : undefined
+							}
 						/>
 					))}
 					{uniqueness === 'multiple' && !exhausted && (

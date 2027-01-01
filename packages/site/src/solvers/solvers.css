@@ -506,6 +506,15 @@
 	}
 }
 
+.solver-preview-heading {
+	flex-wrap: nowrap;
+	justify-content: space-between;
+}
+
+.solver-preview-placeholder {
+	min-height: 6rem;
+}
+
 .solver-diagram {
 	display: block;
 	margin-block: 1rem;

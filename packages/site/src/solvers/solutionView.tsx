@@ -9,69 +9,126 @@ import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 export function Diagram({
 	scene,
 	label,
-	preview = false,
+	preview,
+	onSettled,
 }: {
-	scene: PuzzleScene;
+	scene?: PuzzleScene;
 	label: string;
-	preview?: boolean;
+	preview?: { invalid: boolean; preparingSolution: boolean };
+	onSettled?: () => void;
 }) {
 	const errorId = React.useId();
 	const [image, setImage] = React.useState<{
+		scene: PuzzleScene;
 		src: string;
 		width: number;
 		height: number;
 	}>();
 	const [failed, setFailed] = React.useState(false);
 	const [attempt, setAttempt] = React.useState(0);
+	// The displayed URL belongs to the image, not the render that produced it.
+	React.useEffect(() => {
+		if (image) {
+			return () => URL.revokeObjectURL(image.src);
+		}
+	}, [image]);
 	React.useEffect(() => {
 		let cancelled = false;
-		let objectUrl: string;
 		setFailed(false);
-		setImage(undefined);
-		async function render() {
+		if (!scene) {
+			return;
+		}
+		async function render(scene: PuzzleScene) {
+			let objectUrl: string | undefined;
 			try {
 				const { png, width, height } = await renderPenpaScene(scene);
 				if (cancelled) {
 					return;
 				}
 				objectUrl = URL.createObjectURL(png);
-				setImage({ src: objectUrl, width, height });
+				const next = new Image();
+				next.src = objectUrl;
+				await next.decode?.();
+				if (cancelled) {
+					URL.revokeObjectURL(objectUrl);
+					return;
+				}
+				setImage({ scene, src: objectUrl, width, height });
 			} catch {
+				if (objectUrl) {
+					URL.revokeObjectURL(objectUrl);
+				}
 				if (!cancelled) {
 					setFailed(true);
 				}
 			}
+			if (!cancelled) {
+				onSettled?.();
+			}
 		}
-		void render();
+		void render(scene);
 		return () => {
 			cancelled = true;
-			if (objectUrl) {
-				URL.revokeObjectURL(objectUrl);
-			}
 		};
-	}, [scene, attempt]);
-	if (failed) {
-		return (
-			<>
-				<ErrorMessage id={errorId}>
-					{preview
-						? 'Preview unavailable.'
-						: `Diagram unavailable for ${label}. Choose Text to read the solution, or retry the diagram.`}
-				</ErrorMessage>
-				<button
-					type="button"
-					aria-describedby={errorId}
-					onClick={() => setAttempt(attempt + 1)}
-				>
-					Retry diagram
-				</button>
-			</>
-		);
+	}, [scene, attempt, onSettled]);
+	const stale = preview?.invalid || failed;
+	const pending = !stale && (!image || (!!scene && image.scene !== scene));
+	const [showProgress, setShowProgress] = React.useState(false);
+	React.useEffect(() => {
+		if (!pending && !preview?.preparingSolution) {
+			setShowProgress(false);
+			return;
+		}
+		const timer = window.setTimeout(() => setShowProgress(true), 200);
+		return () => window.clearTimeout(timer);
+	}, [pending, preview?.preparingSolution]);
+	let status = '';
+	if (stale && image) {
+		status = 'Preview out of date';
+	} else if (showProgress && preview?.preparingSolution) {
+		status = 'Preparing solution…';
+	} else if (showProgress && pending) {
+		status = image ? 'Updating…' : 'Preparing preview…';
 	}
-	return image ? (
-		<img className="solver-diagram" {...image} alt={`${label} diagram`} />
-	) : (
-		<p role="status">Rendering diagram…</p>
+	return (
+		<>
+			{preview && (
+				<div className="solver-solution-controls solver-preview-heading">
+					<h3>{label}</h3>
+					<small role="status">{status}</small>
+				</div>
+			)}
+			{image ? (
+				<img
+					className="solver-diagram"
+					src={image.src}
+					width={image.width}
+					height={image.height}
+					alt={`${label} diagram`}
+				/>
+			) : preview ? (
+				<div className="solver-preview-placeholder" />
+			) : (
+				!failed &&
+				showProgress && <p role="status">Rendering diagram…</p>
+			)}
+			{failed && (
+				<>
+					<ErrorMessage id={errorId}>
+						{preview
+							? 'Preview unavailable.'
+							: `Diagram unavailable for ${label}. Choose Text to read the solution, or retry the diagram.`}
+					</ErrorMessage>
+					<button
+						type="button"
+						aria-describedby={errorId}
+						onClick={() => setAttempt(attempt + 1)}
+					>
+						Retry diagram
+					</button>
+				</>
+			)}
+		</>
 	);
 }
 
@@ -80,11 +137,15 @@ export function SolutionView({
 	solution: { output, scene },
 	format,
 	plainText,
+	waitForDiagram,
+	onDiagramSettled,
 }: {
 	number: number;
 	solution: SolverSolution;
 	format: SolutionFormat;
 	plainText: boolean;
+	waitForDiagram?: boolean;
+	onDiagramSettled?: () => void;
 }) {
 	const label = `Solution ${number}`;
 	const id = React.useId();
@@ -110,7 +171,7 @@ export function SolutionView({
 		return () => window.clearTimeout(timer);
 	}, [copyNotice]);
 	return (
-		<article aria-labelledby={id}>
+		<article aria-labelledby={id} hidden={waitForDiagram}>
 			<div className="solver-solution-controls">
 				<h3 id={id}>{label}</h3>
 				<button
@@ -174,7 +235,11 @@ export function SolutionView({
 			)}
 			{scene && (diagram || requested) && (
 				<div hidden={!diagram}>
-					<Diagram scene={scene} label={label} />
+					<Diagram
+						scene={scene}
+						label={label}
+						onSettled={onDiagramSettled}
+					/>
 				</div>
 			)}
 		</article>
