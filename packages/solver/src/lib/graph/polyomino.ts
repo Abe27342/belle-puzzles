@@ -100,7 +100,9 @@ export class LatticePolyomino<R, F extends PlacedFace<R>> {
 
 	intersect(other: LatticePolyomino<R, F>) {
 		this.checkSpace(other);
-		return this.space.get(this.faces.filter((face) => other.has(face)));
+		const [smaller, larger] =
+			this.size <= other.size ? [this, other] : [other, this];
+		return this.space.get(smaller.faces.filter((face) => larger.has(face)));
 	}
 
 	private checkSpace(other: LatticePolyomino<R, F>) {
@@ -168,7 +170,12 @@ export class LatticePolyomino<R, F extends PlacedFace<R>> {
 		}
 	}
 
-	/** Enumerate each distinct placement contained in this set, respecting holes. */
+	/**
+	 * Enumerate each distinct placement contained in this set, respecting holes.
+	 * For larger polyominoes, we could skip anchors where the translated
+	 * orientation's bounding box would exceed this set's bounds in lattice
+	 * coordinates. Holes would still require checking individual faces.
+	 */
 	*placementsForShape(
 		shape: LatticePolyomino<R, F>,
 		options?: PlacementOptions
