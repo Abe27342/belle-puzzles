@@ -207,6 +207,14 @@ specialized patch can preserve its entity types through every lookup.
 `translateLattice` takes integer coefficients of the basis vectors, not a
 displacement in drawing coordinates. It never changes the representative.
 
+`CartesianGridGraph` specializes the same patch machinery for a rectangle
+of squares. Its basis is `(2, 0), (0, 2)`, with the first square centered
+at `(1, 1)`. On a square face, `face.right`, `face.translate(Direction.E)`
+and `face.translateLattice(new Vector(1, 0))` return the same object.
+Geometric `translate` uses doubled coordinates and can even move a horizontal
+edge to a vertical one. A degenerate rectangle with no faces retains its
+single line of vertices and edges for vertex-based puzzles.
+
 `getFace`, `translateLattice` and the two faces of a directed edge let you navigate
 the infinite tiling. Use `isInBounds()` to check membership. Visiting a hole
 or an exterior face never adds it to the patch. `faces()` follows input order;
