@@ -1,14 +1,13 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
 	createPolyominoRooms,
 	Direction,
 	parseTextGrids,
 	type ContextExtended,
-	type FaceTile,
-	type CellValueSolution,
+	type CellGivens,
 	type GridFace,
 	type Point,
 	type PolyominoBoardSpec,
@@ -26,13 +25,7 @@ enum Shade {
 	Black,
 }
 
-function circleTile(shade: Shade): FaceTile {
-	return { kind: 'circle', fill: shade === Shade.Black ? 'black' : 'white' };
-}
-
-export class NondangoPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Shade>
-> {
+export class NondangoPuzzle extends CellValuePuzzle<Shade> {
 	static readonly example = `
 AABBCDEEEF
 AGHHCDDEFF
@@ -68,12 +61,22 @@ o.o..o.o..
 
 	readonly #partition: PolyominoRooms;
 	readonly #circles: Set<GridFace>;
+	readonly cellGivens: CellGivens;
 
 	constructor(props: NondangoPuzzleProps) {
 		super(props);
 		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
 		bindRoomBorders(this.grid, this.#partition, this.output);
 		this.#circles = new Set(props.circles.map((p) => this.grid.getFace(p)));
+		this.cellGivens = {
+			rooms: this.#partition,
+			clues: new Map(
+				Array.from(this.#circles, (face) => [
+					face,
+					[{ kind: 'circle', fill: 'white' }],
+				])
+			),
+		};
 	}
 
 	public static fromText(text: string) {
@@ -107,7 +110,13 @@ o.o..o.o..
 		const model = createCellValueModel(context, solver, this, {
 			faces: this.#circles,
 			values: [Shade.White, Shade.Black],
-			scene: { rooms: this.#partition, tile: circleTile },
+			glyphs: { [Shade.White]: '○', [Shade.Black]: '●' },
+			scene: {
+				tile: (shade) =>
+					shade === Shade.Black
+						? { kind: 'circle', fill: 'black' }
+						: { kind: 'blank' },
+			},
 		});
 
 		for (const room of this.#partition.rooms) {

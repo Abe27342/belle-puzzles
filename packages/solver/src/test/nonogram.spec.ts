@@ -46,6 +46,10 @@ it('aligns colored clues with a hand-filled rectangular board', () => {
 		])
 	);
 	expect([scene.faceWidth, scene.faceHeight]).toEqual([5, 3]);
+	expect(puzzle.preview()).toEqual({
+		...scene,
+		marks: scene.marks.filter((mark) => mark.layer === 'given'),
+	});
 	expect(
 		scene.marks
 			.filter((m) => m.kind === 'border')

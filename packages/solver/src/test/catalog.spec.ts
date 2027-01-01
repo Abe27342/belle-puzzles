@@ -25,6 +25,9 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 			expect(instructions).not.toBe('');
 			const puzzle = parser.fromText(parser.example);
 			expect(puzzle.build).toBeTypeOf('function');
+			if (definition.diagrams) {
+				expect(parser.preview, type).toBeTypeOf('function');
+			}
 			if (puzzle instanceof CartesianGridPuzzle) {
 				expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
 				expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
