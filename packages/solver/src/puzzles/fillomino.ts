@@ -1,5 +1,5 @@
 import { registerGridPuzzle } from '../catalog.js';
-import type { GridCell, GridDocument } from '../lib/grid/ast.js';
+import type { GridCell, GridDocument, GridType } from '../lib/grid/ast.js';
 import { ParseError } from '../lib/parsing/parse-error.js';
 import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
@@ -11,7 +11,7 @@ import {
 	type BoardFace,
 	type BoardGraphTypes,
 	type ParsedBoard,
-	type CellValueModel,
+	type ParsedCellValueModel,
 	type CellValueSolution,
 	type ContextExtended,
 	type DualGraphTypes,
@@ -20,7 +20,7 @@ import {
 } from '../lib/index.js';
 
 export class FillominoPuzzle
-	implements PuzzleDefinition<CellValueSolution<number, ParsedBoard>>
+	implements PuzzleDefinition<CellValueSolution<number, GridType>>
 {
 	static readonly example = `
 . . . 3  .   . . . 5
@@ -127,7 +127,7 @@ function addRegionConstraints(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
 	dual: DualGraph<BoardGraphTypes>,
-	model: CellValueModel<number, ParsedBoard>
+	model: ParsedCellValueModel<number>
 ) {
 	const graph =
 		context.graphConstraints<DualGraphTypes<BoardGraphTypes>>(dual);
@@ -175,7 +175,7 @@ function smallRegionConstraint(
 	start: CellVertex,
 	size: number,
 	givens: ReadonlyMap<BoardFace, number>,
-	model: CellValueModel<number, ParsedBoard>
+	model: ParsedCellValueModel<number>
 ) {
 	const shapes: Bool<string>[] = [];
 	function expand(

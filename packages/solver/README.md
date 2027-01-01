@@ -304,8 +304,8 @@ each present face in `cells` to the original syntax nodes in layer
 order, so a solver can use their spans for diagnostics or pass individual
 nodes to `formatGrid` as replacement keys.
 
-[createCellSceneRenderer](./src/lib/scene/cell-scene.ts) accepts a Cartesian
-graph or a `ParsedBoard`. The board determines the callback
+[createCellSceneRenderer](./src/lib/scene/cell-scene.ts) accepts any `Board`,
+including a `ParsedBoard`. The geometry determines the callback
 face type, available tiles, and returned scene. Code supporting multiple
 geometries can use numbers, labels, and shading; square-only code can also
 use tiles such as arrows and corner numbers.

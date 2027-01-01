@@ -1,15 +1,15 @@
 import type { CartesianGridGraph, GridFace } from '../graph/cartesian-grid.js';
+import type { Board, BoardFace } from '../grid/board.js';
+import type { GridType } from '../grid/ast.js';
 import type { PolyominoRooms } from '../polyomino-rooms.js';
 import {
 	createCellSceneRenderer,
 	type CellSceneOptions,
-	type SceneBoard,
-	type SceneFace,
-	type SceneTile,
+	type BoardTile,
 } from './cell-scene.js';
 import { numericTile, type FaceTile } from './scene.js';
 
-type Values<G extends SceneBoard, T> = ReadonlyMap<SceneFace<G>, T>;
+type Values<G extends GridType, T> = ReadonlyMap<BoardFace<G>, T>;
 
 export function cornerClues(
 	clues: Iterable<{ face: GridFace; value: number }>
@@ -23,17 +23,17 @@ export function cornerClues(
 
 /** Display values keyed by the board's canonical faces. */
 export interface ValueSceneOptions<
-	G extends SceneBoard,
+	G extends GridType,
 	T extends number = number
 > {
 	/** Defaults to a number. Face value models also use this tile's default text glyph. */
-	tile?(value: T): SceneTile<G>;
+	tile?(value: T): BoardTile<G>;
 	/** Replace the answer with a number or a complete set of given tiles. */
-	givens?: Values<G, number | readonly SceneTile<G>[]>;
+	givens?: Values<G, number | readonly BoardTile<G>[]>;
 	/** Draw these given tiles in addition to the answer, even on cells without variables. */
-	clues?: Values<G, readonly SceneTile<G>[]>;
+	clues?: Values<G, readonly BoardTile<G>[]>;
 	/** Draw given borders between rooms, taking precedence over solution borders. */
-	rooms?: PolyominoRooms<SceneFace<G>>;
+	rooms?: PolyominoRooms<BoardFace<G>>;
 	border?: CellSceneOptions<G, Values<G, T> | undefined>['border'];
 	/** Cartesian overlays not attached to cells. */
 	marks?: CellSceneOptions<G>['marks'];
@@ -41,10 +41,10 @@ export interface ValueSceneOptions<
 
 /** Call the renderer without a solution to preview givens, clues and room borders. */
 export function createValueSceneRenderer<
-	G extends SceneBoard,
+	G extends GridType,
 	T extends number = number
 >(
-	board: G,
+	board: Board<G>,
 	{
 		tile = numericTile,
 		givens,
@@ -87,5 +87,8 @@ export function cellRoomBorders(
 	grid: CartesianGridGraph,
 	rooms: PolyominoRooms
 ) {
-	return createValueSceneRenderer(grid, { rooms })().marks;
+	return createValueSceneRenderer(
+		{ gridType: 'square', graph: grid },
+		{ rooms }
+	)().marks;
 }
