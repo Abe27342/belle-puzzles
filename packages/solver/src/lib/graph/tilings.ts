@@ -53,7 +53,7 @@ const rotate60 = latticeTransform([
 	[1, 1],
 	[-1, 0],
 ]);
-const reflectVertical = latticeTransform([
+const reflectAboutYAxis = latticeTransform([
 	[-1, -1],
 	[0, 1],
 ]);
@@ -89,7 +89,7 @@ export const hexagonalTiling = new PeriodicTiling({
 	symmetries: {
 		rotationOrder: 6,
 		rotate: rotate60,
-		reflect: reflectVertical,
+		reflect: reflectAboutYAxis,
 	},
 });
 
@@ -142,7 +142,7 @@ export const triangularTiling = new PeriodicTiling<TriangleRepresentative>({
 		}),
 		// The vertical mirror fixes the origin up triangle and sends down to down-a.
 		reflect: (address) => ({
-			...reflectVertical(
+			...reflectAboutYAxis(
 				address,
 				address.representative.up ? Vector.zero : [-1, 0]
 			),
