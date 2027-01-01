@@ -14,6 +14,7 @@ import type {
 } from '../lattice-address.js';
 import {
 	gridCells,
+	squareGridSize,
 	type GridCell,
 	type GridDocument,
 	type GridType,
@@ -55,10 +56,10 @@ export function materializeBoard<T extends GridType>(
 export function materializeBoard(document: GridDocument): ParsedBoard {
 	switch (document.gridType) {
 		case 'square': {
-			const { rows } = document.layers[0];
+			const { width, height } = squareGridSize(document);
 			const graph = new CartesianGridGraph({
-				faceWidth: rows[0].slots.length,
-				faceHeight: rows.length,
+				faceWidth: width,
+				faceHeight: height,
 			});
 			return {
 				gridType: document.gridType,

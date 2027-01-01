@@ -77,6 +77,12 @@ export type GridCell<T extends GridType = GridType> = Extract<
 	{ type: 'cell' }
 >;
 
+/** Count written positions, before interpreting them as faces, vertices or both. */
+export function squareGridSize(document: GridDocument<'square'>) {
+	const { rows } = document.layers[0];
+	return { width: rows[0].slots.length, height: rows.length };
+}
+
 /** Visit present cells in input order, pairing corresponding slots across layers. */
 export function* gridCells<T extends GridType>(document: GridDocument<T>) {
 	const layers: readonly GridLayer<T>[] = document.layers;

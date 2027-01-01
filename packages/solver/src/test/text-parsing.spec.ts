@@ -39,7 +39,7 @@ describe('puzzle text parsing', () => {
 				'Expected 1 text grids, received 2'
 			);
 			expect(() => Puzzle.fromText('..\n.')).toThrow(
-				'Grid 1 must have 2 columns in every row'
+				'Line 2, column 1: Expected 2 slots, received 1'
 			);
 		}
 	);
@@ -55,7 +55,7 @@ describe('puzzle text parsing', () => {
 
 	it('Shingoki rejects inconsistent grid dimensions', () => {
 		expect(() => ShingokiPuzzle.fromText('B.\n..\n\n2.')).toThrow(
-			'Grid 2 must have 2 rows'
+			'Line 4, column 1: Expected 2 data rows, received 1'
 		);
 	});
 

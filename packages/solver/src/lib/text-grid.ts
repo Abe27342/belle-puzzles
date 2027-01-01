@@ -1,5 +1,7 @@
 import { Point } from './graph/point.js';
-import { clueValue, tokenizeGrid } from './grid/tokenizer.js';
+import { gridCells, squareGridSize } from './grid/ast.js';
+import { parseGrid } from './grid/parser.js';
+import { ParseError } from './parsing/parse-error.js';
 import { parseDecimalInteger } from './puzzle-numbers.js';
 import type {
 	FaceGridSizeProps,
@@ -11,19 +13,6 @@ export type TextGridVisitor = (values: readonly string[], coord: Point) => void;
 export interface TextGridParseOptions {
 	/** Require this number of grids, for puzzle formats with a fixed layout. */
 	gridCount?: number;
-}
-
-function* gridRows(text: string) {
-	let row: string[] = [];
-	for (const { text: spelling } of tokenizeGrid(text)) {
-		if (spelling === '\n') {
-			yield row;
-			row = [];
-		} else {
-			row.push(clueValue(spelling));
-		}
-	}
-	yield row;
 }
 
 /** Whether a grid character is an empty placeholder. */
@@ -110,59 +99,23 @@ export function parsePearlColor(
  * receives the values from all grids in input order, including empty values,
  * and a zero-based [x, y] coordinate with y increasing downwards.
  *
- * Returned width and height count cell positions, using vertex (go-style)
- * dimensions, not edge spans or face counts. Vertex-clue puzzles can use them
- * directly. If characters represent faces, add 1 to both dimensions when
- * constructing a CartesianGridGraph; clue coordinates themselves stay unchanged.
- * All dimensions are validated before the visitor is called.
+ * Width and height count written positions. {@link parseGrid} validates every
+ * layer before the first visitor call. Use {@link parseFaceClues} or
+ * {@link parseVertexClues} to collect decoded clues with named dimensions.
  */
 export function parseTextGrids(
 	text: string,
 	visitor: TextGridVisitor,
 	options: TextGridParseOptions = {}
 ): { width: number; height: number } {
-	const grids: string[][][] = [];
-	let grid: string[][] = [];
-	for (const row of gridRows(text)) {
-		if (!row.length) {
-			grid = [];
-		} else {
-			if (!grid.length) {
-				grids.push(grid);
-			}
-			grid.push(row);
+	const document = parseGrid(text, 'square', options.gridCount);
+	for (const { address, slots } of gridCells(document)) {
+		const values = slots.map((cell) => cell.value);
+		if (values.some((value) => !isEmptyGridCharacter(value))) {
+			visitor(values, new Point(address.x, address.y));
 		}
 	}
-	if (!grids.length) {
-		throw new Error('Expected at least one non-empty text grid');
-	}
-	if (options.gridCount !== undefined && grids.length !== options.gridCount) {
-		throw new Error(
-			`Expected ${options.gridCount} text grids, received ${grids.length}`
-		);
-	}
-	const height = grids[0].length;
-	const width = grids[0][0].length;
-	for (const [index, lines] of grids.entries()) {
-		if (lines.length !== height) {
-			throw new Error(`Grid ${index + 1} must have ${height} rows`);
-		}
-		if (lines.some((line) => line.length !== width)) {
-			throw new Error(
-				`Grid ${index + 1} must have ${width} columns in every row`
-			);
-		}
-	}
-
-	for (let y = 0; y < height; y++) {
-		for (let x = 0; x < width; x++) {
-			const values = grids.map((grid) => grid[y][x]);
-			if (values.some((value) => !isEmptyGridCharacter(value))) {
-				visitor(values, new Point(x, y));
-			}
-		}
-	}
-	return { width, height };
+	return squareGridSize(document);
 }
 
 export interface LocatedClue<T> {
@@ -234,50 +187,42 @@ export function parseDoubledResolutionGrid(
 		vertices?: TextGridVisitor;
 	}
 ): { width: number; height: number } {
-	const source = [...gridRows(text.trimEnd())];
-	const start = source.findIndex((line) => line.length);
-	if (start < 0) {
-		throw new Error(
-			'Expected at least one non-empty doubled-resolution text grid'
+	const document = parseGrid(text, 'square', 1);
+	const { width, height } = squareGridSize(document);
+	const { rows } = document.layers[0];
+	if (width % 2 === 0) {
+		const { start, end } = rows[0].span;
+		throw new ParseError(
+			text,
+			'Doubled-resolution grid width must be odd',
+			start,
+			end
 		);
 	}
-
-	const lines = source.slice(start);
-	const width = lines[0].length;
-	if (width === 0 || width % 2 === 0) {
-		throw new Error('Doubled-resolution grid width must be odd');
+	if (height % 2 === 0) {
+		const { start, end } = rows[height - 1].span;
+		throw new ParseError(
+			text,
+			'Doubled-resolution grid height must be odd',
+			start,
+			end
+		);
 	}
-	if (lines.length === 0 || lines.length % 2 === 0) {
-		throw new Error('Doubled-resolution grid height must be odd');
-	}
-	for (const [row, line] of lines.entries()) {
-		if (line.length !== width) {
-			throw new Error(`Grid must have ${width} columns in every row`);
-		}
-		for (let x = 0; x < line.length; x++) {
-			const value = line[x];
-			const coord = new Point(x, row);
-			if (x % 2 === 1 && row % 2 === 1) {
-				if (value !== '#') {
-					visitors.faces?.([value], coord);
-				}
-			} else if (x % 2 === 1) {
-				if (value !== '-') {
-					visitors.edges?.([value], coord);
-				}
-			} else if (row % 2 === 1) {
-				if (value !== '|') {
-					visitors.edges?.([value], coord);
-				}
-			} else if (value !== '.' && value !== '·') {
-				visitors.vertices?.([value], coord);
+	for (const { address, slots } of gridCells(document)) {
+		const { x, y } = address;
+		const { value } = slots[0];
+		const coord = new Point(x, y);
+		if (x % 2 === 1 && y % 2 === 1) {
+			if (value !== '#') {
+				visitors.faces?.([value], coord);
 			}
+		} else if (x % 2 !== y % 2) {
+			if (value !== (x % 2 === 1 ? '-' : '|')) {
+				visitors.edges?.([value], coord);
+			}
+		} else if (value !== '.' && value !== '·') {
+			visitors.vertices?.([value], coord);
 		}
 	}
-
-	// Face width/height
-	return {
-		width: (width - 1) / 2,
-		height: (lines.length - 1) / 2,
-	};
+	return { width: (width - 1) / 2, height: (height - 1) / 2 };
 }

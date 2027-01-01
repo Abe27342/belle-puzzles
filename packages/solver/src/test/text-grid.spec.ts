@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Point } from '../lib/graph/point.js';
 import {
 	isEmptyGridCharacter,
 	parseDirection,
@@ -11,6 +12,8 @@ import {
 } from '../lib/text-grid.js';
 
 describe('grid character parsing', () => {
+	const coord = new Point(2, 3);
+
 	it.each(['.'])('recognizes the empty placeholder %j', (value) => {
 		expect(isEmptyGridCharacter(value)).toBe(true);
 	});
@@ -25,7 +28,7 @@ describe('grid character parsing', () => {
 	it.each(Array.from({ length: 10 }, (_, digit) => digit))(
 		'parses digit %i',
 		(digit) => {
-			expect(parseNumber(String(digit), [2, 3])).toBe(digit);
+			expect(parseNumber(String(digit), coord)).toBe(digit);
 		}
 	);
 
@@ -41,14 +44,14 @@ describe('grid character parsing', () => {
 		'1.0',
 		'9007199254740992',
 	])('rejects invalid number %j with its coordinate', (value) => {
-		expect(() => parseNumber(value, [2, 3])).toThrow(
+		expect(() => parseNumber(value, coord)).toThrow(
 			'Invalid number at 2,3'
 		);
 	});
 
 	it('parses multi-digit decimal clues', () => {
-		expect(parseNumber('123', [0, 0])).toBe(123);
-		expect(parseNumber('10', [0, 0])).toBe(10);
+		expect(parseNumber('123', coord)).toBe(123);
+		expect(parseNumber('10', coord)).toBe(10);
 	});
 
 	it.each([
@@ -61,13 +64,13 @@ describe('grid character parsing', () => {
 		['S', 'S'],
 		['D', 'S'],
 	])('parses direction %s as %s', (value, heading) => {
-		expect(parseDirection(value, [2, 3])).toBe(heading);
+		expect(parseDirection(value, coord)).toBe(heading);
 	});
 
 	it.each(['.', ' ', '?', '1', '', 'NE', 'n', 'u'])(
 		'rejects invalid direction %j with its coordinate',
 		(value) => {
-			expect(() => parseDirection(value, [2, 3])).toThrow(
+			expect(() => parseDirection(value, coord)).toThrow(
 				'Invalid direction at 2,3'
 			);
 		}
@@ -79,13 +82,13 @@ describe('grid character parsing', () => {
 		['W', 'white'],
 		['w', 'white'],
 	])('parses pearl color %s', (value, color) => {
-		expect(parsePearlColor(value, [2, 3])).toBe(color);
+		expect(parsePearlColor(value, coord)).toBe(color);
 	});
 
 	it.each(['.', ' ', '?', '1', '', 'BW'])(
 		'rejects invalid pearl color %j with its coordinate',
 		(value) => {
-			expect(() => parsePearlColor(value, [2, 3])).toThrow(
+			expect(() => parsePearlColor(value, coord)).toThrow(
 				'Invalid pearl color at 2,3'
 			);
 		}
@@ -131,7 +134,7 @@ describe('clue grids', () => {
 		);
 		expect(() =>
 			parseVertexClues('12\n\n3', decode, { gridCount: 2 })
-		).toThrow('Grid 2 must have 2 columns');
+		).toThrow('Line 3, column 1: Expected 2 slots, received 1');
 		expect(decode).not.toHaveBeenCalled();
 	});
 });
@@ -190,7 +193,7 @@ describe('parseTextGrids', () => {
 	it('still rejects ragged indented grids before visiting', () => {
 		const visitor = vi.fn();
 		expect(() => parseTextGrids('\t..\n\t.', visitor)).toThrow(
-			'Grid 1 must have 2 columns in every row'
+			'Line 2, column 2: Expected 2 slots, received 1'
 		);
 		expect(visitor).not.toHaveBeenCalled();
 	});
@@ -320,15 +323,21 @@ describe('parseTextGrids', () => {
 
 	it.each(['', '\n \r\n\t'])('rejects empty input %j', (text) => {
 		expect(() => parseTextGrids(text, vi.fn())).toThrow(
-			'Expected at least one non-empty text grid'
+			'Expected at least one cell'
 		);
 	});
 
 	it.each([
-		['A.\n.', 'Grid 1 must have 2 columns in every row'],
-		['A.\n..\n\n..', 'Grid 2 must have 2 rows'],
-		['A.\n..\n\n...\n...', 'Grid 2 must have 2 columns in every row'],
-		['A.\n...\n\n..\n...', 'Grid 1 must have 2 columns in every row'],
+		['A.\n.', 'Line 2, column 1: Expected 2 slots, received 1'],
+		['A.\n..\n\n..', 'Line 4, column 1: Expected 2 data rows, received 1'],
+		[
+			'A.\n..\n\n...\n...',
+			'Line 4, column 1: Expected 2 slots, received 3',
+		],
+		[
+			'A.\n...\n\n..\n...',
+			'Line 2, column 1: Expected 2 slots, received 3',
+		],
 	])('validates all dimensions before visiting %j', (text, message) => {
 		const visitor = vi.fn();
 		expect(() => parseTextGrids(text, visitor)).toThrow(message);
@@ -381,9 +390,39 @@ describe('parseDoubledResolutionGrid', () => {
 		]);
 	});
 
+	it('treats dots as clues on edges and faces but not vertices', () => {
+		const edges = vi.fn();
+		const faces = vi.fn();
+		const vertices = vi.fn();
+		parseDoubledResolutionGrid(
+			`. [12] .
+.   .  |
+·   -  ·`,
+			{ edges, faces, vertices }
+		);
+		expect(edges.mock.calls).toEqual([
+			[['12'], [1, 0]],
+			[['.'], [0, 1]],
+		]);
+		expect(faces.mock.calls).toEqual([[['.'], [1, 1]]]);
+		expect(vertices).not.toHaveBeenCalled();
+	});
+
+	it('rejects a ragged final row before visiting earlier clues', () => {
+		const vertices = vi.fn();
+		const text = `o-·
+|#|
+·-`;
+		expect(() => parseDoubledResolutionGrid(text, { vertices })).toThrow(
+			'Line 3, column 1: Expected 3 slots, received 2'
+		);
+		expect(vertices).not.toHaveBeenCalled();
+	});
+
 	it.each([
-		['··--\n|#|\n·-·', 'width must be odd'],
+		['·-·-', 'width must be odd'],
 		['·-·\n|#|\n', 'height must be odd'],
+		['·-·\n\n·-·', 'Expected 1 text grids, received 2'],
 	])('rejects invalid input %j', (text, message) => {
 		expect(() => parseDoubledResolutionGrid(text, {})).toThrow(message);
 	});
