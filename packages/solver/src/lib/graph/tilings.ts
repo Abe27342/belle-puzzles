@@ -1,5 +1,20 @@
-import type { TriangleRepresentative } from '../lattice-address.js';
+import type {
+	LatticeAddress,
+	TriangleRepresentative,
+} from '../lattice-address.js';
 import { PeriodicTiling } from './periodic-tiling.js';
+import { Vector, type VectorLike } from './point.js';
+
+/** Multiply the lattice coordinate column by the given rows, then add the orbit offset. */
+function latticeTransform([[a, b], [c, d]]: readonly [VectorLike, VectorLike]) {
+	return (
+		{ x, y }: Pick<LatticeAddress, 'x' | 'y'>,
+		[dx, dy]: VectorLike = Vector.zero
+	) => ({
+		x: a * x + b * y + dx,
+		y: c * x + d * y + dy,
+	});
+}
 
 /** A square's lattice address is the single-grid coordinate of its top-left corner. */
 export const squareTiling = new PeriodicTiling({
@@ -19,7 +34,29 @@ export const squareTiling = new PeriodicTiling({
 		},
 	],
 	representativeKey: () => 'square',
+	symmetries: {
+		rotationOrder: 4,
+		rotate: latticeTransform([
+			[0, 1],
+			[-1, 0],
+		]),
+		reflect: latticeTransform([
+			[-1, 0],
+			[0, 1],
+		]),
+	},
 });
+
+// Hexagons and triangles share the same periods. Each column is the image
+// of one period in that basis: a sixth turn sends a to a-b and b to a.
+const rotate60 = latticeTransform([
+	[1, 1],
+	[-1, 0],
+]);
+const reflectAboutYAxis = latticeTransform([
+	[-1, -1],
+	[0, 1],
+]);
 
 /**
  * Hexagonal tiling with one face representative.
@@ -49,6 +86,11 @@ export const hexagonalTiling = new PeriodicTiling({
 		},
 	],
 	representativeKey: () => 'hexagon',
+	symmetries: {
+		rotationOrder: 6,
+		rotate: rotate60,
+		reflect: reflectAboutYAxis,
+	},
 });
 
 /**
@@ -87,4 +129,24 @@ export const triangularTiling = new PeriodicTiling<TriangleRepresentative>({
 		},
 	],
 	representativeKey: ({ up }) => (up ? 'up' : 'down'),
+	// Rotate about the top vertex of the origin up triangle. The same
+	// linear action on periods now swaps orbits: up -> down, down -> up+a-b.
+	symmetries: {
+		rotationOrder: 6,
+		rotate: (address) => ({
+			...rotate60(
+				address,
+				address.representative.up ? Vector.zero : [1, -1]
+			),
+			representative: { up: !address.representative.up },
+		}),
+		// The vertical mirror fixes the origin up triangle and sends down to down-a.
+		reflect: (address) => ({
+			...reflectAboutYAxis(
+				address,
+				address.representative.up ? Vector.zero : [-1, 0]
+			),
+			representative: address.representative,
+		}),
+	},
 });
