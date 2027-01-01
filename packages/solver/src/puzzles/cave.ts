@@ -2,7 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	givenAt,
-	CartesianGridPuzzle,
+	PreviewPuzzle,
 	constant,
 	createEdgeIndicatorModel,
 	parseNumber,
@@ -13,7 +13,7 @@ import {
 	type EdgeIndicatorModel,
 	type EdgeIndicatorSolution,
 	type GridFace,
-	type PuzzleScene,
+	type CartesianScene,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
@@ -44,7 +44,7 @@ interface ConstructionGivens {
 	count: number;
 }
 
-export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+export class CavePuzzle extends PreviewPuzzle<EdgeIndicatorSolution> {
 	// https://en.wikipedia.org/wiki/Bag_(puzzle)
 	static readonly example = `
 ...3
@@ -90,27 +90,27 @@ export class CavePuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
 		});
 	}
 
-	protected get clueMarks() {
-		return this.#givens.map(({ face, count }) =>
+	preview(): CartesianScene {
+		const { faceWidth, faceHeight } = this.grid;
+		const marks = this.#givens.map(({ face, count }) =>
 			givenAt(face.center, { kind: 'number', value: count })
 		);
+		return { type: 'square', faceWidth, faceHeight, marks };
 	}
 
 	protected createSceneRenderer(
 		model: EdgeIndicatorModel
-	): (solution: EdgeIndicatorSolution) => PuzzleScene {
-		const givens = this.clueMarks;
+	): (solution: EdgeIndicatorSolution) => CartesianScene {
 		return (solution) => {
-			const { faceWidth, faceHeight } = this.grid;
-			const marks = [...givens];
+			const scene = this.preview();
 			for (const [face, inside] of model.classifyLoopFaces(solution)) {
 				if (inside) {
 					continue;
 				}
 				const [x, y] = face.center;
-				marks.push({ kind: 'shade', x, y, layer: 'answer' });
+				scene.marks.push({ kind: 'shade', x, y, layer: 'answer' });
 			}
-			return { type: 'square', faceWidth, faceHeight, marks };
+			return scene;
 		};
 	}
 
@@ -155,6 +155,6 @@ export class BagPuzzle extends CavePuzzle {
 	}
 
 	protected override createSceneRenderer() {
-		return createVertexPathSceneRenderer(this.grid, this.clueMarks);
+		return createVertexPathSceneRenderer(this.grid, this.preview().marks);
 	}
 }

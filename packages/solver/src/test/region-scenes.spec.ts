@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+	BagPuzzle,
 	CavePuzzle,
 	FillominoPuzzle,
 	HeyawakePuzzle,
@@ -25,6 +26,22 @@ async function scene(puzzle: Parameters<typeof solve>[0]) {
 	}
 	return result.scene;
 }
+
+it('shares Cave clues with Bag but draws a loop for the Bag answer', async () => {
+	const bag = BagPuzzle.fromText('.1.');
+	const preview = bag.preview();
+	expect(preview).toEqual(CavePuzzle.preview('.1.'));
+	expect(preview.marks).toEqual([
+		{ kind: 'number', x: 3, y: 1, value: 1, layer: 'given' },
+	]);
+	const solved = await scene(bag);
+	expect(solved.marks.filter((mark) => mark.layer === 'given')).toEqual(
+		preview.marks
+	);
+	expect(
+		solved.marks.filter((mark) => mark.kind === 'vertex-line')
+	).toHaveLength(4);
+});
 
 it('shades only exterior cave cells, including outside a loop touching the frame', async () => {
 	expect((await scene(CavePuzzle.fromText('.1.'))).marks).toEqual([
