@@ -3,6 +3,7 @@ import {
 	hexagonalTiling,
 	LatticePatch,
 	PeriodicTiling,
+	squareTiling,
 	triangularTiling,
 	Vector,
 } from '../lib/graph/index.js';
@@ -12,6 +13,20 @@ import type {
 } from '../lib/lattice-address.js';
 
 const origin = { x: 0, y: 0 };
+
+it('places square centers and clockwise corners in doubled coordinates', () => {
+	const patch = new LatticePatch(squareTiling, [origin, { x: 1, y: 0 }]);
+	const first = patch.getFace(origin);
+	const second = first.translateLattice(new Vector(1, 0));
+	expect([...second.center]).toEqual([3, 1]);
+	expect(Array.from(second.incidentVertices(), (v) => [...v.point])).toEqual([
+		[2, 0],
+		[4, 0],
+		[4, 2],
+		[2, 2],
+	]);
+	expect([...first.boundary()][1].leftFace).toBe(second);
+});
 
 it('waits for inversion before resolving the opposite traversal', () => {
 	const first = hexagonalTiling.faces[0].boundary[0].representative;
@@ -64,18 +79,22 @@ it('commutes translation with inversion and endpoint lookup, even outside the pa
 	const face = patch.getFace(origin);
 	const a = new Vector(-7, 4);
 	const b = new Vector(3, -9);
-	expect(face.translate(Vector.zero)).toBe(face);
-	expect(face.translate(a).translate(b)).toBe(face.translate(a.add(b)));
-	expect(face.translate(a).center.equals([-10, 12])).toBe(true);
+	expect(face.translateLattice(Vector.zero)).toBe(face);
+	expect(face.translateLattice(a).translateLattice(b)).toBe(
+		face.translateLattice(a.add(b))
+	);
+	expect(face.translateLattice(a).center.equals([-10, 12])).toBe(true);
 	for (const edge of face.boundary()) {
-		const moved = edge.translate(a);
-		expect(moved.rightFace).toBe(face.translate(a));
-		expect(moved.invert()).toBe(edge.invert().translate(a));
-		expect(moved.from).toBe(edge.from.translate(a));
-		expect(moved.toUndirected()).toBe(edge.toUndirected().translate(a));
+		const moved = edge.translateLattice(a);
+		expect(moved.rightFace).toBe(face.translateLattice(a));
+		expect(moved.invert()).toBe(edge.invert().translateLattice(a));
+		expect(moved.from).toBe(edge.from.translateLattice(a));
+		expect(moved.toUndirected()).toBe(
+			edge.toUndirected().translateLattice(a)
+		);
 		expect(moved.isInBounds()).toBe(false);
 		expect(moved.from.isInBounds()).toBe(false);
-		expect(moved.translate(a.negate())).toBe(edge);
+		expect(moved.translateLattice(a.negate())).toBe(edge);
 	}
 });
 
@@ -198,9 +217,9 @@ it('requires integer addresses and translations even outside the patch', () => {
 	);
 	const patch = new LatticePatch(hexagonalTiling, []);
 	expect(() => patch.getFace(fractional)).toThrow(/integer lattice/);
-	expect(() => patch.getFace(origin).translate(new Vector(0, 0.5))).toThrow(
-		/integer lattice/
-	);
+	expect(() =>
+		patch.getFace(origin).translateLattice(new Vector(0, 0.5))
+	).toThrow(/integer lattice/);
 	expect([...patch.faces()]).toHaveLength(0);
 });
 

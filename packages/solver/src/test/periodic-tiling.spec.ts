@@ -147,7 +147,7 @@ it('distinguishes orientation from translation in triangular addresses', () => {
 	const face = triangularTiling.representative(up);
 	const neighbors = face.boundary.map(({ representative, offset }) => {
 		const left = representative.leftFace;
-		return triangularTiling.translate(
+		return triangularTiling.translateLattice(
 			left.representative.address,
 			new Vector(up.x, up.y).add(offset).add(left.offset)
 		);
@@ -165,7 +165,7 @@ it('distinguishes orientation from translation in triangular addresses', () => {
 	expectTypeOf(neighbors).toEqualTypeOf<
 		LatticeAddress<TriangleRepresentative>[]
 	>();
-	expectTypeOf(hexagonalTiling.translate)
+	expectTypeOf(hexagonalTiling.translateLattice)
 		.parameter(0)
 		.toEqualTypeOf<LatticeAddress>();
 });

@@ -234,7 +234,10 @@ export class PeriodicTiling<R = never> {
 	}
 
 	/** Translate in lattice coordinates without changing the face orbit. */
-	translate(address: LatticeAddress<R>, offset: Vector): LatticeAddress<R> {
+	translateLattice(
+		address: LatticeAddress<R>,
+		offset: Vector
+	): LatticeAddress<R> {
 		return {
 			...address,
 			x: address.x + offset.dx,

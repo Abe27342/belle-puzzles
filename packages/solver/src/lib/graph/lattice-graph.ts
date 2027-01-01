@@ -19,6 +19,28 @@ export interface LatticeGraphTypes<R = never> {
 	face: LatticeFace<R>;
 }
 
+/** All navigation within a patch returns members of the same entity family. */
+interface PatchTypes<R, T extends PatchTypes<R, T>> {
+	coord: Point;
+	face: LatticeFace<R, T>;
+	vertex: LatticeVertex<R, T>;
+	edge: LatticeEdge<R, T>;
+	directedEdge: LatticeDirectedEdge<R, T>;
+}
+
+type Constructors<R, T extends PatchTypes<R, T>> = {
+	[K in 'face' | 'vertex' | 'edge' | 'directedEdge']: new (
+		geometry: PatchGeometry<R, T>,
+		rep: {
+			face: TileFace<R>;
+			vertex: TileVertex<R>;
+			edge: TileEdge<R>;
+			directedEdge: TileDirectedEdge<R>;
+		}[K],
+		offset: Vector
+	) => T[K];
+};
+
 function offsetKey(offset: Vector) {
 	if (!Number.isSafeInteger(offset.dx) || !Number.isSafeInteger(offset.dy)) {
 		throw new Error(
@@ -44,13 +66,14 @@ function placements<T, U>(create: (representative: T, offset: Vector) => U) {
 }
 
 /** One patch's identity caches. Only the input addresses determine membership. */
-class PatchGeometry<R> {
+class PatchGeometry<R, T extends PatchTypes<R, T>> {
 	readonly #faceIndices = new Map<TileFace<R>, Map<string, number>>();
 	readonly included: Translated<TileFace<R>>[] = [];
 
 	constructor(
 		readonly tiling: PeriodicTiling<R>,
-		addresses: Iterable<LatticeAddress<R>>
+		addresses: Iterable<LatticeAddress<R>>,
+		private readonly constructors: Constructors<R, T>
 	) {
 		for (const address of addresses) {
 			const representative = tiling.representative(address);
@@ -91,17 +114,20 @@ class PatchGeometry<R> {
 	}
 
 	readonly face = placements(
-		(rep: TileFace<R>, offset) => new LatticeFace(this, rep, offset)
+		(rep: TileFace<R>, offset) =>
+			new this.constructors.face(this, rep, offset)
 	);
 	readonly vertex = placements(
-		(rep: TileVertex<R>, offset) => new LatticeVertex(this, rep, offset)
+		(rep: TileVertex<R>, offset) =>
+			new this.constructors.vertex(this, rep, offset)
 	);
 	readonly edge = placements(
-		(rep: TileEdge<R>, offset) => new LatticeEdge(this, rep, offset)
+		(rep: TileEdge<R>, offset) =>
+			new this.constructors.edge(this, rep, offset)
 	);
 	readonly directedEdge = placements(
 		(rep: TileDirectedEdge<R>, offset) =>
-			new LatticeDirectedEdge(this, rep, offset)
+			new this.constructors.directedEdge(this, rep, offset)
 	);
 }
 
@@ -117,34 +143,35 @@ class PatchGeometry<R> {
  *
  * @see {@link PeriodicTiling}
  */
-export class LatticePatch<R = never>
-	implements PlanarGraph<LatticeGraphTypes<R>>
+export abstract class LatticePatchBase<R, T extends PatchTypes<R, T>>
+	implements PlanarGraph<T>
 {
-	readonly #geometry: PatchGeometry<R>;
+	protected readonly geometry: PatchGeometry<R, T>;
 
-	constructor(
+	protected constructor(
 		tiling: PeriodicTiling<R>,
-		addresses: Iterable<LatticeAddress<R>>
+		addresses: Iterable<LatticeAddress<R>>,
+		constructors: Constructors<R, T>
 	) {
-		this.#geometry = new PatchGeometry(tiling, addresses);
+		this.geometry = new PatchGeometry(tiling, addresses, constructors);
 	}
 
 	/** Resolve an address even if it lies outside the patch. */
-	getFace(address: LatticeAddress<R>): LatticeFace<R> {
-		return this.#geometry.face(
-			this.#geometry.tiling.representative(address),
+	getFace(address: LatticeAddress<R>): T['face'] {
+		return this.geometry.face(
+			this.geometry.tiling.representative(address),
 			new Vector(address.x, address.y)
 		);
 	}
 
 	*faces() {
-		for (const { representative, offset } of this.#geometry.included) {
-			yield this.#geometry.face(representative, offset);
+		for (const { representative, offset } of this.geometry.included) {
+			yield this.geometry.face(representative, offset);
 		}
 	}
 
-	private *distinct<T>(incident: (face: LatticeFace<R>) => Iterable<T>) {
-		const seen = new Set<T>();
+	private *distinct<U>(incident: (face: T['face']) => Iterable<U>) {
+		const seen = new Set<U>();
 		for (const face of this.faces()) {
 			for (const element of incident(face)) {
 				if (!seen.has(element)) {
@@ -172,18 +199,39 @@ export class LatticePatch<R = never>
 	}
 }
 
+/** A finite patch using the standard lattice entities. */
+export class LatticePatch<R = never> extends LatticePatchBase<
+	R,
+	LatticeGraphTypes<R>
+> {
+	constructor(
+		tiling: PeriodicTiling<R>,
+		addresses: Iterable<LatticeAddress<R>>
+	) {
+		super(tiling, addresses, {
+			face: LatticeFace,
+			vertex: LatticeVertex,
+			edge: LatticeEdge,
+			directedEdge: LatticeDirectedEdge,
+		});
+	}
+}
+
 /** One translated polygon, whether inside or outside the patch. */
-class LatticeFace<R = never> {
+export class LatticeFace<
+	R = never,
+	T extends PatchTypes<R, T> = LatticeGraphTypes<R>
+> {
 	readonly type = 'face';
 
 	constructor(
-		private readonly geometry: PatchGeometry<R>,
+		protected readonly geometry: PatchGeometry<R, T>,
 		private readonly representative: TileFace<R>,
 		private readonly offset: Vector
 	) {}
 
 	get address(): LatticeAddress<R> {
-		return this.geometry.tiling.translate(
+		return this.geometry.tiling.translateLattice(
 			this.representative.address,
 			this.offset
 		);
@@ -193,7 +241,8 @@ class LatticeFace<R = never> {
 		return this.geometry.contains(this.representative, this.offset);
 	}
 
-	translate(offset: Vector): LatticeFace<R> {
+	/** Move by integer multiples of the tiling's basis vectors, preserving the orbit. */
+	translateLattice(offset: Vector): T['face'] {
 		return this.geometry.face(this.representative, this.offset.add(offset));
 	}
 
@@ -202,7 +251,7 @@ class LatticeFace<R = never> {
 	}
 
 	/** Clockwise traversals, including edges along holes and the outer boundary. */
-	*boundary(): IterableIterator<LatticeDirectedEdge<R>> {
+	*boundary(): IterableIterator<T['directedEdge']> {
 		for (const { representative, offset } of this.representative.boundary) {
 			yield this.geometry.directedEdge(
 				representative,
@@ -223,7 +272,7 @@ class LatticeFace<R = never> {
 		}
 	}
 
-	*neighbors(): IterableIterator<LatticeFace<R>> {
+	*neighbors(): IterableIterator<T['face']> {
 		for (const edge of this.boundary()) {
 			const neighbor = edge.leftFace;
 			if (neighbor.isInBounds()) {
@@ -234,11 +283,14 @@ class LatticeFace<R = never> {
 }
 
 /** A corner shared by all polygons meeting at the same translated vertex. */
-class LatticeVertex<R = never> {
+export class LatticeVertex<
+	R = never,
+	T extends PatchTypes<R, T> = LatticeGraphTypes<R>
+> {
 	readonly type = 'vertex';
 
 	constructor(
-		private readonly geometry: PatchGeometry<R>,
+		protected readonly geometry: PatchGeometry<R, T>,
 		private readonly representative: TileVertex<R>,
 		private readonly offset: Vector
 	) {}
@@ -249,7 +301,7 @@ class LatticeVertex<R = never> {
 		);
 	}
 
-	translate(offset: Vector): LatticeVertex<R> {
+	translateLattice(offset: Vector): T['vertex'] {
 		return this.geometry.vertex(
 			this.representative,
 			this.offset.add(offset)
@@ -269,7 +321,7 @@ class LatticeVertex<R = never> {
 		}
 	}
 
-	*incidentFaces(): IterableIterator<LatticeFace<R>> {
+	*incidentFaces(): IterableIterator<T['face']> {
 		// Each clockwise polygon contributes exactly one outgoing traversal.
 		for (const edge of this.allOutgoingEdges()) {
 			const face = edge.rightFace;
@@ -279,7 +331,7 @@ class LatticeVertex<R = never> {
 		}
 	}
 
-	*outgoingEdges(): IterableIterator<LatticeDirectedEdge<R>> {
+	*outgoingEdges(): IterableIterator<T['directedEdge']> {
 		for (const edge of this.allOutgoingEdges()) {
 			if (edge.isInBounds()) {
 				yield edge;
@@ -299,7 +351,7 @@ class LatticeVertex<R = never> {
 		}
 	}
 
-	*neighbors(): IterableIterator<LatticeVertex<R>> {
+	*neighbors(): IterableIterator<T['vertex']> {
 		for (const edge of this.outgoingEdges()) {
 			yield edge.to;
 		}
@@ -311,16 +363,19 @@ class LatticeVertex<R = never> {
 }
 
 /** An undirected segment, included when at least one incident face is in the patch. */
-class LatticeEdge<R = never> {
+export class LatticeEdge<
+	R = never,
+	T extends PatchTypes<R, T> = LatticeGraphTypes<R>
+> {
 	readonly type = 'edge';
 
 	constructor(
-		private readonly geometry: PatchGeometry<R>,
+		protected readonly geometry: PatchGeometry<R, T>,
 		private readonly representative: TileEdge<R>,
 		private readonly offset: Vector
 	) {}
 
-	get vertices(): [LatticeVertex<R>, LatticeVertex<R>] {
+	get vertices(): [T['vertex'], T['vertex']] {
 		const [a, b] = this.representative.vertices;
 		return [
 			this.geometry.vertex(a.representative, this.offset.add(a.offset)),
@@ -328,14 +383,14 @@ class LatticeEdge<R = never> {
 		];
 	}
 
-	asDirectedEdge(): LatticeDirectedEdge<R> {
+	asDirectedEdge(): T['directedEdge'] {
 		return this.geometry.directedEdge(
 			this.representative.asDirectedEdge(),
 			this.offset
 		);
 	}
 
-	translate(offset: Vector): LatticeEdge<R> {
+	translateLattice(offset: Vector): T['edge'] {
 		return this.geometry.edge(this.representative, this.offset.add(offset));
 	}
 
@@ -349,11 +404,11 @@ class LatticeEdge<R = never> {
 	}
 
 	/** Included faces in patch input order, independent of which traversal was visited first. */
-	incidentFaces(): LatticeFace<R>[] {
+	incidentFaces(): T['face'][] {
 		return this.geometry.incidentFaces(this.representative, this.offset);
 	}
 
-	*neighbors(): IterableIterator<LatticeEdge<R>> {
+	*neighbors(): IterableIterator<T['edge']> {
 		for (const vertex of this.vertices) {
 			for (const edge of vertex.incidentEdges()) {
 				if (edge !== this) {
@@ -372,31 +427,34 @@ class LatticeEdge<R = never> {
  * walked. Its left face is the neighbor across the border. Use `invert()`
  * to walk the same edge in the other direction, swapping these faces.
  */
-class LatticeDirectedEdge<R = never> {
+export class LatticeDirectedEdge<
+	R = never,
+	T extends PatchTypes<R, T> = LatticeGraphTypes<R>
+> {
 	readonly type = 'directedEdge';
 
 	constructor(
-		private readonly geometry: PatchGeometry<R>,
+		protected readonly geometry: PatchGeometry<R, T>,
 		private readonly representative: TileDirectedEdge<R>,
 		private readonly offset: Vector
 	) {}
 
-	get from(): LatticeVertex<R> {
+	get from(): T['vertex'] {
 		const { representative, offset } = this.representative.from;
 		return this.geometry.vertex(representative, this.offset.add(offset));
 	}
 
-	get to(): LatticeVertex<R> {
+	get to(): T['vertex'] {
 		const { representative, offset } = this.representative.to;
 		return this.geometry.vertex(representative, this.offset.add(offset));
 	}
 
-	get leftFace(): LatticeFace<R> {
+	get leftFace(): T['face'] {
 		const { representative, offset } = this.representative.leftFace;
 		return this.geometry.face(representative, this.offset.add(offset));
 	}
 
-	get rightFace(): LatticeFace<R> {
+	get rightFace(): T['face'] {
 		const { representative, offset } = this.representative.rightFace;
 		return this.geometry.face(representative, this.offset.add(offset));
 	}
@@ -405,21 +463,21 @@ class LatticeDirectedEdge<R = never> {
 		return this.toUndirected().isInBounds();
 	}
 
-	translate(offset: Vector): LatticeDirectedEdge<R> {
+	translateLattice(offset: Vector): T['directedEdge'] {
 		return this.geometry.directedEdge(
 			this.representative,
 			this.offset.add(offset)
 		);
 	}
 
-	invert(): LatticeDirectedEdge<R> {
+	invert(): T['directedEdge'] {
 		return this.geometry.directedEdge(
 			this.representative.inverse,
 			this.offset
 		);
 	}
 
-	toUndirected(): LatticeEdge<R> {
+	toUndirected(): T['edge'] {
 		return this.geometry.edge(this.representative.edge, this.offset);
 	}
 
@@ -436,5 +494,3 @@ class LatticeDirectedEdge<R = never> {
 		yield* this.successors();
 	}
 }
-
-export type { LatticeFace, LatticeVertex, LatticeEdge, LatticeDirectedEdge };
