@@ -1,14 +1,18 @@
 import { assert, expect, expectTypeOf, it } from 'vitest';
 import { DualGraph } from '../lib/graph/dual-graph.js';
 import type { LatticeGraphTypes } from '../lib/graph/lattice-graph.js';
-import type { LatticeGridType, GridDocument } from '../lib/grid/ast.js';
+import type { GridDocument } from '../lib/grid/ast.js';
 import { formatGrid } from '../lib/grid/formatter.js';
 import { materializeBoard } from '../lib/grid/board.js';
 import { parseGrid } from '../lib/grid/parser.js';
 import type { PuzzleModel } from '../lib/puzzle.js';
 import { createCellSceneRenderer } from '../lib/scene/cell-scene.js';
 import { createValueSceneRenderer } from '../lib/scene/value-scene.js';
-import type { HexagonalScene, TriangularScene } from '../lib/scene/scene.js';
+import type {
+	CartesianScene,
+	HexagonalScene,
+	TriangularScene,
+} from '../lib/scene/scene.js';
 
 it('retains the square document and indexes its cells in graph order', () => {
 	const document = parseGrid(
@@ -187,7 +191,7 @@ it('accepts the decoded solution type from the model render hook', () => {
 });
 
 it('narrows a dynamically selected grid together with its scene and cell addresses', () => {
-	function check(document: GridDocument<LatticeGridType>) {
+	function check(document: GridDocument) {
 		const grid = materializeBoard(document);
 		if (grid.gridType === 'triangular') {
 			const [face] = grid.graph.faces();
@@ -195,12 +199,19 @@ it('narrows a dynamically selected grid together with its scene and cell address
 			expectTypeOf(
 				createCellSceneRenderer(grid)()
 			).toEqualTypeOf<TriangularScene>();
-		} else {
+		} else if (grid.gridType === 'hexagonal') {
 			expectTypeOf(
 				createCellSceneRenderer(grid)()
 			).toEqualTypeOf<HexagonalScene>();
+		} else {
+			const [face] = grid.graph.faces();
+			expect(face.right).toBe(grid.graph.getFace([1, 0]));
+			expectTypeOf(
+				createCellSceneRenderer(grid)()
+			).toEqualTypeOf<CartesianScene>();
 		}
 	}
+	check(parseGrid('..', 'square'));
 	check(parseGrid('-\n.', 'triangular'));
 	check(parseGrid('| .', 'hexagonal'));
 });

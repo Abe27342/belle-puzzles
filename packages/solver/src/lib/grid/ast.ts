@@ -4,8 +4,7 @@ import type {
 } from '../lattice-address.js';
 import type { SourceSpan } from '../parsing/source-span.js';
 
-export type LatticeGridType = 'hexagonal' | 'triangular';
-export type GridType = 'square' | LatticeGridType;
+export type GridType = 'square' | 'hexagonal' | 'triangular';
 
 /** A slot's lattice address, including its orientation on triangular grids. */
 export type GridAddress<T extends GridType> = T extends 'triangular'
