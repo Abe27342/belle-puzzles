@@ -27,7 +27,8 @@ it('uses primal faces for rooms and renders active dual edges between cell cente
 	expect(model.dual.getEdge(clue.namedEdges.top)).toBeUndefined();
 	expect(model.variables.has(edge)).toBe(true);
 	const scene = model.renderScene?.(new Map([[edge, 1]]));
-	expect(scene).toMatchObject({ faceWidth: 3, faceHeight: 2 });
+	expect(scene.cells).toHaveLength(6);
+	expect(scene.cells).toContainEqual({ x: 2, y: 1 });
 	expect(scene?.marks).toHaveLength(5);
 	expect(scene?.marks.filter((mark) => mark.layer === 'given')).toEqual(
 		preview.marks

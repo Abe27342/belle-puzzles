@@ -1,4 +1,4 @@
-import type { Point } from '../graph/index.js';
+import type { CartesianGridGraph, Point } from '../graph/index.js';
 import type {
 	LatticeAddress,
 	TriangleRepresentative,
@@ -86,11 +86,20 @@ export type SceneMark = {
 
 export interface CartesianScene {
 	type: 'square';
-	/** Number of cell columns. Scene x coordinates range from 0 to `2 * faceWidth`, inclusive. */
-	faceWidth: number;
-	/** Number of cell rows. Scene y coordinates range from 0 to `2 * faceHeight`, inclusive. */
-	faceHeight: number;
+	/** Display cells, including gutters. Cell (x, y) has center (2x + 1, 2y + 1). */
+	cells: LatticeAddress[];
 	marks: SceneMark[];
+}
+
+export function squareScene(
+	grid: CartesianGridGraph,
+	marks: SceneMark[]
+): CartesianScene {
+	return {
+		type: 'square',
+		cells: Array.from(grid.faces(), (face) => face.address),
+		marks,
+	};
 }
 
 /** Face tiles supported by both hexagonal and triangular scenes. */

@@ -4,13 +4,14 @@ import type { PolyominoRooms } from '../polyomino-rooms.js';
 import { cellRoomBorders } from './value-scene.js';
 import {
 	givenAt,
+	squareScene,
 	type FaceTile,
 	type CartesianScene,
 	type SceneMark,
 } from './scene.js';
 
 function renderActiveEdges<E, T extends 1 | 2>(
-	{ faceWidth, faceHeight }: Pick<CartesianScene, 'faceWidth' | 'faceHeight'>,
+	grid: CartesianGridGraph,
 	givens: readonly SceneMark[],
 	segment: (edge: E, count: T) => SceneMark
 ) {
@@ -21,7 +22,7 @@ function renderActiveEdges<E, T extends 1 | 2>(
 				marks.push(segment(edge, count));
 			}
 		}
-		return { type: 'square', faceWidth, faceHeight, marks };
+		return squareScene(grid, marks);
 	};
 }
 

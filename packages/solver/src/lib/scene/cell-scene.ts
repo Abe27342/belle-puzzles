@@ -2,6 +2,7 @@ import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
 import type { Board, BoardFace, BoardGraph } from '../grid/board.js';
 import type { GridType } from '../grid/ast.js';
 import type { LatticeAddress } from '../lattice-address.js';
+import { squareScene } from './scene.js';
 import type {
 	CellMark,
 	CartesianScene,
@@ -69,12 +70,7 @@ function renderSquare<S>(
 			}
 		}
 	}
-	return {
-		type: 'square',
-		faceWidth: grid.faceWidth,
-		faceHeight: grid.faceHeight,
-		marks,
-	};
+	return squareScene(grid, marks);
 }
 
 /** Choose tiles and shared borders independently of how the scene encodes their positions. */

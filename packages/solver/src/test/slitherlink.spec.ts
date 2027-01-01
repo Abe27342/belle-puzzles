@@ -10,8 +10,11 @@ it('draws only the active loop edges, including edges on the frame', async () =>
 	if (result.status !== 'sat' || !result.scene) {
 		throw new Error('Expected diagram');
 	}
-	const { faceWidth, faceHeight, marks } = result.scene;
-	expect([faceWidth, faceHeight]).toEqual([2, 1]);
+	const { cells, marks } = result.scene;
+	expect(cells).toEqual([
+		{ x: 0, y: 0 },
+		{ x: 1, y: 0 },
+	]);
 	expect(marks).toHaveLength(5);
 	expect(marks).toContainEqual({
 		kind: 'number',

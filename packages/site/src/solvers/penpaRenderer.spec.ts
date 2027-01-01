@@ -3,8 +3,7 @@ import { preparePenpaRenderer, renderPenpaScene } from './penpaRenderer';
 
 const blank = {
 	type: 'square' as const,
-	faceWidth: 1,
-	faceHeight: 1,
+	cells: [{ x: 0, y: 0 }],
 	marks: [],
 };
 const image = { png: new Blob(['png']), width: 72, height: 72 };
@@ -48,7 +47,7 @@ it('warms a single frame at idle and serializes exports through PNG completion',
 	Object.assign(warmed.contentWindow!, { renderScene: draw });
 	warmed.dispatchEvent(new Event('load'));
 	const first = renderPenpaScene(blank);
-	const other = { ...blank, faceWidth: 2 };
+	const other = { ...blank, cells: [...blank.cells, { x: 1, y: 0 }] };
 	const second = renderPenpaScene(other);
 	await vi.waitFor(() => expect(draw).toHaveBeenCalledTimes(1));
 	expect(draw).toHaveBeenNthCalledWith(1, blank, window.devicePixelRatio);

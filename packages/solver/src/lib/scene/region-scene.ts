@@ -1,5 +1,5 @@
 import type { CartesianGridGraph, GridEdge } from '../graph/index.js';
-import type { CartesianScene, SceneMark } from './scene.js';
+import { squareScene, type CartesianScene, type SceneMark } from './scene.js';
 
 /**
  * Use for region puzzles like Shikaku, where a solved edge separates two rooms.
@@ -11,12 +11,7 @@ export function createRegionSceneRenderer(
 ) {
 	return (solution?: ReadonlyMap<GridEdge, number>): CartesianScene => {
 		const marks = [...givens];
-		const scene: CartesianScene = {
-			type: 'square',
-			faceWidth: grid.faceWidth,
-			faceHeight: grid.faceHeight,
-			marks,
-		};
+		const scene = squareScene(grid, marks);
 		if (!solution) {
 			return scene;
 		}

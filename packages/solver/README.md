@@ -443,6 +443,12 @@ above a digit. `tile` changes how solved values appear. `rooms` draws given
 borders between rooms; `border` can add more borders within them. For square
 grids, `marks` accepts overlays that aren't attached to cells, such as edge clues.
 
+Square scenes list display cells in lattice coordinates. Marks stay in doubled
+coordinates: cell `(x, y)` has center `(2x + 1, 2y + 1)`. For clue gutters,
+include the extra cells (even at negative addresses) without shifting board
+marks. Penpa derives the display bounds from the cells and translates all
+marks together.
+
 ## Development
 
 From `packages/solver`:

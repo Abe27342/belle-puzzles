@@ -244,6 +244,28 @@ it.each([[0, 1], [2]])(
 	}
 );
 
+it('keeps sparse square cells and doubled marks in the same translated frame', () => {
+	const cells = [
+		{ x: -2, y: 3 },
+		{ x: 0, y: 3 },
+	];
+	const graph = new CartesianGridGraph(cells);
+	const render = createCellSceneRenderer(
+		{ gridType: 'square', graph },
+		{
+			tiles: () => [{ layer: 'given', tile: { kind: 'shade' } }],
+		}
+	);
+	expect(render(undefined)).toEqual({
+		type: 'square',
+		cells,
+		marks: [
+			{ kind: 'shade', layer: 'given', x: -3, y: 7 },
+			{ kind: 'shade', layer: 'given', x: 1, y: 7 },
+		],
+	});
+});
+
 it('places arbitrary cell tiles and visits each shared square edge once', () => {
 	const grid = CartesianGridGraph.rectangle({ faceWidth: 2, faceHeight: 2 });
 	const edges = new Set<GridEdge>();
@@ -303,8 +325,9 @@ it('draws Sudoku givens, answers and the shared edges separating its nine rooms'
 	if (result.status !== 'sat' || result.scene?.type !== 'square') {
 		throw new Error('Expected Sudoku diagram');
 	}
-	const { faceWidth, faceHeight, marks } = structuredClone(result.scene);
-	expect([faceWidth, faceHeight]).toEqual([9, 9]);
+	const { cells, marks } = structuredClone(result.scene);
+	expect(cells).toHaveLength(81);
+	expect(cells).toContainEqual({ x: 8, y: 8 });
 	expect(marks.filter((mark) => mark.kind === 'number')).toHaveLength(81);
 	expect(marks).toContainEqual({
 		kind: 'number',

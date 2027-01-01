@@ -46,8 +46,14 @@ it('previews square givens at Cartesian face centers without solution borders', 
 			.preview()
 	).toEqual({
 		type: 'square',
-		faceWidth: 3,
-		faceHeight: 2,
+		cells: [
+			{ x: 0, y: 0 },
+			{ x: 1, y: 0 },
+			{ x: 2, y: 0 },
+			{ x: 0, y: 1 },
+			{ x: 1, y: 1 },
+			{ x: 2, y: 1 },
+		],
 		marks: [
 			{ kind: 'number', layer: 'given', x: 3, y: 1, value: 2 },
 			{ kind: 'number', layer: 'given', x: 1, y: 3, value: 1 },

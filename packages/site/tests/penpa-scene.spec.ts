@@ -83,12 +83,92 @@ async function renderBoard(scene: PuzzleScene) {
 async function render(marks: CartesianScene['marks']) {
 	const { pu_q } = await renderBoard({
 		type: 'square',
-		faceWidth: 2,
-		faceHeight: 1,
+		cells: [
+			{ x: 0, y: 0 },
+			{ x: 1, y: 0 },
+		],
 		marks,
 	});
 	return { numbers: pu_q.number, symbols: pu_q.symbol, line: pu_q.line };
 }
+
+it('masks a tall square grid and shades the hole but not the open notch', async () => {
+	const cells = ['#.#', '#.#', '###', '#.#', '###'].flatMap((row, j) =>
+		[...row].flatMap((cell, i) =>
+			cell === '#' ? [{ x: i - 3, y: j - 5 }] : []
+		)
+	);
+	const puzzle = await renderBoard({
+		type: 'square',
+		cells: cells.reverse(),
+		marks: [],
+	});
+	// Seven slots per row including padding. The two open slots are 17 and 24.
+	expect(puzzle.centerlist).toEqual([
+		16, 18, 23, 25, 30, 31, 32, 37, 39, 44, 45, 46,
+	]);
+	expect(Object.entries(puzzle.pu_q.surface)).toEqual([['38', 4]]);
+});
+
+it('translates square marks and segment endpoints through the outer frame', async () => {
+	const puzzle = await renderBoard({
+		type: 'square',
+		cells: [
+			{ x: -2, y: -3 },
+			{ x: -1, y: -3 },
+		],
+		marks: [
+			{ kind: 'number', x: -3, y: -5, value: 1, layer: 'given' },
+			{ kind: 'vertex-number', x: 0, y: -4, value: 2, layer: 'given' },
+			{ kind: 'bar', x: -1, y: -5, vertical: true, layer: 'given' },
+			{ kind: 'bar', x: -1, y: -5, vertical: false, layer: 'given' },
+			{ kind: 'path', x: -3, y: -5, side: 'right', layer: 'answer' },
+			{ kind: 'border', x: -3, y: -5, side: 'right', layer: 'given' },
+			{
+				kind: 'vertex-line',
+				x: -2,
+				y: -6,
+				direction: 'down-right',
+				layer: 'answer',
+			},
+		],
+	});
+	const [left, right] = puzzle.centerlist;
+	const [nw, , se, sw] = puzzle.point[right].surround;
+	const [top, bottom, west, east] = puzzle.point[right].neighbor;
+	expect(Object.keys(puzzle.pu_q.number)).toEqual([`${left}`, `${se}`]);
+	expect(Object.keys(puzzle.pu_q.line)).toEqual([
+		`${top},${bottom}`,
+		`${west},${east}`,
+	]);
+	expect(Object.keys(puzzle.pu_a.line)).toEqual([`${left},${right}`]);
+	expect(Object.keys(puzzle.pu_q.lineE)).toEqual([`${nw},${sw}`]);
+	expect(Object.keys(puzzle.pu_a.lineE)).toEqual([`${nw},${se}`]);
+});
+
+it('rejects invalid square cells, extents and out-of-bounds endpoints', async () => {
+	for (const cells of [
+		[],
+		[{ x: 0.5, y: 0 }],
+		[
+			{ x: -100, y: 0 },
+			{ x: 0, y: 0 },
+		],
+	]) {
+		await expect(
+			renderBoard({ type: 'square', cells, marks: [] })
+		).rejects.toThrow(/Invalid square address|100 × 100/);
+	}
+	await expect(
+		renderBoard({
+			type: 'square',
+			cells: [{ x: -1, y: 0 }],
+			marks: [
+				{ kind: 'path', x: -1, y: 1, side: 'right', layer: 'answer' },
+			],
+		})
+	).rejects.toThrow('Mark outside Penpa grid.');
+});
 
 it('shades only the enclosed gap in a ring of hexagons', async () => {
 	const cells = [
