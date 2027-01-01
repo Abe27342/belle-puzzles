@@ -265,22 +265,6 @@ export function* sightLineSumConstraints(
 	);
 }
 
-/** Count the origin and consecutive visible faces along each ray. The origin must itself be visible. */
-export function* faceSightLineSumConstraints(
-	context: ContextExtended<string>,
-	origin: GridFace,
-	count: number,
-	isVisible: (face: GridFace) => Bool<string>
-) {
-	function* ray(direction: Vector) {
-		for (const face of sightLine(origin.translate(direction), direction)) {
-			yield isVisible(face);
-		}
-	}
-	yield isVisible(origin);
-	yield visibleCountConstraint(context, count, Direction.cardinals.map(ray));
-}
-
 /** Each ray supplies the condition for taking its next step, excluding the origin. */
 function visibleCountConstraint(
 	context: ContextExtended<string>,

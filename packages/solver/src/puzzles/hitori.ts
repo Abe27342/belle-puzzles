@@ -1,140 +1,114 @@
-import { registerPuzzle } from '../catalog.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
+import { createShadingModel } from '../lib/grid/shading.js';
+import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
-	CellValuePuzzle,
-	createCellValueModel,
-	type CellGivens,
-	Direction,
-	outputFactories,
-	parseNumber,
-	parseFaceClues,
-	sightLine,
+	getOrCreate,
+	materializeBoard,
+	numericTile,
+	renderCellGivens,
+	sightLines,
+	withBoardTextOutput,
+	type BoardFace,
 	type ContextExtended,
-	type GridFace,
-	type ParsedFaceClues,
+	type ParsedBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export type HitoriPuzzleProps = ParsedFaceClues<number>;
-
-enum Shade {
-	White,
-	Black,
-}
-
-export class HitoriPuzzle extends CellValuePuzzle<Shade> {
-	// https://en.wikipedia.org/wiki/Hitori
-	static readonly example = `
-48163257
+export class HitoriPuzzle {
+	static readonly registration = registerGridPuzzle({
+		name: 'Hitori',
+		instructions:
+			'Enter a number in every cell. Unshaded numbers must be unique along each grid line.',
+		parser: HitoriPuzzle,
+		grids: {
+			square: {
+				// https://en.wikipedia.org/wiki/Hitori
+				example: `48163257
 36721654
 23482861
 41657735
 72318512
 35673184
 64235478
-87142356
-`.trim();
+87142356`,
+			},
+			hexagonal: {
+				example: ` | 6 6 2
+< 6 1 5 2
+ > 6 1 3`,
+			},
+			triangular: {
+				example: `* - * - *
+3 4 6 5 2
+3 2 1 3 2
+2 4 5 5 4`,
+			},
+		},
+	});
 
-	static {
-		registerPuzzle({
-			name: 'Hitori',
-			instructions:
-				'Enter a single grid with a number in every cell. Enclose multi-digit numbers in brackets.',
-			parser: HitoriPuzzle,
-		});
-	}
-
-	readonly #numbers: Map<GridFace, number>;
-
-	constructor({ board, givens }: HitoriPuzzleProps) {
-		super(board, outputFactories.faceOnlyGrid);
-		this.#numbers = givens;
-		for (const face of this.grid.faces()) {
-			if (!this.#numbers.has(face)) {
-				throw new Error(
-					`Expected a number at ${face.coord('singleGrid')}`
+	readonly numbers: ReadonlyMap<BoardFace, number>;
+	constructor(readonly board: ParsedBoard) {
+		this.numbers = numericGivens(board);
+		for (const face of board.cells.keys()) {
+			if (!this.numbers.has(face))
+				throw clueError(
+					board,
+					face,
+					'Expected a number in every cell.'
 				);
-			}
 		}
 	}
 
-	public static fromText(text: string) {
-		return new HitoriPuzzle(
-			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
-		);
+	static fromGrid(document: GridDocument) {
+		return new HitoriPuzzle(materializeBoard(document));
 	}
 
-	get cellGivens(): CellGivens {
+	static fromText(text: string) {
+		return this.fromGrid(parseGrid(text, 'square', 1));
+	}
+
+	get cellGivens() {
 		return {
 			clues: new Map(
-				Array.from(this.#numbers, ([face, value]) => [
+				Array.from(this.numbers, ([face, value]) => [
 					face,
-					[{ kind: 'number', value }],
+					[numericTile(value)],
 				])
 			),
 		};
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [Shade.White, Shade.Black],
-			glyphs: (face) => ({
-				[Shade.White]: String(this.#numbers.get(face)),
-				[Shade.Black]: '#',
-			}),
-			scene: {
-				tile: (shade) => ({
-					kind: shade === Shade.Black ? 'shade' : 'blank',
-				}),
-			},
-		});
+	preview() {
+		return renderCellGivens(this.board, this.cellGivens);
+	}
 
-		for (const face of this.grid.faces()) {
-			const sameNumberFaces = Direction.cardinals
-				.flatMap((direction) => Array.from(sightLine(face, direction)))
-				.filter(
-					(f) =>
-						f !== face &&
-						this.#numbers.get(f) === this.#numbers.get(face)
-				);
-
-			solver.add(
-				context.Implies(
-					model.variables.forceGet(face).eq(Shade.White),
-					context.All(
-						sameNumberFaces.map((f) =>
-							model.variables.forceGet(f).eq(Shade.Black)
-						)
-					)
-				)
-			);
-
-			solver.add(
-				context.Implies(
-					model.variables.forceGet(face).eq(Shade.Black),
-					context.All(
-						Array.from(face.neighbors(), (f) =>
-							model.variables.forceGet(f).eq(Shade.White)
-						)
-					)
-				)
-			);
-		}
-
-		const corner = this.grid.getFace([0, 0]);
-		const adjacent = corner.down.isInBounds() ? corner.down : corner.right;
-		solver.add(
-			context
-				.graphConstraints(this.grid)
-				.isConnected(
-					model.variables,
-					(v) => v.eq(Shade.White),
-					adjacent.isInBounds() ? [corner, adjacent] : undefined
-				)
+	build(context: ContextExtended<string>, solver: Solver<string>) {
+		const model = createShadingModel(context, solver, this, (face) =>
+			String(this.numbers.get(face))
 		);
-
-		return model;
+		for (const line of sightLines(this.board).axes.flat()) {
+			const groups = new Map<number, BoardFace[]>();
+			for (const face of line) {
+				getOrCreate(groups, this.numbers.get(face)!, () => []).push(
+					face
+				);
+			}
+			for (const group of groups.values()) {
+				if (group.length > 1) {
+					solver.add(
+						context
+							.SumArray(
+								group.map((face) =>
+									model.variables.forceGet(face)
+								)
+							)
+							.ge(group.length - 1)
+					);
+				}
+			}
+		}
+		return withBoardTextOutput(this.board, model);
 	}
 }

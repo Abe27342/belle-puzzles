@@ -177,7 +177,7 @@ export class PeriodicTiling<R = never> {
 		const b = Vector.from(basis[1]);
 		this.basis = [a, b];
 		this.representativeKey = representativeKey;
-		const determinant = cross(a, b);
+		const determinant = a.cross(b);
 		if (
 			![a.dx, a.dy, b.dx, b.dy, determinant].every(
 				Number.isSafeInteger
@@ -282,10 +282,6 @@ export class PeriodicTiling<R = never> {
 	}
 }
 
-function cross(a: Vector, b: Vector) {
-	return a.dx * b.dy - a.dy * b.dx;
-}
-
 function integerPoint(value: PointLike) {
 	const point = Point.from(value);
 	if (!Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) {
@@ -349,8 +345,8 @@ class FundamentalDomainBuilder<R> {
 	private placeVertex(point: Point): Translated<BuildingVertex<R>> {
 		const p = point.subtract(Point.origin);
 		const modulus = Math.abs(this.determinant);
-		const x = residue(cross(p, this.b), modulus);
-		const y = residue(cross(this.a, p), modulus);
+		const x = residue(p.cross(this.b), modulus);
+		const y = residue(this.a.cross(p), modulus);
 		const key = `${x},${y}`;
 		const representative = getOrCreate(this.#vertices, key, () => ({
 			point,
@@ -358,8 +354,8 @@ class FundamentalDomainBuilder<R> {
 		}));
 		const delta = point.subtract(representative.point);
 		const offset = new Vector(
-			cross(delta, this.b) / this.determinant,
-			cross(this.a, delta) / this.determinant
+			delta.cross(this.b) / this.determinant,
+			this.a.cross(delta) / this.determinant
 		);
 		return { representative, offset };
 	}

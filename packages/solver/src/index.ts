@@ -6,6 +6,7 @@ export type {
 export * from './lib/text-grid.js';
 export * from './lib/grid/ast.js';
 export * from './lib/grid/board.js';
+export * from './lib/grid/sight-lines.js';
 export * from './lib/grid/board-output.js';
 export * from './lib/grid/cell-value-model.js';
 export * from './lib/scene/cell-scene.js';

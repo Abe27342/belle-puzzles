@@ -1,6 +1,22 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`HitoriPuzzle solver > should solve for input: example 1`] = `
+exports[`HitoriPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | 6 6 2
+< 6 1 5 2
+ > 6 1 3
+"
+`;
+
+exports[`HitoriPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+ | 6 # 2
+< # 1 5 #
+ > 6 # 3
+"
+`;
+
+exports[`HitoriPuzzle solver > should solve for input: example (square) 1`] = `
 "
 48163257
 36721654
@@ -13,7 +29,7 @@ exports[`HitoriPuzzle solver > should solve for input: example 1`] = `
 "
 `;
 
-exports[`HitoriPuzzle solver > should solve for input: example 2`] = `
+exports[`HitoriPuzzle solver > should solve for input: example (square) 2`] = `
 "
 #8#632#7
 36721#54
@@ -23,5 +39,23 @@ exports[`HitoriPuzzle solver > should solve for input: example 2`] = `
 #567#18#
 6#235478
 8714#3#6
+"
+`;
+
+exports[`HitoriPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - *
+3 4 6 5 2
+3 2 1 3 2
+2 4 5 5 4
+"
+`;
+
+exports[`HitoriPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - *
+3 4 6 5 2
+# 2 1 3 #
+# 4 # 5 #
 "
 `;
