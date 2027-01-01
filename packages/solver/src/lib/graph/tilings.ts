@@ -19,6 +19,11 @@ export const squareTiling = new PeriodicTiling({
 		},
 	],
 	representativeKey: () => 'square',
+	symmetries: {
+		rotationOrder: 4,
+		rotate: ({ x, y }) => ({ x: y, y: -x }),
+		reflect: ({ x, y }) => ({ x: -x, y }),
+	},
 });
 
 /**
@@ -49,6 +54,12 @@ export const hexagonalTiling = new PeriodicTiling({
 		},
 	],
 	representativeKey: () => 'hexagon',
+	// A counterclockwise sixth turn maps the periods a,b to a-b,a.
+	symmetries: {
+		rotationOrder: 6,
+		rotate: ({ x, y }) => ({ x: x + y, y: -x }),
+		reflect: ({ x, y }) => ({ x: -x - y, y }),
+	},
 });
 
 /**
@@ -87,4 +98,19 @@ export const triangularTiling = new PeriodicTiling<TriangleRepresentative>({
 		},
 	],
 	representativeKey: ({ up }) => (up ? 'up' : 'down'),
+	// Rotate about the top vertex of the origin up triangle. The same
+	// linear action on periods now swaps orbits: up -> down, down -> up+a-b.
+	symmetries: {
+		rotationOrder: 6,
+		rotate: ({ x, y, representative: { up } }) => ({
+			x: x + y + (up ? 0 : 1),
+			y: -x - (up ? 0 : 1),
+			representative: { up: !up },
+		}),
+		reflect: ({ x, y, representative }) => ({
+			x: -x - y - (representative.up ? 0 : 1),
+			y,
+			representative,
+		}),
+	},
 });

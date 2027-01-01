@@ -14,6 +14,132 @@ import type {
 
 const origin = { x: 0, y: 0 };
 
+it('interns sets of patch faces including holes and out-of-bounds translations', () => {
+	const patch = new LatticePatch(hexagonalTiling, [origin, { x: 2, y: 0 }]);
+	const [left, right] = patch.faces();
+	const hole = patch.getFace({ x: 1, y: 0 });
+	const pair = patch.polyomino([left, hole]);
+	const shifted = pair.translateLattice(new Vector(1, 0));
+	expect(shifted).toBe(patch.polyomino([right, hole]));
+	expect(shifted.isInBounds()).toBe(false);
+	expect(pair.intersect(shifted)).toBe(patch.polyomino([hole]));
+	expect(pair.union(shifted)).toBe(patch.polyomino([right, hole, left]));
+	expect([...patch.polyomino().placementsForShape(pair)]).toEqual([]);
+	expect(() => patch.polyomino([left, left])).toThrow(/unique/);
+	const other = new LatticePatch(hexagonalTiling, [origin]);
+	expect(() => patch.polyomino([other.getFace(origin)])).toThrow(
+		/different patch/
+	);
+});
+
+it('enumerates both handednesses of an asymmetric hexagonal shape independently', () => {
+	const addresses = [];
+	for (let y = -3; y <= 3; y++) {
+		for (let x = -3; x <= 3; x++) {
+			addresses.push({ x, y });
+		}
+	}
+	const patch = new LatticePatch(hexagonalTiling, addresses);
+	const hub = patch.getFace(origin);
+	const shape = patch.polyomino([
+		hub,
+		patch.getFace({ x: -1, y: 0 }),
+		patch.getFace({ x: 1, y: 0 }),
+		patch.getFace({ x: -1, y: 1 }),
+	]);
+	for (const [allowRotations, allowReflections, count] of [
+		[false, false, 1],
+		[false, true, 2],
+		[true, false, 6],
+		[true, true, 12],
+	] as const) {
+		const placements = [
+			...patch.polyomino().placementsForShape(shape, {
+				allowRotations,
+				allowReflections,
+			}),
+		].filter(
+			(p) =>
+				p.has(hub) &&
+				[...hub.neighbors()].filter((f) => p.has(f)).length === 3
+		);
+		expect(placements).toHaveLength(count);
+		expect(new Set(placements).size).toBe(count);
+	}
+});
+
+it('swaps triangle orbits only on rotation and places a rhombus once per shared edge', () => {
+	const addresses = [];
+	for (let y = -1; y <= 1; y++) {
+		for (let x = -1; x <= 1; x++) {
+			for (const up of [true, false]) {
+				if (up || x !== 1 || y !== 0) {
+					addresses.push({ x, y, representative: { up } });
+				}
+			}
+		}
+	}
+	const patch = new LatticePatch(triangularTiling, addresses);
+	const up = patch.getFace({ ...origin, representative: { up: true } });
+	const down = patch.getFace({ ...origin, representative: { up: false } });
+	const single = patch.polyomino([up]);
+	expect(single.rotate()).toBe(patch.polyomino([down]));
+	expect(single.flip()).toBe(single);
+	const region = patch.polyomino();
+	expect([
+		...region.placementsForShape(single, {
+			allowRotations: false,
+			allowReflections: true,
+		}),
+	]).toHaveLength(9);
+	expect([...region.placementsForShape(single)]).toHaveLength(17);
+	const shape = patch.polyomino([up, down]);
+	const expected = new Set(
+		[...patch.edges()]
+			.map((edge) => edge.incidentFaces())
+			.filter((faces) => faces.length === 2)
+			.map((faces) => patch.polyomino(faces))
+	);
+	const actual = [...region.placementsForShape(shape)];
+	expect(actual).toHaveLength(expected.size);
+	expect(new Set(actual)).toEqual(expected);
+});
+
+it('only translates shapes on tilings without declared symmetries', () => {
+	const tiling = new PeriodicTiling({
+		basis: [
+			[4, 0],
+			[0, 2],
+		],
+		representativeKey: () => 'rectangle',
+		fundamentalDomain: [
+			{
+				center: [2, 1],
+				corners: [
+					[0, 0],
+					[4, 0],
+					[4, 2],
+					[0, 2],
+				],
+			},
+		],
+	});
+	const patch = new LatticePatch(tiling, [
+		origin,
+		{ x: 1, y: 0 },
+		{ x: 2, y: 0 },
+		{ x: 0, y: 1 },
+	]);
+	const [a, b, c] = patch.faces();
+	const pair = patch.polyomino([a, b]);
+	expect([...patch.polyomino().placementsForShape(pair)]).toEqual([
+		pair,
+		patch.polyomino([b, c]),
+	]);
+	expect(() => pair.rotate()).toThrow(/rotations/);
+	expect(() => pair.flip()).toThrow(/reflections/);
+});
+
 it('places square centers and clockwise corners in doubled coordinates', () => {
 	const patch = new LatticePatch(squareTiling, [origin, { x: 1, y: 0 }]);
 	const first = patch.getFace(origin);

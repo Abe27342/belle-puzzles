@@ -183,6 +183,10 @@ it('transforms about the bounding box in doubled grid space', () => {
 		])
 	);
 	const shifted = shape.translate(new Vector(2, 0));
+	expect(shape.translateLattice(new Vector(1, 0))).toBe(shifted);
+	expect(shape.asFaceSet().translateLattice(new Vector(1, 0))).toBe(
+		grid.polyomino(shifted.faces)
+	);
 	expect(shifted).toBe(
 		grid.getPolyomino([
 			[2, 1],

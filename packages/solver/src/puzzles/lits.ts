@@ -61,7 +61,7 @@ MMMMKLLLFF
 			{ shape: TetronimoShapes.straight, glyph: 'I', color: '#6aaed6' },
 		];
 		const shapes = tetrominoes.map(({ shape }) =>
-			this.grid.getPolyomino(shape, 'doubleGrid')
+			this.grid.getPolyomino(shape, 'doubleGrid').asFaceSet()
 		);
 
 		const model = createCellValueModel(context, solver, this, {
@@ -108,10 +108,7 @@ MMMMKLLLFF
 					4
 				)
 			);
-			const roomPolyomino = this.grid.getPolyomino(
-				room.map((f) => f.center),
-				'doubleGrid'
-			);
+			const roomPolyomino = this.grid.polyomino(room);
 			const candidateAssignments: Bool<string>[] = [];
 			for (const [shapeIndex, shape] of shapes.entries()) {
 				const shapeAssignment = shapeIndex + 1;

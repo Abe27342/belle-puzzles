@@ -36,6 +36,12 @@ export type FundamentalDomainTile<R = never> = Pick<
  * @see [How polygons determine graph incidence](../../../README.md#from-polygons-to-a-graph)
  */
 export interface PeriodicTilingDefinition<R = never> {
+	/** Optional generators of the tiling's dihedral symmetries, acting on face addresses. */
+	readonly symmetries?: {
+		readonly rotationOrder: number;
+		rotate(address: LatticeAddress<R>): LatticeAddress<R>;
+		reflect(address: LatticeAddress<R>): LatticeAddress<R>;
+	};
 	/**
 	 * The two basis vectors defining the periodic tiling lattice.
 	 */
@@ -144,6 +150,7 @@ export interface TileEdge<R = never> {
  * @see [Illustrated examples](../../../periodic-tilings.svg)
  */
 export class PeriodicTiling<R = never> {
+	readonly symmetries: PeriodicTilingDefinition<R>['symmetries'];
 	readonly basis: readonly [Vector, Vector];
 	readonly faces: readonly TileFace<R>[];
 	readonly vertices: readonly TileVertex<R>[];
@@ -156,7 +163,16 @@ export class PeriodicTiling<R = never> {
 		basis,
 		fundamentalDomain,
 		representativeKey,
+		symmetries,
 	}: PeriodicTilingDefinition<R>) {
+		if (
+			symmetries &&
+			(!Number.isSafeInteger(symmetries.rotationOrder) ||
+				symmetries.rotationOrder < 1)
+		) {
+			throw new Error('Expected a positive integer rotation order.');
+		}
+		this.symmetries = symmetries;
 		const a = Vector.from(basis[0]);
 		const b = Vector.from(basis[1]);
 		this.basis = [a, b];

@@ -1,5 +1,8 @@
 import { getOrCreate } from '../utils.js';
-import type { LatticeAddress } from '../lattice-address.js';
+import {
+	assertLatticeOffset,
+	type LatticeAddress,
+} from '../lattice-address.js';
 import {
 	LatticePatchBase,
 	LatticeFace,
@@ -8,6 +11,7 @@ import {
 	LatticeDirectedEdge,
 } from './lattice-graph.js';
 import { squareTiling } from './tilings.js';
+import type { PlacementOptions } from './polyomino.js';
 import { Point, PointLike, Vector, VectorLike } from './point.js';
 
 export { Point, Vector };
@@ -292,23 +296,15 @@ export class CartesianGridGraph extends LatticePatchBase<
 		interpretation: GridInterpretation,
 		options?: PlacementOptions
 	): Iterable<GridPolyomino> {
-		for (const poly of orientations(
-			this.getPolyomino(shape, interpretation),
+		const template = this.getPolyomino(shape, interpretation).asFaceSet();
+		for (const placement of this.polyomino().placementsForShape(
+			template,
 			options
 		)) {
-			for (
-				let dx = 1;
-				poly.right + dx < this.faceWidth * 2 + 1;
-				dx += 2
-			) {
-				for (
-					let dy = 1;
-					poly.bottom + dy < this.faceHeight * 2 + 1;
-					dy += 2
-				) {
-					yield poly.translate(new Vector(dx, dy));
-				}
-			}
+			yield this.getPolyomino(
+				placement.faces.map((face) => face.center),
+				'doubleGrid'
+			);
 		}
 	}
 
@@ -483,7 +479,9 @@ export class GridDirectedEdge extends LatticeDirectedEdge<
 }
 
 /**
- * Represents a placed polyomino on some grid.
+ * Cartesian point template, including vertex-aligned templates and geometric
+ * transforms about the bounding box. Use `grid.polyomino(faces)` directly for
+ * shapes already expressed as cells.
  */
 export class GridPolyomino {
 	readonly #points: Point[] = [];
@@ -606,6 +604,11 @@ export class GridPolyomino {
 		);
 	}
 
+	public translateLattice(offset: Vector): GridPolyomino {
+		assertLatticeOffset(offset);
+		return this.translate(squareTiling.displacement(offset));
+	}
+
 	public isInBounds(): boolean {
 		for (const point of this.#points) {
 			if (!this.#grid.isPointInBounds(point, 'doubleGrid')) {
@@ -620,42 +623,46 @@ export class GridPolyomino {
 		return this.toString() === other.toString();
 	}
 
+	/** Doubled-coordinate templates may start on vertices instead of face centers. */
+	asFaceSet() {
+		if (!this.size) {
+			return this.#grid.polyomino([]);
+		}
+		const shift = new Vector(
+			this.left % 2 === 0 ? 1 : 0,
+			this.top % 2 === 0 ? 1 : 0
+		);
+		return this.#grid.polyomino(
+			this.points.map((point) => {
+				const center = point.add(shift);
+				if (
+					Math.abs(center.x % 2) !== 1 ||
+					Math.abs(center.y % 2) !== 1
+				) {
+					throw new Error(
+						'Polyomino points must refer to same grid object type (face / vertex)'
+					);
+				}
+				return this.#grid.getFace(center, 'doubleGrid');
+			})
+		);
+	}
+
 	/** Yield unique placements of the shape wholly contained in this polyomino. */
 	public *placementsForShape(
 		shape: GridPolyomino,
 		options?: PlacementOptions
 	): Iterable<GridPolyomino> {
-		for (const oriented of orientations(shape, options)) {
-			// Try anchoring the first point of the oriented shape to each cell in this polyomino.
-			// This is a valid placement iff all the remaining cell positions of the shape, when offset, lie within this polyomino.
-			const anchor = oriented.points[0];
-			// minimum and maximum values for the cell in this polyomino that `anchor` gets assigned to.
-			// Coordinates outside these values are impossible by bounding box heuristics.
-			const minX = this.left + (anchor.x - oriented.left);
-			const maxX = this.right - (oriented.right - anchor.x);
-			const minY = this.top + (anchor.y - oriented.top);
-			const maxY = this.bottom - (oriented.bottom - anchor.y);
-			for (const cell of this.points) {
-				if (
-					cell.x < minX ||
-					cell.x > maxX ||
-					cell.y < minY ||
-					cell.y > maxY
-				) {
-					continue;
-				}
-				const offset = cell.subtract(anchor);
-				if (
-					oriented.points.every((p) =>
-						this.#setPoints.has(p.add(offset).toString())
-					)
-				) {
-					yield this.#grid.getPolyomino(
-						oriented.points.map((p) => p.add(offset)),
-						'doubleGrid'
-					);
-				}
-			}
+		const region = this.asFaceSet();
+		for (const placement of region.placementsForShape(
+			shape.asFaceSet(),
+			options
+		)) {
+			const shift = this.points[0].subtract(region.faces[0].center);
+			yield this.#grid.getPolyomino(
+				placement.faces.map((face) => face.center.add(shift)),
+				'doubleGrid'
+			);
 		}
 	}
 
@@ -680,60 +687,6 @@ export class GridPolyomino {
 			'doubleGrid'
 		);
 	}
-}
-
-interface PlacementOptions {
-	allowRotations: boolean;
-	allowReflections: boolean;
-}
-
-/** Unique orientations normalized to a bounding box starting at (0, 0). */
-function orientations(
-	shape: GridPolyomino,
-	options: PlacementOptions = { allowRotations: true, allowReflections: true }
-): Iterable<GridPolyomino> {
-	if (!shape.size) {
-		throw new Error('Cannot place an empty polyomino.');
-	}
-	const normalizeToOrigin = (poly: GridPolyomino) => {
-		const shift = Point.origin.subtract(poly.topLeft);
-		return shift.equals(Vector.zero) ? poly : poly.translate(shift);
-	};
-	const base = normalizeToOrigin(shape);
-	for (const point of base.points) {
-		if (point.x % 2 !== 0 || point.y % 2 !== 0) {
-			throw new Error(
-				'Polyomino points must refer to same grid object type (face / vertex)'
-			);
-		}
-	}
-
-	const uniqueShapes = new Map<string, GridPolyomino>();
-	const addShape = (poly: GridPolyomino) => {
-		const normalized = normalizeToOrigin(poly);
-		uniqueShapes.set(normalized.toString(), normalized);
-	};
-	const addRotations = (poly: GridPolyomino) => {
-		let current = poly;
-		for (let i = 1; i < 4; i++) {
-			current = current.rotate90();
-			addShape(current);
-		}
-	};
-
-	addShape(base);
-	if (options.allowRotations) {
-		addRotations(base);
-	}
-
-	if (options.allowReflections) {
-		const reflected = base.flip();
-		addShape(reflected);
-		if (options.allowRotations) {
-			addRotations(reflected);
-		}
-	}
-	return uniqueShapes.values();
 }
 
 /**

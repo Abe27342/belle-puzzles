@@ -1,3 +1,13 @@
+import type { Vector } from './graph/point.js';
+
+export function assertLatticeOffset(offset: Vector) {
+	if (!Number.isSafeInteger(offset.dx) || !Number.isSafeInteger(offset.dy)) {
+		throw new Error(
+			`Expected integer lattice coordinates, received ${offset}.`
+		);
+	}
+}
+
 /**
  * Identifies a cell in a periodic tiling by translating a representative cell.
  * If `a` and `b` form a basis for the tiling's translation lattice, the address
