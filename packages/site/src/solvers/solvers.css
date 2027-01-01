@@ -512,7 +512,9 @@
 }
 
 .solver-preview-placeholder {
-	min-height: 6rem;
+	width: min(100%, 360px);
+	aspect-ratio: 1;
+	margin-block: 1rem;
 }
 
 .solver-diagram {
@@ -534,6 +536,11 @@
 	border: 0;
 }
 
+.solver-skeleton-preview {
+	height: 100%;
+}
+
+.solver-skeleton-preview,
 .solver-skeleton-heading,
 .solver-skeleton-search,
 .solver-skeleton-line,
@@ -581,6 +588,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+	.solver-skeleton-preview,
 	.solver-skeleton-heading,
 	.solver-skeleton-search,
 	.solver-skeleton-line,

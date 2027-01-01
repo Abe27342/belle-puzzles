@@ -59,6 +59,7 @@ function PuzzlePreview({
 		pending || preparingSolution,
 		200
 	);
+	const showSkeleton = !image && pending && showProgress;
 	let status = '';
 	if (stale && image) {
 		status = 'Preview out of date';
@@ -71,13 +72,24 @@ function PuzzlePreview({
 		<>
 			<div className="solver-solution-controls solver-preview-heading">
 				<h3>Puzzle preview</h3>
-				<small role="status">{status}</small>
+				<small
+					role="status"
+					className={
+						showSkeleton ? 'solver-visually-hidden' : undefined
+					}
+				>
+					{status}
+				</small>
 			</div>
 			{image ? (
 				<DiagramImage image={image} label="Puzzle preview" />
-			) : (
-				<div className="solver-preview-placeholder" />
-			)}
+			) : pending ? (
+				<div className="solver-preview-placeholder" aria-hidden="true">
+					{showSkeleton && (
+						<div className="solver-skeleton-preview" />
+					)}
+				</div>
+			) : null}
 			{diagram.status === 'failed' && (
 				<DiagramError retry={diagram.retry}>
 					Preview unavailable.

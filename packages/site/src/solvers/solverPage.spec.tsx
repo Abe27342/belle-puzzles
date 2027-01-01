@@ -352,6 +352,21 @@ Line 3, column 6: Expected end of input; found "C".
 		return { createObjectURL, revokeObjectURL };
 	}
 
+	it('shows a skeleton with a screen-reader announcement only until the first preview arrives', async () => {
+		setupDiagram();
+		store.dispatch(setSolutionFormat('diagram'));
+		const { container } = render(
+			<SolverPage puzzleType="Fillomino" initialText="1" />
+		);
+		const loading = await screen.findByText('Preparing preview…');
+		expect(loading).toHaveClass('solver-visually-hidden');
+		const skeleton = container.querySelector('.solver-skeleton-preview');
+		expect(skeleton).toBeInTheDocument();
+		await screen.findByAltText('Puzzle preview diagram');
+		expect(skeleton).not.toBeInTheDocument();
+		expect(loading).toBeEmptyDOMElement();
+	});
+
 	it('keeps the preview in the diagram pane until the first solution replaces it', async () => {
 		setupDiagram();
 		render(<SolverPage puzzleType="Fillomino" initialText="1" />);
