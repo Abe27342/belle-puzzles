@@ -4,7 +4,7 @@ import {
 	cartesianModel,
 	graphModel,
 	materializeBoard,
-	parsedBoardModel,
+	withBoardTextOutput,
 	createCellSceneRenderer,
 	createCellValueModel,
 	createValueSceneRenderer,
@@ -74,7 +74,7 @@ it('uses the same fixed values, sparse faces and glyph overrides on a lattice', 
 	const [fixed, clue, free] = board.graph.faces();
 	const session = new SolverSession({
 		build: (context, solver) =>
-			parsedBoardModel(
+			withBoardTextOutput(
 				board,
 				createCellValueModel(
 					context,
@@ -129,7 +129,7 @@ it('separates unequal values in both square text and diagrams', async () => {
 	const [a, b, c] = board.cells.keys();
 	const result = await solve({
 		build: (context, solver) =>
-			parsedBoardModel(
+			withBoardTextOutput(
 				board,
 				createCellValueModel(
 					context,

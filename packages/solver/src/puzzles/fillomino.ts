@@ -4,7 +4,7 @@ import { ParseError } from '../lib/parsing/parse-error.js';
 import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
-	parsedBoardModel,
+	withBoardTextOutput,
 	createValueSceneRenderer,
 	createCellValueModel,
 	DualGraph,
@@ -104,7 +104,7 @@ export class FillominoPuzzle
 				);
 			}
 		}
-		return parsedBoardModel(this.board, model);
+		return withBoardTextOutput(this.board, model);
 	}
 }
 

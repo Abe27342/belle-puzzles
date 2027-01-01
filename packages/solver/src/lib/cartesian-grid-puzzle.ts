@@ -112,7 +112,7 @@ export abstract class CartesianGridPuzzle<
 	 * display between the solution decoder and the Cartesian text renderer.
 	 *
 	 * Other geometries can use `graphModel` with a different text layout.
-	 * For example, Fillomino's `build` uses `parsedBoardModel` to select
+	 * For example, Fillomino's `build` uses `withBoardTextOutput` to select
 	 * a layout without changing its constraints or face bindings.
 	 */
 	public abstract buildModel(
