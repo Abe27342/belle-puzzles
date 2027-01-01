@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	outputFactories,
 	constant,
 	createCellPathModel,
@@ -32,7 +32,7 @@ export interface YajilinSolution {
 	shading: CellValueSolution<0 | 1>;
 }
 
-export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
+export class YajilinPuzzle extends DiagramPuzzle<YajilinSolution> {
 	static readonly example = `
 .........
 ....1.1..
@@ -90,11 +90,36 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 		});
 	}
 
+	get sceneRenderer() {
+		const renderPaths = createCellPathSceneRenderer(
+			this.grid,
+			Array.from(this.clues, ([face, { value, heading }]) => [
+				face,
+				{ kind: 'arrow', value, direction: heading },
+			])
+		);
+		return (solution?: YajilinSolution) => {
+			const scene = renderPaths(solution?.edges);
+			for (const [face, shaded] of solution?.shading ?? []) {
+				if (shaded === 1) {
+					const [x, y] = face.center;
+					scene.marks.push({ kind: 'shade', x, y, layer: 'answer' });
+				}
+			}
+			return scene;
+		};
+	}
+
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): BuiltPuzzle<CartesianGraphTypes, YajilinSolution> {
-		const edges = createCellPathModel(context, solver, this, [0, 1]);
+		const edges = createCellPathModel(
+			context,
+			solver,
+			{ grid: this.grid, output: this.output },
+			[0, 1]
+		);
 		const shading = createCellValueModel(
 			context,
 			solver,
@@ -108,13 +133,6 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 				},
 				glyphs: { 0: '.', 1: '#' },
 			}
-		);
-		const renderPaths = createCellPathSceneRenderer(
-			this.grid,
-			Array.from(this.clues, ([face, { value, heading }]) => [
-				face,
-				{ kind: 'arrow', value, direction: heading },
-			])
 		);
 
 		const { Or, Exactly } = context;
@@ -167,21 +185,7 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 					shading: shading.decodeSolution(model, output),
 				};
 			},
-			renderScene: (solution: YajilinSolution) => {
-				const scene = renderPaths(solution.edges);
-				for (const [face, shaded] of solution.shading) {
-					if (shaded === 1) {
-						const [x, y] = face.center;
-						scene.marks.push({
-							kind: 'shade',
-							x,
-							y,
-							layer: 'answer',
-						});
-					}
-				}
-				return scene;
-			},
+			renderScene: this.sceneRenderer,
 		};
 	}
 }

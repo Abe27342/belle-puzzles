@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	Bool,
-	CartesianGridPuzzle,
+	PreviewPuzzle,
 	constant,
 	createCellValueModel,
 	Direction,
@@ -13,7 +13,7 @@ import {
 	type ContextExtended,
 	type CellValueSolution,
 	type GridVertex,
-	type SceneMark,
+	type CartesianScene,
 	type Solver,
 	type VertexGridSizeProps,
 } from '../lib/index.js';
@@ -27,7 +27,7 @@ interface GokigenNanamePuzzleProps extends VertexGridSizeProps {
 	clues: { coord: Point; degree: number }[];
 }
 
-export class GokigenNanamePuzzle extends CartesianGridPuzzle<
+export class GokigenNanamePuzzle extends PreviewPuzzle<
 	CellValueSolution<Slash>
 > {
 	// https://en.wikipedia.org/wiki/Gokigen_Naname
@@ -87,6 +87,21 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 		});
 	}
 
+	preview(): CartesianScene {
+		const { faceWidth, faceHeight } = this.grid;
+		const marks = Array.from(this.#clues, ([vertex, value]) => {
+			const [x, y] = vertex.center;
+			return {
+				kind: 'vertex-number',
+				x,
+				y,
+				layer: 'given',
+				value,
+			} as const;
+		});
+		return { type: 'square', faceWidth, faceHeight, marks };
+	}
+
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -96,21 +111,11 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 			glyphs: { [Slash.Forward]: '╱', [Slash.Backward]: '╲' },
 		});
 		model.renderScene = (solution) => {
-			const marks: SceneMark[] = [];
-			for (const [vertex, value] of this.#clues) {
-				const [x, y] = vertex.center;
-				marks.push({
-					kind: 'vertex-number',
-					x,
-					y,
-					layer: 'given',
-					value,
-				});
-			}
+			const scene = this.preview();
 			for (const [face, slash] of solution) {
 				const forward = slash === Slash.Forward;
 				const [x, y] = face.center.add([forward ? 1 : -1, -1]);
-				marks.push({
+				scene.marks.push({
 					kind: 'vertex-line',
 					x,
 					y,
@@ -118,8 +123,7 @@ export class GokigenNanamePuzzle extends CartesianGridPuzzle<
 					direction: forward ? 'down-left' : 'down-right',
 				});
 			}
-			const { faceWidth, faceHeight } = this.grid;
-			return { type: 'square', faceWidth, faceHeight, marks };
+			return scene;
 		};
 
 		const faceVariables = model.variables;
