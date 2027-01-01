@@ -2,73 +2,54 @@ import type { SolverResponse, SolverSolution } from './protocol';
 
 export type SolverDiagnostic = { message: string; invalidInput?: boolean };
 
-export type SolverSession = {
-	solutions: SolverSolution[];
-	uniqueness:
-		| 'unchecked'
-		| 'checking'
-		| 'unique'
-		| 'multiple'
-		| 'unknown'
-		| 'cancelled';
-} & (
+type Search = 'first' | 'uniqueness' | 'ready' | 'next';
+export function isSearching(phase: SolverSession['phase']): phase is Search {
+	return (
+		phase === 'first' ||
+		phase === 'uniqueness' ||
+		phase === 'ready' ||
+		phase === 'next'
+	);
+}
+export type SolverSession = { solutions: SolverSolution[] } & (
 	| { phase: 'idle' | 'first' | 'uniqueness' | 'next' }
 	| { phase: 'ready'; cachedSecond?: SolverSolution }
-	| {
-			phase: 'done';
-			outcome:
-				| 'unsatisfiable'
-				| 'unique'
-				| 'exhausted'
-				| 'unknown'
-				| 'cancelled';
-	  }
-	| { phase: 'failed'; error: SolverDiagnostic }
+	| { phase: 'unsatisfiable' | 'unique' | 'exhausted' }
+	| { phase: 'unknown' | 'cancelled' | 'hidden'; interrupted: Search }
+	| { phase: 'failed'; interrupted: Search; error: SolverDiagnostic }
 );
 
 type Action =
 	| { type: 'start' | 'next' | 'cancel' | 'pagehide' | 'reset' }
 	| Extract<SolverResponse, { type: 'solution' | 'terminal' | 'error' }>;
 
-export const initialSession: SolverSession = {
-	phase: 'idle',
-	solutions: [],
-	uniqueness: 'unchecked',
-};
+export const initialSession: SolverSession = { phase: 'idle', solutions: [] };
 
 export function solverReducer(
 	state: SolverSession,
 	action: Action
 ): SolverSession {
-	const { solutions, uniqueness, phase } = state;
+	const { phase, solutions } = state;
+	if (action.type === 'reset') {
+		return initialSession;
+	}
+	if (action.type === 'start') {
+		return { phase: 'first', solutions: [] };
+	}
+	if (!isSearching(phase)) {
+		return state;
+	}
 	switch (action.type) {
-		case 'reset':
-			return initialSession;
-		case 'start':
-			return { ...initialSession, phase: 'first' };
 		case 'solution':
-			if (phase === 'first') {
-				return {
-					phase: 'uniqueness',
-					solutions: [action],
-					uniqueness: 'checking',
-				};
+			if (phase === 'ready') {
+				return state;
 			}
 			if (phase === 'uniqueness') {
-				return {
-					phase: 'ready',
-					solutions,
-					uniqueness: 'multiple',
-					cachedSecond: action,
-				};
+				return { phase: 'ready', solutions, cachedSecond: action };
 			}
-			return phase === 'next'
-				? {
-						phase: 'ready',
-						solutions: [...solutions, action],
-						uniqueness,
-				  }
-				: state;
+			return phase === 'first'
+				? { phase: 'uniqueness', solutions: [action] }
+				: { phase: 'ready', solutions: [...solutions, action] };
 		case 'next':
 			if (state.phase !== 'ready') {
 				return state;
@@ -77,57 +58,35 @@ export function solverReducer(
 				? {
 						phase: 'ready',
 						solutions: [...solutions, state.cachedSecond],
-						uniqueness,
 				  }
-				: { phase: 'next', solutions, uniqueness };
+				: { phase: 'next', solutions };
 		case 'terminal':
 			if (action.status === 'unknown') {
-				return {
-					phase: 'done',
-					outcome: 'unknown',
-					solutions,
-					uniqueness: phase === 'uniqueness' ? 'unknown' : uniqueness,
-				};
+				return { phase: 'unknown', solutions, interrupted: phase };
 			}
 			if (phase === 'uniqueness') {
-				return {
-					phase: 'done',
-					outcome: 'unique',
-					solutions,
-					uniqueness: 'unique',
-				};
+				return { phase: 'unique', solutions };
 			}
 			return {
-				phase: 'done',
-				outcome: solutions.length ? 'exhausted' : 'unsatisfiable',
+				phase: solutions.length ? 'exhausted' : 'unsatisfiable',
 				solutions,
-				uniqueness,
 			};
 		case 'error':
 			return {
 				phase: 'failed',
+				solutions,
+				interrupted: phase,
 				error: {
 					message: action.message,
 					invalidInput: action.stage === 'parse',
 				},
-				solutions,
-				uniqueness: phase === 'uniqueness' ? 'unknown' : uniqueness,
 			};
 		case 'pagehide':
-		case 'cancel': {
-			if (phase === 'done' || phase === 'failed' || phase === 'idle') {
-				return state;
-			}
-			const preserved = {
+		case 'cancel':
+			return {
+				phase: action.type === 'pagehide' ? 'hidden' : 'cancelled',
 				solutions,
-				uniqueness:
-					phase === 'uniqueness'
-						? ('cancelled' as const)
-						: uniqueness,
+				interrupted: phase,
 			};
-			return action.type === 'pagehide'
-				? { ...preserved, phase: 'idle' }
-				: { ...preserved, phase: 'done', outcome: 'cancelled' };
-		}
 	}
 }

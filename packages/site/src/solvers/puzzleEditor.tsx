@@ -2,45 +2,28 @@ import * as React from 'react';
 import { EmptyGridGenerator } from './emptyGridGenerator';
 import { GridHelp, GridToolbar } from './gridInput';
 import { SharePuzzle } from './sharePuzzle';
-import type { usePuzzleEditor } from './usePuzzleEditor';
+import type { PuzzleEditorModel } from './usePuzzleEditor';
+import type { Session } from './useSolverSession';
 
 export function PuzzleEditor({
 	editor,
+	session,
 	invalid,
 	diagnostic,
-	onSolve,
-	cancel,
-	next,
-	canCancel,
-	canAdvance,
-	busy,
 }: {
-	editor: ReturnType<typeof usePuzzleEditor>;
+	editor: PuzzleEditorModel;
+	session: Session;
 	invalid?: boolean;
 	diagnostic?: string;
-	onSolve: () => void;
-	cancel: () => void;
-	next: () => void;
-	canCancel: boolean;
-	canAdvance: boolean;
-	busy: boolean;
 }) {
-	const {
-		puzzleType,
-		definition,
-		instructions,
-		parser,
-		text,
-		gridType,
-		types,
-		formatGrid,
-		canFormat,
-	} = editor;
-	const { syntax } = definition;
-	const { example } = parser;
+	const { text, gridType, formatGrid } = editor;
+	const { syntax, name } = editor.definition;
+	const { example } = editor.parser;
+	const canFormat = !!formatGrid && !!text.trim();
 	const start = (event: React.FormEvent) => {
 		event.preventDefault();
-		onSolve();
+		editor.clearError();
+		session.solve(text, gridType);
 	};
 	const handleFormatShortcut = (
 		event: React.KeyboardEvent<HTMLTextAreaElement>
@@ -68,9 +51,9 @@ export function PuzzleEditor({
 			className="solver-input"
 			aria-labelledby="puzzle-title"
 		>
-			<h1 id="puzzle-title">{definition.name}</h1>
+			<h1 id="puzzle-title">{name}</h1>
 			<p id="input-help">
-				{instructions}
+				{editor.instructions}
 				{gridType && gridType !== 'square' ? (
 					<GridHelp type={gridType} />
 				) : syntax === 'clue-lists' ||
@@ -85,11 +68,11 @@ export function PuzzleEditor({
 				<div className="solver-input-controls">
 					<label htmlFor="puzzle-input">Puzzle text</label>
 					<SharePuzzle
-						puzzleType={puzzleType}
+						puzzleType={editor.puzzleType}
 						text={text}
 						gridType={gridType}
 					/>
-					<button type="button" onClick={editor.loadExample}>
+					<button type="button" onClick={() => editor.edit(example)}>
 						Load example
 					</button>
 				</div>
@@ -109,31 +92,34 @@ export function PuzzleEditor({
 						required
 					/>
 					<GridToolbar
-						types={types}
+						types={editor.types}
 						selected={gridType}
 						onChange={editor.changeGridType}
 						canFormat={canFormat}
-						onFormat={parser.format && formatGrid}
+						onFormat={formatGrid}
 						onUndo={editor.undoFormat}
 					/>
 				</div>
 				<div className="solver-actions">
 					<button
 						type="button"
-						disabled={!canCancel}
-						onClick={cancel}
+						disabled={!session.canCancel}
+						onClick={session.cancel}
 					>
 						Cancel
 					</button>
 					<div className="solver-forward-actions">
 						<button
 							type="button"
-							disabled={!canAdvance}
-							onClick={next}
+							disabled={!session.canAdvance}
+							onClick={session.next}
 						>
 							Find next solution
 						</button>
-						<button type="submit" disabled={busy || !text.trim()}>
+						<button
+							type="submit"
+							disabled={session.busy || !text.trim()}
+						>
 							Solve
 						</button>
 					</div>

@@ -341,17 +341,13 @@ export function SolverPage({
 	divider?: React.ReactNode;
 	createClient?: typeof createSolverClient;
 }) {
-	const { state, reset, solve, next, busy, cancel, canCancel } =
-		useSolverSession(options.puzzleType, createClient);
-	const editor = usePuzzleEditor(options, reset);
-	const { parser, text, gridType, definition } = editor;
+	const session = useSolverSession(options.puzzleType, createClient);
+	const editor = usePuzzleEditor(options, session.reset);
+	const { parser, text, definition } = editor;
+	const { state } = session;
 	const preferredFormat = useAppSelector((state) => state.solutionFormat);
 	const error =
 		editor.error ?? (state.phase === 'failed' ? state.error : undefined);
-	const start = () => {
-		editor.clearError();
-		solve(text, gridType);
-	};
 	const format = definition.diagrams ? preferredFormat : 'text';
 	const canPreview = !!(
 		format === 'diagram' &&
@@ -368,22 +364,14 @@ export function SolverPage({
 				editor={editor}
 				invalid={error?.invalidInput}
 				diagnostic={error ? undefined : preview.error}
-				onSolve={start}
-				cancel={cancel}
-				next={next}
-				busy={busy}
-				canCancel={canCancel}
-				canAdvance={state.phase === 'ready'}
+				session={session}
 			/>
 			{divider}
 			<SolverOutputPane
-				state={state}
+				session={session}
+				editor={editor}
 				format={format}
-				diagrams={definition.diagrams}
-				plainText={definition.syntax === 'plain-text'}
-				gridType={gridType}
 				error={error}
-				hasPreviewParser={!!parser.preview}
 				preview={
 					canPreview
 						? {
@@ -394,7 +382,6 @@ export function SolverPage({
 						  }
 						: undefined
 				}
-				next={next}
 			/>
 		</>
 	);

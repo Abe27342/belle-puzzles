@@ -29,7 +29,7 @@ describe('solver session', () => {
 		] as const) {
 			expect(
 				solverReducer(state, { type: 'terminal', status: 'unsat' })
-			).toMatchObject({ phase: 'done', outcome });
+			).toMatchObject({ phase: outcome });
 		}
 	});
 
@@ -37,7 +37,8 @@ describe('solver session', () => {
 		const cancelled = solverReducer(ready, { type: 'cancel' });
 		expect(cancelled).toMatchObject({
 			solutions: [first],
-			outcome: 'cancelled',
+			phase: 'cancelled',
+			interrupted: 'ready',
 		});
 		expect(cancelled).not.toHaveProperty('cachedSecond');
 		expect(solverReducer(cancelled, { type: 'reset' })).toEqual(
@@ -46,15 +47,19 @@ describe('solver session', () => {
 	});
 
 	it('does not infer uniqueness from an interrupted probe', () => {
-		expect(solverReducer(checking, { type: 'cancel' }).uniqueness).toBe(
-			'cancelled'
-		);
+		expect(solverReducer(checking, { type: 'cancel' })).toMatchObject({
+			phase: 'cancelled',
+			interrupted: 'uniqueness',
+		});
 		expect(
 			solverReducer(checking, { type: 'terminal', status: 'unknown' })
-				.uniqueness
-		).toBe('unknown');
+		).toMatchObject({ phase: 'unknown', interrupted: 'uniqueness' });
 		expect(
 			solverReducer(checking, { type: 'error', message: 'failed' })
-		).toMatchObject({ uniqueness: 'unknown', solutions: [first] });
+		).toMatchObject({
+			phase: 'failed',
+			interrupted: 'uniqueness',
+			solutions: [first],
+		});
 	});
 });

@@ -2,7 +2,9 @@ import * as React from 'react';
 import type { GridType } from '@belle-puzzles/solver';
 import { createSolverClient, type SolverClient } from './client';
 import { formatSolverError } from './errors';
-import { initialSession, solverReducer } from './solverSession';
+import { initialSession, isSearching, solverReducer } from './solverSession';
+
+export type Session = ReturnType<typeof useSolverSession>;
 
 export function useSolverSession(
 	puzzleType: string,
@@ -86,17 +88,16 @@ export function useSolverSession(
 		stop();
 		dispatch({ type: 'cancel' });
 	}
-	const busy =
-		state.phase === 'first' ||
-		state.phase === 'uniqueness' ||
-		state.phase === 'next';
+	const canCancel = isSearching(state.phase);
+	const canAdvance = state.phase === 'ready';
 	return {
 		state,
 		solve,
 		reset,
 		cancel,
 		next: () => dispatch({ type: 'next' }),
-		busy,
-		canCancel: busy || state.phase === 'ready',
+		busy: canCancel && !canAdvance,
+		canCancel,
+		canAdvance,
 	};
 }

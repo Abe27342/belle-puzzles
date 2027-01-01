@@ -1,5 +1,6 @@
 import * as React from 'react';
-import type { GridType } from '@belle-puzzles/solver';
+import type { Session } from './useSolverSession';
+import type { PuzzleEditorModel } from './usePuzzleEditor';
 import { ErrorMessage } from '../components/errorMessage';
 import { useAppDispatch } from '../store/hooks';
 import {
@@ -9,7 +10,10 @@ import {
 import type { SolverSession, SolverDiagnostic } from './solverSession';
 import { SolutionContent, type Preview } from './solutionView';
 
-const outcomeLabels = {
+const messages: Partial<Record<SolverSession['phase'], string>> = {
+	first: 'Solving...',
+	next: 'Finding the next solution...',
+	uniqueness: 'Checking whether the solution is unique...',
 	unsatisfiable:
 		'This puzzle has no solutions. Check that the clues are correct and do not contradict each other.',
 	unknown:
@@ -17,16 +21,7 @@ const outcomeLabels = {
 	cancelled:
 		'Solving cancelled. Displayed solutions are preserved; solve again to start a new session.',
 	exhausted: 'No more solutions.',
-	unique: '',
-};
-
-const uniquenessLabels: Record<SolverSession['uniqueness'], string> = {
-	unchecked: '',
-	checking: 'Checking whether the solution is unique...',
 	unique: 'This solution is unique.',
-	multiple: '',
-	unknown: 'The solver could not determine whether this solution is unique.',
-	cancelled: 'Uniqueness check cancelled; uniqueness is not known.',
 };
 
 function ElapsedText() {
@@ -68,33 +63,29 @@ function PreferredFormatSelector({ format }: { format: SolutionFormat }) {
 	);
 }
 
-type StatusProps = { state: SolverSession; error?: SolverDiagnostic };
+type StatusProps = { session: Session; error?: SolverDiagnostic };
 
-function SolverStatus({ state, error }: StatusProps) {
-	const { phase, uniqueness, solutions } = state;
-	const message = state.phase === 'done' ? outcomeLabels[state.outcome] : '';
+function SolverStatus({ session: { state, busy }, error }: StatusProps) {
+	const { phase, solutions } = state;
+	const message = messages[phase];
 	return (
 		<div role="status" aria-live="polite">
-			{phase === 'idle' &&
+			{(phase === 'idle' || phase === 'hidden') &&
 				solutions.length === 0 &&
-				!message &&
 				!error && (
 					<p>Enter a puzzle and choose Solve to see its solutions.</p>
 				)}
-			{phase === 'first' && (
+			{'interrupted' in state && state.interrupted === 'uniqueness' && (
 				<p>
-					Solving... <ElapsedText key={phase} />
+					{phase === 'cancelled' || phase === 'hidden'
+						? 'Uniqueness check cancelled; uniqueness is not known.'
+						: 'The solver could not determine whether this solution is unique.'}
 				</p>
 			)}
-			{phase === 'next' && (
+			{message && (
 				<p>
-					Finding the next solution... <ElapsedText key={phase} />
-				</p>
-			)}
-			{uniquenessLabels[uniqueness] && (
-				<p>
-					{uniquenessLabels[uniqueness]}
-					{phase === 'uniqueness' && (
+					{message}
+					{busy && (
 						<>
 							{' '}
 							<ElapsedText key={phase} />
@@ -102,32 +93,25 @@ function SolverStatus({ state, error }: StatusProps) {
 					)}
 				</p>
 			)}
-			{message && <p>{message}</p>}
 		</div>
 	);
 }
 
 export function SolverOutputPane({
-	state,
+	session,
+	editor,
 	format,
-	diagrams,
-	plainText,
-	gridType,
 	error,
-	hasPreviewParser,
 	preview,
-	next,
 }: StatusProps & {
+	editor: PuzzleEditorModel;
 	format: SolutionFormat;
-	diagrams: boolean;
-	plainText: boolean;
-	gridType?: GridType;
-	hasPreviewParser: boolean;
 	preview?: Preview;
-	next: () => void;
 }) {
-	const { phase, solutions, uniqueness } = state;
-	const exhausted = state.phase === 'done' && state.outcome === 'exhausted';
+	const { state, next, canAdvance } = session;
+	const { solutions } = state;
+	const search = 'interrupted' in state ? state.interrupted : state.phase;
+	const plainText = editor.definition.syntax === 'plain-text';
 	return (
 		<section
 			id="solver-output-pane"
@@ -136,26 +120,26 @@ export function SolverOutputPane({
 		>
 			<h2 id="solutions-title">Solutions</h2>
 			<div>
-				{diagrams &&
+				{editor.definition.diagrams &&
 					(solutions.length === 0 ||
 						solutions.some((s) => s.scene)) && (
 						<PreferredFormatSelector format={format} />
 					)}
 				<SolutionContent
-					key={gridType}
+					key={editor.gridType}
 					solutions={solutions}
 					format={format}
 					plainText={plainText}
 					preview={preview}
 				/>
-				{uniqueness === 'multiple' && !exhausted && (
+				{(search === 'ready' || search === 'next') && (
 					<p className="solver-solution-more">
 						This puzzle has multiple solutions.{' '}
 						<button
 							type="button"
 							className="solver-next-link"
 							aria-label="Find another solution"
-							disabled={phase !== 'ready'}
+							disabled={!canAdvance}
 							onClick={next}
 						>
 							Find next...
@@ -163,10 +147,11 @@ export function SolverOutputPane({
 					</p>
 				)}
 			</div>
-			<SolverStatus state={state} error={error} />
+			<SolverStatus session={session} error={error} />
 			{error && (
 				<ErrorMessage id="solver-error">
-					{(plainText || hasPreviewParser) && error.invalidInput ? (
+					{(plainText || editor.parser.preview) &&
+					error.invalidInput ? (
 						<samp className="solver-parse-diagnostic">
 							{error.message}
 						</samp>

@@ -13,6 +13,8 @@ export type EditorOptions = {
 	hash?: string;
 };
 
+export type PuzzleEditorModel = ReturnType<typeof usePuzzleEditor>;
+
 export function usePuzzleEditor(
 	{
 		puzzleType,
@@ -26,10 +28,7 @@ export function usePuzzleEditor(
 ) {
 	const definition = puzzleTypes[puzzleType];
 	const { inputs } = definition;
-	const types = React.useMemo(
-		() => inputs.flatMap((input) => input.geometry ?? []),
-		[inputs]
-	);
+	const types = inputs.flatMap((input) => input.geometry ?? []);
 	const [draft, setDraft] = React.useState<
 		PuzzleDraft & { beforeFormat?: string }
 	>(() => ({
@@ -40,25 +39,17 @@ export function usePuzzleEditor(
 				: inputs[0].geometry,
 	}));
 	const { text, gridType, beforeFormat } = draft;
-	const { parser, instructions } = puzzleInput(definition, gridType);
+	const input = puzzleInput(definition, gridType);
 	const [error, setError] = React.useState<SolverDiagnostic>();
 	const replace = React.useCallback(
-		(next: PuzzleDraft, undo?: string) => {
+		(next: PuzzleDraft & { beforeFormat?: string }) => {
 			resetSession();
 			setError(undefined);
-			setDraft({ ...next, beforeFormat: undo });
+			setDraft(next);
 			onTextChange?.(next.text);
 		},
 		[resetSession, onTextChange]
 	);
-	const loadPuzzle = React.useCallback(
-		(next: PuzzleDraft) => {
-			onGridChange?.(next.gridType);
-			replace(next);
-		},
-		[onGridChange, replace]
-	);
-
 	React.useEffect(() => {
 		let shared: PuzzleDraft | undefined;
 		try {
@@ -74,17 +65,18 @@ export function usePuzzleEditor(
 			return;
 		}
 		if (shared) {
-			loadPuzzle(shared);
+			onGridChange?.(shared.gridType);
+			replace(shared);
 		}
-	}, [hash, inputs, loadPuzzle]);
+	}, [hash, inputs, onGridChange, replace]);
 
 	function formatGrid() {
-		if (!parser.format) {
+		if (!input.parser.format) {
 			return;
 		}
 		let formatted: string;
 		try {
-			formatted = parser.format(text);
+			formatted = input.parser.format(text);
 		} catch (error) {
 			setError({
 				message: errorMessage(error) || 'Cannot format this grid.',
@@ -93,26 +85,27 @@ export function usePuzzleEditor(
 			return;
 		}
 		if (formatted !== text) {
-			replace({ text: formatted, gridType }, text);
+			replace({ text: formatted, gridType, beforeFormat: text });
 		}
 	}
-	const edit = (value: string) => replace({ text: value, gridType });
 	return {
+		...input,
 		puzzleType,
 		definition,
-		parser,
-		instructions,
 		types,
 		gridType,
 		text,
 		error,
 		clearError: () => setError(undefined),
-		edit,
-		changeGridType: (gridType: GridType) => loadPuzzle({ text, gridType }),
-		loadExample: () => edit(parser.example),
-		canFormat: !!parser.format && !!text.trim(),
-		formatGrid,
+		edit: (text: string) => replace({ text, gridType }),
+		changeGridType(gridType: GridType) {
+			onGridChange?.(gridType);
+			replace({ text, gridType });
+		},
+		formatGrid: input.parser.format && formatGrid,
 		undoFormat:
-			beforeFormat === undefined ? undefined : () => edit(beforeFormat),
+			beforeFormat === undefined
+				? undefined
+				: () => replace({ text: beforeFormat, gridType }),
 	};
 }
