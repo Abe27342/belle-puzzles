@@ -60,15 +60,37 @@ export function setFixedFaceValue(
 }
 
 export interface CellValueOptions<G extends Board, V extends number> {
+	/** The nonempty set of integers each cell's solution variable may take. */
 	values: readonly V[];
-	/** Defaults to all present faces. Omit non-playable cells such as Kakuro clues. */
+	/**
+	 * Select which cells receive variables and appear in the decoded solution.
+	 * For example, Kakuro includes playable cells but excludes clue cells.
+	 * @default All present faces.
+	 */
 	faces?: Iterable<SceneFace<G>>;
-	/** Constrain these variables and show numeric givens unless scene.givens overrides them. */
+	/**
+	 * Constrain each listed face to the supplied value. Conflicting values or
+	 * values outside `values` make the puzzle unsatisfiable. Fixed values appear
+	 * as numeric givens unless `scene.givens` supplies tiles for that face.
+	 */
 	fixedValues?: Iterable<readonly [SceneFace<G>, number]>;
-	/** Text only. By default use the scene tile glyph, or the numeric value. */
+	/**
+	 * Map solution values to text without changing the diagram. Supply one
+	 * glyph table for all cells or a function that returns a table per face.
+	 * @default The glyph for `scene.tile(value)` if configured, otherwise the numeric value.
+	 */
 	glyphs?: ValueBindingOptions<SceneFace<G>, V>['glyphs'];
+	/**
+	 * Configure diagram tiles, given and clue overlays, and borders.
+	 * Unlike `fixedValues`, diagram givens do not constrain the solution.
+	 */
 	scene?: ValueSceneOptions<G, V>;
-	/** Draw borders between unequal values in diagrams and bordered square text. */
+	/**
+	 * Show regions of equal values, as in Fillomino. Draw answer borders
+	 * between unequal neighbors in the diagram and suppress dividers between
+	 * equal neighbors in bordered square text.
+	 * @default false
+	 */
 	separateRegions?: boolean;
 }
 
