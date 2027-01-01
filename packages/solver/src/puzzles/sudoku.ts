@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createCellValueModel,
 	setFixedFaceValue,
@@ -15,7 +15,6 @@ import {
 	type GridFace,
 	type PolyominoRooms,
 	type Solver,
-	type CellValueSolution,
 	outputFactories,
 } from '../lib/index.js';
 
@@ -60,9 +59,7 @@ const sudokuOutput: CreateOutput = (grid) => {
 	return output;
 };
 
-export class SudokuPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<SudokuDigit>
-> {
+export class SudokuPuzzle extends CellValuePuzzle<SudokuDigit> {
 	// https://en.wikipedia.org/wiki/Sudoku
 	static readonly example = `
 53..7....
@@ -115,14 +112,17 @@ export class SudokuPuzzle extends CartesianGridPuzzle<
 		);
 	}
 
+	get cellGivens() {
+		return { givens: this.#givens, rooms: this.#blocks };
+	}
+
 	public override buildModel(
 		context: Context<string>,
 		solver: Solver<string>
 	) {
 		const model = createCellValueModel(context, solver, this, {
 			values: [1, 2, 3, 4, 5, 6, 7, 8, 9] as const,
-			fixedValues: this.#givens.entries(),
-			scene: { rooms: this.#blocks },
+			fixedValues: this.#givens,
 		});
 
 		const variables = model.variables;

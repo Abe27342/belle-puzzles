@@ -6,7 +6,7 @@ import {
 	constant,
 	type ContextExtended,
 	createCellValueModel,
-	createValueSceneRenderer,
+	renderCellGivens,
 	materializeBoard,
 	withBoardTextOutput,
 	outputFactories,
@@ -72,8 +72,12 @@ export class NurikabePuzzle
 		readonly givens: ReadonlyMap<BoardFace, number>
 	) {}
 
+	get cellGivens() {
+		return { givens: this.givens };
+	}
+
 	preview() {
-		return createValueSceneRenderer(this.board, { givens: this.givens })();
+		return renderCellGivens(this.board, this.cellGivens);
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
@@ -89,14 +93,13 @@ export class NurikabePuzzle
 		const model = createCellValueModel(
 			context,
 			solver,
-			{ board: this.board, output },
+			{ board: this.board, cellGivens: this.cellGivens, output },
 			{
 				values: islandIds,
 				glyphs: islandIds.map((i) => (i === sea ? '#' : '.')),
 				scene: {
 					tile: (island) =>
 						island === sea ? { kind: 'shade' } : { kind: 'blank' },
-					givens: this.givens,
 				},
 			}
 		);

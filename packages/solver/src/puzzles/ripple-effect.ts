@@ -3,8 +3,7 @@ import {
 	createCellValueModel,
 	setFixedFaceValue,
 	type CellValueModel,
-	type CellValueSolution,
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	bindRoomBorders,
 	createPolyominoRooms,
 	parsePolyominoBoard,
@@ -18,9 +17,7 @@ import {
 
 export type RippleEffectPuzzleProps = PolyominoBoardSpec;
 
-export class RippleEffectPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<number>
-> {
+export class RippleEffectPuzzle extends CellValuePuzzle<number> {
 	// https://en.wikipedia.org/wiki/Ripple_Effect_(puzzle)
 	static readonly example = `
 AABBAAAAA
@@ -72,6 +69,10 @@ AAAABBBAA
 		return new RippleEffectPuzzle(parsePolyominoBoard(text));
 	}
 
+	get cellGivens() {
+		return { givens: this.#givens, rooms: this.#partition };
+	}
+
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -79,8 +80,7 @@ AAAABBBAA
 		const { Distinct, Implies, None } = context;
 		// Number assigned to each face in the grid.
 		const model = createCellValueModel(context, solver, this, {
-			fixedValues: this.#givens.entries(),
-			scene: { rooms: this.#partition },
+			fixedValues: this.#givens,
 			values: Array.from(
 				{ length: this.grid.faceWidth * this.grid.faceHeight },
 				(_, i) => i + 1

@@ -1,13 +1,12 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	constant,
 	createCellValueModel,
 	givenAt,
 	parseDoubledResolutionGrid,
 	parseNumber,
 	type ContextExtended,
-	type CellValueSolution,
 	type GridEdge,
 	type Point,
 	type SceneMark,
@@ -17,9 +16,7 @@ import {
 
 type EdgeClue = number | '<' | '>' | '^' | 'v';
 
-export class MainarizumuPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<number>
-> {
+export class MainarizumuPuzzle extends CellValuePuzzle<number> {
 	static readonly example = `
 .-.-.-.-.-.
 |#>#|#>#|#|
@@ -101,10 +98,7 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 		return new MainarizumuPuzzle(width, tokens);
 	}
 
-	override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	) {
+	get cellGivens() {
 		const clues: SceneMark[] = [];
 		for (const [edge, clue] of this.clues) {
 			clues.push(
@@ -116,12 +110,18 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 				)
 			);
 		}
+		return { marks: clues };
+	}
+
+	override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
 		const model = createCellValueModel(context, solver, this, {
 			values: Array.from(
 				{ length: this.grid.faceWidth },
 				(_, i) => i + 1
 			),
-			scene: { marks: clues },
 		});
 
 		const { Distinct, And, Or, Implies } = context;

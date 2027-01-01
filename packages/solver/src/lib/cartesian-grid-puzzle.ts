@@ -1,6 +1,8 @@
 import type { Solver } from 'z3-solver';
 import { graphModel } from './puzzle.js';
 import type { Board } from './grid/board.js';
+import type { CellValueSolution } from './grid/cell-value-model.js';
+import { renderCellGivens, type CellGivens } from './scene/value-scene.js';
 import {
 	CartesianGraphTypes,
 	CartesianGridGraph,
@@ -119,6 +121,24 @@ export abstract class CartesianGridPuzzle<
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	): BuiltPuzzle<CartesianGraphTypes, TSolution>;
+}
+
+/** Cartesian puzzles with one solution value per playable cell. */
+export abstract class CellValuePuzzle<
+	V extends number
+> extends CartesianGridPuzzle<CellValueSolution<V>> {
+	abstract readonly cellGivens: CellGivens;
+
+	preview() {
+		return renderCellGivens(this.board, this.cellGivens);
+	}
+
+	static preview(
+		this: { fromText(text: string): CellValuePuzzle<number> },
+		text: string
+	) {
+		return this.fromText(text).preview();
+	}
 }
 
 /** Resolve graph bindings once for both the decoded solution and its text. */

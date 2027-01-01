@@ -4,7 +4,7 @@ import { numericGivens } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
 	withBoardTextOutput,
-	createValueSceneRenderer,
+	renderCellGivens,
 	createCellValueModel,
 	DualGraph,
 	type Bool,
@@ -68,8 +68,12 @@ export class FillominoPuzzle
 		readonly givens: ReadonlyMap<BoardFace, number>
 	) {}
 
+	get cellGivens() {
+		return { givens: this.givens };
+	}
+
 	preview() {
-		return createValueSceneRenderer(this.board, { givens: this.givens })();
+		return renderCellGivens(this.board, this.cellGivens);
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {

@@ -1,14 +1,13 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	cornerClues,
-	CartesianGridPuzzle,
+	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
 	createPolyominoRooms,
 	ensureNonEmpty,
 	parsePolyominoBoard,
 	type ContextExtended,
-	type CellValueSolution,
 	type GridFace,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
@@ -17,9 +16,7 @@ import {
 
 export type InshiNoHeyaPuzzleProps = PolyominoBoardSpec;
 
-export class InshiNoHeyaPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<number>
-> {
+export class InshiNoHeyaPuzzle extends CellValuePuzzle<number> {
 	static readonly example = `
 AABB
 ACDB
@@ -78,6 +75,13 @@ EGGF
 		return new InshiNoHeyaPuzzle(parsePolyominoBoard(text));
 	}
 
+	get cellGivens() {
+		return {
+			rooms: this.#partition,
+			clues: cornerClues(this.#products.values()),
+		};
+	}
+
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -88,10 +92,6 @@ EGGF
 		);
 		const model = createCellValueModel(context, solver, this, {
 			values,
-			scene: {
-				rooms: this.#partition,
-				clues: cornerClues(this.#products.values()),
-			},
 		});
 
 		const { variables } = model;

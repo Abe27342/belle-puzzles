@@ -42,6 +42,15 @@ export function describeSuiteFromTestData(
 					const puzzle = parser.fromText(input);
 					expectGridSnapshot(input);
 					const result = await solve(puzzle);
+					if (parser.preview && result.status === 'sat') {
+						expect.assert(result.scene);
+						expect(parser.preview(input)).toEqual({
+							...result.scene,
+							marks: result.scene.marks.filter(
+								(mark) => mark.layer === 'given'
+							),
+						});
+					}
 					if (testData === undefined) {
 						expect(result.status).toBe('sat');
 						if (diagrams) {
