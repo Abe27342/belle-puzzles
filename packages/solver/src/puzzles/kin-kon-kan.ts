@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	PreviewPuzzle,
 	cellRoomBorders,
 	createPolyominoRooms,
 	createCellValueModel,
@@ -40,9 +40,7 @@ interface BeamPair {
 	reflections?: number;
 }
 
-export class KinKonKanPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<Mirror>
-> {
+export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 	// https://madmahoganypuzzles.wordpress.com/2020/11/10/puzzle-19-kinkonkan/
 	static readonly example = `
  .[F3][B2][B2].[G3]...
@@ -316,7 +314,11 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 		};
 	}
 
-	renderScene(solution: CellValueSolution<Mirror>) {
+	preview() {
+		return this.renderScene();
+	}
+
+	renderScene(solution?: CellValueSolution<Mirror>) {
 		const { faceWidth: width, faceHeight: height } = this.grid;
 		const marks: SceneMark[] = [];
 		for (const mark of cellRoomBorders(this.grid, this.partition)) {
@@ -354,7 +356,7 @@ export class KinKonKanPuzzle extends CartesianGridPuzzle<
 				);
 			}
 		}
-		for (const [face, mirror] of solution) {
+		for (const [face, mirror] of solution ?? []) {
 			if (mirror === Mirror.Empty) {
 				continue;
 			}

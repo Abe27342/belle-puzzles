@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	Arith,
-	CartesianGridPuzzle,
+	PreviewPuzzle,
 	createValueSceneRenderer,
 	createCellValueModel,
 	ForceGetMap,
@@ -37,9 +37,7 @@ const namedColors = new Map(
 	})
 );
 
-export class NonogramPuzzle extends CartesianGridPuzzle<
-	CellValueSolution<number>
-> {
+export class NonogramPuzzle extends PreviewPuzzle<CellValueSolution<number>> {
 	static readonly example = `
 4
 2 2 2
@@ -297,7 +295,11 @@ g = green
 		return model;
 	}
 
-	renderScene(solution: CellValueSolution<number>): CartesianScene {
+	preview() {
+		return this.renderScene();
+	}
+
+	renderScene(solution?: CellValueSolution<number>): CartesianScene {
 		const renderBoard = createValueSceneRenderer(this.board, {
 			tile: (id) =>
 				id === 0

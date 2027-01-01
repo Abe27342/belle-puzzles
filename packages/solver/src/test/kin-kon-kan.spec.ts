@@ -27,8 +27,8 @@ it.each([
 ])(
 	'treats omitted gutters as empty without shifting clues: %s',
 	(text, explicit) => {
-		expect(KinKonKanPuzzle.fromText(text).renderScene(new Map())).toEqual(
-			KinKonKanPuzzle.fromText(explicit).renderScene(new Map())
+		expect(KinKonKanPuzzle.preview(text)).toEqual(
+			KinKonKanPuzzle.preview(explicit)
 		);
 	}
 );
