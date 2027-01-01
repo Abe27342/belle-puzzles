@@ -1,7 +1,12 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { createShadingModel, Shade } from '../lib/grid/shading.js';
+import {
+	blackCellsIndependent,
+	createShadingModel,
+	Shade,
+	whiteCellsConnected,
+} from '../lib/grid/shading.js';
 import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
 	ensureNonEmpty,
@@ -90,6 +95,9 @@ export class HitoriPuzzle {
 		const model = createShadingModel(context, solver, this, (face) =>
 			String(this.numbers.get(face))
 		);
+		solver.add(...blackCellsIndependent(context, this.board, model));
+		solver.add(whiteCellsConnected(context, this.board, model));
+
 		for (const line of sightLines(this.board).axes.flat()) {
 			const groups = new Map<number, BoardFace[]>();
 			for (const face of line) {

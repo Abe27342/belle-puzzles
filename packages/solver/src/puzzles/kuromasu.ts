@@ -1,7 +1,12 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { createShadingModel, Shade } from '../lib/grid/shading.js';
+import {
+	blackCellsIndependent,
+	createShadingModel,
+	Shade,
+	whiteCellsConnected,
+} from '../lib/grid/shading.js';
 import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
@@ -81,8 +86,16 @@ export class KuromasuPuzzle {
 			context,
 			solver,
 			{ board, cellGivens: { givens } },
-			(face) => String(givens.get(face) ?? '.'),
-			givens.keys().next().value
+			(face) => String(givens.get(face) ?? '.')
+		);
+		solver.add(...blackCellsIndependent(context, board, model));
+		solver.add(
+			whiteCellsConnected(
+				context,
+				board,
+				model,
+				givens.keys().next().value
+			)
 		);
 		const white = (face: BoardFace) =>
 			model.variables.forceGet(face).eq(Shade.White);
