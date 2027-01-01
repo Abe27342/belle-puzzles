@@ -40,7 +40,7 @@ export function formatSolverError(
 			? puzzleTypes[puzzleType]
 			: undefined;
 	const name = definition?.name ?? 'logic';
-	const plainText = definition?.gridFormat === 'plain-text';
+	const plainText = definition?.syntax === 'plain-text';
 	const guidance: Record<SolverErrorStage, string> = {
 		runtime:
 			'The solver could not start. Reload the page and try again. Check your connection if it still fails.',

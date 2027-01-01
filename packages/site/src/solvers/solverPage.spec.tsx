@@ -164,7 +164,7 @@ describe('solver page', () => {
 		expect(screen.queryByText(/empty position/)).not.toBeInTheDocument();
 		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
 		try {
-			puzzleTypes[type].parser.fromText(input);
+			puzzleTypes[type].inputs[0].parser.fromText(input);
 		} catch (error) {
 			send({
 				type: 'error',
@@ -753,7 +753,7 @@ Line 3, column 6: Expected end of input; found "C".
 		start();
 		expect(createSolverClient).toHaveBeenCalledWith(
 			'Sudoku',
-			puzzleTypes.Sudoku.parser.example,
+			puzzleTypes.Sudoku.inputs[0].parser.example,
 			expect.any(Function),
 			'square'
 		);
@@ -976,22 +976,22 @@ Line 3, column 6: Expected end of input; found "C".
 			expect(screen.getByLabelText('Puzzle text')).toBeInTheDocument();
 			expect(screen.getByLabelText('Puzzle text')).toHaveAttribute(
 				'placeholder',
-				`${puzzleTypes[type].parser.example}\n\n(example)`
+				`${puzzleTypes[type].inputs[0].parser.example}\n\n(example)`
 			);
 			expect(screen.getByLabelText('Puzzle text')).toHaveValue('');
 			expect(
 				screen.getByRole('button', { name: 'Solve' })
 			).toBeDisabled();
 			const formatInstructions =
-				puzzleTypes[type].gridFormat === 'clue-lists' ||
-				puzzleTypes[type].gridFormat === 'plain-text'
+				puzzleTypes[type].syntax === 'clue-lists' ||
+				puzzleTypes[type].syntax === 'plain-text'
 					? ''
-					: puzzleTypes[type].gridFormat === 'double-resolution'
+					: puzzleTypes[type].syntax === 'double-resolution'
 					? ' Enter the puzzle in a doubled-resolution grid. Use "#" for empty faces, "-" for empty horizontal edges, "|" for empty vertical edges, and "·" or "." for empty vertices. Whitespace other than line endings is ignored.'
 					: ' Use a dot (".") for an empty position and "#" for dark-square givens where supported. Whitespace other than line endings is ignored. Enclose multi-digit clues in [], (), or {} (for example, [10]). Rows must have equal numbers of cells.';
 			expect(
 				screen.getByText(
-					`${puzzleTypes[type].instructions}${formatInstructions}`
+					`${puzzleTypes[type].inputs[0].instructions}${formatInstructions}`
 				)
 			).toBeInTheDocument();
 			expect(
@@ -1117,7 +1117,7 @@ Line 3, column 6: Expected end of input; found "C".
 		fireEvent.click(screen.getByRole('button', { name: 'Load example' }));
 		fireEvent.click(screen.getByRole('link', { name: 'Sudoku' }));
 		expect(screen.getByLabelText('Puzzle text')).toHaveValue(
-			puzzleTypes.Hashi.parser.example
+			puzzleTypes.Hashi.inputs[0].parser.example
 		);
 	});
 
@@ -1386,7 +1386,7 @@ Line 3, column 6: Expected end of input; found "C".
 			'still solving'
 		);
 		expect(screen.getByLabelText('Puzzle text')).toHaveValue(
-			puzzleTypes.Sudoku.parser.example
+			puzzleTypes.Sudoku.inputs[0].parser.example
 		);
 	});
 });

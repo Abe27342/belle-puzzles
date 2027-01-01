@@ -26,6 +26,11 @@ the puzzle text editor) aligns the current text, and **Undo format** restores
 the previous draft until the next edit. Shared links include the grid type;
 existing square links still work.
 
+Catalog entries list inputs in default-first order. `registerPuzzle` defaults
+to square grid syntax. Set `syntax` for doubled resolution, clue lists or
+plain text, and independently set `diagrams: false` for text-only output.
+Formatting and preview controls depend on the selected parser's methods.
+
 Use [registerGridPuzzle](./src/catalog.ts) for puzzles that accept grid
 documents. List only supported geometries; the first is the default.
 
@@ -57,7 +62,7 @@ and constrains those faces via the dual graph.
 Assign the return value of `registerGridPuzzle` to `static readonly registration`.
 `describeSuiteFromTestData(ExamplePuzzle)` solves and snapshots the example for
 each registered geometry. Additional test cases use the default geometry,
-as does `ExamplePuzzle.registration.parser.fromText(text)`.
+as does `puzzleInput(ExamplePuzzle.registration).parser.fromText(text)`.
 
 [parseGrid](./src/lib/grid/parser.ts) reads square, hexagonal and
 triangular text grids. Puzzle parsers interpret the clues. Whitespace does

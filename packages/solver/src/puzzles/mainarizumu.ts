@@ -37,7 +37,7 @@ export class MainarizumuPuzzle extends CartesianGridPuzzle<
 	static {
 		registerPuzzle({
 			name: 'Mainarizumu',
-			gridFormat: 'double-resolution',
+			syntax: 'double-resolution',
 			instructions:
 				'Enter a square grid with clues on internal edges only. Use a positive number for an absolute difference, or <, >, ^, v pointing toward the smaller cell.',
 			parser: MainarizumuPuzzle,

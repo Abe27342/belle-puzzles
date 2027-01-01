@@ -6,8 +6,8 @@ import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 import { useBackdropDismissHandlers } from '../components/useBackdropDismissHandlers';
 import '../components/feedback.css';
 
-export function gridPrefix(type: GridType) {
-	return type === 'square' ? '#grid=v1.text.' : `#grid=v2.${type}.`;
+export function gridPrefix(type?: GridType) {
+	return !type || type === 'square' ? '#grid=v1.text.' : `#grid=v2.${type}.`;
 }
 
 export function SharePuzzle({
@@ -16,7 +16,7 @@ export function SharePuzzle({
 	text,
 }: {
 	puzzleType: string;
-	gridType: GridType;
+	gridType?: GridType;
 	text: string;
 }) {
 	const messageId = React.useId();

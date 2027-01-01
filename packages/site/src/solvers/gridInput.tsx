@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { GridType, GridVariant } from '@belle-puzzles/solver';
+import type { GridType, PuzzleParser } from '@belle-puzzles/solver';
 import { Diagram } from './solutionView';
 import { errorMessage } from './errors';
 
@@ -18,7 +18,7 @@ export function GridToolbar({
 	canFormat,
 }: {
 	types: GridType[];
-	selected: GridType;
+	selected?: GridType;
 	onChange: (type: GridType) => void;
 	onFormat?: () => void;
 	onUndo?: () => void;
@@ -101,7 +101,7 @@ export function GridPreview({
 	parser,
 	text,
 }: {
-	parser: GridVariant['parser'];
+	parser: PuzzleParser;
 	text: string;
 }) {
 	const [draft, setDraft] = React.useState<string>();

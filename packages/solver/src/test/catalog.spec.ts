@@ -19,10 +19,9 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 	for (const [type, definition] of Object.entries(puzzleTypes)) {
 		expect(isPuzzleType(type)).toBe(true);
 		expect(definition.name).not.toBe('');
-		expect(definition.instructions).not.toBe('');
-		const inputs =
-			definition.gridFormat === 'grid' ? definition.grids : [definition];
-		for (const { parser } of inputs) {
+		expect(definition.inputs.length).toBeGreaterThan(0);
+		for (const { parser, instructions } of definition.inputs) {
+			expect(instructions).not.toBe('');
 			const puzzle = parser.fromText(parser.example);
 			expect(puzzle.build).toBeTypeOf('function');
 			if (puzzle instanceof CartesianGridPuzzle) {
@@ -76,9 +75,9 @@ it('supports a triangle-only parser without a square fallback or preview', () =>
 
 it('rejects duplicate puzzle registrations without replacing the parser', () => {
 	const sudoku = puzzleTypes.Sudoku;
-	expect(() => registerPuzzle(sudoku)).toThrow(
-		'Puzzle type "Sudoku" is already registered.'
-	);
+	expect(() =>
+		registerPuzzle({ name: sudoku.name, ...puzzleInput(sudoku) })
+	).toThrow('Puzzle type "Sudoku" is already registered.');
 	expect(puzzleTypes.Sudoku).toBe(sudoku);
 });
 
@@ -89,6 +88,6 @@ it('accepts a new puzzle registration without a central catalog edit', () => {
 		parser: SudokuPuzzle,
 	});
 	expect(isPuzzleType('Catalog test')).toBe(true);
-	expect(puzzleTypes['Catalog test'].parser).toBe(SudokuPuzzle);
+	expect(puzzleInput(puzzleTypes['Catalog test']).parser).toBe(SudokuPuzzle);
 	expect(Object.isFrozen(puzzleTypes['Catalog test'])).toBe(true);
 });

@@ -35,7 +35,7 @@ it('shades only exterior cave cells, including outside a loop touching the frame
 
 it('renders Fillomino face values separated only at value changes', async () => {
 	const { faceWidth, faceHeight, marks } = await scene(
-		FillominoPuzzle.registration.parser.fromText('1.2')
+		FillominoPuzzle.registration.inputs[0].parser.fromText('1.2')
 	);
 	expect([faceWidth, faceHeight]).toEqual([3, 1]);
 	expect(marks.filter((m) => m.kind === 'border')).toEqual([

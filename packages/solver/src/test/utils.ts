@@ -10,24 +10,23 @@ function expectGridSnapshot(text: string) {
 export function describeSuiteFromTestData(
 	puzzleClass: { name: string } & (
 		| PuzzleParser
-		| { registration: Extract<PuzzleRegistration, { gridFormat: 'grid' }> }
+		| { registration: PuzzleRegistration }
 	),
 	additionalCases: [name: string, input: string][] = []
 ) {
 	describe(`${puzzleClass.name} solver`, () => {
-		const registration =
+		const { inputs, diagrams } =
 			'registration' in puzzleClass
 				? puzzleClass.registration
-				: { parser: puzzleClass };
-		if ('grids' in registration) {
-			for (const { type, parser } of registration.grids) {
-				testInput(`example (${type})`, parser);
-			}
-		} else {
-			testInput('example', registration.parser);
+				: {
+						inputs: [{ parser: puzzleClass, geometry: undefined }],
+						diagrams: true,
+				  };
+		for (const { geometry, parser } of inputs) {
+			testInput(geometry ? `example (${geometry})` : 'example', parser);
 		}
 		for (const [name, input] of additionalCases) {
-			testInput(name, registration.parser, input);
+			testInput(name, inputs[0].parser, input);
 		}
 
 		function testInput(
@@ -45,10 +44,12 @@ export function describeSuiteFromTestData(
 					const result = await solve(puzzle);
 					if (testData === undefined) {
 						expect(result.status).toBe('sat');
-						expect(
-							result.status === 'sat' &&
-								result.scene?.marks.length
-						).toBeGreaterThan(0);
+						if (diagrams) {
+							expect(
+								result.status === 'sat' &&
+									result.scene?.marks.length
+							).toBeGreaterThan(0);
+						}
 					}
 					expectGridSnapshot(
 						result.status === 'sat' ? result.output : result.status

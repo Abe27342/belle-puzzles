@@ -38,7 +38,7 @@ describeSuiteFromTestData(FillominoPuzzle, [
 
 it('previews square givens at Cartesian face centers without solution borders', () => {
 	expect(
-		FillominoPuzzle.registration.parser
+		FillominoPuzzle.registration.inputs[0].parser
 			.fromText(
 				`.2.
 1..`

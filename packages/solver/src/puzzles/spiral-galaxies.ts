@@ -65,7 +65,7 @@ export class SpiralGalaxiesPuzzle extends CartesianGridPuzzle<SpiralGalaxiesSolu
 		registerPuzzle({
 			name: 'Spiral Galaxies',
 			aliases: ['Tentai Show', 'Tentaisho', 'Galaxies', 'Sym-a-Pix'],
-			gridFormat: 'double-resolution',
+			syntax: 'double-resolution',
 			instructions: 'Use "o" for givens.',
 			parser: SpiralGalaxiesPuzzle,
 		});
