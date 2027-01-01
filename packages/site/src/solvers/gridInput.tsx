@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { GridType, PuzzleParser } from '@belle-puzzles/solver';
 import { errorMessage } from './errors';
+import { useDebouncedValue } from './timing';
 
 const labels = {
 	square: 'Square',
@@ -97,15 +98,7 @@ export function GridHelp({ type }: { type: Exclude<GridType, 'square'> }) {
 }
 
 export function useGridPreview(parser: PuzzleParser, text: string) {
-	const [draft, setDraft] = React.useState<string>();
-	React.useEffect(() => {
-		if (!text) {
-			setDraft(undefined);
-			return;
-		}
-		const timer = window.setTimeout(() => setDraft(text), 450);
-		return () => window.clearTimeout(timer);
-	}, [text]);
+	const draft = useDebouncedValue(text, 450);
 	return React.useMemo(() => {
 		if (!draft || draft !== text || !parser.preview) {
 			return {};

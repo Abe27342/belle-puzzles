@@ -385,6 +385,28 @@ Line 3, column 6: Expected end of input; found "C".
 		expect(await output.findByAltText('Solution 1 diagram')).toBeVisible();
 	});
 
+	it('keeps a failed solution in the solution view during retry', async () => {
+		const { revokeObjectURL } = setupDiagram();
+		store.dispatch(setSolutionFormat('diagram'));
+		render(<SolverPage puzzleType="Fillomino" initialText="1" />);
+		await screen.findByAltText('Puzzle preview diagram');
+		fireEvent.click(screen.getByRole('button', { name: 'Solve' }));
+		renderPenpaScene.mockRejectedValueOnce(
+			new Error('renderer unavailable')
+		);
+		send({ type: 'solution', output: '1', scene });
+		const retry = await screen.findByRole('button', {
+			name: 'Retry diagram',
+		});
+		expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+		fireEvent.click(retry);
+		expect(
+			screen.getByRole('heading', { name: 'Solution 1' })
+		).toBeVisible();
+		expect(await screen.findByAltText('Solution 1 diagram')).toBeVisible();
+		expect(renderPenpaScene).toHaveBeenCalledTimes(3);
+	});
+
 	it('keeps the last good preview through incomplete rows and discards superseded renders', async () => {
 		const { createObjectURL, revokeObjectURL } = setupDiagram();
 		store.dispatch(setSolutionFormat('diagram'));
