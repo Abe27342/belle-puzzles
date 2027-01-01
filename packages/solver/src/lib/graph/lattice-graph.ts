@@ -179,6 +179,11 @@ export abstract class LatticePatchBase<R, T extends PatchTypes<R, T>>
 		return this.geometry.bounds;
 	}
 
+	/** Translation periods in drawing coordinates. */
+	get basis() {
+		return this.geometry.tiling.basis;
+	}
+
 	/** Construct a canonical shape, defaulting to the entire patch as a placement region. */
 	polyomino(faces: Iterable<T['face']> = this.faces()) {
 		this.#polyominoes ??= new PolyominoSpace(
@@ -290,6 +295,21 @@ export class LatticeFace<
 				this.offset.add(offset)
 			);
 		}
+	}
+
+	/** Exit of a ray from the center of a convex face. A corner has no unique exit edge. */
+	exitEdge(direction: Vector): T['directedEdge'] {
+		const center = this.center;
+		for (const edge of this.boundary()) {
+			// A clockwise boundary crosses the forward ray from left to right.
+			if (
+				direction.cross(edge.from.point.subtract(center)) < 0 &&
+				direction.cross(edge.to.point.subtract(center)) > 0
+			) {
+				return edge;
+			}
+		}
+		throw new Error('Expected a ray crossing the interior of a face edge.');
 	}
 
 	*incidentVertices() {

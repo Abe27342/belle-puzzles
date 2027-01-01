@@ -17,7 +17,8 @@ to the solution decoder, and formats it with `renderCartesianGrid`.
 
 ## Grid input
 
-Fillomino, Nurikabe, Slitherlink, Numberlink and Country Road support
+Fillomino, Nurikabe, Slitherlink, Numberlink, Country Road, Kuromasu,
+Light Up and Hitori support
 square, hexagonal and triangular grids. In Nurikabe, islands
 and sea connect across shared edges. The sea cannot surround an interior
 vertex (four squares, three hexagons or six triangles). Missing cells break
@@ -34,6 +35,14 @@ are on the loop (Slitherlink) or crossed by the path (Numberlink and
 Country Road). Count clockwise from zero, starting at the upper-right
 side of a hexagon or up triangle, or the top of a down triangle. Shared
 sides appear in both cells. A dot means no selected sides.
+
+[Sight lines](./src/lib/grid/sight-lines.ts) follow the two lattice axes on
+squares and three axes (`a`, `b`, `b - a`) on hexagons and triangles. A line
+visits alternating up and down triangles, not just triangles with the same
+orientation. Holes split lines. Kuromasu counts each visible white cell once,
+even when two rays reach it. Light Up walls block light and count bulbs only
+across shared edges. Hitori compares numbers along a whole line, including
+across shaded cells.
 
 Select a grid type below the editor before loading
 its example or entering clues. Switching keeps the current text and
@@ -134,7 +143,7 @@ has the header's width, counting holes.
 2 . . . 3
 ```
 
-Use `.` for an empty playable cell and `~` for a missing cell. All five
+Use `.` for an empty playable cell and `~` for a missing cell. All
 multi-geometry puzzles accept holes. Masyu, Shikaku, Tatamibari, Shingoki
 and Hotaru Beam also accept square holes.
 Square rows must have equal widths, and holes must match across layers.

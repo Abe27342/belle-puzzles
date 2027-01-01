@@ -126,6 +126,12 @@ export class Vector extends Array<number> implements Iterable<number> {
 		return this.dx * vector.dx + this.dy * vector.dy;
 	}
 
+	/** In y-down coordinates, positive when `other` lies to the right of `this`. */
+	public cross(other: VectorLike): number {
+		const vector = Vector.from(other);
+		return this.dx * vector.dy - this.dy * vector.dx;
+	}
+
 	public negate(): Vector {
 		return new Vector(-this.dx, -this.dy);
 	}

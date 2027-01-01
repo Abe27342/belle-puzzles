@@ -7,7 +7,7 @@ import {
 	type CellSceneOptions,
 	type BoardTile,
 } from './cell-scene.js';
-import { numericTile, type FaceTile } from './scene.js';
+import { numericTile, type CellTile, type FaceTile } from './scene.js';
 
 type Values<G extends GridType, T> = ReadonlyMap<BoardFace<G>, T>;
 
@@ -24,10 +24,10 @@ export function renderCellGivens<G extends GridType>(
 	return createValueSceneRenderer(board, cellGivens)();
 }
 
-export function wallClues(walls: ReadonlyMap<GridFace, number | null>) {
-	const clues = new Map<GridFace, FaceTile[]>();
+export function wallClues<F>(walls: ReadonlyMap<F, number | null>) {
+	const clues = new Map<F, CellTile[]>();
 	for (const [face, count] of walls) {
-		const wall: FaceTile[] = [{ kind: 'shade' }];
+		const wall: CellTile[] = [{ kind: 'shade' }];
 		if (count !== null) {
 			wall.push(numericTile(count));
 		}

@@ -1,28 +1,34 @@
-import { registerPuzzle } from '../catalog.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
 import {
-	CellValuePuzzle,
-	constant,
-	createCellValueModel,
-	faceSightLineSumConstraints,
-	outputFactories,
-	parseNumber,
-	parseFaceClues,
+	blackCellsIndependent,
+	createShadingModel,
+	Shade,
+	whiteCellsConnected,
+} from '../lib/grid/shading.js';
+import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
+import {
+	materializeBoard,
+	renderCellGivens,
+	sightLines,
+	withBoardTextOutput,
+	type BoardFace,
+	type Bool,
 	type ContextExtended,
-	type GridFace,
-	type ParsedFaceClues,
+	type ParsedBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export type KuromasuPuzzleProps = ParsedFaceClues<number>;
-
-enum Shade {
-	White = 0,
-	Black = 1,
-}
-
-export class KuromasuPuzzle extends CellValuePuzzle<Shade> {
-	static readonly example = `
-..9.....8..
+export class KuromasuPuzzle {
+	static readonly registration = registerGridPuzzle({
+		name: 'Kuromasu',
+		instructions:
+			'Enter positive clues counting visible white cells, including the clue itself. Count each cell once.',
+		parser: KuromasuPuzzle,
+		grids: {
+			square: {
+				example: `..9.....8..
 ........7..
 ....[12].....[16]
 9..........
@@ -32,98 +38,91 @@ export class KuromasuPuzzle extends CellValuePuzzle<Shade> {
 ..........3
 7.....2....
 ..7........
-..2.....5..
-`.trim();
+..2.....5..`,
+			},
+			hexagonal: {
+				example: ` | . 6 .
+< . . . 5
+ > 4 . .`,
+			},
+			triangular: {
+				example: `* - * - *
+. . 7 5 .
+. . . . 6
+. . . . .`,
+			},
+		},
+	});
 
-	static {
-		registerPuzzle({
-			name: 'Kuromasu',
-			instructions: 'Enter a rectangular grid of numbered clues.',
-			parser: KuromasuPuzzle,
-		});
-	}
-
-	readonly #givens: Map<GridFace, number>;
-
-	constructor({ board, givens }: KuromasuPuzzleProps) {
-		super(board, outputFactories.faceOnlyGrid);
-		this.#givens = givens;
-		for (const [face, value] of givens) {
-			if (!Number.isSafeInteger(value) || value < 1) {
-				throw new Error(
-					`Expected a positive Kuromasu clue at ${face.coord(
-						'singleGrid'
-					)}`
+	readonly givens: ReadonlyMap<BoardFace, number>;
+	constructor(readonly board: ParsedBoard) {
+		this.givens = numericGivens(board);
+		for (const [face, value] of this.givens) {
+			if (!value) {
+				throw clueError(
+					board,
+					face,
+					'Expected a positive Kuromasu clue.'
 				);
 			}
 		}
 	}
 
+	static fromGrid(document: GridDocument) {
+		return new KuromasuPuzzle(materializeBoard(document));
+	}
+
 	static fromText(text: string) {
-		return new KuromasuPuzzle(
-			parseFaceClues(text, ([value], coord) => parseNumber(value, coord))
+		return this.fromGrid(parseGrid(text, 'square', 1));
+	}
+
+	preview() {
+		return renderCellGivens(this.board, { givens: this.givens });
+	}
+
+	build(context: ContextExtended<string>, solver: Solver<string>) {
+		const { board, givens } = this;
+		const model = createShadingModel(
+			context,
+			solver,
+			{ board, cellGivens: { givens } },
+			(face) => String(givens.get(face) ?? '.')
 		);
-	}
-
-	get cellGivens() {
-		return { givens: this.#givens };
-	}
-
-	override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [Shade.White, Shade.Black],
-			glyphs: { [Shade.White]: '.', [Shade.Black]: '#' },
-			scene: {
-				tile: (shade) => ({
-					kind: shade === Shade.Black ? 'shade' : 'blank',
-				}),
-			},
-		});
-
-		const faceIndicators = model.variables;
-		const { All, Implies } = context;
-		let knownWhiteFace: GridFace | undefined;
-		for (const [face, value] of this.#givens) {
-			solver.add(
-				...faceSightLineSumConstraints(context, face, value, (f) =>
-					faceIndicators.forceGet(f).eq(Shade.White)
-				)
-			);
-			knownWhiteFace ??= face;
-		}
-
-		const faceOrZero = (face: GridFace) =>
-			faceIndicators.get(face) ?? context.zero;
-		for (const face of this.grid.faces()) {
-			solver.add(
-				Implies(
-					faceIndicators.forceGet(face).eq(Shade.Black),
-					All(
-						[...face.neighbors()].map((neighbor) =>
-							faceOrZero(neighbor).eq(Shade.White)
-						)
-					)
-				)
-			);
-		}
-
+		solver.add(blackCellsIndependent(context, board, model));
 		solver.add(
-			context
-				.graphConstraints(this.grid)
-				.isConnected(
-					faceIndicators,
-					(v) => v.eq(Shade.White),
-					knownWhiteFace ? [knownWhiteFace] : undefined
-				)
+			whiteCellsConnected(
+				context,
+				board,
+				model,
+				givens.keys().next().value
+			)
 		);
-
-		for (const [face, value] of this.#givens) {
-			model.output.faces.set(face, constant(value));
+		const white = (face: BoardFace) =>
+			model.variables.forceGet(face).eq(Shade.White);
+		const lines = sightLines(board);
+		for (const [origin, count] of givens) {
+			// The clue cell must be white and counts itself toward the total.
+			solver.add(white(origin));
+			// Two rays can reach the same triangle. Count the union of visible faces.
+			const visible = new Map<BoardFace, Bool<string>>();
+			for (const ray of lines.rays(origin)) {
+				let clear = context.on;
+				let distance = 0;
+				for (const face of ray) {
+					clear = clear.and(white(face));
+					const other = visible.get(face);
+					visible.set(face, other ? other.or(clear) : clear);
+					if (++distance >= count) {
+						break;
+					}
+				}
+			}
+			solver.add(
+				count > visible.size + 1
+					? context.off
+					: context.Exactly([...visible.values()], count - 1)
+			);
 		}
-
-		return model;
+		return withBoardTextOutput(board, model);
 	}
 }

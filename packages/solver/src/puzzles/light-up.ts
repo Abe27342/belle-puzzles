@@ -1,23 +1,31 @@
-import { registerPuzzle } from '../catalog.js';
+import { registerGridPuzzle } from '../catalog.js';
+import type { GridDocument } from '../lib/grid/ast.js';
+import { parseGrid } from '../lib/grid/parser.js';
+import { clueError, parseDecimalInteger } from '../lib/puzzle-numbers.js';
 import {
-	CellValuePuzzle,
-	constant,
 	createCellValueModel,
-	Direction,
+	materializeBoard,
 	outputFactories,
-	parseNumber,
-	parseFaceClues,
-	sightLine,
-	type ContextExtended,
-	type ParsedFaceClues,
-	type GridFace,
+	renderCellGivens,
+	sightLines,
 	wallClues,
+	withBoardTextOutput,
+	type BoardFace,
+	type ContextExtended,
+	type ParsedBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export class LightUpPuzzle extends CellValuePuzzle<0 | 1> {
-	static readonly example = `
-#..#.....#
+export class LightUpPuzzle {
+	static readonly registration = registerGridPuzzle({
+		name: 'Light Up',
+		aliases: ['Akari'],
+		instructions:
+			'Use dots for open cells and # for walls. A numbered wall counts bulbs sharing an edge with it.',
+		parser: LightUpPuzzle,
+		grids: {
+			square: {
+				example: `#..#.....#
 .......#..
 .3....0...
 ..2..#...1
@@ -26,112 +34,114 @@ export class LightUpPuzzle extends CellValuePuzzle<0 | 1> {
 #...2..2..
 ...#....#.
 ..1.......
-0.....1..0
-`.trim();
+0.....1..0`,
+			},
+			hexagonal: {
+				example: ` | . 2 .
+< . . 2 .
+ > . . #`,
+			},
+			triangular: {
+				example: `* - * - *
+. . . . .
+. . . . 2
+1 . . # .`,
+			},
+		},
+	});
 
-	static {
-		registerPuzzle({
-			name: 'Light Up',
-			aliases: ['Akari'],
-			instructions:
-				'Use dots for open cells, # for unnumbered walls, and 0-4 for numbered walls.',
-			parser: LightUpPuzzle,
-		});
-	}
-
-	readonly walls: Map<GridFace, number | null>;
-
-	private constructor({ board, givens }: ParsedFaceClues<number | null>) {
-		super(board, outputFactories.faceOnlyGrid);
-		this.walls = givens;
-		for (const [face, count] of givens) {
-			this.output.faces.set(face, constant(count ?? '#'));
+	readonly walls = new Map<BoardFace, number | null>();
+	constructor(readonly board: ParsedBoard) {
+		for (const [face, [cell]] of board.cells) {
+			if (cell.value === '.') {
+				continue;
+			}
+			const count =
+				cell.value === '#' ? null : parseDecimalInteger(cell.value);
+			const max = [...face.incidentEdges()].length;
+			if (count === undefined || (count !== null && count > max)) {
+				throw clueError(
+					board,
+					face,
+					`Light Up wall must be 0-${max} or #.`
+				);
+			}
+			this.walls.set(face, count);
 		}
 	}
 
+	static fromGrid(document: GridDocument) {
+		return new LightUpPuzzle(materializeBoard(document));
+	}
+
 	static fromText(text: string) {
-		return new LightUpPuzzle(
-			parseFaceClues(text, ([token], coord) => {
-				const count = token === '#' ? null : parseNumber(token, coord);
-				if (count !== null && count > 4) {
-					throw new Error(`Light Up wall at ${coord} must be 0-4`);
-				}
-				return count;
-			})
-		);
+		return this.fromGrid(parseGrid(text, 'square', 1));
 	}
 
 	get cellGivens() {
 		return { clues: wallClues(this.walls) };
 	}
 
-	override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [0, 1],
-			bind: (output, face, binding) => {
-				if (!this.walls.has(face)) {
-					output.faces.set(face, binding);
-				}
-			},
-			glyphs: { 0: '.', 1: 'o' },
-			scene: {
-				tile: (bulb) =>
-					bulb
-						? { kind: 'circle', fill: 'white' }
-						: { kind: 'blank' },
-			},
-		});
+	preview() {
+		return renderCellGivens(this.board, this.cellGivens);
+	}
 
-		const { SumArray, Implies } = context;
-
-		for (const [face, count] of this.walls.entries()) {
-			solver.add(model.variables.forceGet(face).eq(0));
-
-			if (count !== null) {
-				solver.add(
-					SumArray(
-						[...face.neighbors()].map((n) =>
-							model.variables.forceGet(n)
-						)
-					).eq(count)
-				);
+	build(context: ContextExtended<string>, solver: Solver<string>) {
+		const { board, walls, cellGivens } = this;
+		const output =
+			board.gridType === 'square'
+				? outputFactories.faceOnlyGrid(board.graph)
+				: undefined;
+		const model = createCellValueModel(
+			context,
+			solver,
+			{ board, output, cellGivens },
+			{
+				values: [0, 1],
+				glyphs: (face) => ({
+					0: walls.has(face) ? String(walls.get(face) ?? '#') : '.',
+					1: 'o',
+				}),
+				scene: {
+					tile: (bulb) =>
+						bulb
+							? { kind: 'circle', fill: 'white' }
+							: { kind: 'blank' },
+				},
 			}
-		}
-
-		for (const face of this.grid.faces()) {
-			if (this.walls.has(face)) {
+		);
+		const bulb = (face: BoardFace) => model.variables.forceGet(face);
+		const lines = sightLines(board);
+		for (const face of board.cells.keys()) {
+			const count = walls.get(face);
+			if (count !== undefined) {
+				solver.add(bulb(face).eq(0));
+				if (count !== null) {
+					solver.add(
+						context
+							.SumArray([...face.neighbors()].map(bulb))
+							.eq(count)
+					);
+				}
 				continue;
 			}
-
-			const illuminationSources = new Set<GridFace>();
-			for (const direction of Direction.cardinals) {
-				for (const neighbor of sightLine(face, direction)) {
-					if (this.walls.has(neighbor)) {
+			const sources = new Set([face]);
+			for (const ray of lines.rays(face)) {
+				for (const neighbor of ray) {
+					if (walls.has(neighbor)) {
 						break;
 					}
-
-					illuminationSources.add(neighbor);
+					sources.add(neighbor);
 				}
 			}
-
-			const lightSourcesVisible = SumArray(
-				Array.from(illuminationSources).map((f) =>
-					model.variables.forceGet(f)
-				)
-			);
-			// All squares are illuminated
-			solver.add(lightSourcesVisible.gt(0));
-			// Light sources cannot see other light sources
+			const lit = context.SumArray([...sources].map(bulb));
 			solver.add(
-				Implies(
-					model.variables.forceGet(face).eq(1),
-					lightSourcesVisible.eq(1)
-				)
+				// Every open cell must be illuminated.
+				lit.gt(0),
+				// A bulb illuminates itself and must not see any other bulb.
+				context.Implies(bulb(face).eq(1), lit.eq(1))
 			);
 		}
-		return model;
+		return withBoardTextOutput(board, model);
 	}
 }

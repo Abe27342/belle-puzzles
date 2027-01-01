@@ -1,6 +1,22 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`LightUpPuzzle solver > should solve for input: example 1`] = `
+exports[`LightUpPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | . 2 .
+< . . 2 .
+ > . . #
+"
+`;
+
+exports[`LightUpPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+ | . 2 o
+< . o 2 .
+ > . . #
+"
+`;
+
+exports[`LightUpPuzzle solver > should solve for input: example (square) 1`] = `
 "
 #..#.....#
 .......#..
@@ -15,7 +31,7 @@ exports[`LightUpPuzzle solver > should solve for input: example 1`] = `
 "
 `;
 
-exports[`LightUpPuzzle solver > should solve for input: example 2`] = `
+exports[`LightUpPuzzle solver > should solve for input: example (square) 2`] = `
 "
 #o.#o....#
 ...o...#..
@@ -27,5 +43,23 @@ o3o...0..o
 o..#o...#o
 ..1.....o.
 0.o...1o.0
+"
+`;
+
+exports[`LightUpPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - *
+. . . . .
+. . . . 2
+1 . . # .
+"
+`;
+
+exports[`LightUpPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - *
+. . . . o
+. . . o 2
+1 o . # o
 "
 `;

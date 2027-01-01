@@ -1,6 +1,22 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`KuromasuPuzzle solver > should solve for input: example 1`] = `
+exports[`KuromasuPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | . 6 .
+< . . . 5
+ > 4 . .
+"
+`;
+
+exports[`KuromasuPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+ | . 6 #
+< . . . 5
+ > 4 # .
+"
+`;
+
+exports[`KuromasuPuzzle solver > should solve for input: example (square) 1`] = `
 "
 ..9.....8..
 ........7..
@@ -16,7 +32,7 @@ exports[`KuromasuPuzzle solver > should solve for input: example 1`] = `
 "
 `;
 
-exports[`KuromasuPuzzle solver > should solve for input: example 2`] = `
+exports[`KuromasuPuzzle solver > should solve for input: example (square) 2`] = `
 "
 #. 9 .. #. .8.. 
 .# . .# .# .7.. 
@@ -29,5 +45,23 @@ exports[`KuromasuPuzzle solver > should solve for input: example 2`] = `
 7. # .. #2 .#.. 
 .. 7 .. .# .... 
 .# 2 #. #. .5.# 
+"
+`;
+
+exports[`KuromasuPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - *
+. . 7 5 .
+. . . . 6
+. . . . .
+"
+`;
+
+exports[`KuromasuPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - *
+. # 7 5 #
+. . . . 6
+# . # . #
 "
 `;
