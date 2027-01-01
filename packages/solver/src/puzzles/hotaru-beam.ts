@@ -2,7 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
 	Bool,
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	outputFactories,
 	type CellPathGraphTypes,
 	constant,
@@ -25,7 +25,7 @@ export interface HotaruBeamPuzzleProps extends FaceGridSizeProps {
 	fireflies: { coord: Point; heading: Heading; turns?: number }[];
 }
 
-export class HotaruBeamPuzzle extends CartesianGridPuzzle<CellPathSolution> {
+export class HotaruBeamPuzzle extends DiagramPuzzle<CellPathSolution> {
 	static readonly example = `
 E..S
 ....
@@ -96,12 +96,8 @@ E..S
 		});
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	) {
-		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = createCellPathSceneRenderer(
+	get sceneRenderer() {
+		return createCellPathSceneRenderer(
 			this.grid,
 			Array.from(this.#fireflies, ([face, { heading, turns }]) => [
 				face,
@@ -113,6 +109,13 @@ E..S
 				},
 			])
 		);
+	}
+
+	public override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		// The constraints represent firefly dots being the starting points of paths.
 		const { dual } = model;
 		const directedEdges = context.indicators(dual.directedEdges());

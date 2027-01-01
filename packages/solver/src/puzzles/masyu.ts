@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	outputFactories,
 	constant,
 	createCellPathConstraintUtils,
@@ -37,7 +37,7 @@ interface ConstructionPearl {
 	color: 'black' | 'white';
 }
 
-export class MasyuPuzzle extends CartesianGridPuzzle<CellPathSolution> {
+export class MasyuPuzzle extends DiagramPuzzle<CellPathSolution> {
 	static readonly example = `
 B.W...
 ..W..W
@@ -88,18 +88,21 @@ B.W...
 		});
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): CellPathModel {
-		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = createCellPathSceneRenderer(
+	get sceneRenderer() {
+		return createCellPathSceneRenderer(
 			this.grid,
 			this.#pearls.map(({ face, color }) => [
 				face,
 				{ kind: 'circle', fill: color },
 			])
 		);
+	}
+
+	public override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	): CellPathModel {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		const { masyu } = createCellPathConstraintUtils(context, model);
 		for (const { color, face } of this.#pearls) {
 			solver.add(

@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	outputFactories,
 	constant,
 	createCellPathConstraintUtils,
@@ -42,7 +42,7 @@ interface ConstructionPearl {
 	color: 'black' | 'white';
 }
 
-export class ShingokiPuzzle extends CartesianGridPuzzle<CellPathSolution> {
+export class ShingokiPuzzle extends DiagramPuzzle<CellPathSolution> {
 	// https://puzzling.stackexchange.com/questions/104044/a-shingoki-puzzle
 	static readonly example = `
 .W....
@@ -123,18 +123,21 @@ WB..B.
 		});
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): CellPathModel {
-		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = createCellPathSceneRenderer(
+	get sceneRenderer() {
+		return createCellPathSceneRenderer(
 			this.grid,
 			this.#pearls.map(({ face, color, length }) => [
 				face,
 				{ kind: 'circle', fill: color, value: length },
 			])
 		);
+	}
+
+	public override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	): CellPathModel {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
 		const { edges, shingoki } = createCellPathConstraintUtils(
 			context,
 			model

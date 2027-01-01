@@ -36,6 +36,18 @@ to square grid syntax. Set `syntax` for doubled resolution, clue lists or
 plain text, and independently set `diagrams: false` for text-only output.
 Formatting and preview controls depend on the selected parser's methods.
 
+For Cartesian puzzles, choose the simplest preview implementation that fits:
+
+-   Extend `CellValuePuzzle` and supply `cellGivens` for values on faces.
+-   For paths and regions, extend `DiagramPuzzle` and implement
+    the `sceneRenderer` getter as in [Masyu](./src/puzzles/masyu.ts) or
+    [Shikaku](./src/puzzles/shikaku.ts). The preview calls the renderer without
+    a solution. Pass `this` to the edge model factory to use the same renderer
+    for solved diagrams.
+-   If the solution renderer needs solver state, extend `PreviewPuzzle` directly
+    and implement `preview()` on the parsed puzzle. Keep the solver-specific
+    rendering in `buildModel`.
+
 Use [registerGridPuzzle](./src/catalog.ts) for puzzles that accept grid
 documents. List only supported geometries; the first is the default.
 

@@ -21,6 +21,10 @@ import {
 
 export type EdgeValueSolution<T extends number> = Map<GridEdge, T>;
 
+interface EdgeModelProps<S> extends GridValueModelProps {
+	readonly sceneRenderer?: BuiltPuzzle<CartesianGraphTypes, S>['renderScene'];
+}
+
 export type EdgeValueModel<T extends number> = ValueModel<
 	GridEdge,
 	T,
@@ -53,7 +57,7 @@ export interface CellPathModel<T extends number = 0 | 1>
 export function createCellPathModel<const T extends 0 | 1 | 2>(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
-	props: GridValueModelProps,
+	props: EdgeModelProps<CellPathSolution<NoInfer<T>>>,
 	values: readonly T[]
 ): CellPathModel<T> {
 	const dual = new DualGraph<CartesianGraphTypes>(props.grid);
@@ -72,6 +76,7 @@ export function createCellPathModel<const T extends 0 | 1 | 2>(
 	});
 	return {
 		...model,
+		renderScene: props.sceneRenderer,
 		dual,
 		constraints: context.graphConstraints<CellPathGraphTypes>(dual),
 	};
@@ -105,7 +110,7 @@ interface LoopFaceClassifier {
  */
 export function createBooleanEdgeModel(
 	context: Context<string>,
-	props: GridValueModelProps
+	props: EdgeModelProps<EdgeIndicatorSolution>
 ): BooleanEdgeModel {
 	const { grid } = props;
 	const variables = createForceGetMap<GridEdge, Bool<string>>();
@@ -123,6 +128,7 @@ export function createBooleanEdgeModel(
 	return {
 		variables,
 		output,
+		renderScene: props.sceneRenderer,
 		classifyLoopFaces: createLoopFaceClassifier(grid),
 		keyAssignments: [...variables.values()],
 		decodeSolution(model) {
@@ -140,7 +146,7 @@ export function createBooleanEdgeModel(
 export function createEdgeIndicatorModel(
 	context: Context<string>,
 	solver: Solver<string>,
-	props: GridValueModelProps
+	props: EdgeModelProps<EdgeIndicatorSolution>
 ): EdgeIndicatorModel {
 	const model = createEdgeValueModel(context, solver, props, {
 		values: [0, 1] as const,
@@ -180,23 +186,29 @@ function createLoopFaceClassifier(
 export function createEdgeValueModel<const T extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
-	props: GridValueModelProps,
+	props: EdgeModelProps<EdgeValueSolution<NoInfer<T>>>,
 	options: EdgeValueOptions<T>
 ): EdgeValueModel<T> {
 	const glyphs = options.glyphs;
-	return createValueModel(context, solver, {
-		keys: props.grid.edges(),
-		values: options.values,
-		output: props.output,
-		bind: (output, edge, binding) => output.edges.set(edge, binding),
-		name: (edge) => edge.toString(),
-		glyphs:
-			glyphs === undefined
-				? undefined
-				: (edge) => {
-						return edge.isHorizontal
-							? glyphs.horizontal
-							: glyphs.vertical;
-				  },
-	});
+	const model = createValueModel<GridEdge, T, CartesianGraphTypes>(
+		context,
+		solver,
+		{
+			keys: props.grid.edges(),
+			values: options.values,
+			output: props.output,
+			bind: (output, edge, binding) => output.edges.set(edge, binding),
+			name: (edge) => edge.toString(),
+			glyphs:
+				glyphs === undefined
+					? undefined
+					: (edge) => {
+							return edge.isHorizontal
+								? glyphs.horizontal
+								: glyphs.vertical;
+					  },
+		}
+	);
+	model.renderScene = props.sceneRenderer;
+	return model;
 }

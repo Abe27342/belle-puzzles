@@ -2,6 +2,7 @@ import type { Solver } from 'z3-solver';
 import { graphModel } from './puzzle.js';
 import type { Board } from './grid/board.js';
 import type { CellValueSolution } from './grid/cell-value-model.js';
+import type { CartesianScene } from './scene/scene.js';
 import { renderCellGivens, type CellGivens } from './scene/value-scene.js';
 import {
 	CartesianGraphTypes,
@@ -123,21 +124,39 @@ export abstract class CartesianGridPuzzle<
 	): BuiltPuzzle<CartesianGraphTypes, TSolution>;
 }
 
+/** A parsed puzzle can draw its clues without constructing a solver model. */
+export abstract class PreviewPuzzle<
+	TSolution
+> extends CartesianGridPuzzle<TSolution> {
+	abstract preview(): CartesianScene;
+
+	static preview(
+		this: { fromText(text: string): PreviewPuzzle<unknown> },
+		text: string
+	) {
+		return this.fromText(text).preview();
+	}
+}
+
+/** Use one renderer for both the bare puzzle and its solved diagrams. */
+export abstract class DiagramPuzzle<
+	TSolution
+> extends PreviewPuzzle<TSolution> {
+	abstract get sceneRenderer(): (solution?: TSolution) => CartesianScene;
+
+	preview() {
+		return this.sceneRenderer();
+	}
+}
+
 /** Cartesian puzzles with one solution value per playable cell. */
-export abstract class CellValuePuzzle<
-	V extends number
-> extends CartesianGridPuzzle<CellValueSolution<V>> {
+export abstract class CellValuePuzzle<V extends number> extends PreviewPuzzle<
+	CellValueSolution<V>
+> {
 	abstract readonly cellGivens: CellGivens;
 
 	preview() {
 		return renderCellGivens(this.board, this.cellGivens);
-	}
-
-	static preview(
-		this: { fromText(text: string): CellValuePuzzle<number> },
-		text: string
-	) {
-		return this.fromText(text).preview();
 	}
 }
 
