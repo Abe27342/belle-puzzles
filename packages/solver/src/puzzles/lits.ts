@@ -3,6 +3,7 @@ import {
 	Bool,
 	CartesianGridPuzzle,
 	createCellValueModel,
+	bindRoomBorders,
 	createPolyominoRooms,
 	parsePolyominoBoard,
 	TetronimoShapes,
@@ -40,11 +41,8 @@ MMMMKLLLFF
 
 	private constructor(props: PolyominoBoardSpec) {
 		super(props);
-		this.partition = createPolyominoRooms(
-			this.grid,
-			props.polyominoGrid,
-			this.output
-		);
+		this.partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		bindRoomBorders(this.grid, this.partition, this.output);
 	}
 
 	static fromText(text: string) {

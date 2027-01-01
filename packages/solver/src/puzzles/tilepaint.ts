@@ -3,6 +3,7 @@ import {
 	CartesianGridPuzzle,
 	constant,
 	createCellValueModel,
+	bindRoomBorders,
 	createPolyominoRooms,
 	parseFaceClues,
 	type ContextExtended,
@@ -58,7 +59,8 @@ export class TilepaintPuzzle extends CartesianGridPuzzle<
 				);
 			}
 		}
-		this.#tiles = createPolyominoRooms(this.grid, labels, this.output);
+		this.#tiles = createPolyominoRooms(this.grid, labels);
+		bindRoomBorders(this.grid, this.#tiles, this.output);
 		this.#board = createSumRuns(this.grid, clues, 'Tilepaint');
 	}
 

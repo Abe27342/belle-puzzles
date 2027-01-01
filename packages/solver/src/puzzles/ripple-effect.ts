@@ -5,6 +5,7 @@ import {
 	type CellValueModel,
 	type CellValueSolution,
 	CartesianGridPuzzle,
+	bindRoomBorders,
 	createPolyominoRooms,
 	parsePolyominoBoard,
 	type PolyominoBoardSpec,
@@ -63,11 +64,8 @@ AAAABBBAA
 			setFixedFaceValue(this.#givens, this.grid.getFace(coord), value);
 		}
 
-		this.#partition = createPolyominoRooms(
-			this.grid,
-			props.polyominoGrid,
-			this.output
-		);
+		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		bindRoomBorders(this.grid, this.#partition, this.output);
 	}
 
 	public static fromText(text: string) {
