@@ -15,16 +15,6 @@ import {
 export class SlitherlinkPuzzle<
 	G extends GridType = 'square'
 > extends PathPuzzle<G, BoardGraphTypes<G>['edge']> {
-	// https://en.wikipedia.org/wiki/Slitherlink
-	static readonly example = `
-....0.
-33..1.
-..12..
-..20..
-.1..11
-.2....
-`.trim();
-
 	static readonly registration = registerGridPuzzle({
 		name: 'Slitherlink',
 		aliases: ['Fences', 'Takegaki'],
@@ -33,7 +23,13 @@ export class SlitherlinkPuzzle<
 		parser: SlitherlinkPuzzle,
 		grids: {
 			square: {
-				example: SlitherlinkPuzzle.example,
+				// https://en.wikipedia.org/wiki/Slitherlink
+				example: `....0.
+33..1.
+..12..
+..20..
+.1..11
+.2....`,
 				instructions:
 					'Enter single-digit cell clues (0-4). Use ~ for a missing cell.',
 			},

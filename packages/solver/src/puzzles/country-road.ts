@@ -16,9 +16,16 @@ import {
 export class CountryRoadPuzzle<
 	G extends GridType = 'square'
 > extends CenterPathPuzzle<G> {
-	// https://www.gmpuzzles.com/blog/2017/02/country-road-bryce-herdt/
-	static readonly example = `
-AAABBBBAAA
+	static readonly registration = registerGridPuzzle({
+		name: 'Country Road',
+		instructions:
+			'Enter two equally sized grids separated by a blank line: room labels first, then at most one visited-cell count per room. Use dots for empty clues.',
+		parser: CountryRoadPuzzle,
+		layerCount: 2,
+		grids: {
+			square: {
+				// https://www.gmpuzzles.com/blog/2017/02/country-road-bryce-herdt/
+				example: `AAABBBBAAA
 BCCCCDDDDB
 BCCCCDDDDB
 DDDAAAACCC
@@ -38,17 +45,8 @@ DCCCCDDDDC
 ..........
 3.........
 ..........
-.....3....
-`.trim();
-
-	static readonly registration = registerGridPuzzle({
-		name: 'Country Road',
-		instructions:
-			'Enter two equally sized grids separated by a blank line: room labels first, then at most one visited-cell count per room. Use dots for empty clues.',
-		parser: CountryRoadPuzzle,
-		layerCount: 2,
-		grids: {
-			square: { example: CountryRoadPuzzle.example },
+.....3....`,
+			},
 			hexagonal: {
 				example: ` | A A
 < B ~ C

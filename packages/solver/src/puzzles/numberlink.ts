@@ -15,23 +15,21 @@ import {
 export class NumberlinkPuzzle<
 	G extends GridType = 'square'
 > extends CenterPathPuzzle<G> {
-	// https://en.wikipedia.org/wiki/Numberlink
-	static readonly example = `
-...4...
-.3..25.
-...31..
-...5...
-.......
-..1....
-2...4..
-`.trim();
-
 	static readonly registration = registerGridPuzzle({
 		name: 'Numberlink',
 		instructions: 'Enter paired cell clues. Use ~ for a missing cell.',
 		parser: NumberlinkPuzzle,
 		grids: {
-			square: { example: NumberlinkPuzzle.example },
+			square: {
+				// https://en.wikipedia.org/wiki/Numberlink
+				example: `...4...
+.3..25.
+...31..
+...5...
+.......
+..1....
+2...4..`,
+			},
 			hexagonal: {
 				example: ` | 1 . .
 < . 2 . .
