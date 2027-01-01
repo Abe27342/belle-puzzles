@@ -103,7 +103,7 @@ describe('puzzle text parsing', () => {
 			const puzzle = FillominoPuzzle.registration.parser.fromText(
 				`...3 .  ...5\n..83${clue}..5.\n.3.. .  44..\n13.3 .  .2..\n.2.. 3  ..2.\n..2.  . 3.13\n..44.   ..3.\n.4..433..\n6....1...`
 			);
-			expect(puzzle.board.patch).toMatchObject({
+			expect(puzzle.board.graph).toMatchObject({
 				vertexWidth: 10,
 				vertexHeight: 10,
 			});

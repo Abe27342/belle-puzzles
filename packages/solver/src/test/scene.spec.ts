@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import {
 	CartesianGridGraph,
 	cartesianModel,
-	createCellGrid,
+	materializeBoard,
 	createCellSceneRenderer,
 	createCellValueModel,
 	createValueSceneRenderer,
@@ -39,11 +39,11 @@ it.each([SudokuPuzzle, RippleEffectPuzzle])(
 );
 
 it('uses the same fixed values, sparse faces and glyph overrides on a lattice', async () => {
-	const board = createCellGrid(parseGrid('| . A .', 'hexagonal'));
+	const board = materializeBoard(parseGrid('| . A .', 'hexagonal'));
 	if (board.gridType !== 'hexagonal') {
 		throw new Error('Expected a hexagonal board');
 	}
-	const [fixed, clue, free] = board.patch.faces();
+	const [fixed, clue, free] = board.graph.faces();
 	const session = new SolverSession({
 		build: (context, solver) =>
 			createCellValueModel(context, solver, board, {
@@ -81,7 +81,7 @@ it('uses the same fixed values, sparse faces and glyph overrides on a lattice', 
 });
 
 it('separates unequal values in both square text and diagrams', async () => {
-	const board = createCellGrid(parseGrid('...', 'square'));
+	const board = materializeBoard(parseGrid('...', 'square'));
 	const [a, b, c] = board.cells.keys();
 	const result = await solve({
 		build: (context, solver) =>

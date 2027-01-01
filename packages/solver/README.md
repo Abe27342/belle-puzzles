@@ -50,7 +50,7 @@ implementations. Omit `preview` if the puzzle has no diagram. Parsing and
 previewing do not load Z3.
 
 [Fillomino](./src/puzzles/fillomino.ts) uses the same class for all three
-geometries. Its `fromGrid` method calls `createCellGrid` and reads clues from
+geometries. Its `fromGrid` method calls `materializeBoard` and reads clues from
 the cells keyed by primal face. Its `build` method calls `createCellValueModel`
 and constrains those faces via the dual graph.
 
@@ -270,7 +270,7 @@ Taking the dual twice therefore need not recover the original board.
 
 [createCellValueModel](./src/lib/grid/cell-value-model.ts) assigns a finite-domain
 integer to each primal face. Pass `this` from a Cartesian puzzle's `buildModel`
-to retain mutable graph bindings, or a materialized `CellGrid` from `build`
+to retain mutable graph bindings, or a materialized `ParsedBoard` from `build`
 to get a text model directly. Both provide the same face-keyed `variables`,
 decoded solution and uniqueness keys.
 
@@ -296,14 +296,16 @@ and omits the corresponding dividers between equal values in square text.
 
 ### From a parsed grid to a scene
 
-[createLatticeGrid](./src/lib/grid/lattice-grid.ts) selects the hexagonal or
-triangular tiling from a parsed document. Each present cell becomes a face
-of the patch. `cells` maps that face to the original syntax nodes in layer
+`Board<T>` pairs a geometry tag with its graph. Cartesian puzzles expose
+`this.board` and keep `this.grid` as shorthand for `this.board.graph`.
+[materializeBoard](./src/lib/grid/board.ts) creates a `ParsedBoard<T>` from
+a square, hexagonal or triangular document. It retains `document` and maps
+each present face in `cells` to the original syntax nodes in layer
 order, so a solver can use their spans for diagnostics or pass individual
 nodes to `formatGrid` as replacement keys.
 
 [createCellSceneRenderer](./src/lib/scene/cell-scene.ts) accepts a Cartesian
-graph, a lattice grid, or a `CellGrid`. The board determines the callback
+graph or a `ParsedBoard`. The board determines the callback
 face type, available tiles, and returned scene. Code supporting multiple
 geometries can use numbers, labels, and shading; square-only code can also
 use tiles such as arrows and corner numbers.
@@ -314,7 +316,7 @@ const document = parseGrid(
 < ~ B`,
 	'hexagonal'
 );
-const grid = createLatticeGrid(document);
+const grid = materializeBoard(document);
 const renderScene = createCellSceneRenderer(grid, {
 	tiles(face) {
 		const [cell] = grid.cells.get(face)!;

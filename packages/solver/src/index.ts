@@ -5,8 +5,7 @@ export type {
 } from './lib/lattice-address.js';
 export * from './lib/text-grid.js';
 export * from './lib/grid/ast.js';
-export * from './lib/grid/lattice-grid.js';
-export * from './lib/grid/cell-grid.js';
+export * from './lib/grid/board.js';
 export * from './lib/grid/cell-value-model.js';
 export * from './lib/scene/cell-scene.js';
 export * from './lib/scene/value-scene.js';
