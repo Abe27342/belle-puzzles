@@ -6,6 +6,11 @@ import type { GridType } from './ast.js';
 import type { BoardFace, BoardGraphTypes, ParsedBoard } from './board.js';
 import { createCellValueModel } from './cell-value-model.js';
 
+export enum Shade {
+	White = 0,
+	Black = 1,
+}
+
 /** Hitori and Kuromasu both require independent black cells and connected white cells. */
 export function createShadingModel(
 	context: ContextExtended<string>,
@@ -26,9 +31,16 @@ export function createShadingModel(
 		solver,
 		{ board, output, cellGivens },
 		{
-			values: [0, 1],
-			glyphs: (face) => ({ 0: whiteGlyph(face), 1: '#' }),
-			scene: { tile: (shade) => ({ kind: shade ? 'shade' : 'blank' }) },
+			values: [Shade.White, Shade.Black],
+			glyphs: (face) => ({
+				[Shade.White]: whiteGlyph(face),
+				[Shade.Black]: '#',
+			}),
+			scene: {
+				tile: (shade) => ({
+					kind: shade === Shade.Black ? 'shade' : 'blank',
+				}),
+			},
 		}
 	);
 	const { variables } = model;
@@ -36,14 +48,19 @@ export function createShadingModel(
 	for (const edge of board.graph.edges()) {
 		const [a, b] = edge.incidentFaces();
 		if (a && b) {
-			solver.add(variables.forceGet(a).add(variables.forceGet(b)).le(1));
+			solver.add(
+				context.Or(
+					variables.forceGet(a).eq(Shade.White),
+					variables.forceGet(b).eq(Shade.White)
+				)
+			);
 			roots ??= [a, b];
 		}
 	}
 	solver.add(
 		context
 			.graphConstraints<BoardGraphTypes>(board.graph)
-			.isConnected(variables, (value) => value.eq(0), roots)
+			.isConnected(variables, (value) => value.eq(Shade.White), roots)
 	);
 	return model;
 }

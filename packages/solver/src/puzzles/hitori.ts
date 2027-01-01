@@ -1,9 +1,10 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { createShadingModel } from '../lib/grid/shading.js';
+import { createShadingModel, Shade } from '../lib/grid/shading.js';
 import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
+	ensureNonEmpty,
 	getOrCreate,
 	materializeBoard,
 	numericTile,
@@ -97,15 +98,10 @@ export class HitoriPuzzle {
 			}
 			for (const group of groups.values()) {
 				if (group.length > 1) {
-					solver.add(
-						context
-							.SumArray(
-								group.map((face) =>
-									model.variables.forceGet(face)
-								)
-							)
-							.ge(group.length - 1)
+					const white = group.map((face) =>
+						model.variables.forceGet(face).eq(Shade.White)
 					);
+					solver.add(context.AtMost(ensureNonEmpty(white), 1));
 				}
 			}
 		}
