@@ -100,7 +100,7 @@ export abstract class CartesianGridPuzzle<
 	) {
 		this.board = {
 			gridType: 'square',
-			graph: new CartesianGridGraph(props),
+			graph: CartesianGridGraph.rectangle(props),
 		};
 		this.output = createOutput(this.grid);
 	}
@@ -187,20 +187,24 @@ export function renderCartesianGrid(
 ): string {
 	const rows: { values: string[]; horizontalEdges: boolean }[] = [];
 	const across = display.edgePlacement === 'across';
-	for (let y = 0; y < grid.vertexHeight; y++) {
+	const { minX, minY, maxX, maxY } = grid.bounds;
+	for (let y = minY; y <= maxY + 1; y++) {
 		const contentLine: string[] = [];
 		const verticalEdgeLine: string[] = [];
-		for (let x = 0; x < grid.vertexWidth; x++) {
+		for (let x = minX; x <= maxX + 1; x++) {
 			const current = grid.getVertex([x, y]);
-			contentLine.push(display.vertices.get(current) ?? cdot);
-			if (x < grid.vertexWidth - 1) {
+			contentLine.push(
+				display.vertices.get(current) ??
+					(current.isInBounds() ? cdot : ' ')
+			);
+			if (x <= maxX) {
 				const edge = grid.getEdge(current, current.right);
 				contentLine.push(display.edges.get(edge) ?? ' ');
 			}
-			if (y < grid.vertexHeight - 1) {
+			if (y <= maxY) {
 				const edge = grid.getEdge(current, current.down);
 				verticalEdgeLine.push(display.edges.get(edge) ?? ' ');
-				if (x < grid.vertexWidth - 1) {
+				if (x <= maxX) {
 					verticalEdgeLine.push(
 						display.faces.get(grid.getFace([x, y])) ?? ' '
 					);

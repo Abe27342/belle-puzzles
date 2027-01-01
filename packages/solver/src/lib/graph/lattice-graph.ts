@@ -69,12 +69,22 @@ function placements<T, U>(create: (representative: T, offset: Vector) => U) {
 class PatchGeometry<R, T extends PatchTypes<R, T>> {
 	readonly #faceIndices = new Map<TileFace<R>, Map<string, number>>();
 	readonly included: Translated<TileFace<R>>[] = [];
+	readonly bounds: Readonly<{
+		minX: number;
+		minY: number;
+		maxX: number;
+		maxY: number;
+	}>;
 
 	constructor(
 		readonly tiling: PeriodicTiling<R>,
 		addresses: Iterable<LatticeAddress<R>>,
 		private readonly constructors: Constructors<R, T>
 	) {
+		let minX = Infinity,
+			minY = Infinity,
+			maxX = -Infinity,
+			maxY = -Infinity;
 		for (const address of addresses) {
 			const representative = tiling.representative(address);
 			const copies = getOrCreate(
@@ -89,7 +99,14 @@ class PatchGeometry<R, T extends PatchTypes<R, T>> {
 			}
 			copies.set(key, this.included.length);
 			this.included.push({ representative, offset });
+			minX = Math.min(minX, address.x);
+			minY = Math.min(minY, address.y);
+			maxX = Math.max(maxX, address.x);
+			maxY = Math.max(maxY, address.y);
 		}
+		this.bounds = this.included.length
+			? { minX, minY, maxX, maxY }
+			: { minX: 0, minY: 0, maxX: -1, maxY: -1 };
 	}
 
 	private faceIndex(rep: TileFace<R>, offset: Vector) {
@@ -155,6 +172,11 @@ export abstract class LatticePatchBase<R, T extends PatchTypes<R, T>>
 		constructors: Constructors<R, T>
 	) {
 		this.geometry = new PatchGeometry(tiling, addresses, constructors);
+	}
+
+	/** Inclusive translation coordinates, not drawing coordinates. Empty patches span zero steps. */
+	get bounds() {
+		return this.geometry.bounds;
 	}
 
 	/** Construct a canonical shape, defaulting to the entire patch as a placement region. */

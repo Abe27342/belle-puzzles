@@ -140,7 +140,11 @@ export function* twoByTwoBlocks<T extends GridCell<T>>(
 ): Iterable<[T, T, T, T]> {
 	for (const cell of cells) {
 		const { right, down } = cell;
-		if (right.isInBounds() && down.isInBounds()) {
+		if (
+			right.isInBounds() &&
+			down.isInBounds() &&
+			down.right.isInBounds()
+		) {
 			yield [cell, right, down, down.right];
 		}
 	}
