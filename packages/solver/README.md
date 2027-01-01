@@ -17,7 +17,12 @@ to the solution decoder, and formats it with `renderCartesianGrid`.
 
 ## Grid input
 
-Fillomino supports all three geometries. Select a grid type below the editor before loading
+Fillomino and Nurikabe support all three geometries. In Nurikabe, islands
+and sea connect across shared edges. The sea cannot surround an interior
+vertex (four squares, three hexagons or six triangles). Missing cells break
+the ring, just like the outside of the board.
+
+Select a grid type below the editor before loading
 its example or entering clues. Switching keeps the current text and
 reinterprets it; it does not convert the board. Select **Diagram (Penpa)**
 in the Solutions pane to preview the givens. The first solution replaces

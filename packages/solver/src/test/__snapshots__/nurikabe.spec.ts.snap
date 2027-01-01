@@ -1,6 +1,26 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`NurikabePuzzle solver > should solve for input: example 1`] = `
+exports[`NurikabePuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+  | 1 . 3
+ < . . . .
+< 2 . . . .
+ > . . 5 .
+  > . . .
+"
+`;
+
+exports[`NurikabePuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+  | 1 # 3
+ < # # . .
+< 2 . # # #
+ > # # 5 .
+  > . . .
+"
+`;
+
+exports[`NurikabePuzzle solver > should solve for input: example (square) 1`] = `
 "
 2........2
 ......2...
@@ -14,7 +34,7 @@ exports[`NurikabePuzzle solver > should solve for input: example 1`] = `
 "
 `;
 
-exports[`NurikabePuzzle solver > should solve for input: example 2`] = `
+exports[`NurikabePuzzle solver > should solve for input: example (square) 2`] = `
 "
 2.#...##.2
 ###..#2###
@@ -25,5 +45,25 @@ exports[`NurikabePuzzle solver > should solve for input: example 2`] = `
 2##4.#..#.
 ##..#####.
 #1###.2#4.
+"
+`;
+
+exports[`NurikabePuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - * - *
+~ ~ . . 1 ~ ~
+~ . . . . 3 ~
+2 . . . . . .
+~ . . 5 . . ~
+"
+`;
+
+exports[`NurikabePuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - * - *
+~ ~ # # 1 ~ ~
+~ # # # # 3 ~
+2 . # # # . .
+~ . . 5 . . ~
 "
 `;

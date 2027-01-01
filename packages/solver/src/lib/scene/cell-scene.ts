@@ -13,6 +13,7 @@ import type {
 
 export type BoardTile<G extends GridType> =
 	| CellTile
+	| { kind: 'blank' }
 	| ([G] extends ['square'] ? FaceTile : never);
 export type BoardScene<G extends GridType> = Extract<PuzzleScene, { type: G }>;
 
@@ -102,7 +103,7 @@ function collectCellMarks<R, TSolution>(
 	{
 		tiles,
 		border,
-	}: CellCallbacks<LatticeFace<NoInfer<R>>, CellTile, TSolution>,
+	}: CellCallbacks<LatticeFace<NoInfer<R>>, BoardTile<GridType>, TSolution>,
 	solution: TSolution
 ) {
 	const cells: LatticeAddress<R>[] = [];
@@ -112,7 +113,9 @@ function collectCellMarks<R, TSolution>(
 		cells.push(at);
 		if (tiles) {
 			for (const { tile, layer } of tiles(face, solution)) {
-				marks.push({ ...tile, layer, at });
+				if (tile.kind !== 'blank') {
+					marks.push({ ...tile, layer, at });
+				}
 			}
 		}
 	}

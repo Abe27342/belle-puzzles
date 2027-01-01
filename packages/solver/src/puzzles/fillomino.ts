@@ -1,7 +1,6 @@
 import { registerGridPuzzle } from '../catalog.js';
-import type { GridCell, GridDocument, GridType } from '../lib/grid/ast.js';
-import { ParseError } from '../lib/parsing/parse-error.js';
-import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
+import type { GridDocument, GridType } from '../lib/grid/ast.js';
+import { numericGivens } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
 	withBoardTextOutput,
@@ -61,14 +60,7 @@ export class FillominoPuzzle
 
 	static fromGrid(document: GridDocument): FillominoPuzzle {
 		const board = materializeBoard(document);
-		const givens = new Map<BoardFace, number>();
-		for (const [face, slots] of board.cells) {
-			const value = parseClue(document.source, slots[0]);
-			if (value !== undefined) {
-				givens.set(face, value);
-			}
-		}
-		return new FillominoPuzzle(board, givens);
+		return new FillominoPuzzle(board, numericGivens(board));
 	}
 
 	constructor(
@@ -106,22 +98,6 @@ export class FillominoPuzzle
 		}
 		return withBoardTextOutput(this.board, model);
 	}
-}
-
-function parseClue(source: string, token: GridCell) {
-	if (token.value === '.') {
-		return undefined;
-	}
-	const value = parseDecimalInteger(token.value);
-	if (value === undefined) {
-		throw new ParseError(
-			source,
-			`Invalid number ${JSON.stringify(token.value)}.`,
-			token.span.start,
-			token.span.end
-		);
-	}
-	return value;
 }
 
 function addRegionConstraints(

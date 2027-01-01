@@ -6,6 +6,7 @@ import {
 	HitoriPuzzle,
 	InshiNoHeyaPuzzle,
 	NurikabePuzzle,
+	parseGrid,
 	RippleEffectPuzzle,
 	ShikakuPuzzle,
 	SpiralGalaxiesPuzzle,
@@ -52,7 +53,7 @@ it('renders Fillomino face values separated only at value changes', async () => 
 
 it('draws Nurikabe sea without leaking internal island IDs', async () => {
 	const { faceWidth, faceHeight, marks } = await scene(
-		NurikabePuzzle.fromText('2..')
+		NurikabePuzzle.fromGrid(parseGrid('2..', 'square'))
 	);
 	expect([faceWidth, faceHeight]).toEqual([3, 1]);
 	expect(marks).toEqual([
