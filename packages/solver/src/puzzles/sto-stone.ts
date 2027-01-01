@@ -3,6 +3,7 @@ import {
 	CartesianGridPuzzle,
 	createCellValueModel,
 	createForceGetMap,
+	bindRoomBorders,
 	createPolyominoRooms,
 	cornerClues,
 	parsePolyominoBoard,
@@ -62,11 +63,8 @@ FFFFEE
 		if (this.grid.faceHeight % 2 !== 0) {
 			throw new Error('Sto-stone requires an even number of rows');
 		}
-		this.#partition = createPolyominoRooms(
-			this.grid,
-			props.polyominoGrid,
-			this.output
-		);
+		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		bindRoomBorders(this.grid, this.#partition, this.output);
 		for (const { coord, value } of props.givens) {
 			const face = this.grid.getFace(coord);
 			const room = this.#partition.roomOf(face);

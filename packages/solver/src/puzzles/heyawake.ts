@@ -3,6 +3,7 @@ import {
 	cornerClues,
 	CartesianGridPuzzle,
 	createCellValueModel,
+	bindRoomBorders,
 	createPolyominoRooms,
 	Direction,
 	parsePolyominoBoard,
@@ -57,11 +58,8 @@ BDCCD
 
 	constructor(props: HeyawakePuzzleProps) {
 		super(props);
-		this.#partition = createPolyominoRooms(
-			this.grid,
-			props.polyominoGrid,
-			this.output
-		);
+		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		bindRoomBorders(this.grid, this.#partition, this.output);
 		for (const { coord, value } of props.givens) {
 			const face = this.grid.getFace(coord);
 			const room = this.#partition.roomOf(face);

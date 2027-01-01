@@ -2,6 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CartesianGridPuzzle,
 	createCellValueModel,
+	bindRoomBorders,
 	createPolyominoRooms,
 	Direction,
 	parseTextGrids,
@@ -70,11 +71,8 @@ o.o..o.o..
 
 	constructor(props: NondangoPuzzleProps) {
 		super(props);
-		this.#partition = createPolyominoRooms(
-			this.grid,
-			props.polyominoGrid,
-			this.output
-		);
+		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		bindRoomBorders(this.grid, this.#partition, this.output);
 		this.#circles = new Set(props.circles.map((p) => this.grid.getFace(p)));
 	}
 

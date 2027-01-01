@@ -1,4 +1,6 @@
 import { UnionFind } from './data-structures/union-find.js';
+import type { GridType } from './grid/ast.js';
+import type { Board, BoardFace } from './grid/board.js';
 import { constant, type GraphOutput } from './graph-output.js';
 import type {
 	CartesianGraphTypes,
@@ -48,30 +50,30 @@ export function parsePolyominoBoard(
 }
 
 export interface PolyominoRooms<T = GridFace> {
-	/** Maximal orthogonally connected groups of cells with the same label. */
+	/** Maximal edge-connected groups of cells with the same label, in board order. */
 	readonly rooms: readonly (readonly T[])[];
 	sameRoom(a: T, b: T): boolean;
 	/** Returns the member of `rooms` containing this cell. Throws for cells outside this grid. */
 	roomOf(cell: T): readonly T[];
 }
 
-function partitionRooms(
-	cells: readonly GridFace[],
-	labels: ReadonlyMap<string, string>
-): PolyominoRooms {
+/** Read each face's label once. Repeated labels separated by a hole or another room stay distinct. */
+export function partitionRooms<G extends GridType>(
+	board: Board<G>,
+	label: (face: BoardFace<G>) => string
+): PolyominoRooms<BoardFace<G>> {
+	type F = BoardFace<G>;
+	const cells: F[] = [...board.graph.faces()];
 	const components = new UnionFind(cells);
-	const label = (cell: GridFace) =>
-		labels.get(JSON.stringify(cell.coord())) ?? '.';
-	for (const cell of cells) {
-		const current = label(cell);
-		for (const neighbor of [cell.right, cell.down]) {
-			if (neighbor.isInBounds() && label(neighbor) === current) {
-				components.union(cell, neighbor);
-			}
+	const labels = new Map(cells.map((face) => [face, label(face)]));
+	for (const edge of board.graph.edges()) {
+		const [a, b] = edge.incidentFaces();
+		if (a && b && labels.get(a) === labels.get(b)) {
+			components.union(a, b);
 		}
 	}
-	const groups = new Map<GridFace, GridFace[]>();
-	const byCell = createForceGetMap<GridFace, GridFace[]>();
+	const groups = new Map<F, F[]>();
+	const byCell = createForceGetMap<F, F[]>();
 	for (const cell of cells) {
 		const room = getOrCreate(groups, components.find(cell), () => []);
 		room.push(cell);
@@ -84,31 +86,31 @@ function partitionRooms(
 	};
 }
 
-/**
- * Resolve labels on the puzzle's own grid so room queries use its face identities.
- * @param output If supplied, render shared edges as spaces within a room and
- * as "-" or "|" between rooms. Leave the outer border unchanged.
- */
+/** Adapt single-grid coordinate labels from the rectangular text parser. */
 export function createPolyominoRooms(
 	grid: CartesianGridGraph,
-	polyominoGrid: ReadonlyMap<string, string>,
-	output?: GraphOutput<CartesianGraphTypes>
+	polyominoGrid: ReadonlyMap<string, string>
 ): PolyominoRooms {
-	const partition = partitionRooms(Array.from(grid.faces()), polyominoGrid);
-	if (output) {
-		const blank = constant(' ');
-		const horizontal = constant('-');
-		const vertical = constant('|');
-		for (const edge of grid.edges()) {
-			const [a, b] = edge.incidentFaces();
-			if (a && b) {
-				const boundary = edge.isHorizontal ? horizontal : vertical;
-				output.edges.set(
-					edge,
-					partition.sameRoom(a, b) ? blank : boundary
-				);
-			}
+	return partitionRooms(
+		{ gridType: 'square', graph: grid },
+		(face) => polyominoGrid.get(JSON.stringify(face.coord())) ?? '.'
+	);
+}
+
+/** Draw shared room borders in Cartesian text without changing the outer frame. */
+export function bindRoomBorders(
+	grid: CartesianGridGraph,
+	partition: PolyominoRooms,
+	output: GraphOutput<CartesianGraphTypes>
+) {
+	const blank = constant(' ');
+	const horizontal = constant('-');
+	const vertical = constant('|');
+	for (const edge of grid.edges()) {
+		const [a, b] = edge.incidentFaces();
+		if (a && b) {
+			const boundary = edge.isHorizontal ? horizontal : vertical;
+			output.edges.set(edge, partition.sameRoom(a, b) ? blank : boundary);
 		}
 	}
-	return partition;
 }

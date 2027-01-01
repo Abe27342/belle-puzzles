@@ -3,6 +3,7 @@ import {
 	cornerClues,
 	CartesianGridPuzzle,
 	createCellValueModel,
+	bindRoomBorders,
 	createPolyominoRooms,
 	ensureNonEmpty,
 	parsePolyominoBoard,
@@ -51,11 +52,8 @@ EGGF
 		if (props.faceWidth !== props.faceHeight) {
 			throw new Error('Expected a square Inshi no Heya grid');
 		}
-		this.#partition = createPolyominoRooms(
-			this.grid,
-			props.polyominoGrid,
-			this.output
-		);
+		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		bindRoomBorders(this.grid, this.#partition, this.output);
 		for (const { coord, value } of props.givens) {
 			const face = this.grid.getFace(coord);
 			const room = this.#partition.roomOf(face);

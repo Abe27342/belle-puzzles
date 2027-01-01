@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 import {
 	CartesianGridGraph,
+	bindRoomBorders,
+	materializeBoard,
+	partitionRooms,
 	createPolyominoRooms,
 	parsePolyominoBoard,
 	outputFactories,
@@ -8,6 +11,7 @@ import {
 	renderCartesianGrid,
 	resolveGraphOutput,
 } from '../lib/index.js';
+import { parseGrid } from '../lib/grid/parser.js';
 import { z3 } from '../runtime/index.js';
 
 it('partitions the original faces by edge connectivity, not label identity', () => {
@@ -31,11 +35,45 @@ it('partitions the original faces by edge connectivity, not label identity', () 
 	expect(rooms).toHaveLength(4);
 });
 
+it('keeps equal hex labels separated by holes in distinct rooms', () => {
+	const board = materializeBoard(parseGrid('| A A ~ A B', 'hexagonal'));
+	const partition = partitionRooms(
+		board,
+		(face) => board.cells.get(face)![0].value
+	);
+	const [a, b, c, d] = board.graph.faces();
+	expect(partition.rooms).toEqual([[a, b], [c], [d]]);
+	expect(partition.roomOf(b)).toBe(partition.roomOf(a));
+	expect(() =>
+		partition.roomOf(board.graph.getFace({ x: 2, y: 0 }))
+	).toThrow();
+});
+
+it('connects opposite triangle orientations by edges, not shared corners', () => {
+	const board = materializeBoard(
+		parseGrid(
+			`*-*-
+AABA`,
+			'triangular'
+		)
+	);
+	const { rooms } = partitionRooms(
+		board,
+		(face) => board.cells.get(face)![0].value
+	);
+	const [a, b, c, d] = board.graph.faces();
+	expect(rooms).toEqual([[a, b], [c], [d]]);
+});
+
 it('draws boundaries on an otherwise borderless grid', async () => {
 	const board = parsePolyominoBoard('AA\nAB\n\n..\n..');
 	const grid = new CartesianGridGraph(board);
 	const output = outputFactories.faceOnlyGrid(grid);
-	createPolyominoRooms(grid, board.polyominoGrid, output);
+	bindRoomBorders(
+		grid,
+		createPolyominoRooms(grid, board.polyominoGrid),
+		output
+	);
 	const context = new z3.Context<string>('room-output');
 	const solver = new context.Solver();
 	expect(await solver.check()).toBe('sat');

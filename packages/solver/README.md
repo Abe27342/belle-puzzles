@@ -266,6 +266,20 @@ dual faces**: every primal vertex now touches a boundary. A hole is not a
 cell, and an enclosed region is not by itself a reason to add a dual face.
 Taking the dual twice therefore need not recover the original board.
 
+### Room partitions
+
+[partitionRooms](./src/lib/polyomino-rooms.ts) groups equally labelled faces
+connected by shared edges. A repeated label can name several disconnected
+rooms. Rooms and their members follow board order, using the graph's own faces.
+
+```ts
+const rooms = partitionRooms(board, (face) => board.cells.get(face)![0].value);
+```
+
+For rectangular coordinate labels, `createPolyominoRooms` adapts the older
+parser's map. Pass the partition to `scene.rooms` for diagrams or call
+`bindRoomBorders(grid, rooms, output)` for Cartesian text borders.
+
 ### Cell value models
 
 [createCellValueModel](./src/lib/grid/cell-value-model.ts) assigns a finite-domain
