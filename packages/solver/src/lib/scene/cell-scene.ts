@@ -168,7 +168,9 @@ function collectCellMarks<R, TSolution>(
 	}
 	if (path) {
 		for (const edge of patch.edges()) {
-			if (!path.active.has(edge)) continue;
+			if (!path.active.has(edge)) {
+				continue;
+			}
 			const [a, b] = edge.incidentFaces();
 			if (path.placement === 'along') {
 				const side = [...a.incidentEdges()].indexOf(edge);

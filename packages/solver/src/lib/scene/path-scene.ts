@@ -97,7 +97,9 @@ export function renderBoardPath<G extends GridType>(
 	return createCellSceneRenderer<G>(board, {
 		*tiles(face) {
 			const tile = clues.get(face);
-			if (tile) yield { tile, layer: 'given' };
+			if (tile) {
+				yield { tile, layer: 'given' };
+			}
 		},
 		border: (a, b) =>
 			rooms && !rooms.sameRoom(a, b) ? 'given' : undefined,

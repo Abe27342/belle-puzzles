@@ -76,7 +76,9 @@ export abstract class PathPuzzle<G extends GridType, K>
 		return (solution?: Solution<K>) => {
 			const active = new Set<Edge<G>>();
 			for (const [key, value] of solution ?? []) {
-				if (value) active.add(this.primal(key));
+				if (value) {
+					active.add(this.primal(key));
+				}
 			}
 			return renderBoardPath<G>(
 				this.board,
@@ -105,7 +107,9 @@ export abstract class PathPuzzle<G extends GridType, K>
 					output.edges.set(this.primal(key), binding),
 				glyphs: (key) => {
 					const edge = this.primal(key);
-					if (!(edge instanceof GridEdge)) return ['0', '1'];
+					if (!(edge instanceof GridEdge)) {
+						return ['0', '1'];
+					}
 					return [
 						' ',
 						edge.isHorizontal === (this.placement === 'along')
