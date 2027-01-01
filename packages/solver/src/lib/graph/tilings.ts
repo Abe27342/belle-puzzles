@@ -1,6 +1,26 @@
 import type { TriangleRepresentative } from '../lattice-address.js';
 import { PeriodicTiling } from './periodic-tiling.js';
 
+/** A square's lattice address is the single-grid coordinate of its top-left corner. */
+export const squareTiling = new PeriodicTiling({
+	basis: [
+		[2, 0],
+		[0, 2],
+	],
+	fundamentalDomain: [
+		{
+			center: [1, 1],
+			corners: [
+				[0, 0],
+				[2, 0],
+				[2, 2],
+				[0, 2],
+			],
+		},
+	],
+	representativeKey: () => 'square',
+});
+
 /**
  * Hexagonal tiling with one face representative.
  *

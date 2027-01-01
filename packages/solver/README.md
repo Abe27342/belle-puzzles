@@ -167,7 +167,7 @@ const address = { x: 2, y: 1 };
 const face = hexagonalTiling.representative(address);
 for (const { representative: edge, offset } of face.boundary) {
 	const across = edge.leftFace;
-	const neighbor = hexagonalTiling.translate(
+	const neighbor = hexagonalTiling.translateLattice(
 		across.representative.address,
 		new Vector(address.x, address.y).add(offset).add(across.offset)
 	);
@@ -191,7 +191,7 @@ const b = { x: 1, y: 0 };
 const patch = new LatticePatch(hexagonalTiling, [a, b]);
 const face = patch.getFace(a);
 const [neighbor] = face.neighbors();
-// neighbor === patch.getFace(b) === face.translate(new Vector(1, 0))
+// neighbor === patch.getFace(b) === face.translateLattice(new Vector(1, 0))
 
 const border = [...face.boundary()].find((edge) => edge.leftFace === neighbor);
 // Walking the shared border clockwise around face puts neighbor on the left.
@@ -201,7 +201,13 @@ The patch implements [PlanarGraph](./src/lib/graph/grid.ts). These two
 hexagons share one edge and its endpoints, so the patch has 10 vertices,
 11 edges and 2 faces.
 
-`getFace`, `translate` and the two faces of a directed edge let you navigate
+`LatticePatchBase` owns the traversal and identity caches. Its constructor
+accepts a family of face, vertex, edge and directed-edge constructors so a
+specialized patch can preserve its entity types through every lookup.
+`translateLattice` takes integer coefficients of the basis vectors, not a
+displacement in drawing coordinates. It never changes the representative.
+
+`getFace`, `translateLattice` and the two faces of a directed edge let you navigate
 the infinite tiling. Use `isInBounds()` to check membership. Visiting a hole
 or an exterior face never adds it to the patch. `faces()` follows input order;
 `edges()` and `vertices()` follow the first occurrence on a clockwise boundary.
