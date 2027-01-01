@@ -13,17 +13,16 @@ import {
 	parseFaceClues,
 	type ContextExtended,
 	type CellPathSolution,
-	type GridFace,
-	type Point,
 	type Solver,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 } from '../lib/index.js';
 
 type Heading = 'N' | 'S' | 'E' | 'W';
 
-export interface HotaruBeamPuzzleProps extends FaceGridSizeProps {
-	fireflies: { coord: Point; heading: Heading; turns?: number }[];
-}
+export type HotaruBeamPuzzleProps = ParsedFaceClues<{
+	heading: Heading;
+	turns?: number;
+}>;
 
 export class HotaruBeamPuzzle extends DiagramPuzzle<CellPathSolution> {
 	static readonly example = `
@@ -47,25 +46,18 @@ E..S
 		});
 	}
 
-	readonly #fireflies = new Map<
-		GridFace,
-		{ heading: Heading; turns?: number }
-	>();
+	readonly #fireflies: HotaruBeamPuzzleProps['givens'];
 
-	constructor(props: HotaruBeamPuzzleProps) {
-		super(props, outputFactories.cellPathGrid);
-		for (const { coord, heading, turns } of props.fireflies) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(`Firefly at ${coord} is out of bounds`);
-			}
-			this.#fireflies.set(face, { heading, turns });
+	constructor({ board, givens }: HotaruBeamPuzzleProps) {
+		super(board, outputFactories.cellPathGrid);
+		this.#fireflies = givens;
+		for (const [face, { turns }] of givens) {
 			this.output.faces.set(face, constant(`${turns ?? 'O'}`));
 		}
 	}
 
 	public static fromText(text: string) {
-		const { givens, ...size } = parseFaceClues(
+		const props = parseFaceClues(
 			text,
 			([heading, clue], coord) => {
 				if (isEmptyGridCharacter(heading)) {
@@ -90,10 +82,7 @@ E..S
 			},
 			{ gridCount: 2 }
 		);
-		return new HotaruBeamPuzzle({
-			...size,
-			fireflies: givens.map(({ coord, value }) => ({ coord, ...value })),
-		});
+		return new HotaruBeamPuzzle(props);
 	}
 
 	get sceneRenderer() {

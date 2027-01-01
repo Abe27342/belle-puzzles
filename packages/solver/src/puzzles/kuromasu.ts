@@ -8,15 +8,12 @@ import {
 	parseNumber,
 	parseFaceClues,
 	type ContextExtended,
-	type FaceGridSizeProps,
 	type GridFace,
-	type Point,
+	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
 
-export interface KuromasuPuzzleProps extends FaceGridSizeProps {
-	givens: { coord: Point; value: number }[];
-}
+export type KuromasuPuzzleProps = ParsedFaceClues<number>;
 
 enum Shade {
 	White = 0,
@@ -46,21 +43,19 @@ export class KuromasuPuzzle extends CellValuePuzzle<Shade> {
 		});
 	}
 
-	readonly #givens = new Map<GridFace, number>();
+	readonly #givens: Map<GridFace, number>;
 
-	constructor(props: KuromasuPuzzleProps) {
-		super(props, outputFactories.faceOnlyGrid);
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
-			if (!face.isInBounds()) {
-				throw new Error(`Given at ${coord} is out of bounds`);
-			}
+	constructor({ board, givens }: KuromasuPuzzleProps) {
+		super(board, outputFactories.faceOnlyGrid);
+		this.#givens = givens;
+		for (const [face, value] of givens) {
 			if (!Number.isSafeInteger(value) || value < 1) {
 				throw new Error(
-					`Expected a positive Kuromasu clue at ${coord}`
+					`Expected a positive Kuromasu clue at ${face.coord(
+						'singleGrid'
+					)}`
 				);
 			}
-			this.#givens.set(face, value);
 		}
 	}
 

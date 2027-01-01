@@ -51,10 +51,9 @@ export class TateboYokoboPuzzle extends CellValuePuzzle<Bar> {
 	readonly #walls = new Map<GridFace, number | null>();
 	readonly #lengths = new Map<GridFace, number>();
 
-	private constructor({ givens, ...size }: ParsedFaceClues<Clue>) {
-		super(size, outputFactories.faceOnlyGrid);
-		for (const { coord, value } of givens) {
-			const face = this.grid.getFace(coord);
+	private constructor({ board, givens }: ParsedFaceClues<Clue>) {
+		super(board, outputFactories.faceOnlyGrid);
+		for (const [face, value] of givens) {
 			if (value.black) {
 				this.#walls.set(face, value.count);
 				this.output.faces.set(face, constant(value.count ?? '#'));

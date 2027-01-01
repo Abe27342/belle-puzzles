@@ -11,7 +11,7 @@ import {
 	type GridEdge,
 	type GridFace,
 	parseGrid,
-	Point,
+	parsePolyominoBoard,
 	RippleEffectPuzzle,
 	ShakashakaPuzzle,
 	SudokuPuzzle,
@@ -19,24 +19,17 @@ import {
 import { solve, SolverSession } from '../runtime/index.js';
 
 it.each([SudokuPuzzle, RippleEffectPuzzle])(
-	'%s accepts repeated identical givens but rejects conflicting values at construction',
+	'%s uses the parsed board and its faces for fixed values',
 	(Puzzle) => {
-		const props = {
-			faceWidth: 9,
-			faceHeight: 9,
-			polyominoGrid: new Map<string, string>(),
-		};
-		const given = { coord: new Point(1, 2), value: 3 };
-		expect(
-			() => new Puzzle({ ...props, givens: [given, given] })
-		).not.toThrow();
-		expect(
-			() =>
-				new Puzzle({
-					...props,
-					givens: [given, { coord: new Point(1, 2), value: 4 }],
-				})
-		).toThrow('Conflicting givens at 1,2: 3 and 4');
+		const empty = Array(9).fill('.........').join('\n');
+		const props = parsePolyominoBoard(
+			`${empty}\n\n${empty.replace('.', '3')}`
+		);
+		const puzzle = new Puzzle(props);
+		expect(puzzle.board).toBe(props.board);
+		expect(puzzle.cellGivens.givens?.get(puzzle.grid.getFace([0, 0]))).toBe(
+			3
+		);
 	}
 );
 

@@ -1,6 +1,6 @@
 import type { CartesianGridGraph, GridFace } from './graph/index.js';
 import type { FaceTile } from './scene/scene.js';
-import { parseNumber, type LocatedClue } from './text-grid.js';
+import { parseNumber } from './text-grid.js';
 
 export interface SumRunBoard {
 	/** Both unused cells (`#`) and numbered clue cells interrupt runs. */
@@ -24,16 +24,16 @@ export interface SumRunBoard {
  */
 export function createSumRuns(
 	grid: CartesianGridGraph,
-	givens: LocatedClue<string>[],
+	givens: ReadonlyMap<GridFace, string>,
 	puzzleName: 'Kakuro' | 'Tilepaint'
 ): SumRunBoard {
-	const blocked = new Set(givens.map(({ coord }) => grid.getFace(coord)));
+	const blocked = new Set(givens.keys());
 	const isOpen = (face: GridFace) => face.isInBounds() && !blocked.has(face);
 	const playable = Array.from(grid.faces()).filter(isOpen);
 	const clues: SumRunBoard['clues'] = new Map();
 	const runs: SumRunBoard['runs'] = [];
-	for (const { coord, value: token } of givens) {
-		const face = grid.getFace(coord);
+	for (const [face, token] of givens) {
+		const coord = face.coord();
 		if (token === '#') {
 			clues.set(face, [{ kind: 'shade' }]);
 			continue;

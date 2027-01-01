@@ -17,6 +17,7 @@ import {
 	createEdgeIndicatorModel,
 	type BuiltPuzzle,
 	type CartesianGraphTypes,
+	rectangularBoard,
 } from '../lib/index.js';
 
 export interface SpiralGalaxiesPuzzleProps extends FaceGridSizeProps {
@@ -74,7 +75,7 @@ export class SpiralGalaxiesPuzzle extends DiagramPuzzle<SpiralGalaxiesSolution> 
 	#pearls: SpiralGalaxyPearl[];
 
 	constructor(props: SpiralGalaxiesPuzzleProps) {
-		super(props, outputFactories.linedGrid);
+		super(rectangularBoard(props), outputFactories.linedGrid);
 
 		this.#pearls = props.pearls.map((pearl) => {
 			return this.grid.getFromCenter(pearl.coord);

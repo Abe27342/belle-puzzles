@@ -11,36 +11,17 @@ import {
 	parsePearlColor,
 	parseFaceClues,
 	sightLineSumConstraints,
-	Point,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type CellPathModel,
 	type CellPathSolution,
-	type GridFace,
 	type Solver,
 	ContextExtended,
 } from '../lib/index.js';
 
-export interface ShingokiPuzzleProps extends FaceGridSizeProps {
-	pearls: ConstructionPearl[];
-}
-
-interface Pearl {
-	face: GridFace;
+export type ShingokiPuzzleProps = ParsedFaceClues<{
 	color: 'black' | 'white';
 	length: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link ShingokiPuzzle}.
- *
- * {@link Pearl} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionPearl {
-	coord: Point;
-	length: number;
-	color: 'black' | 'white';
-}
+}>;
 
 export class ShingokiPuzzle extends DiagramPuzzle<CellPathSolution> {
 	// https://puzzling.stackexchange.com/questions/104044/a-shingoki-puzzle
@@ -69,25 +50,15 @@ WB..B.
 		});
 	}
 
-	#pearls: Pearl[];
+	readonly #pearls: ShingokiPuzzleProps['givens'];
 
-	constructor(props: ShingokiPuzzleProps) {
-		super(props, outputFactories.cellPathGrid);
-
-		this.#pearls = props.pearls.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			color: p.color,
-			length: p.length,
-		}));
-		for (const pearl of this.#pearls) {
-			if (!pearl.face.isInBounds()) {
-				throw new Error(`Pearl at ${pearl.face} is out of bounds`);
-			}
+	constructor({ board, givens }: ShingokiPuzzleProps) {
+		super(board, outputFactories.cellPathGrid);
+		this.#pearls = givens;
+		for (const [face, { color }] of givens) {
 			this.output.faces.set(
-				pearl.face,
-				constant(pearl.color, (color) =>
-					color === 'black' ? 'B' : 'W'
-				)
+				face,
+				constant(color, (c) => (c === 'black' ? 'B' : 'W'))
 			);
 		}
 	}
@@ -99,7 +70,7 @@ WB..B.
 	 * Enclose multi-digit lengths in matching braces, brackets, or parentheses.
 	 */
 	public static fromText(text: string) {
-		const { givens, ...size } = parseFaceClues(
+		const props = parseFaceClues(
 			text,
 			([char, lengthChar], coord) => {
 				if (
@@ -113,20 +84,15 @@ WB..B.
 					length: parseNumber(lengthChar, coord),
 				};
 			},
-			{
-				gridCount: 2,
-			}
+			{ gridCount: 2 }
 		);
-		return new ShingokiPuzzle({
-			...size,
-			pearls: givens.map(({ coord, value }) => ({ coord, ...value })),
-		});
+		return new ShingokiPuzzle(props);
 	}
 
 	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
-			this.#pearls.map(({ face, color, length }) => [
+			Array.from(this.#pearls, ([face, { color, length }]) => [
 				face,
 				{ kind: 'circle', fill: color, value: length },
 			])
@@ -143,7 +109,7 @@ WB..B.
 			model
 		);
 
-		for (const { face, color, length } of this.#pearls) {
+		for (const [face, { color, length }] of this.#pearls) {
 			solver.add(
 				color === 'black'
 					? shingoki.blackPearl(face)
@@ -155,13 +121,11 @@ WB..B.
 		}
 
 		// Pick an arbitrary pearl to use for the minimalEnabledVariables.
-		const first = this.#pearls[0];
+		const [first] = this.#pearls.keys();
 		solver.add(
 			model.constraints.isConnectedLoop(
 				model.variables,
-				first
-					? model.dual.getVertex(first.face).incidentEdges()
-					: undefined
+				first ? model.dual.getVertex(first).incidentEdges() : undefined
 			)
 		);
 		return model;

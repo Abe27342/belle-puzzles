@@ -4,9 +4,10 @@ import {
 	constant,
 	createCellValueModel,
 	bindRoomBorders,
-	createPolyominoRooms,
+	partitionRooms,
 	parseFaceClues,
 	type ContextExtended,
+	type GridFace,
 	type ParsedFaceClues,
 	type PolyominoRooms,
 	type Solver,
@@ -39,24 +40,21 @@ export class TilepaintPuzzle extends CellValuePuzzle<Shade> {
 	readonly #tiles: PolyominoRooms;
 	readonly #board: SumRunBoard;
 
-	private constructor({ givens, ...size }: ParsedFaceClues<string>) {
-		super(size);
-		const labels = new Map<string, string>();
-		const clues: ParsedFaceClues<string>['givens'] = [];
-		for (const given of givens) {
-			const { coord, value } = given;
-			if (/^[a-z]$/i.test(value)) {
-				labels.set(JSON.stringify(coord), value);
-			} else {
-				labels.set(JSON.stringify(coord), '#');
-				clues.push(given);
+	private constructor({ board, givens }: ParsedFaceClues<string>) {
+		super(board);
+		const clues = new Map<GridFace, string>();
+		for (const [face, value] of givens) {
+			if (!/^[a-z]$/i.test(value)) {
+				clues.set(face, value);
 				this.output.faces.set(
-					this.grid.getFace(coord),
+					face,
 					constant(value === '#' ? ' ' : value)
 				);
 			}
 		}
-		this.#tiles = createPolyominoRooms(this.grid, labels);
+		this.#tiles = partitionRooms(board, (face) =>
+			clues.has(face) ? '#' : givens.get(face) ?? '.'
+		);
 		bindRoomBorders(this.grid, this.#tiles, this.output);
 		this.#board = createSumRuns(this.grid, clues, 'Tilepaint');
 	}

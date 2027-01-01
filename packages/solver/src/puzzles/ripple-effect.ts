@@ -1,11 +1,9 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	createCellValueModel,
-	setFixedFaceValue,
 	type CellValueModel,
 	CellValuePuzzle,
 	bindRoomBorders,
-	createPolyominoRooms,
 	parsePolyominoBoard,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
@@ -50,18 +48,16 @@ AAAABBBAA
 		});
 	}
 
-	readonly #givens = new Map<GridFace, number>();
+	readonly #givens: Map<GridFace, number>;
 
 	#partition: PolyominoRooms;
 
 	constructor(props: RippleEffectPuzzleProps) {
-		super(props);
+		super(props.board);
 
-		for (const { coord, value } of props.givens) {
-			setFixedFaceValue(this.#givens, this.grid.getFace(coord), value);
-		}
+		this.#givens = props.givens;
 
-		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		this.#partition = props.partition;
 		bindRoomBorders(this.grid, this.#partition, this.output);
 	}
 

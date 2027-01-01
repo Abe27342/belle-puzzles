@@ -3,22 +3,15 @@ import {
 	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
-	createPolyominoRooms,
 	Direction,
-	parseTextGrids,
+	parseRoomClues,
 	type ContextExtended,
 	type CellGivens,
 	type GridFace,
-	type Point,
 	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type Solver,
 } from '../lib/index.js';
-
-export interface NondangoPuzzleProps
-	extends Omit<PolyominoBoardSpec, 'givens'> {
-	circles: Point[];
-}
 
 enum Shade {
 	White,
@@ -63,11 +56,11 @@ o.o..o.o..
 	readonly #circles: Set<GridFace>;
 	readonly cellGivens: CellGivens;
 
-	constructor(props: NondangoPuzzleProps) {
-		super(props);
-		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+	constructor(props: PolyominoBoardSpec<void>) {
+		super(props.board);
+		this.#partition = props.partition;
 		bindRoomBorders(this.grid, this.#partition, this.output);
-		this.#circles = new Set(props.circles.map((p) => this.grid.getFace(p)));
+		this.#circles = new Set(props.givens.keys());
 		this.cellGivens = {
 			rooms: this.#partition,
 			clues: new Map(
@@ -80,26 +73,13 @@ o.o..o.o..
 	}
 
 	public static fromText(text: string) {
-		const polyominoGrid = new Map<string, string>();
-		const circles: Point[] = [];
-		const { width, height } = parseTextGrids(
-			text,
-			([label, mark], coord) => {
-				polyominoGrid.set(JSON.stringify(coord), label);
-				if (mark === 'o' || mark === 'O') {
-					circles.push(coord);
-				} else if (mark !== '.') {
+		return new NondangoPuzzle(
+			parseRoomClues(text, (mark, coord) => {
+				if (mark !== 'o' && mark !== 'O') {
 					throw new Error(`Invalid circle mark at ${coord}: ${mark}`);
 				}
-			},
-			{ gridCount: 2 }
+			})
 		);
-		return new NondangoPuzzle({
-			faceWidth: width,
-			faceHeight: height,
-			polyominoGrid,
-			circles,
-		});
 	}
 
 	public override buildModel(

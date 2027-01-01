@@ -22,7 +22,9 @@ import type {
 	PuzzleModel,
 } from './puzzle.js';
 
-export type CartesianGridPuzzleProps = GridSizeProps;
+export function rectangularBoard(size: GridSizeProps): Board<'square'> {
+	return { gridType: 'square', graph: CartesianGridGraph.rectangle(size) };
+}
 
 export type CreateOutput = (
 	grid: CartesianGridGraph
@@ -88,20 +90,15 @@ export abstract class CartesianGridPuzzle<
 	TSolution = GraphDisplay<CartesianGraphTypes>
 > implements PuzzleDefinition<TSolution>
 {
-	public readonly board: Board<'square'>;
 	public get grid() {
 		return this.board.graph;
 	}
 	public readonly output: GraphOutput<CartesianGraphTypes>;
 
 	constructor(
-		props: CartesianGridPuzzleProps,
+		public readonly board: Board<'square'>,
 		createOutput: CreateOutput = linedGrid
 	) {
-		this.board = {
-			gridType: 'square',
-			graph: CartesianGridGraph.rectangle(props),
-		};
 		this.output = createOutput(this.grid);
 	}
 

@@ -13,6 +13,7 @@ import {
 	type CartesianScene,
 	type SceneMark,
 	type Solver,
+	rectangularBoard,
 } from '../lib/index.js';
 
 export interface NonogramRun {
@@ -98,7 +99,10 @@ g = green
 		private readonly palette: { symbol: string; color: string }[]
 	) {
 		super(
-			{ faceWidth: columns.length, faceHeight: rows.length },
+			rectangularBoard({
+				faceWidth: columns.length,
+				faceHeight: rows.length,
+			}),
 			outputFactories.faceOnlyGrid
 		);
 	}

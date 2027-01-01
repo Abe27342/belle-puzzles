@@ -4,7 +4,6 @@ import {
 	CellValuePuzzle,
 	createCellValueModel,
 	bindRoomBorders,
-	createPolyominoRooms,
 	Direction,
 	parsePolyominoBoard,
 	sightLine,
@@ -54,14 +53,15 @@ BDCCD
 	>();
 
 	constructor(props: HeyawakePuzzleProps) {
-		super(props);
-		this.#partition = createPolyominoRooms(this.grid, props.polyominoGrid);
+		super(props.board);
+		this.#partition = props.partition;
 		bindRoomBorders(this.grid, this.#partition, this.output);
-		for (const { coord, value } of props.givens) {
-			const face = this.grid.getFace(coord);
+		for (const [face, value] of props.givens) {
 			const room = this.#partition.roomOf(face);
 			if (this.#roomClues.has(room)) {
-				throw new Error(`Multiple clues for the room at ${coord}`);
+				throw new Error(
+					`Multiple clues for the room at ${face.coord()}`
+				);
 			}
 			this.#roomClues.set(room, { face, value });
 		}

@@ -8,37 +8,14 @@ import {
 	createBooleanEdgeModel,
 	BooleanEdgeModel,
 	EdgeIndicatorSolution,
-	GridFace,
 	outputFactories,
 	parseNumber,
 	parseFaceClues,
-	Point,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
 
-export interface ShikakuPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGiven[];
-}
-
-interface Given {
-	face: GridFace;
-	/**
-	 * Value of the Shikaku cell at this vertex.
-	 */
-	value: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link ShikakuPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGiven {
-	coord: Point;
-	value: number;
-}
+export type ShikakuPuzzleProps = ParsedFaceClues<number>;
 
 type ShikakuModel = BooleanEdgeModel;
 
@@ -68,19 +45,12 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 		});
 	}
 
-	#givens: Given[];
+	readonly #givens: ShikakuPuzzleProps['givens'];
 
-	constructor(props: ShikakuPuzzleProps) {
-		super(props, outputFactories.vertexOnlyGrid);
-
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			value: p.value,
-		}));
-		for (const { face, value } of this.#givens) {
-			if (!face.isInBounds()) {
-				throw new Error(`Given at ${face} is out of bounds`);
-			}
+	constructor({ board, givens }: ShikakuPuzzleProps) {
+		super(board, outputFactories.vertexOnlyGrid);
+		this.#givens = givens;
+		for (const [face, value] of givens) {
 			this.output.faces.set(face, constant(value));
 		}
 	}
@@ -97,7 +67,7 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 	get sceneRenderer() {
 		return createRegionSceneRenderer(
 			this.grid,
-			this.#givens.map(({ face, value }) =>
+			Array.from(this.#givens, ([face, value]) =>
 				givenAt(face.center, { kind: 'number', value })
 			)
 		);
@@ -113,11 +83,11 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 		const edgeIndicators = model.variables;
 		const faceAssignments = context.ints(this.grid.faces(), {
 			min: 0,
-			max: this.#givens.length - 1,
+			max: this.#givens.size - 1,
 		});
 
 		// For each given, a variable for its rectangle's size.
-		const givenFaces = this.#givens.map((g) => g.face);
+		const givenFaces = [...this.#givens.keys()];
 		const widths = context.ints(givenFaces, {
 			min: 1,
 			max: this.grid.faceWidth,
@@ -147,7 +117,8 @@ export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 			}
 		}
 
-		for (const [i, { face, value }] of this.#givens.entries()) {
+		for (const [i, face] of givenFaces.entries()) {
+			const value = this.#givens.get(face)!;
 			solver.add(faceAssignments.forceGet(face).eq(i));
 			// Area matches
 			solver.add(

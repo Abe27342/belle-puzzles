@@ -16,6 +16,7 @@ import {
 	type CartesianScene,
 	type Solver,
 	type VertexGridSizeProps,
+	rectangularBoard,
 } from '../lib/index.js';
 
 enum Slash {
@@ -56,7 +57,7 @@ export class GokigenNanamePuzzle extends PreviewPuzzle<
 	readonly #clues = new Map<GridVertex, number>();
 
 	constructor(props: GokigenNanamePuzzleProps) {
-		super(props);
+		super(rectangularBoard(props));
 		for (const edge of this.grid.edges()) {
 			this.output.edges.set(edge, constant(' '));
 		}

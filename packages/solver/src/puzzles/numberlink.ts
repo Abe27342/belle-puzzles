@@ -7,43 +7,17 @@ import {
 	createCellPathModel,
 	parseNumber,
 	parseFaceClues,
-	Point,
-	type FaceGridSizeProps,
+	type ParsedFaceClues,
 	type CellPathModel,
 	type CellPathSolution,
 	type Solver,
 	ContextExtended,
-	GridFace,
+	type GridFace,
 	createForceGetMap,
 	getOrCreate,
-	Counter,
 } from '../lib/index.js';
 
-export interface NumberlinkPuzzleProps extends FaceGridSizeProps {
-	givens: ConstructionGivens[];
-}
-
-interface Given {
-	face: GridFace;
-	/**
-	 * The number assigned to this face.
-	 */
-	assignment: number;
-}
-
-/**
- * @remarks
- * Used only prior to constructing a {@link NumberlinkPuzzle}.
- *
- * {@link Given} is more convenient to work with once the grid has been constructed.
- */
-interface ConstructionGivens {
-	coord: Point;
-	/**
-	 * The number assigned to this face.
-	 */
-	assignment: number;
-}
+export type NumberlinkPuzzleProps = ParsedFaceClues<number>;
 
 export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 	// https://en.wikipedia.org/wiki/Numberlink
@@ -66,31 +40,18 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 	}
 
 	#pathToFaces: Map<number, GridFace[]> = createForceGetMap();
-	#givens: Given[];
-	#givenFaces: Set<GridFace> = new Set();
+	readonly #givens: NumberlinkPuzzleProps['givens'];
 
-	constructor(props: NumberlinkPuzzleProps) {
-		super(props, outputFactories.cellPathGrid);
-
-		this.#givens = props.givens.map((p) => ({
-			face: this.grid.getFace(p.coord),
-			assignment: p.assignment,
-		}));
-		const assignmentCounts = new Counter<number>();
-		for (const given of this.#givens) {
-			assignmentCounts.increment(given.assignment);
-			if (!given.face.isInBounds()) {
-				throw new Error(`Given at ${given.face} is out of bounds`);
-			}
-			this.output.faces.set(given.face, constant(given.assignment));
-			getOrCreate(this.#pathToFaces, given.assignment, () => []).push(
-				given.face
-			);
-			this.#givenFaces.add(given.face);
+	constructor({ board, givens }: NumberlinkPuzzleProps) {
+		super(board, outputFactories.cellPathGrid);
+		this.#givens = givens;
+		for (const [face, assignment] of givens) {
+			this.output.faces.set(face, constant(assignment));
+			getOrCreate(this.#pathToFaces, assignment, () => []).push(face);
 		}
 
-		for (const [assignment, count] of assignmentCounts) {
-			if (count !== 2) {
+		for (const [assignment, faces] of this.#pathToFaces) {
+			if (faces.length !== 2) {
 				throw new Error(
 					`Numberlink assignment ${assignment} must appear exactly twice`
 				);
@@ -99,26 +60,19 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 	}
 
 	public static fromText(text: string) {
-		const { givens, ...size } = parseFaceClues(text, ([char], coord) =>
-			parseNumber(char, coord)
+		return new NumberlinkPuzzle(
+			parseFaceClues(text, ([char], coord) => parseNumber(char, coord))
 		);
-		return new NumberlinkPuzzle({
-			...size,
-			givens: givens.map(({ coord, value: assignment }) => ({
-				coord,
-				assignment,
-			})),
-		});
 	}
 
 	private get uniquePathCount() {
-		return this.#givens.length / 2;
+		return this.#pathToFaces.size;
 	}
 
 	get sceneRenderer() {
 		return createCellPathSceneRenderer(
 			this.grid,
-			this.#givens.map(({ face, assignment }) => [
+			Array.from(this.#givens, ([face, assignment]) => [
 				face,
 				{ kind: 'circle', fill: 'white', value: assignment },
 			])
@@ -172,7 +126,7 @@ export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 			solver.add(
 				context.Exactly(
 					incident,
-					this.#givenFaces.has(vertex.primal) ? 1 : 2
+					this.#givens.has(vertex.primal) ? 1 : 2
 				)
 			);
 		}
