@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import {
 	CartesianGridPuzzle,
-	CellValuePuzzle,
+	PreviewPuzzle,
 	isPuzzleType,
 	puzzleTypes,
 	puzzleInput,
@@ -29,7 +29,7 @@ it('imports and parses all registered examples without loading the Z3 runtime', 
 				expect(puzzle.grid.faceWidth).toBeGreaterThan(2);
 				expect(puzzle.grid.faceHeight).toBeGreaterThan(2);
 			}
-			if (puzzle instanceof CellValuePuzzle) {
+			if (puzzle instanceof PreviewPuzzle) {
 				expect(parser.preview?.(parser.example)).toEqual(
 					puzzle.preview()
 				);

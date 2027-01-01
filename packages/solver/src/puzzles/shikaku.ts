@@ -2,7 +2,7 @@ import { registerPuzzle } from '../catalog.js';
 import { createRegionSceneRenderer } from '../lib/scene/region-scene.js';
 import {
 	givenAt,
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	constant,
 	ContextExtended,
 	createBooleanEdgeModel,
@@ -44,7 +44,7 @@ type ShikakuModel = BooleanEdgeModel;
 
 type ShikakuSolution = EdgeIndicatorSolution;
 
-export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
+export class ShikakuPuzzle extends DiagramPuzzle<ShikakuSolution> {
 	// https://en.wikipedia.org/wiki/Shikaku
 	static readonly example = `
 .4.........
@@ -94,20 +94,23 @@ export class ShikakuPuzzle extends CartesianGridPuzzle<ShikakuSolution> {
 		);
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): ShikakuModel {
-		const grid = this.grid;
-		const { And, Or, Bound, If, SumArray, Not, All, Iff, Sum } = context;
-
-		const model = createBooleanEdgeModel(context, this);
-		model.renderScene = createRegionSceneRenderer(
-			grid,
+	protected createSceneRenderer() {
+		return createRegionSceneRenderer(
+			this.grid,
 			this.#givens.map(({ face, value }) =>
 				givenAt(face.center, { kind: 'number', value })
 			)
 		);
+	}
+
+	public override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	): ShikakuModel {
+		const { And, Or, Bound, If, SumArray, Not, All, Iff, Sum } = context;
+
+		const model = createBooleanEdgeModel(context, this);
+		model.renderScene = this.createSceneRenderer();
 		const edgeIndicators = model.variables;
 		const faceAssignments = context.ints(this.grid.faces(), {
 			min: 0,

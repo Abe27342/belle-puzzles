@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import { createVertexPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	constant,
 	createEdgeIndicatorModel,
 	parseNumber,
@@ -42,7 +42,7 @@ interface ConstructionGivens {
 	count: number;
 }
 
-export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution> {
+export class SlitherlinkPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 	// https://en.wikipedia.org/wiki/Slitherlink
 	static readonly example = `
 ....0.
@@ -94,17 +94,21 @@ export class SlitherlinkPuzzle extends CartesianGridPuzzle<EdgeIndicatorSolution
 		});
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): EdgeIndicatorModel {
-		const model = createEdgeIndicatorModel(context, solver, this);
-		model.renderScene = createVertexPathSceneRenderer(
+	protected createSceneRenderer() {
+		return createVertexPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, count }) =>
 				givenAt(face.center, { kind: 'number', value: count })
 			)
 		);
+	}
+
+	public override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	): EdgeIndicatorModel {
+		const model = createEdgeIndicatorModel(context, solver, this);
+		model.renderScene = this.createSceneRenderer();
 		const edgeVariables = model.variables;
 
 		for (const { count, face } of this.#givens) {

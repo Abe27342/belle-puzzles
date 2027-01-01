@@ -13,6 +13,8 @@ it('uses primal faces for rooms and renders active dual edges between cell cente
 	const room = partition.roomOf(grid.getFace([0, 1]));
 	expect(room).toHaveLength(4);
 	expect(roomClues.get(room)).toEqual({ face: clue, value: 12 });
+	const preview = puzzle.preview();
+	expect(preview.marks).toHaveLength(4);
 
 	const context = new z3.Context<string>('country-road-scene');
 	const solver = new context.Solver();
@@ -27,6 +29,9 @@ it('uses primal faces for rooms and renders active dual edges between cell cente
 	const scene = model.renderScene?.(new Map([[edge, 1]]));
 	expect(scene).toMatchObject({ faceWidth: 3, faceHeight: 2 });
 	expect(scene?.marks).toHaveLength(5);
+	expect(scene?.marks.filter((mark) => mark.layer === 'given')).toEqual(
+		preview.marks
+	);
 	expect(scene?.marks).toEqual(
 		expect.arrayContaining([
 			{ x: 3, y: 1, layer: 'given', kind: 'corner-number', value: 12 },

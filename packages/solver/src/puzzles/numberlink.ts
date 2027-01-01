@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	outputFactories,
 	constant,
 	createCellPathModel,
@@ -45,7 +45,7 @@ interface ConstructionGivens {
 	assignment: number;
 }
 
-export class NumberlinkPuzzle extends CartesianGridPuzzle<CellPathSolution> {
+export class NumberlinkPuzzle extends DiagramPuzzle<CellPathSolution> {
 	// https://en.wikipedia.org/wiki/Numberlink
 	static readonly example = `
 ...4...
@@ -115,18 +115,22 @@ export class NumberlinkPuzzle extends CartesianGridPuzzle<CellPathSolution> {
 		return this.#givens.length / 2;
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): CellPathModel {
-		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = createCellPathSceneRenderer(
+	protected createSceneRenderer() {
+		return createCellPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, assignment }) => [
 				face,
 				{ kind: 'circle', fill: 'white', value: assignment },
 			])
 		);
+	}
+
+	public override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	): CellPathModel {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
+		model.renderScene = this.createSceneRenderer();
 		const edgeVariables = model.variables;
 
 		const pathAssignments = context.ints(this.grid.faces(), {

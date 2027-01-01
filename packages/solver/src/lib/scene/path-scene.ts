@@ -14,9 +14,9 @@ function renderActiveEdges<E, T extends 1 | 2>(
 	givens: readonly SceneMark[],
 	segment: (edge: E, count: T) => SceneMark
 ) {
-	return (solution: ReadonlyMap<E, 0 | T>): CartesianScene => {
+	return (solution?: ReadonlyMap<E, 0 | T>): CartesianScene => {
 		const marks = [...givens];
-		for (const [edge, count] of solution) {
+		for (const [edge, count] of solution ?? []) {
 			if (count !== 0) {
 				marks.push(segment(edge, count));
 			}

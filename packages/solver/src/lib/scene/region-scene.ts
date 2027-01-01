@@ -9,8 +9,17 @@ export function createRegionSceneRenderer(
 	grid: CartesianGridGraph,
 	givens: readonly SceneMark[]
 ) {
-	return (solution: ReadonlyMap<GridEdge, number>): CartesianScene => {
+	return (solution?: ReadonlyMap<GridEdge, number>): CartesianScene => {
 		const marks = [...givens];
+		const scene: CartesianScene = {
+			type: 'square',
+			faceWidth: grid.faceWidth,
+			faceHeight: grid.faceHeight,
+			marks,
+		};
+		if (!solution) {
+			return scene;
+		}
 		for (const face of grid.faces()) {
 			const [x, y] = face.center;
 			const edges = face.namedEdges;
@@ -21,11 +30,6 @@ export function createRegionSceneRenderer(
 				}
 			}
 		}
-		return {
-			type: 'square',
-			faceWidth: grid.faceWidth,
-			faceHeight: grid.faceHeight,
-			marks,
-		};
+		return scene;
 	};
 }

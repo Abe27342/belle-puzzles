@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	outputFactories,
 	constant,
 	createCellPathModel,
@@ -15,7 +15,7 @@ import {
 } from '../lib/index.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 
-export class CountryRoadPuzzle extends CartesianGridPuzzle<CellPathSolution> {
+export class CountryRoadPuzzle extends DiagramPuzzle<CellPathSolution> {
 	// https://www.gmpuzzles.com/blog/2017/02/country-road-bryce-herdt/
 	static readonly example = `
 AAABBBBAAA
@@ -74,12 +74,8 @@ DCCCCDDDDC
 		return new CountryRoadPuzzle(parsePolyominoBoard(text));
 	}
 
-	override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	) {
-		const model = createCellPathModel(context, solver, this, [0, 1]);
-		model.renderScene = createCellPathSceneRenderer(
+	protected createSceneRenderer() {
+		return createCellPathSceneRenderer(
 			this.grid,
 			Array.from(this.roomClues.values(), ({ face, value }) => [
 				face,
@@ -87,6 +83,14 @@ DCCCCDDDDC
 			]),
 			this.partition
 		);
+	}
+
+	override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	) {
+		const model = createCellPathModel(context, solver, this, [0, 1]);
+		model.renderScene = this.createSceneRenderer();
 
 		const { dual, variables } = model;
 		const { isConnectedLoop, degree } = model.constraints;

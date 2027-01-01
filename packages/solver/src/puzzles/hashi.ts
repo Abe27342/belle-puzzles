@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import { createCellPathSceneRenderer } from '../lib/scene/path-scene.js';
 import {
-	CartesianGridPuzzle,
+	DiagramPuzzle,
 	outputFactories,
 	constant,
 	createCellPathConstraintUtils,
@@ -40,9 +40,7 @@ interface ConstructionGiven {
 	count: number;
 }
 
-export class HashiPuzzle extends CartesianGridPuzzle<
-	CellPathSolution<0 | 1 | 2>
-> {
+export class HashiPuzzle extends DiagramPuzzle<CellPathSolution<0 | 1 | 2>> {
 	static readonly example = `
 23.4.2.
 ......2
@@ -93,18 +91,22 @@ export class HashiPuzzle extends CartesianGridPuzzle<
 		});
 	}
 
-	public override buildModel(
-		context: ContextExtended<string>,
-		solver: Solver<string>
-	): CellPathModel<0 | 1 | 2> {
-		const model = createCellPathModel(context, solver, this, [0, 1, 2]);
-		model.renderScene = createCellPathSceneRenderer(
+	protected createSceneRenderer() {
+		return createCellPathSceneRenderer(
 			this.grid,
 			this.#givens.map(({ face, count }) => [
 				face,
 				{ kind: 'circle', fill: 'white', value: count },
 			])
 		);
+	}
+
+	public override buildModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>
+	): CellPathModel<0 | 1 | 2> {
+		const model = createCellPathModel(context, solver, this, [0, 1, 2]);
+		model.renderScene = this.createSceneRenderer();
 
 		const edgeVariables = model.variables;
 
