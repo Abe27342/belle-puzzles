@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { NavLink, useLocation, useParams } from 'react-router-dom';
 import {
+	isGridInput,
 	isPuzzleType,
 	puzzleTypes,
 	type GridType,
@@ -221,7 +222,7 @@ export function SolverRoute({
 	const { hash } = useLocation();
 	const { puzzleType: puzzleRouteParam } = useParams();
 	const puzzleType = puzzleTypeFromRouteParam(puzzleRouteParam);
-	const diagrams = puzzleTypes[puzzleType ?? '']?.diagrams;
+	const diagrams = !!puzzleTypes[puzzleType ?? '']?.inputs[0].geometry;
 	React.useEffect(() => {
 		if (diagrams) {
 			return preparePenpaRenderer();
@@ -343,19 +344,16 @@ export function SolverPage({
 }) {
 	const session = useSolverSession(options.puzzleType, createClient);
 	const editor = usePuzzleEditor(options, session.reset);
-	const { parser, text, definition } = editor;
+	const { text } = editor;
 	const { state } = session;
 	const preferredFormat = useAppSelector((state) => state.solutionFormat);
 	const error =
 		editor.error ?? (state.phase === 'failed' ? state.error : undefined);
-	const format = definition.diagrams ? preferredFormat : 'text';
-	const canPreview = !!(
-		format === 'diagram' &&
-		parser.preview &&
-		text.trim()
-	);
+	const gridParser = isGridInput(editor) ? editor.parser : undefined;
+	const format = gridParser ? preferredFormat : 'text';
+	const canPreview = format === 'diagram' && !!text.trim();
 	const preview = useGridPreview(
-		parser,
+		gridParser,
 		canPreview && !state.solutions.length ? text : ''
 	);
 	return (

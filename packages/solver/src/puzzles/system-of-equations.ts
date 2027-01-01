@@ -23,7 +23,6 @@ apples = 2 * pears`;
 		registerPuzzle({
 			name: 'System of Equations',
 			syntax: 'plain-text',
-			diagrams: false,
 			instructions:
 				'Enter one equation per line using =, <, >, <=, or >=. Each name is an integer variable. Different names can have the same value. Use inequalities to bound variables if needed. Division must be exact.',
 			parser: SystemOfEquationsPuzzle,
