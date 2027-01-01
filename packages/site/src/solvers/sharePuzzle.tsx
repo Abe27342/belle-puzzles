@@ -1,14 +1,11 @@
 import * as React from 'react';
 import type { GridType } from '@belle-puzzles/solver';
+import { encodePuzzleFragment } from './puzzleFragment';
 import { puzzleRouteName } from './routes';
 import { solverHomePath } from './solverPaths';
 import { copyConfirmationMs, copyConfirmationStyle } from './copyConfirmation';
 import { useBackdropDismissHandlers } from '../components/useBackdropDismissHandlers';
 import '../components/feedback.css';
-
-export function gridPrefix(type?: GridType) {
-	return !type || type === 'square' ? '#grid=v1.text.' : `#grid=v2.${type}.`;
-}
 
 export function SharePuzzle({
 	puzzleType,
@@ -34,7 +31,7 @@ export function SharePuzzle({
 			window.location.origin
 		);
 		try {
-			url.hash = gridPrefix(gridType) + encodeURIComponent(text);
+			url.hash = encodePuzzleFragment({ gridType, text });
 		} catch (error) {
 			if (!(error instanceof URIError)) {
 				throw error;

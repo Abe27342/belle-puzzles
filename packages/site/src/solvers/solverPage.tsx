@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { NavLink, useLocation, useParams } from 'react-router-dom';
 import {
-	puzzleInput,
 	isPuzzleType,
 	puzzleTypes,
 	type GridType,
@@ -10,25 +9,18 @@ import {
 	createSolverClient,
 	prepareSolverWorker,
 	type PreparedSolverWorker,
-	type SolverClient,
 } from './client';
-import { errorMessage, formatSolverError } from './errors';
-import { GridHelp, GridToolbar, useGridPreview } from './gridInput';
+import { useGridPreview } from './gridInput';
+import { PuzzleEditor } from './puzzleEditor';
+import { usePuzzleEditor, type EditorOptions } from './usePuzzleEditor';
 import { SolverDivider } from './solverDivider';
-import { EmptyGridGenerator } from './emptyGridGenerator';
-import { SolverOutput } from './solutionView';
-import { gridPrefix, SharePuzzle } from './sharePuzzle';
+import { SolverOutputPane } from './solverOutputPane';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
 import { PuzzleFilter } from '../components/puzzleFilter';
-import { ErrorMessage } from '../components/errorMessage';
-import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { useAppSelector } from '../store/hooks';
 import { useMediaQuery } from '../useMediaQuery';
-import {
-	setSolutionFormat,
-	type SolutionFormat,
-} from '../store/solutionFormat';
-import type { SolverResponse, SolverSolution } from './protocol';
+import { useSolverSession } from './useSolverSession';
 import { puzzleRouteName, puzzleTypeFromRouteParam } from './routes';
 import {
 	isIsolatedSolverPath,
@@ -36,24 +28,6 @@ import {
 	solverHomePath,
 } from './solverPaths';
 import './solvers.css';
-
-type Phase = 'idle' | 'first' | 'uniqueness' | 'ready' | 'next' | 'done';
-type Uniqueness =
-	| 'unchecked'
-	| 'checking'
-	| 'unique'
-	| 'multiple'
-	| 'unknown'
-	| 'cancelled';
-
-const uniquenessLabels: Record<Uniqueness, string> = {
-	unchecked: '',
-	checking: 'Checking whether the solution is unique...',
-	unique: 'This solution is unique.',
-	multiple: '',
-	unknown: 'The solver could not determine whether this solution is unique.',
-	cancelled: 'Uniqueness check cancelled; uniqueness is not known.',
-};
 
 export function SolverNavigation() {
 	const menuPath = isIsolatedSolverPath(useLocation().pathname)
@@ -359,497 +333,56 @@ export function SolverRoute({
 	);
 }
 
-function ElapsedText() {
-	const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
-	React.useEffect(() => {
-		const startedAt = Date.now();
-		const interval = window.setInterval(() => {
-			setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
-		}, 1000);
-		return () => window.clearInterval(interval);
-	}, []);
-	return (
-		<>
-			({elapsedSeconds} {elapsedSeconds === 1 ? 'second' : 'seconds'}{' '}
-			elapsed)
-		</>
-	);
-}
-
-function PreferredFormatSelector({ format }: { format: SolutionFormat }) {
-	const dispatch = useAppDispatch();
-	return (
-		<div className="solver-solution-controls">
-			<fieldset>
-				<legend>Solution format</legend>
-				{(['text', 'diagram'] as const).map((value) => (
-					<label key={value}>
-						<input
-							type="radio"
-							name="solution-format"
-							checked={format === value}
-							onChange={() => dispatch(setSolutionFormat(value))}
-						/>{' '}
-						{value === 'text' ? 'Text' : 'Diagram (Penpa)'}
-					</label>
-				))}
-			</fieldset>
-		</div>
-	);
-}
-
 export function SolverPage({
-	puzzleType,
-	initialText = '',
-	initialGridType,
-	onGridChange,
-	hash = '',
-	onTextChange,
 	divider,
-	createClient = createSolverClient,
-}: {
-	puzzleType: string;
-	initialText?: string;
-	initialGridType?: GridType;
-	onGridChange?: (type?: GridType) => void;
-	hash?: string;
-	onTextChange?: (text: string) => void;
+	createClient,
+	...options
+}: EditorOptions & {
 	divider?: React.ReactNode;
 	createClient?: typeof createSolverClient;
 }) {
-	const definition = puzzleTypes[puzzleType];
-	const { syntax, diagrams, inputs } = definition;
-	const plainText = syntax === 'plain-text';
-	const types = React.useMemo<GridType[]>(
-		() => inputs.flatMap((input) => input.geometry ?? []),
-		[inputs]
-	);
-	const [gridType, setGridType] = React.useState<GridType | undefined>(
-		initialGridType && types.includes(initialGridType)
-			? initialGridType
-			: inputs[0].geometry
-	);
-	const { parser, instructions } = puzzleInput(definition, gridType);
-	const { example } = parser;
-	const [beforeFormat, setBeforeFormat] = React.useState<string>();
+	const session = useSolverSession(options.puzzleType, createClient);
+	const editor = usePuzzleEditor(options, session.reset);
+	const { parser, text, definition } = editor;
+	const { state } = session;
 	const preferredFormat = useAppSelector((state) => state.solutionFormat);
-	const [text, setText] = React.useState(initialText);
-	const [solutions, setSolutions] = React.useState<SolverSolution[]>([]);
-	const [cachedSecond, setCachedSecond] =
-		React.useState<SolverSolution | null>(null);
-	const [phase, setPhase] = React.useState<Phase>('idle');
-	const [uniqueness, setUniqueness] = React.useState<Uniqueness>('unchecked');
-	const [exhausted, setExhausted] = React.useState(false);
-	const [message, setMessage] = React.useState('');
-	const [error, setError] = React.useState<{
-		message: string;
-		invalidInput?: boolean;
-	}>();
-	const client = React.useRef<SolverClient>();
-	const generation = React.useRef(0);
-	const stop = React.useCallback(() => {
-		generation.current++;
-		client.current?.dispose();
-		client.current = undefined;
-	}, []);
-	React.useEffect(() => {
-		const onPageHide = () => {
-			stop();
-			setCachedSecond(null);
-			setPhase('idle');
-			setUniqueness((value) =>
-				value === 'checking' ? 'cancelled' : value
-			);
-		};
-		window.addEventListener('pagehide', onPageHide);
-		return () => {
-			window.removeEventListener('pagehide', onPageHide);
-			stop();
-		};
-	}, [stop]);
-
-	const changeInput = React.useCallback(
-		(value: string) => {
-			stop();
-			setBeforeFormat(undefined);
-			setText(value);
-			onTextChange?.(value);
-			setSolutions([]);
-			setCachedSecond(null);
-			setPhase('idle');
-			setUniqueness('unchecked');
-			setExhausted(false);
-			setMessage('');
-			setError(undefined);
-		},
-		[stop, onTextChange]
+	const error =
+		editor.error ?? (state.phase === 'failed' ? state.error : undefined);
+	const format = definition.diagrams ? preferredFormat : 'text';
+	const canPreview = !!(
+		format === 'diagram' &&
+		parser.preview &&
+		text.trim()
 	);
-	React.useEffect(() => {
-		const shared = inputs.find((input) =>
-			hash.startsWith(gridPrefix(input.geometry))
-		);
-		if (!shared) {
-			return;
-		}
-		const sharedType = shared.geometry;
-		let sharedText: string;
-		try {
-			sharedText = decodeURIComponent(
-				hash.slice(gridPrefix(sharedType).length)
-			);
-		} catch (error) {
-			if (!(error instanceof URIError)) {
-				throw error;
-			}
-			setError({
-				message:
-					'Invalid puzzle URL: the shared grid could not be decoded. Paste the puzzle text or ask for a new link.',
-			});
-			return;
-		}
-		setGridType(sharedType);
-		onGridChange?.(sharedType);
-		changeInput(sharedText);
-	}, [hash, changeInput, inputs, onGridChange]);
-	const canFormat = !!parser.format && !!text.trim();
-	const formatGrid = () => {
-		if (!parser.format) {
-			return;
-		}
-		try {
-			const formatted = parser.format(text);
-			if (formatted !== text) {
-				changeInput(formatted);
-				setBeforeFormat(text);
-			}
-		} catch (error) {
-			setError({
-				message: errorMessage(error) || 'Cannot format this grid.',
-				invalidInput: true,
-			});
-		}
-	};
-	const handleFormatShortcut = (
-		event: React.KeyboardEvent<HTMLTextAreaElement>
-	) => {
-		if (
-			!canFormat ||
-			event.defaultPrevented ||
-			event.nativeEvent.isComposing ||
-			!event.shiftKey ||
-			!event.altKey ||
-			event.ctrlKey ||
-			event.metaKey ||
-			(event.key.toLowerCase() !== 'f' && event.code !== 'KeyF')
-		) {
-			return;
-		}
-		event.preventDefault();
-		if (!event.repeat) {
-			formatGrid();
-		}
-	};
-	const reportError = (message: string, invalidInput = false) => {
-		stop();
-		setError({ message, invalidInput });
-		setPhase('done');
-		setUniqueness((value) => (value === 'checking' ? 'unknown' : value));
-	};
-	const start = (event: React.FormEvent) => {
-		event.preventDefault();
-		stop();
-		const id = generation.current;
-		setSolutions([]);
-		setCachedSecond(null);
-		setUniqueness('unchecked');
-		setExhausted(false);
-		setMessage('');
-		setError(undefined);
-		setPhase('first');
-		let receivedFirst = false;
-		let probing = false;
-		try {
-			const onResponse = (response: SolverResponse) => {
-				if (generation.current !== id) {
-					return;
-				}
-				if (response.type === 'solution') {
-					if (!receivedFirst) {
-						receivedFirst = true;
-						probing = true;
-						setSolutions([response]);
-						setPhase('uniqueness');
-						setUniqueness('checking');
-						client.current.next();
-					} else if (probing) {
-						probing = false;
-						setCachedSecond(response);
-						setUniqueness('multiple');
-						setPhase('ready');
-					} else {
-						setSolutions((previous) => [...previous, response]);
-						setPhase('ready');
-					}
-				} else if (response.type === 'terminal') {
-					setExhausted(response.status === 'unsat' && receivedFirst);
-					stop();
-					setPhase('done');
-					if (response.status === 'unknown') {
-						if (probing) {
-							setUniqueness('unknown');
-						}
-						setMessage(
-							'The solver returned unknown. This does not prove that no further solutions exist.'
-						);
-					} else if (!receivedFirst) {
-						setMessage(
-							'This puzzle has no solutions. Check that the clues are correct and do not contradict each other.'
-						);
-					} else if (probing) {
-						setUniqueness('unique');
-					} else {
-						setMessage('No more solutions.');
-					}
-				} else if (response.type === 'error') {
-					reportError(response.message, response.stage === 'parse');
-				}
-			};
-			client.current = createClient(
-				puzzleType,
-				text,
-				onResponse,
-				gridType
-			);
-		} catch (error) {
-			reportError(formatSolverError(error, 'runtime', puzzleType));
-		}
-	};
-	const next = () => {
-		if (cachedSecond !== null) {
-			setSolutions((previous) => [...previous, cachedSecond]);
-			setCachedSecond(null);
-			return;
-		}
-		setPhase('next');
-		try {
-			client.current.next();
-		} catch (error) {
-			console.log(error);
-			reportError(formatSolverError(error, 'solve', puzzleType));
-		}
-	};
-	const busy =
-		phase === 'first' || phase === 'uniqueness' || phase === 'next';
-	const format = diagrams ? preferredFormat : 'text';
-	const canPreview = format === 'diagram' && parser.preview && text.trim();
 	const preview = useGridPreview(
 		parser,
-		canPreview && !solutions.length ? text : ''
+		canPreview && !state.solutions.length ? text : ''
 	);
 	return (
 		<>
-			<section
-				id="solver-input-pane"
-				className="solver-input"
-				aria-labelledby="puzzle-title"
-			>
-				<h1 id="puzzle-title">{definition.name}</h1>
-				<p id="input-help">
-					{instructions}
-					{gridType && gridType !== 'square' ? (
-						<GridHelp type={gridType} />
-					) : syntax === 'clue-lists' || plainText ? null : syntax ===
-					  'double-resolution' ? (
-						' Enter the puzzle in a doubled-resolution grid. Use "#" for empty faces, "-" for empty horizontal edges, "|" for empty vertical edges, and "·" or "." for empty vertices. Whitespace other than line endings is ignored.'
-					) : (
-						' Use a dot (".") for an empty position and "#" for dark-square givens where supported. Whitespace other than line endings is ignored. Enclose multi-digit clues in [], (), or {} (for example, [10]). Rows must have equal numbers of cells.'
-					)}
-				</p>
-				<form onSubmit={start}>
-					<div className="solver-input-controls">
-						<label htmlFor="puzzle-input">Puzzle text</label>
-						<SharePuzzle
-							puzzleType={puzzleType}
-							text={text}
-							gridType={gridType}
-						/>
-						<button
-							type="button"
-							onClick={() => changeInput(example)}
-						>
-							Load example
-						</button>
-					</div>
-					<div className="solver-grid-editor">
-						<textarea
-							id="puzzle-input"
-							value={text}
-							placeholder={`${example}\n\n(example)`}
-							onChange={(event) =>
-								changeInput(event.target.value)
-							}
-							onKeyDown={handleFormatShortcut}
-							aria-invalid={error?.invalidInput || undefined}
-							aria-describedby={
-								error?.invalidInput
-									? 'input-help solver-error'
-									: 'input-help'
-							}
-							spellCheck={false}
-							rows={12}
-							required
-						/>
-						<GridToolbar
-							types={types}
-							selected={gridType}
-							onChange={(type) => {
-								setGridType(type);
-								onGridChange?.(type);
-								changeInput(text);
-							}}
-							canFormat={canFormat}
-							onFormat={parser.format && formatGrid}
-							onUndo={
-								beforeFormat === undefined
-									? undefined
-									: () => changeInput(beforeFormat)
-							}
-						/>
-					</div>
-					<div className="solver-actions">
-						<button
-							type="button"
-							disabled={!client.current}
-							onClick={() => {
-								stop();
-								setCachedSecond(null);
-								setPhase('idle');
-								setUniqueness((value) =>
-									value === 'checking' ? 'cancelled' : value
-								);
-								setMessage(
-									'Solving cancelled. Displayed solutions are preserved; solve again to start a new session.'
-								);
-							}}
-						>
-							Cancel
-						</button>
-						<div className="solver-forward-actions">
-							<button
-								type="button"
-								disabled={phase !== 'ready'}
-								onClick={next}
-							>
-								Find next solution
-							</button>
-							<button
-								type="submit"
-								disabled={busy || !text.trim()}
-							>
-								Solve
-							</button>
-						</div>
-					</div>
-					{syntax === 'double-resolution' && <EmptyGridGenerator />}
-					{preview.error && !error && (
-						<p role="status">
-							<samp className="solver-parse-diagnostic">
-								{preview.error}
-							</samp>
-						</p>
-					)}
-				</form>
-			</section>
+			<PuzzleEditor
+				editor={editor}
+				invalid={error?.invalidInput}
+				diagnostic={error ? undefined : preview.error}
+				session={session}
+			/>
 			{divider}
-			<section
-				id="solver-output-pane"
-				className="solver-output"
-				aria-labelledby="solutions-title"
-			>
-				<h2 id="solutions-title">Solutions</h2>
-				<div>
-					{diagrams &&
-						(solutions.length === 0 ||
-							solutions.some((s) => s.scene)) && (
-							<PreferredFormatSelector format={preferredFormat} />
-						)}
-					<SolverOutput
-						key={gridType}
-						solutions={solutions}
-						format={format}
-						plainText={plainText}
-						preview={
-							canPreview
-								? {
-										scene: preview.scene,
-										invalid: !!(
-											preview.error || error?.invalidInput
-										),
-								  }
-								: undefined
-						}
-					/>
-					{uniqueness === 'multiple' && !exhausted && (
-						<p className="solver-solution-more">
-							This puzzle has multiple solutions.{' '}
-							<button
-								type="button"
-								className="solver-next-link"
-								aria-label="Find another solution"
-								disabled={phase !== 'ready'}
-								onClick={next}
-							>
-								Find next...
-							</button>
-						</p>
-					)}
-				</div>
-				<div role="status" aria-live="polite">
-					{phase === 'idle' &&
-						solutions.length === 0 &&
-						!message &&
-						!error && (
-							<p>
-								Enter a puzzle and choose Solve to see its
-								solutions.
-							</p>
-						)}
-					{phase === 'first' && (
-						<p>
-							Solving... <ElapsedText key={phase} />
-						</p>
-					)}
-					{phase === 'next' && (
-						<p>
-							Finding the next solution...{' '}
-							<ElapsedText key={phase} />
-						</p>
-					)}
-					{uniquenessLabels[uniqueness] && (
-						<p>
-							{uniquenessLabels[uniqueness]}
-							{phase === 'uniqueness' && (
-								<>
-									{' '}
-									<ElapsedText key={phase} />
-								</>
-							)}
-						</p>
-					)}
-					{message && <p>{message}</p>}
-				</div>
-				{error && (
-					<ErrorMessage id="solver-error">
-						{(plainText || parser.preview) && error.invalidInput ? (
-							<samp className="solver-parse-diagnostic">
-								{error.message}
-							</samp>
-						) : (
-							error.message
-						)}
-					</ErrorMessage>
-				)}
-			</section>
+			<SolverOutputPane
+				session={session}
+				editor={editor}
+				format={format}
+				error={error}
+				preview={
+					canPreview
+						? {
+								scene: preview.scene,
+								invalid: !!(
+									preview.error || error?.invalidInput
+								),
+						  }
+						: undefined
+				}
+			/>
 		</>
 	);
 }
