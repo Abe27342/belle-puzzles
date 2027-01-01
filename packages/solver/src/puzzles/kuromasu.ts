@@ -101,6 +101,7 @@ export class KuromasuPuzzle {
 			model.variables.forceGet(face).eq(Shade.White);
 		const lines = sightLines(board);
 		for (const [origin, count] of givens) {
+			// The clue cell must be white and counts itself toward the total.
 			solver.add(white(origin));
 			// Two rays can reach the same triangle. Count the union of visible faces.
 			const visible = new Map<BoardFace, Bool<string>>();

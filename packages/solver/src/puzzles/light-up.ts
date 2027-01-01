@@ -135,7 +135,12 @@ export class LightUpPuzzle {
 				}
 			}
 			const lit = context.SumArray([...sources].map(bulb));
-			solver.add(lit.gt(0), context.Implies(bulb(face).eq(1), lit.eq(1)));
+			solver.add(
+				// Every open cell must be illuminated.
+				lit.gt(0),
+				// A bulb illuminates itself and must not see any other bulb.
+				context.Implies(bulb(face).eq(1), lit.eq(1))
+			);
 		}
 		return withBoardTextOutput(board, model);
 	}
