@@ -12,7 +12,6 @@ import {
 } from '../graph-output.js';
 import type { PuzzleModel } from '../puzzle.js';
 import { formatDigit } from '../puzzle-numbers.js';
-import type { SceneFace } from '../scene/cell-scene.js';
 import { tileGlyph } from '../scene/scene.js';
 import {
 	createValueSceneRenderer,
@@ -26,23 +25,25 @@ import {
 	type ValueModelOptions,
 	type ValueVariables,
 } from '../value-model.js';
-import type { GridCell } from './ast.js';
-import type { ParsedBoard } from './board.js';
+import type { GridCell, GridType } from './ast.js';
+import type { Board, BoardFace, ParsedBoard } from './board.js';
 import { formatGrid } from './formatter.js';
 
-type Board = CartesianGridGraph | ParsedBoard;
 export type CellValueSolution<
 	V extends number,
-	G extends Board = CartesianGridGraph
-> = Map<SceneFace<G>, V>;
+	G extends GridType = 'square'
+> = Map<BoardFace<G>, V>;
 
-export type CellValueModel<
+export type CellValueModel<V extends number> = ValueModel<
+	GridFace,
+	V,
+	CartesianGraphTypes
+>;
+export type ParsedCellValueModel<
 	V extends number,
-	G extends Board = CartesianGridGraph
-> = [G] extends [CartesianGridGraph]
-	? ValueModel<GridFace, V, CartesianGraphTypes>
-	: PuzzleModel<CellValueSolution<V, G>> &
-			Pick<ValueVariables<SceneFace<G>, V>, 'variables'>;
+	G extends GridType = GridType
+> = PuzzleModel<CellValueSolution<V, G>> &
+	Pick<ValueVariables<BoardFace<G>, V>, 'variables'>;
 
 /** Record a given without letting a later clue overwrite a different value. */
 export function setFixedFaceValue(
@@ -59,7 +60,7 @@ export function setFixedFaceValue(
 	givens.set(face, value);
 }
 
-export interface CellValueOptions<G extends Board, V extends number> {
+export interface CellValueOptions<G extends GridType, V extends number> {
 	/** The nonempty set of integers each cell's solution variable may take. */
 	values: readonly V[];
 	/**
@@ -67,19 +68,19 @@ export interface CellValueOptions<G extends Board, V extends number> {
 	 * For example, Kakuro includes playable cells but excludes clue cells.
 	 * @default All present faces.
 	 */
-	faces?: Iterable<SceneFace<G>>;
+	faces?: Iterable<BoardFace<G>>;
 	/**
 	 * Constrain each listed face to the supplied value. Conflicting values or
 	 * values outside `values` make the puzzle unsatisfiable. Fixed values appear
 	 * as numeric givens unless `scene.givens` supplies tiles for that face.
 	 */
-	fixedValues?: Iterable<readonly [SceneFace<G>, number]>;
+	fixedValues?: Iterable<readonly [BoardFace<G>, number]>;
 	/**
 	 * Map solution values to text without changing the diagram. Supply one
 	 * glyph table for all cells or a function that returns a table per face.
 	 * @default The glyph for `scene.tile(value)` if configured, otherwise the numeric value.
 	 */
-	glyphs?: ValueBindingOptions<SceneFace<G>, V>['glyphs'];
+	glyphs?: ValueBindingOptions<BoardFace<G>, V>['glyphs'];
 	/**
 	 * Configure diagram tiles, given and clue overlays, and borders.
 	 * Unlike `fixedValues`, diagram givens do not constrain the solution.
@@ -94,18 +95,12 @@ export interface CellValueOptions<G extends Board, V extends number> {
 	separateRegions?: boolean;
 }
 
-type GraphOptions<V extends number> = CellValueOptions<
-	CartesianGridGraph,
-	V
-> & {
+type GraphOptions<V extends number> = CellValueOptions<'square', V> & {
 	bind?: ValueModelOptions<GridFace, V, CartesianGraphTypes>['bind'];
 };
 
 type GraphArgs<V extends number> = [GridValueModelProps, GraphOptions<V>];
-type GridArgs<V extends number> = [
-	ParsedBoard,
-	CellValueOptions<ParsedBoard, V>
-];
+type GridArgs<V extends number> = [ParsedBoard, CellValueOptions<GridType, V>];
 
 function usesGraphOutput<V extends number>(
 	args: GraphArgs<V> | GridArgs<V>
@@ -122,26 +117,25 @@ export function createCellValueModel<const V extends number>(
 ): CellValueModel<V>;
 /** Materialized boards provide their own layout and return a ready-to-solve text model. */
 export function createCellValueModel<
-	G extends ParsedBoard,
+	B extends ParsedBoard,
 	const V extends number
 >(
 	context: Context<string>,
 	solver: Solver<string>,
-	board: G,
-	options: CellValueOptions<G, V>
-): CellValueModel<V, G>;
+	board: B,
+	options: CellValueOptions<B['gridType'], V>
+): ParsedCellValueModel<V, B['gridType']>;
 export function createCellValueModel<V extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
 	...args: GraphArgs<V> | GridArgs<V>
-): CellValueModel<V> | CellValueModel<V, ParsedBoard> {
+): CellValueModel<V> | ParsedCellValueModel<V> {
 	if (usesGraphOutput(args)) {
 		const [{ grid, output: source }, options] = args;
 		const { bindings, ...model } = createCells(
 			context,
 			solver,
-			grid,
-			grid.faces(),
+			{ gridType: 'square', graph: grid },
 			options,
 			(face) => `f_${face}`
 		);
@@ -164,7 +158,6 @@ export function createCellValueModel<V extends number>(
 			context,
 			solver,
 			board,
-			board.cells.keys(),
 			options,
 			(_, index) => `cell_${index}`
 		);
@@ -181,7 +174,7 @@ export function createCellValueModel<V extends number>(
 		}
 		return {
 			variables,
-			...cartesianModel<CellValueSolution<V, ParsedBoard>>(board.graph, {
+			...cartesianModel<CellValueSolution<V, GridType>>(board.graph, {
 				keyAssignments,
 				renderScene,
 				output,
@@ -209,24 +202,23 @@ export function createCellValueModel<V extends number>(
 	};
 }
 
-function createCells<G extends Board, V extends number>(
+function createCells<G extends GridType, V extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
-	board: G,
-	faces: Iterable<SceneFace<G>>,
+	board: Board<G>,
 	options: CellValueOptions<G, V>,
-	name: (face: SceneFace<G>, index: number) => string
+	name: (face: BoardFace<G>, index: number) => string
 ) {
 	const { values, fixedValues, scene, glyphs, separateRegions } = options;
 	const tile = scene?.tile;
-	const model = createValueBindings(context, solver, {
-		keys: options.faces ?? faces,
+	const model = createValueBindings<BoardFace<G>, V>(context, solver, {
+		keys: options.faces ?? board.graph.faces(),
 		values,
 		name,
 		glyphs,
 		format: tile
 			? (value) => tileGlyph(tile(value))
-			: 'gridType' in board && board.gridType !== 'square'
+			: board.gridType !== 'square'
 			? formatDigit
 			: String,
 	});

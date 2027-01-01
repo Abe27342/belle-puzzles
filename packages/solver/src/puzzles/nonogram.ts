@@ -298,7 +298,7 @@ g = green
 	}
 
 	renderScene(solution: CellValueSolution<number>): CartesianScene {
-		const renderBoard = createValueSceneRenderer(this.grid, {
+		const renderBoard = createValueSceneRenderer(this.board, {
 			tile: (id) =>
 				id === 0
 					? { kind: 'blank' }

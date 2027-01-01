@@ -40,9 +40,6 @@ it.each([SudokuPuzzle, RippleEffectPuzzle])(
 
 it('uses the same fixed values, sparse faces and glyph overrides on a lattice', async () => {
 	const board = materializeBoard(parseGrid('| . A .', 'hexagonal'));
-	if (board.gridType !== 'hexagonal') {
-		throw new Error('Expected a hexagonal board');
-	}
 	const [fixed, clue, free] = board.graph.faces();
 	const session = new SolverSession({
 		build: (context, solver) =>
@@ -199,25 +196,28 @@ it.each([[0, 1], [2]])(
 it('places arbitrary cell tiles and visits each shared square edge once', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 2, faceHeight: 2 });
 	const edges = new Set<GridEdge>();
-	const render = createCellSceneRenderer(grid, {
-		tiles(face, selected: GridFace) {
-			return face === selected
-				? [
-						{
-							tile: { kind: 'triangle', corner: 'NW' },
-							layer: 'answer',
-						},
-				  ]
-				: [];
-		},
-		border(a, b) {
-			const edge =
-				b === a.right ? a.namedEdges.right : a.namedEdges.bottom;
-			expect(edges.has(edge)).toBe(false);
-			edges.add(edge);
-			return 'given';
-		},
-	});
+	const render = createCellSceneRenderer(
+		{ gridType: 'square', graph: grid },
+		{
+			tiles(face, selected: GridFace) {
+				return face === selected
+					? [
+							{
+								tile: { kind: 'triangle', corner: 'NW' },
+								layer: 'answer',
+							},
+					  ]
+					: [];
+			},
+			border(a, b) {
+				const edge =
+					b === a.right ? a.namedEdges.right : a.namedEdges.bottom;
+				expect(edges.has(edge)).toBe(false);
+				edges.add(edge);
+				return 'given';
+			},
+		}
+	);
 	const scene = render(grid.getFace([1, 0]));
 	expect(edges.size).toBe(4);
 	expect(scene.marks).toContainEqual({
@@ -232,12 +232,15 @@ it('places arbitrary cell tiles and visits each shared square edge once', () => 
 it('draws the complete given instead of the solved tile for that face', () => {
 	const grid = new CartesianGridGraph({ faceWidth: 1, faceHeight: 1 });
 	const face = grid.getFace([0, 0]);
-	const render = createValueSceneRenderer(grid, {
-		tile: () => ({ kind: 'triangle', corner: 'NW' }),
-		givens: new Map([
-			[face, [{ kind: 'shade' }, { kind: 'number', value: 0 }]],
-		]),
-	});
+	const render = createValueSceneRenderer(
+		{ gridType: 'square', graph: grid },
+		{
+			tile: () => ({ kind: 'triangle', corner: 'NW' }),
+			givens: new Map([
+				[face, [{ kind: 'shade' }, { kind: 'number', value: 0 }]],
+			]),
+		}
+	);
 	expect(render(new Map([[face, 1]])).marks).toEqual([
 		{ x: 1, y: 1, kind: 'shade', layer: 'given' },
 		{ x: 1, y: 1, kind: 'number', value: 0, layer: 'given' },

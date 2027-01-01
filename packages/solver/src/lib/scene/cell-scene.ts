@@ -1,6 +1,5 @@
-import type { CartesianGridGraph, GridFace } from '../graph/cartesian-grid.js';
 import type { LatticeFace, LatticePatch } from '../graph/lattice-graph.js';
-import type { ParsedBoard } from '../grid/board.js';
+import type { Board, BoardFace, BoardGraph } from '../grid/board.js';
 import type { GridType } from '../grid/ast.js';
 import type { LatticeAddress } from '../lattice-address.js';
 import type {
@@ -12,95 +11,76 @@ import type {
 	SceneMark,
 } from './scene.js';
 
-type SquareBoard = CartesianGridGraph | ParsedBoard<'square'>;
-type LatticeGrid = ParsedBoard<Exclude<GridType, 'square'>>;
-export type SceneBoard = SquareBoard | LatticeGrid;
-export type SceneFace<G extends SceneBoard> = G extends LatticeGrid
-	? ReturnType<G['graph']['getFace']>
-	: GridFace;
-export type SceneTile<G extends SceneBoard> =
+export type BoardTile<G extends GridType> =
 	| CellTile
-	| ([G] extends [SquareBoard] ? FaceTile : never);
-type SceneFor<G extends SceneBoard> = Extract<
-	PuzzleScene,
-	{
-		type: G extends { gridType: infer K } ? K : 'square';
-	}
->;
+	| ([G] extends ['square'] ? FaceTile : never);
+export type BoardScene<G extends GridType> = Extract<PuzzleScene, { type: G }>;
 
-type RendererArgs<G extends SceneBoard, S> = [
-	board: G,
-	options?: CellSceneOptions<G, S>
-];
-
-function isLattice<S>(
-	args: RendererArgs<SquareBoard, S> | RendererArgs<LatticeGrid, S>
-): args is RendererArgs<LatticeGrid, S> {
-	return 'gridType' in args[0] && args[0].gridType !== 'square';
-}
+const renderers: {
+	[K in GridType]: <S>(
+		graph: BoardGraph<K>,
+		options: CellSceneOptions<K, S>,
+		solution: S
+	) => BoardScene<K>;
+} = {
+	square: renderSquare,
+	hexagonal: (graph, options, solution) => ({
+		type: 'hexagonal',
+		...collectCellMarks(graph, options, solution),
+	}),
+	triangular: (graph, options, solution) => ({
+		type: 'triangular',
+		...collectCellMarks(graph, options, solution),
+	}),
+};
 
 /** Render tiles and shared borders without exposing coordinates to puzzle code. */
-export function createCellSceneRenderer<G extends SceneBoard, TSolution = void>(
-	board: G,
-	options?: CellSceneOptions<G, TSolution>
-): (solution: TSolution) => SceneFor<G>;
-export function createCellSceneRenderer<TSolution>(
-	...args:
-		| RendererArgs<SquareBoard, TSolution>
-		| RendererArgs<LatticeGrid, TSolution>
-): (solution: TSolution) => PuzzleScene {
-	if (isLattice(args)) {
-		const [board, options = {}] = args;
-		// Narrow before collecting marks so only triangle addresses carry orientations.
-		if (board.gridType === 'hexagonal') {
-			return (solution) => ({
-				type: 'hexagonal',
-				...collectCellMarks(board.graph, options, solution),
-			});
+export function createCellSceneRenderer<G extends GridType, TSolution = void>(
+	board: Board<G>,
+	options: CellSceneOptions<G, TSolution> = {}
+): (solution: TSolution) => BoardScene<G> {
+	const type: G = board.gridType;
+	return (solution) => renderers[type](board.graph, options, solution);
+}
+
+function renderSquare<S>(
+	grid: BoardGraph<'square'>,
+	options: CellSceneOptions<'square', S>,
+	solution: S
+): CartesianScene {
+	const marks: SceneMark[] = [...(options.marks ?? [])];
+	for (const face of grid.faces()) {
+		const [x, y] = face.center;
+		for (const { tile, layer } of options.tiles?.(face, solution) ?? []) {
+			if (tile.kind !== 'blank') {
+				marks.push({ ...tile, layer, x, y });
+			}
 		}
-		return (solution) => ({
-			type: 'triangular',
-			...collectCellMarks(board.graph, options, solution),
-		});
+		if (options.border) {
+			for (const side of ['right', 'bottom'] as const) {
+				const neighbor = side === 'right' ? face.right : face.down;
+				const layer =
+					neighbor.isInBounds() &&
+					options.border(face, neighbor, solution);
+				if (layer) {
+					marks.push({ kind: 'border', layer, side, x, y });
+				}
+			}
+		}
 	}
-	const [board, options = {}] = args;
-	const grid = 'graph' in board ? board.graph : board;
-	return (solution: TSolution): CartesianScene => {
-		const marks: SceneMark[] = [...(options.marks ?? [])];
-		for (const face of grid.faces()) {
-			const [x, y] = face.center;
-			for (const { tile, layer } of options.tiles?.(face, solution) ??
-				[]) {
-				if (tile.kind !== 'blank') {
-					marks.push({ ...tile, layer, x, y });
-				}
-			}
-			if (options.border) {
-				for (const side of ['right', 'bottom'] as const) {
-					const neighbor = side === 'right' ? face.right : face.down;
-					const layer =
-						neighbor.isInBounds() &&
-						options.border(face, neighbor, solution);
-					if (layer) {
-						marks.push({ kind: 'border', layer, side, x, y });
-					}
-				}
-			}
-		}
-		return {
-			type: 'square',
-			faceWidth: grid.faceWidth,
-			faceHeight: grid.faceHeight,
-			marks,
-		};
+	return {
+		type: 'square',
+		faceWidth: grid.faceWidth,
+		faceHeight: grid.faceHeight,
+		marks,
 	};
 }
 
 /** Choose tiles and shared borders independently of how the scene encodes their positions. */
-export interface CellSceneOptions<G extends SceneBoard, TSolution = void>
-	extends CellCallbacks<SceneFace<G>, SceneTile<G>, TSolution> {
+export interface CellSceneOptions<G extends GridType, TSolution = void>
+	extends CellCallbacks<BoardFace<G>, BoardTile<G>, TSolution> {
 	/** Cartesian marks not attached to cells, such as Mainarizumu edge clues. */
-	marks?: [G] extends [SquareBoard] ? readonly SceneMark[] : never;
+	marks?: [G] extends ['square'] ? readonly SceneMark[] : never;
 }
 
 interface CellCallbacks<TFace, TTile, TSolution> {
