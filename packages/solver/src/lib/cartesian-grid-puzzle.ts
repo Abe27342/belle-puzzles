@@ -1,4 +1,5 @@
 import type { Solver } from 'z3-solver';
+import { graphModel } from './puzzle.js';
 import type { Board } from './grid/board.js';
 import {
 	CartesianGraphTypes,
@@ -110,10 +111,9 @@ export abstract class CartesianGridPuzzle<
 	 * The base `build` resolves those bindings once per solution, sharing the
 	 * display between the solution decoder and the Cartesian text renderer.
 	 *
-	 * A non-Cartesian puzzle using graph bindings could reuse this pattern by
-	 * generalizing `cartesianModel` over the graph types and passing in a
-	 * display-to-text function that knows the board layout. Puzzles like
-	 * Fillomino that format a grid document directly need only implement `build`.
+	 * Other geometries can use `graphModel` with a different text layout.
+	 * For example, Fillomino's `build` uses `withBoardTextOutput` to select
+	 * a layout without changing its constraints or face bindings.
 	 */
 	public abstract buildModel(
 		context: ContextExtended<string>,
@@ -126,18 +126,17 @@ export function cartesianModel<TSolution>(
 	grid: CartesianGridGraph,
 	model: BuiltPuzzle<CartesianGraphTypes, TSolution>
 ): PuzzleModel<TSolution> {
-	return {
-		keyAssignments: model.keyAssignments,
-		renderScene: model.renderScene?.bind(model),
-		resolve(assignment) {
-			const display = model.output.resolve(assignment);
-			return {
-				solution: model.decodeSolution(assignment, display),
-				output: renderCartesianGrid(grid, display),
-			};
-		},
-	};
+	return graphModel(model, (display) => renderCartesianGrid(grid, display));
 }
+
+// A multi-geometry model can resolve a wider set of keys. Layout only needs
+// to look up elements from this particular grid, never iterate those maps.
+type CartesianDisplay = {
+	[K in 'vertices' | 'edges' | 'faces']: Pick<
+		GraphDisplay<CartesianGraphTypes>[K],
+		'get'
+	>;
+} & Pick<GraphDisplay<CartesianGraphTypes>, 'edgePlacement'>;
 
 /**
  * Lay out resolved bindings without interpreting their values or Z3 sorts.
@@ -145,7 +144,7 @@ export function cartesianModel<TSolution>(
  */
 export function renderCartesianGrid(
 	grid: CartesianGridGraph,
-	display: GraphDisplay<CartesianGraphTypes>
+	display: CartesianDisplay
 ): string {
 	const rows: { values: string[]; horizontalEdges: boolean }[] = [];
 	const across = display.edgePlacement === 'across';

@@ -269,10 +269,15 @@ Taking the dual twice therefore need not recover the original board.
 ### Cell value models
 
 [createCellValueModel](./src/lib/grid/cell-value-model.ts) assigns a finite-domain
-integer to each primal face. Pass `this` from a Cartesian puzzle's `buildModel`
-to retain mutable graph bindings, or a materialized `ParsedBoard` from `build`
-to get a text model directly. Both provide the same face-keyed `variables`,
-decoded solution and uniqueness keys.
+integer to each primal face. Pass `this` from any puzzle with a `board`.
+The result always has face-keyed `variables`, mutable graph bindings, a
+solution decoder and uniqueness keys. An existing `output` seeds the bindings.
+
+Return the model directly from a Cartesian `buildModel`. In a standalone
+`build`, use `withBoardTextOutput(this.board, model)` for bordered square text
+or first-layer cell replacements in the original hexagonal or triangular
+layout. For a custom layout, `graphModel(model, render)` passes the same
+resolved display to the decoder and your text renderer.
 
 ```ts
 const model = createCellValueModel(context, solver, this, {

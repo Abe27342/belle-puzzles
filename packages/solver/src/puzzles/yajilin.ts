@@ -98,7 +98,7 @@ export class YajilinPuzzle extends CartesianGridPuzzle<YajilinSolution> {
 		const shading = createCellValueModel(
 			context,
 			solver,
-			{ grid: this.grid, output: edges.output },
+			{ board: this.board, output: edges.output },
 			{
 				values: [0, 1] as const,
 				bind: (output, face, binding) => {
