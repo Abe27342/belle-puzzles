@@ -208,6 +208,14 @@ empty gutters. Only tent positions distinguish solutions, not tree pairings.
  +-----+
 ```
 
+### Latin squares and sight clues
+
+Latin Square takes digits and dots. Futoshiki uses double resolution; each
+inequality points toward the smaller number. Skyscrapers and Easy as ABC
+frame the grid with clues on all four sides, using dots for omissions.
+Read inward, counting new height records or taking the first nonblank letter.
+To change the ABC alphabet, put e.g. `[ABCD]` in the top-left corner.
+
 ### Nonograms
 
 Nonogram (also called Edel) uses blank-line-separated clue lists instead of a

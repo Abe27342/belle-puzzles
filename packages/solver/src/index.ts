@@ -80,3 +80,7 @@ export * from './lib/grid/vertex-neighbors.js';
 export * from './puzzles/star-battle.js';
 export * from './puzzles/tents-and-trees.js';
 export * from './puzzles/aquarium.js';
+export * from './puzzles/latin-square.js';
+export * from './puzzles/futoshiki.js';
+export * from './puzzles/skyscrapers.js';
+export * from './puzzles/easy-as-abc.js';
