@@ -22,7 +22,9 @@ describe('PuzzleFilter', () => {
 			render(<PuzzleFilter {...props} shortcutEnabled />);
 			const input =
 				screen.getByLabelText<HTMLInputElement>('Search puzzles');
-			expect(screen.getByText('Ctrl+K / Cmd+K')).toBeVisible();
+			expect(
+				screen.queryByText(/Ctrl K|\u2318 K/)
+			).not.toBeInTheDocument();
 			expect(fireEvent.keyDown(document, { key: 'k', ...modifier })).toBe(
 				false
 			);
@@ -33,6 +35,21 @@ describe('PuzzleFilter', () => {
 			]);
 		}
 	);
+
+	it.each([
+		['MacIntel', '\u2318 K'],
+		['Win32', 'Ctrl K'],
+	])('shows the shortcut for %s in an empty field', (platform, label) => {
+		const platformSpy = vi
+			.spyOn(navigator, 'platform', 'get')
+			.mockReturnValue(platform);
+		try {
+			render(<PuzzleFilter {...props} value="" shortcutEnabled />);
+			expect(screen.getByText(label)).toBeVisible();
+		} finally {
+			platformSpy.mockRestore();
+		}
+	});
 
 	it.each([
 		{ key: 'k' },
@@ -64,9 +81,9 @@ describe('PuzzleFilter', () => {
 	});
 
 	it('does not cancel the shortcut when the filter is unavailable', () => {
-		const { rerender } = render(<PuzzleFilter {...props} />);
+		const { rerender } = render(<PuzzleFilter {...props} value="" />);
 		expect(fireEvent.keyDown(document, shortcut)).toBe(true);
-		expect(screen.queryByText('Ctrl+K / Cmd+K')).not.toBeInTheDocument();
+		expect(screen.queryByText(/Ctrl K|\u2318 K/)).not.toBeInTheDocument();
 		rerender(
 			<div hidden>
 				<PuzzleFilter {...props} shortcutEnabled />

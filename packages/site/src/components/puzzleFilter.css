@@ -1,14 +1,42 @@
-.puzzle-filter-heading {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	align-items: baseline;
-	column-gap: var(--space-2);
+.puzzle-filter label {
+	display: block;
 	margin-block-end: var(--space-2);
+	font-weight: 600;
 }
 
-.puzzle-filter label {
-	font-weight: 600;
+.puzzle-filter-field {
+	position: relative;
+}
+
+.puzzle-filter-field kbd {
+	position: absolute;
+	inset-inline-end: var(--space-2);
+	top: 50%;
+	transform: translateY(-50%);
+	pointer-events: none;
+	padding: 0 var(--space-1);
+	border: 1px solid var(--site-divider);
+	border-radius: var(--site-control-radius);
+	background: var(--site-panel);
+	color: var(--neutral-foreground-hint);
+	font: inherit;
+	font-size: var(--type-ramp-minus-1-font-size);
+}
+
+.puzzle-filter-field:focus-within kbd {
+	display: none;
+}
+
+@media (pointer: coarse) {
+	.puzzle-filter-field kbd {
+		display: none;
+	}
+}
+
+@media (pointer: fine) {
+	.puzzle-filter-field:has(kbd) input:not(:focus) {
+		padding-inline-end: 4rem;
+	}
 }
 
 .puzzle-filter input {

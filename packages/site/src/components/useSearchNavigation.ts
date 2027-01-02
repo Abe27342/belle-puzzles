@@ -1,15 +1,15 @@
 import * as React from 'react';
 
 /** Keep focus in the search field while navigating the visible links in display order. */
-export function usePuzzleSearchNavigation({
+export function useSearchNavigation({
 	query,
-	puzzles,
+	items,
 	controls,
 	linkId,
 	onChange,
 }: {
 	query: string;
-	puzzles: readonly string[];
+	items: readonly string[];
 	controls?: string;
 	linkId(id: string): string;
 	onChange(value: string): void;
@@ -17,9 +17,9 @@ export function usePuzzleSearchNavigation({
 	const [cursor, setCursor] = React.useState<string>();
 	const [focused, setFocused] = React.useState(false);
 	const activeLink = React.useRef<HTMLAnchorElement>(null);
-	const cursorIndex = cursor === undefined ? -1 : puzzles.indexOf(cursor);
+	const cursorIndex = cursor === undefined ? -1 : items.indexOf(cursor);
 	const index = cursorIndex >= 0 ? cursorIndex : query.trim() ? 0 : -1;
-	const activeId = focused ? puzzles[index] : undefined;
+	const activeId = focused ? items[index] : undefined;
 	React.useLayoutEffect(() => {
 		if (activeId && cursor === activeId) {
 			activeLink.current?.scrollIntoView?.({ block: 'nearest' });
@@ -35,7 +35,7 @@ export function usePuzzleSearchNavigation({
 			event.ctrlKey ||
 			event.metaKey ||
 			event.shiftKey ||
-			!puzzles.length
+			!items.length
 		) {
 			return;
 		}
@@ -53,7 +53,7 @@ export function usePuzzleSearchNavigation({
 		} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
 			const next = index + (event.key === 'ArrowDown' ? 1 : -1);
-			setCursor(puzzles[Math.max(0, Math.min(next, puzzles.length - 1))]);
+			setCursor(items[Math.max(0, Math.min(next, items.length - 1))]);
 		}
 	}
 	return {

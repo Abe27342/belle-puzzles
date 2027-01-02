@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { PuzzlehuntView } from '@belle-puzzles/puzzlehunt-model';
-import { usePuzzleSearchNavigation } from '../usePuzzleSearchNavigation';
+import { useSearchNavigation } from '../useSearchNavigation';
 import {
 	projectHuntTree,
 	type HuntTreeEntry,
@@ -86,9 +86,9 @@ export function useHuntTreeSearch(
 		isExpanded,
 		onExpand,
 		treeId,
-		...usePuzzleSearchNavigation({
+		...useSearchNavigation({
 			query,
-			puzzles,
+			items: puzzles,
 			controls: results.entries.length ? treeId : undefined,
 			linkId: (id) => `puzzle-obj-${id}`,
 			onChange(value: string) {

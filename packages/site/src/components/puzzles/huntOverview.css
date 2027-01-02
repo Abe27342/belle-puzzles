@@ -181,12 +181,6 @@
 	}
 }
 
-@media (pointer: coarse) {
-	.hunt-overview .puzzle-filter-heading small {
-		display: none;
-	}
-}
-
 .hunt-view-switch {
 	display: inline-flex;
 	border: 1px solid var(--site-divider);

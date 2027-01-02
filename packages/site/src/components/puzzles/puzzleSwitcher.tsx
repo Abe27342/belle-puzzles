@@ -5,7 +5,10 @@ import type {
 } from '@belle-puzzles/puzzlehunt-model';
 import { PuzzleFilter } from '../puzzleFilter';
 import { useBackdropDismissHandlers } from '../useBackdropDismissHandlers';
-import { usePuzzleSearchShortcut } from '../usePuzzleSearchShortcut';
+import {
+	puzzleSearchShortcutLabel,
+	usePuzzleSearchShortcut,
+} from '../usePuzzleSearchShortcut';
 import { HuntTree } from './huntTree';
 import { ShowSolvedPuzzles, useShowSolvedPuzzles } from './showSolvedPuzzles';
 import { useHuntTreeSearch } from './useHuntTreeSearch';
@@ -60,9 +63,7 @@ export function PuzzleSwitcher({
 			>
 				<HuntIcon name="switch" />
 				<kbd aria-hidden="true" className="workspace-shortcut">
-					{/Mac|iPhone|iPad|iPod/i.test(navigator.platform)
-						? '\u2318K'
-						: 'Ctrl+K'}
+					{puzzleSearchShortcutLabel()}
 				</kbd>
 			</button>
 			<dialog

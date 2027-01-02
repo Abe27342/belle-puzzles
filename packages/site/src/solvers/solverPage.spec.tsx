@@ -203,6 +203,7 @@ Line 3, column 6: Expected end of input; found "C".
 		vi.stubGlobal(
 			'navigator',
 			Object.create(navigator, {
+				platform: { value: navigator.platform },
 				clipboard: { value: { writeText } },
 			})
 		);
@@ -1372,6 +1373,9 @@ Line 3, column 6: Expected end of input; found "C".
 		fireEvent.click(
 			screen.getByRole('button', { name: 'Collapse puzzle menu' })
 		);
+		expect(
+			screen.getByRole('button', { name: 'Expand puzzle menu' })
+		).toHaveAttribute('title', 'Expand puzzle menu (Ctrl K)');
 		expect(fireEvent.keyDown(editor, { key: 'k', ctrlKey: true })).toBe(
 			false
 		);

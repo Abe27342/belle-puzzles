@@ -19,8 +19,11 @@ import { SolverOutputPane } from './solverOutputPane';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
 import { PuzzleFilter } from '../components/puzzleFilter';
-import { usePuzzleSearchNavigation } from '../components/usePuzzleSearchNavigation';
-import { usePuzzleSearchShortcut } from '../components/usePuzzleSearchShortcut';
+import { useSearchNavigation } from '../components/useSearchNavigation';
+import {
+	puzzleSearchShortcutLabel,
+	usePuzzleSearchShortcut,
+} from '../components/usePuzzleSearchShortcut';
 import { useAppSelector } from '../store/hooks';
 import { useMediaQuery } from '../useMediaQuery';
 import { useSolverSession } from './useSolverSession';
@@ -106,9 +109,9 @@ export function SolverNavigation() {
 		)
 		.sort(([, left], [, right]) => left.name.localeCompare(right.name));
 	const linkId = (type: string) => `solver-link-${puzzleRouteName(type)}`;
-	const { activeId, activeLink, filter } = usePuzzleSearchNavigation({
+	const { activeId, activeLink, filter } = useSearchNavigation({
 		query: search,
-		puzzles: matches.map(([type]) => type),
+		items: matches.map(([type]) => type),
 		controls: 'solver-results',
 		linkId,
 		onChange: setSearch,
@@ -136,7 +139,11 @@ export function SolverNavigation() {
 					type="button"
 					className="solver-menu-toggle"
 					aria-label={toggleLabel}
-					title={toggleLabel}
+					title={
+						open
+							? toggleLabel
+							: `${toggleLabel} (${puzzleSearchShortcutLabel()})`
+					}
 					aria-expanded={open}
 					aria-haspopup={mobile ? 'dialog' : undefined}
 					aria-controls="solver-menu-content"
