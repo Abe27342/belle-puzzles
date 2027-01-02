@@ -195,8 +195,18 @@ shade two cells per room, forming isolated dominoes that may cross room borders.
 Star Battle uses room labels. For multiple stars per row, column and room,
 put the count above the grid followed by a blank line. Tents and Trees (`T`
 for trees, `.` elsewhere) and Aquarium (room labels) take column totals above
-the board and row totals on the left. Use `.` in the corner and for omitted
-totals. Only tent positions distinguish solutions, not tree pairings.
+the board and row totals on the left. Like Kin-Kon-Kan, enclose the interior
+in a frame with one dash per column. Use dots for missing clues or leave off
+empty gutters. Only tent positions distinguish solutions, not tree pairings.
+
+```text
+  20201
+ +-----+
+2|.T...|
+0|T.T..|
+3|.T.T.|
+ +-----+
+```
 
 ### Nonograms
 

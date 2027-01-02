@@ -4,7 +4,7 @@ import { SolverSession, solve } from '../runtime/index.js';
 import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(AquariumPuzzle, [
-	['partially filled', '...\n0AA\n2AA'],
+	['partially filled', '+--+\n0|AA|\n2|AA|\n+--+'],
 ]);
 
 it('has a unique solution and renders both count gutters outside the board', async () => {
@@ -31,15 +31,16 @@ it('has a unique solution and renders both count gutters outside the board', asy
 });
 
 it.each([
-	['water above air', '..\n1A\n0A'],
-	['different levels in joined arms', '.211\n1ABA\n3AAA'],
+	['water above air', '+-+\n1|A|\n0|A|\n+-+'],
+	['different levels in joined arms', '211\n+---+\n1|ABA|\n3|AAA|\n+---+'],
 ])('rejects %s', async (_, input) => {
 	expect((await solve(AquariumPuzzle.fromText(input))).status).toBe('unsat');
 });
 
 it('parses bracketed counts and rejects out-of-range counts', () => {
 	expect(
-		AquariumPuzzle.preview('...........\n[10]AAAAAAAAAA').marks
+		AquariumPuzzle.preview('+----------+\n[10]|AAAAAAAAAA|\n+----------+')
+			.marks
 	).toContainEqual({
 		kind: 'number',
 		layer: 'given',
@@ -47,5 +48,11 @@ it('parses bracketed counts and rejects out-of-range counts', () => {
 		y: 1,
 		value: 10,
 	});
-	expect(() => AquariumPuzzle.fromText('.2\n.A')).toThrow(/outside count/);
+	for (const input of [
+		'2\n+-+\n|A|\n+-+',
+		'+-+\n|A|1\n+-+',
+		'+-+\n|A|\n+-+\n1',
+	]) {
+		expect(() => AquariumPuzzle.fromText(input)).toThrow(/outside count/);
+	}
 });

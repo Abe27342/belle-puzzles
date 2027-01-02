@@ -16,11 +16,13 @@ import {
 
 export class AquariumPuzzle extends OutsideCountPuzzle {
 	static readonly example = `
-.33222
-2AABBB
-2AACCB
-3DDCCB
-5DEEEE
+  33222
+ +-----+
+2|AABBB|
+2|AACCB|
+3|DDCCB|
+5|DEEEE|
+ +-----+
 `.trim();
 
 	static {
@@ -38,7 +40,7 @@ export class AquariumPuzzle extends OutsideCountPuzzle {
 		super(input);
 		this.#rooms = partitionRooms(
 			this.board,
-			(face) => input.cells.get(face)!
+			(face) => input.board.cells.get(face)![0].value
 		);
 		this.cellGivens = { rooms: this.#rooms };
 		bindRoomBorders(this.grid, this.#rooms, this.output);
@@ -58,11 +60,12 @@ export class AquariumPuzzle extends OutsideCountPuzzle {
 		});
 		const water = (face: GridFace) => model.variables.forceGet(face);
 		this.countLines(context, solver, (face) => water(face).eq(1));
-		// Rooms are in row-major order, including separate arms at the same depth.
 		for (const room of this.#rooms.rooms) {
-			for (let i = 1; i < room.length; i++) {
-				const above = room[i - 1];
-				const below = room[i];
+			// Separate arms at the same depth share a water level.
+			const byDepth = [...room].sort((a, b) => a.address.y - b.address.y);
+			for (let i = 1; i < byDepth.length; i++) {
+				const above = byDepth[i - 1];
+				const below = byDepth[i];
 				solver.add(
 					above.address.y === below.address.y
 						? water(above).eq(water(below))

@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { framedScene, parseFramedGrid } from '../lib/grid/framed-grid.js';
 import {
 	PreviewPuzzle,
 	cellRoomBorders,
@@ -8,13 +9,11 @@ import {
 	GridEdge,
 	outputFactories,
 	parseNumber,
-	parsePolyominoBoard,
-	parseTextGrids,
+	partitionRooms,
 	Point,
 	type Bool,
 	type ContextExtended,
 	type GridFace,
-	type PolyominoBoardSpec,
 	type PolyominoRooms,
 	type CartesianScene,
 	type Solver,
@@ -69,14 +68,14 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 	readonly partition: PolyominoRooms;
 	readonly pairs: BeamPair[] = [];
 
-	private constructor(
-		{ board, partition }: PolyominoBoardSpec,
-		cells: Map<Point, string>
-	) {
+	private constructor({
+		board,
+		gutters,
+	}: ReturnType<typeof parseFramedGrid>) {
 		const { faceWidth: width, faceHeight: height } = board.graph;
 		super(board, outputFactories.faceOnlyGrid);
 		const ends = new Map<string, Endpoint[]>();
-		for (const [coord, token] of cells) {
+		for (const [coord, token] of gutters) {
 			const [x, y] = coord;
 			const match = /^([A-Za-z])(\d*)$/.exec(token);
 			if (!match) {
@@ -85,16 +84,16 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 				);
 			}
 			const label = match[1];
-			const horizontalGutter = y === 0 || y === height + 1;
-			const column = x === 0 ? 0 : width;
-			const row = y === 0 ? 0 : height;
+			const horizontalGutter = y === -1 || y === height;
+			const column = x === -1 ? 0 : width;
+			const row = y === -1 ? 0 : height;
 			const edge = horizontalGutter
-				? this.grid.getEdge([x - 1, row], [x, row])
-				: this.grid.getEdge([column, y - 1], [column, y]);
+				? this.grid.getEdge([x, row], [x + 1, row])
+				: this.grid.getEdge([column, y], [column, y + 1]);
 			const endpoints = ends.get(label) ?? [];
 			endpoints.push({
 				edge,
-				gutter: new Point(x - 1, y - 1),
+				gutter: coord,
 				reflections: match[2]
 					? parseNumber(match[2], coord)
 					: undefined,
@@ -119,69 +118,14 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 				reflections: a.reflections ?? b.reflections,
 			});
 		}
-		this.partition = partition;
+		this.partition = partitionRooms(
+			board,
+			(face) => board.cells.get(face)![0].value
+		);
 	}
 
 	static fromText(text: string) {
-		const lines = text
-			.trim()
-			.replace(/\r\n?/g, '\n')
-			.split('\n')
-			.map((line) => line.replace(/[^\S\n]/g, ''));
-		const isFrame = (line: string) => /^\+-+\+$/.test(line);
-		const top = isFrame(lines[0]) ? 0 : 1;
-		const bottom =
-			lines.length - (isFrame(lines[lines.length - 1]) ? 1 : 2);
-		const frame = lines[top];
-		if (bottom <= top + 1 || !isFrame(frame) || frame !== lines[bottom]) {
-			throw new Error(
-				'Expected matching +---+ frame lines above and below the rooms'
-			);
-		}
-		const width = frame.length - 2;
-		const rows = lines.slice(top + 1, bottom);
-		const clues = new Map<Point, string>();
-		const readGutter = (
-			line: string,
-			x: number,
-			y: number,
-			length: number
-		) => {
-			const size = parseTextGrids(
-				line,
-				([token], coord) => clues.set(new Point(x + coord.x, y), token),
-				{ gridCount: 1 }
-			);
-			if (size.width !== length) {
-				throw new Error(`Expected ${length} gutter cells at ${x},${y}`);
-			}
-		};
-		if (top > 0) {
-			readGutter(lines[0], 1, 0, width);
-		}
-		const rooms = rows.map((line, i) => {
-			const parts = line.split('|');
-			if (parts.length !== 3 || !parts[1]) {
-				throw new Error(`Expected |room labels| in board row ${i + 1}`);
-			}
-			if (parts[0]) {
-				readGutter(parts[0], 0, i + 1, 1);
-			}
-			if (parts[2]) {
-				readGutter(parts[2], width + 1, i + 1, 1);
-			}
-			return parts[1];
-		});
-		if (bottom + 1 < lines.length) {
-			readGutter(lines[bottom + 1], 1, rows.length + 1, width);
-		}
-		const parsed = parsePolyominoBoard(rooms.join('\n'), {
-			clueGrid: false,
-		});
-		if (parsed.board.graph.faceWidth !== width) {
-			throw new Error('Frame width must match the room grid');
-		}
-		return new KinKonKanPuzzle(parsed, clues);
+		return new KinKonKanPuzzle(parseFramedGrid(text));
 	}
 
 	override buildModel(
@@ -321,36 +265,7 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 	}
 
 	renderScene(solution?: CellValueSolution<Mirror>): CartesianScene {
-		const { faceWidth: width, faceHeight: height } = this.grid;
-		const cells = [];
-		for (let y = -1; y <= height; y++) {
-			for (let x = -1; x <= width; x++) {
-				cells.push({ x, y });
-			}
-		}
 		const marks = cellRoomBorders(this.grid, this.partition);
-		for (let x = 0; x < width; x++) {
-			for (const y of [-1, 2 * height - 1]) {
-				marks.push({
-					kind: 'border',
-					layer: 'given',
-					side: 'bottom',
-					x: 2 * x + 1,
-					y,
-				});
-			}
-		}
-		for (let y = 0; y < height; y++) {
-			for (const x of [-1, 2 * width - 1]) {
-				marks.push({
-					kind: 'border',
-					layer: 'given',
-					side: 'right',
-					x,
-					y: 2 * y + 1,
-				});
-			}
-		}
 		for (const { label, ends } of this.pairs) {
 			for (const { gutter, reflections } of ends) {
 				marks.push(
@@ -375,6 +290,6 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 				direction: slash ? 'down-left' : 'down-right',
 			});
 		}
-		return { type: 'square', cells, marks };
+		return framedScene(this.grid, marks);
 	}
 }

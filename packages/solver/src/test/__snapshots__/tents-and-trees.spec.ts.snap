@@ -2,10 +2,12 @@
 
 exports[`TentsAndTreesPuzzle solver > should solve for input: example 1`] = `
 "
-.20201
-2.T...
-0T.T..
-3.T.T.
+20201
+ +-----+
+2|.T...|
+0|T.T..|
+3|.T.T.|
+ +-----+
 "
 `;
 
@@ -19,8 +21,9 @@ T.T..
 
 exports[`TentsAndTreesPuzzle solver > should solve for input: omitted counts 1`] = `
 "
-...
-.T.
++--+
+|T.|
++--+
 "
 `;
 

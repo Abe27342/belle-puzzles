@@ -17,10 +17,12 @@ import {
 
 export class TentsAndTreesPuzzle extends OutsideCountPuzzle {
 	static readonly example = `
-.20201
-2.T...
-0T.T..
-3.T.T.
+  20201
+ +-----+
+2|.T...|
+0|T.T..|
+3|.T.T.|
+ +-----+
 `.trim();
 
 	static {
@@ -37,7 +39,7 @@ export class TentsAndTreesPuzzle extends OutsideCountPuzzle {
 
 	constructor(input: ReturnType<typeof parseOutsideCounts>) {
 		super(input, outputFactories.faceOnlyGrid);
-		for (const [face, value] of input.cells) {
+		for (const [face, [{ value }]] of input.board.cells) {
 			if (value === 'T' || value === 't') {
 				this.#trees.add(face);
 			} else if (value !== '.') {

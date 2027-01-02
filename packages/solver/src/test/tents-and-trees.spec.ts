@@ -4,7 +4,7 @@ import { SolverSession, solve } from '../runtime/index.js';
 import { describeSuiteFromTestData } from './utils.js';
 
 describeSuiteFromTestData(TentsAndTreesPuzzle, [
-	['omitted counts', '...\n.T.'],
+	['omitted counts', '+--+\n|T.|\n+--+'],
 ]);
 
 it('counts the clockwise and counterclockwise tree matchings as one tent layout', async () => {
@@ -18,9 +18,12 @@ it('counts the clockwise and counterclockwise tree matchings as one tent layout'
 });
 
 it.each([
-	['diagonally touching tents', '.11\n1T.\n1.T'],
-	['two tents requiring the same tree', '.1010101\n4.T...T.\n0....T.T'],
-	['a tree with no neighbors', '..\n.T'],
+	['diagonally touching tents', '11\n+--+\n1|T.|\n1|.T|\n+--+'],
+	[
+		'two tents requiring the same tree',
+		'1010101\n+-------+\n4|.T...T.|\n0|....T.T|\n+-------+',
+	],
+	['a tree with no neighbors', '+-+\n|T|\n+-+'],
 ])('rejects %s', async (_, input) => {
 	expect((await solve(TentsAndTreesPuzzle.fromText(input))).status).toBe(
 		'unsat'
