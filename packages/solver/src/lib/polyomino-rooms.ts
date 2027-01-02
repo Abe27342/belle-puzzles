@@ -36,12 +36,19 @@ export interface RoomBoard<G extends GridType = GridType> {
 export function materializeRoomBoard<G extends GridType>(
 	document: GridDocument<G>
 ): RoomBoard<G> {
+	const { board, partition } = materializeRooms<G>(document);
+	return { board, partition, givens: numericGivens(board, 1) };
+}
+
+export function materializeRooms<G extends GridType>(
+	document: GridDocument<G>
+) {
 	const board = materializeBoard(document);
 	const partition = partitionRooms<G>(
 		board,
 		(face) => board.cells.get(face)![0].value
 	);
-	return { board, partition, givens: numericGivens(board, 1) };
+	return { board, partition };
 }
 
 /** For puzzles whose number applies to the whole room rather than an individual face. */

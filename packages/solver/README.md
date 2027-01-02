@@ -17,7 +17,7 @@ to the solution decoder, and formats it with `renderCartesianGrid`.
 
 ## Grid input
 
-Fillomino, Nurikabe, Slitherlink, Numberlink, Country Road, Kuromasu,
+Fillomino, Nurikabe, Slitherlink, Numberlink, Country Road, Moon or Sun, Kuromasu,
 Light Up, Hitori, Ripple Effect and Heyawake support
 square, hexagonal and triangular grids. In Nurikabe, islands
 and sea connect across shared edges. The sea cannot surround an interior
@@ -30,11 +30,17 @@ equal pairs through cell centers, using every cell. Country Road draws a
 single loop through cell centers. Enter room labels and visited-cell counts
 as two matching grids, repeating any row shifts, triangle headers and holes.
 
+Moon or Sun uses the same two-grid format, with `M` for moon, `S` for sun
+and `.` for empty cells in the second grid. The loop enters and leaves each
+room once. It must visit at least one symbol per room, all instances of that
+symbol and none of the other. Alternate symbols along the loop, not across
+every pair of neighboring rooms.
+
 Hexagonal and triangular text solutions draw paths with `-`, `|`, `/` and
 `\`. Slitherlink marks loop vertices with `+` and unused vertices with `.`.
-Numberlink and Country Road draw paths between cell centers, using `.` for
-unclued cells. Country Road uses `:` for room borders, with paths drawn over
-them at crossings. Numbers remain at cell centers and `~` marks holes.
+Numberlink, Country Road and Moon or Sun draw paths between cell centers,
+using `.` for unclued cells and `~` for holes. Country Road and Moon or Sun
+show room borders only in the Penpa diagram.
 
 [Sight lines](./src/lib/grid/sight-lines.ts) follow the two lattice axes on
 squares and three axes (`a`, `b`, `b - a`) on hexagons and triangles. A line
@@ -331,6 +337,9 @@ For binary paths on multiple geometries, use [PathPuzzle](./src/lib/grid/path-pu
 for paths along cell sides or `CenterPathPuzzle` for paths across them.
 Both use the same [path canvas](./src/lib/grid/path-output.ts) for all three
 geometries. Text and diagrams derive their paths from the decoded edge values.
+The [room graph](./src/lib/grid/room-graph.ts) uses the partition's room arrays
+as vertices. Each edge groups all dual links between the same two rooms, so
+constraints can count individual crossings or reason about adjacent rooms.
 For square-only paths through cell centers, use `outputFactories.cellPathGrid` and
 [createCellPathModel](./src/lib/edge-value-model.ts). Its variables and
 solutions are keyed by dual edges, and `model.constraints` operates on

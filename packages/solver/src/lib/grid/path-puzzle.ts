@@ -17,21 +17,25 @@ import type {
 	ParsedBoard,
 } from './board.js';
 import { renderLatticePath } from './path-output.js';
+import { RoomGraph } from './room-graph.js';
 
 type Edge<G extends GridType> = BoardGraphTypes<G>['edge'];
 type Solution<K> = Map<K, 0 | 1>;
 
 /** Binary paths keyed by primal sides or dual links, displayed on the primal board. */
-export abstract class PathPuzzle<G extends GridType, K>
-	implements PuzzleDefinition<Solution<K>>
+export abstract class PathPuzzle<
+	G extends GridType,
+	K,
+	V extends string | number = number
+> implements PuzzleDefinition<Solution<K>>
 {
 	readonly grid: BoardGraph<G>;
 	readonly clues = new Map<BoardFace<G>, CellTile>();
 
 	constructor(
 		readonly board: ParsedBoard<G>,
-		readonly givens: ReadonlyMap<BoardFace<G>, number>,
-		tile: (value: number) => CellTile,
+		readonly givens: ReadonlyMap<BoardFace<G>, V>,
+		tile: (value: V) => CellTile,
 		private readonly placement: 'along' | 'across',
 		private readonly primal: (key: K) => Edge<G>,
 		readonly partition?: PolyominoRooms<BoardFace<G>>
@@ -96,8 +100,7 @@ export abstract class PathPuzzle<G extends GridType, K>
 						this.board,
 						this.givens,
 						this.placement,
-						this.activeEdges(solution),
-						this.partition
+						this.activeEdges(solution)
 					),
 				};
 			},
@@ -116,14 +119,14 @@ export abstract class PathPuzzle<G extends GridType, K>
 
 type Link<G extends GridType> = DualGraphTypes<BoardGraphTypes<G>>['edge'];
 
-export abstract class CenterPathPuzzle<G extends GridType> extends PathPuzzle<
-	G,
-	Link<G>
-> {
+export abstract class CenterPathPuzzle<
+	G extends GridType,
+	V extends string | number = number
+> extends PathPuzzle<G, Link<G>, V> {
 	constructor(
 		board: ParsedBoard<G>,
-		givens: ReadonlyMap<BoardFace<G>, number>,
-		tile: (value: number) => CellTile,
+		givens: ReadonlyMap<BoardFace<G>, V>,
+		tile: (value: V) => CellTile,
 		partition?: PolyominoRooms<BoardFace<G>>
 	) {
 		super(board, givens, tile, 'across', (edge) => edge.primal, partition);
@@ -142,5 +145,35 @@ export abstract class CenterPathPuzzle<G extends GridType> extends PathPuzzle<
 					dual
 				),
 		};
+	}
+
+	/** A single loop that enters and leaves each room exactly once. */
+	protected roomLoopModel(
+		context: ContextExtended<string>,
+		solver: Solver<string>,
+		partition: PolyominoRooms<BoardFace<G>>
+	) {
+		const model = this.pathModel(context, solver);
+		const { dual, variables, constraints } = model;
+		const rooms = new RoomGraph<G>(partition, dual);
+		const used = (face: BoardFace<G>) =>
+			constraints.degree(dual.getVertex(face), variables).eq(2);
+		let roots: Link<G>[] | undefined;
+		for (const room of rooms.vertices()) {
+			const crossings = Array.from(rooms.incidentEdges(room)).flatMap(
+				(edge) => edge.crossings
+			);
+			solver.add(
+				context
+					.SumArray(crossings.map((link) => variables.forceGet(link)))
+					.eq(2)
+			);
+			// Every room has a used crossing, so the smallest boundary suffices for loop roots.
+			if (!roots || crossings.length < roots.length) {
+				roots = crossings;
+			}
+		}
+		solver.add(constraints.isConnectedLoop(variables, roots));
+		return { ...model, rooms, used };
 	}
 }

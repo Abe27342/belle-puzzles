@@ -73,7 +73,7 @@ it.each(['hexagonal', 'triangular'] as const)(
 			result.status === 'sat' && result.scene?.type === geometry
 		);
 		const { marks, cells } = result.scene;
-		expect(result.output).toContain(':');
+		expect(result.output).not.toContain(':');
 		expect(result.output).not.toMatch(/[ \t]$/m);
 		expect(marks.filter((mark) => mark.kind === 'cell-path')).toHaveLength(
 			cells.length

@@ -5,7 +5,6 @@ import {
 	squareTiling,
 	triangularTiling,
 } from '../graph/index.js';
-import type { PolyominoRooms } from '../polyomino-rooms.js';
 import type { GridType } from './ast.js';
 import type { BoardFace, BoardGraphTypes, ParsedBoard } from './board.js';
 
@@ -42,7 +41,7 @@ class PathCanvas {
 		}
 	}
 
-	segment(a: Point, b: Point, endpoint = '+', fill?: string) {
+	segment(a: Point, b: Point, endpoint = '+') {
 		const dx = (b.x - a.x) * this.scaleX;
 		const dy = (b.y - a.y) * this.scaleY;
 		const length = Math.max(Math.abs(dx), Math.abs(dy));
@@ -52,7 +51,7 @@ class PathCanvas {
 			this.put(
 				a.x * this.scaleX + Math.round((dx * i) / length),
 				a.y * this.scaleY + Math.round((dy * i) / length),
-				i === 0 || i === length ? endpoint : fill ?? stroke
+				i === 0 || i === length ? endpoint : stroke
 			);
 		}
 	}
@@ -75,10 +74,9 @@ class PathCanvas {
 
 export function renderLatticePath<G extends GridType>(
 	board: ParsedBoard<G>,
-	givens: ReadonlyMap<BoardFace<G>, number>,
+	givens: ReadonlyMap<BoardFace<G>, number | string>,
 	placement: 'along' | 'across',
-	active: ReadonlySet<BoardGraphTypes<G>['edge']>,
-	rooms?: PolyominoRooms<BoardFace<G>>
+	active: ReadonlySet<BoardGraphTypes<G>['edge']>
 ) {
 	const { graph, document } = board;
 	const square = board.gridType === 'square';
@@ -98,16 +96,6 @@ export function renderLatticePath<G extends GridType>(
 	const canvas = square
 		? new PathCanvas(halfSpan, 1)
 		: new PathCanvas(steep ? 3 * scaleY : scaleY, scaleY);
-	// The compact square layout uses the only space between cells for the path.
-	if (rooms && !square) {
-		for (const edge of graph.edges()) {
-			const [a, b] = edge.incidentFaces();
-			if (a && b && !rooms.sameRoom(a, b)) {
-				const [u, v] = edge.vertices;
-				canvas.segment(u.point, v.point, ':', ':');
-			}
-		}
-	}
 	if (placement === 'along') {
 		for (const vertex of graph.vertices()) {
 			canvas.label(vertex.point, square ? cdot : '.');
