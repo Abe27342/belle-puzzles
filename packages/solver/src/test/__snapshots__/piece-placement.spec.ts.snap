@@ -1,0 +1,71 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`BattleshipsPuzzle solver > should solve for input: example 1`] = `
+"
+Fleet: 3 2 2 1 1 1
+.311212
+4<.....
+1.....v
+1......
+2...<..
+1O.....
+1....W.
+"
+`;
+
+exports[`BattleshipsPuzzle solver > should solve for input: example 2`] = `
+"
+###..#
+.....#
+#.....
+...##.
+#.....
+...#..
+"
+`;
+
+exports[`DominosaPuzzle solver > should solve for input: example 1`] = `
+"
+03330
+20112
+00221
+13123
+"
+`;
+
+exports[`DominosaPuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·
+|0|3 3|3 0|
+· ·-·-·-·-·
+|2|0|1 1|2|
+·-· ·-·-· ·
+|0|0|2 2|1|
+· ·-·-·-·-·
+|1|3 1|2 3|
+·-·-·-·-·-·
+"
+`;
+
+exports[`StatueParkPuzzle solver > should solve for input: example 1`] = `
+"
+Pieces: L O I
+B..W.B
+....B.
+BB....
+..W...
+......
+.B..B.
+"
+`;
+
+exports[`StatueParkPuzzle solver > should solve for input: example 2`] = `
+"
+#...##
+#...##
+##....
+......
+......
+.####.
+"
+`;

@@ -224,6 +224,15 @@ Creek instead takes a grid of vertex counts, one row and column larger than
 the board. Aqre takes room labels, a blank line and a matching grid of counts
 with at most one clue per room. Use dots for missing clues.
 
+### Piece inventories
+
+Dominosa uses all unordered pairs from zero through the largest given;
+override with a first line like `Dominoes: 0-0 0-1`. Battleships uses the
+same outside totals as Tents and accepts a `Fleet: 3 2 1` line listing lengths.
+Statue Park uses `B` and `W` for required and forbidden cells. List shapes
+with `Pieces: L O I` or custom bitmaps such as `##/#.`. Repeat a piece for
+multiple copies. Rotations and reflections are allowed.
+
 ### Nonograms
 
 Nonogram (also called Edel) uses blank-line-separated clue lists instead of a
