@@ -18,7 +18,7 @@ to the solution decoder, and formats it with `renderCartesianGrid`.
 ## Grid input
 
 Fillomino, Nurikabe, Slitherlink, Numberlink, Country Road, Moon or Sun, Kuromasu,
-Light Up, Hitori, Ripple Effect and Heyawake support
+Light Up, Hitori, Ripple Effect, Heyawake, Minesweeper, Suguru, Yin-Yang and Norinori support
 square, hexagonal and triangular grids. In Nurikabe, islands
 and sea connect across shared edges. The sea cannot surround an interior
 vertex (four squares, three hexagons or six triangles). Missing cells break
@@ -180,6 +180,15 @@ Square and triangular grids center each column's entries within the width of
 its longest spelling across all layers, including replacements. A wide clue
 such as `[10]` only widens its own column. Hexagonal grids use uniform spacing
 so that `<` and `>` always shift a row by exactly half a cell.
+
+### Neighborhoods and rooms
+
+Minesweeper clues count mines in all other cells sharing a vertex. Suguru
+(Tectonic) uses the same neighborhood to forbid equal numbers. Enter room
+labels, a blank line, then known numbers or dots; a room of size n uses 1 to n.
+Yin-Yang uses `B`, `W` and `.`. Both colors connect across edges and neither
+may fill the ring around an interior vertex. Norinori takes room labels only:
+shade two cells per room, forming isolated dominoes that may cross room borders.
 
 ### Nonograms
 
