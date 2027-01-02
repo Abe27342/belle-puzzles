@@ -7,7 +7,7 @@ export function sightLines<B extends Board>(board: B) {
 	const [a, b] = board.graph.basis;
 	const directions =
 		board.gridType === 'square' ? [a, b] : [a, b, b.subtract(a)];
-	const axes = directions.map((direction) => {
+	const steps = directions.map((direction) => {
 		const next = new Map<Face, Face>();
 		const previous = new Map<Face, Face>();
 		for (const face of faces) {
@@ -26,16 +26,22 @@ export function sightLines<B extends Board>(board: B) {
 		}
 	}
 
+	const axes = steps.map(({ next, previous }) =>
+		faces
+			.filter((face) => !previous.has(face))
+			.map((face) => [face, ...walk(face, next)])
+	);
 	return {
 		/** Lines grouped by axis, with starts in board order. */
-		axes: axes.map(({ next, previous }) =>
-			faces
-				.filter((face) => !previous.has(face))
-				.map((face) => [face, ...walk(face, next)])
-		),
+		axes,
+		*lines() {
+			for (const axis of axes) {
+				yield* axis;
+			}
+		},
 		/** Both directions on each axis, nearest first, excluding the origin. */
 		*rays(origin: Face) {
-			for (const { next, previous } of axes) {
+			for (const { next, previous } of steps) {
 				yield walk(origin, next);
 				yield walk(origin, previous);
 			}

@@ -7,6 +7,7 @@ import {
 	triangularTiling,
 	Vector,
 } from '../lib/graph/index.js';
+import { vertexNeighbors } from '../lib/grid/vertex-neighbors.js';
 import type {
 	LatticeAddress,
 	TriangleRepresentative,
@@ -35,6 +36,38 @@ it('orders the complete ring clockwise without closing holes or clipping edges',
 		patch.getFace({ x: 1, y: 1 }),
 		patch.getFace({ x: 0, y: 1 }),
 	]);
+});
+
+it('enumerates unordered neighbors and pairs around a hole without sorting angles', () => {
+	const patch = new LatticePatch(squareTiling, [
+		origin,
+		{ x: 1, y: 0 },
+		{ x: 0, y: 1 },
+		{ x: 2, y: 2 },
+	]);
+	const [corner, east, south] = patch.faces();
+	const hole = patch.getFace({ x: 1, y: 1 });
+	expect(corner.getNeighborRing()).toContain(hole);
+	const angle = vi.spyOn(Math, 'atan2');
+	try {
+		expect(vertexNeighbors(corner)).toEqual(new Set([east, south]));
+		expect([...patch.adjacentFacePairs('edge')]).toEqual([
+			[corner, east],
+			[corner, south],
+		]);
+		const pairs = [...patch.adjacentFacePairs('vertex')];
+		expect(pairs).toHaveLength(3);
+		expect(pairs).toEqual(
+			expect.arrayContaining([
+				[corner, east],
+				[corner, south],
+				[east, south],
+			])
+		);
+		expect(angle).not.toHaveBeenCalled();
+	} finally {
+		angle.mockRestore();
+	}
 });
 
 it('deduplicates neighbors shared by multiple vertices on other lattices', () => {

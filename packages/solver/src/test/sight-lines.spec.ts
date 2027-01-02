@@ -83,6 +83,7 @@ it.each([
 				axis.map((line) => line.map(label).join(''))
 			)
 		).toEqual(expected);
+		expect([...lines.lines()]).toEqual(lines.axes.flat());
 		for (const face of board.cells.keys()) {
 			const rays = [...lines.rays(face)].map((ray) =>
 				Array.from(ray, label).join('')

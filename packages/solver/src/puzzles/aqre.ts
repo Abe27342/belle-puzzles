@@ -67,7 +67,7 @@ FFFF
 		for (const [room, { value }] of this.roomClues) {
 			solver.add(context.Exactly(room.map(black), value));
 		}
-		for (const line of sightLines(this.board).axes.flat()) {
+		for (const line of sightLines(this.board).lines()) {
 			for (let i = 0; i + 4 <= line.length; i++) {
 				const cells = line.slice(i, i + 4).map(black);
 				solver.add(context.Some(cells), context.All(cells).not());

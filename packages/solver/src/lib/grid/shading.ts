@@ -49,16 +49,13 @@ export function blackCellsIndependent(
 	{ variables }: CellValueModel<Shade, GridType>
 ) {
 	const constraints = [];
-	for (const edge of board.graph.edges()) {
-		const [a, b] = edge.incidentFaces();
-		if (a && b) {
-			constraints.push(
-				context.Or(
-					variables.forceGet(a).eq(Shade.White),
-					variables.forceGet(b).eq(Shade.White)
-				)
-			);
-		}
+	for (const [a, b] of board.graph.adjacentFacePairs('edge')) {
+		constraints.push(
+			context.Or(
+				variables.forceGet(a).eq(Shade.White),
+				variables.forceGet(b).eq(Shade.White)
+			)
+		);
 	}
 	return context.All(constraints);
 }

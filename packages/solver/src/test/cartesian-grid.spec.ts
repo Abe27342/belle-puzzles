@@ -19,6 +19,12 @@ it('preserves source order and uses membership inside translated bounds', () => 
 	const [east, south, corner] = grid.faces();
 	expect([...grid.faceRows()]).toEqual([[corner, east], [south]]);
 	expect([...grid.faceColumns()]).toEqual([[corner, south], [east]]);
+	expect([...grid.faceLines()]).toEqual([
+		[corner, east],
+		[south],
+		[corner, south],
+		[east],
+	]);
 	expect(east.down.isInBounds()).toBe(false);
 	expect(east.namedEdges.bottom.isOnBoundary()).toBe(true);
 	expect([...twoByTwoBlocks(grid.faces())]).toEqual([]);

@@ -2,7 +2,6 @@ import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
 import { createShadingModel, Shade } from '../lib/grid/shading.js';
-import { vertexNeighbors } from '../lib/grid/vertex-neighbors.js';
 import { formatDigit, numericGivens } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
@@ -68,7 +67,7 @@ export class MinesweeperPuzzle {
 		);
 		for (const [face, count] of givens) {
 			solver.add(model.variables.forceGet(face).eq(Shade.White));
-			const mines = Array.from(vertexNeighbors(face), (other) =>
+			const mines = [...face.vertexNeighbors()].map((other) =>
 				model.variables.forceGet(other).eq(Shade.Black)
 			);
 			solver.add(context.Exactly(mines, count));

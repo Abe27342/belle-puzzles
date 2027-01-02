@@ -81,13 +81,12 @@ CCCHHHGG
 		});
 		const star = (face: GridFace) => model.variables.forceGet(face).eq(1);
 		for (const group of [
-			...this.grid.faceRows(),
-			...this.grid.faceColumns(),
+			...this.grid.faceLines(),
 			...this.rooms.partition.rooms,
 		]) {
 			solver.add(context.Exactly(group.map(star), this.stars));
 		}
-		addNonTouchingConstraints(solver, this.grid.faces(), star);
+		addNonTouchingConstraints(solver, this.grid, star);
 		return model;
 	}
 }

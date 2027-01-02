@@ -74,7 +74,7 @@ export class TentsAndTreesPuzzle extends OutsideCountPuzzle {
 		});
 		const tent = (face: GridFace) => model.variables.forceGet(face).eq(1);
 		this.addCountLineConstraints(context, solver, tent);
-		addNonTouchingConstraints(solver, this.grid.faces(), tent);
+		addNonTouchingConstraints(solver, this.grid, tent);
 
 		// Pairings are witnesses only: the cell model's keyAssignments stay unchanged.
 		const candidates = [...this.grid.edges()].filter((edge) => {
