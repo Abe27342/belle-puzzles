@@ -15,13 +15,12 @@ exports[`CountryRoadPuzzle solver > should solve for input: example (hexagonal) 
 exports[`CountryRoadPuzzle solver > should solve for input: example (hexagonal) 2`] = `
 "
    2-----.
-::/       \\::
- /::     ::\\
+  /       \\
+ /         \\
 2     ~     2
  \\         /
-  \\   :   /
+  \\       /
    .-----.
-      :
 "
 `;
 
@@ -89,18 +88,14 @@ C C B
 
 exports[`CountryRoadPuzzle solver > should solve for input: example (triangular) 2`] = `
 "
-      :
-      :
-    .:
-   / \\
-  2  :2
-  | : |
-::|:: |
-  | : |
-  2  :.
-   \\ /
-    .:
-      :
-      :
+  .
+ / \\
+2   2
+|   |
+|   |
+|   |
+2   .
+ \\ /
+  .
 "
 `;

@@ -6,6 +6,7 @@ export type {
 export * from './lib/text-grid.js';
 export * from './lib/grid/ast.js';
 export * from './lib/grid/board.js';
+export * from './lib/grid/room-graph.js';
 export * from './lib/grid/sight-lines.js';
 export * from './lib/grid/board-output.js';
 export * from './lib/grid/cell-value-model.js';
@@ -59,6 +60,7 @@ export * from './puzzles/nonogram.js';
 export * from './puzzles/kakuro.js';
 export * from './puzzles/tilepaint.js';
 export * from './puzzles/country-road.js';
+export * from './puzzles/moon-or-sun.js';
 export * from './puzzles/kin-kon-kan.js';
 export * from './puzzles/light-up.js';
 export * from './puzzles/lits.js';

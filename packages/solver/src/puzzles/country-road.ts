@@ -92,50 +92,17 @@ C C B
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = this.pathModel(context, solver);
-
-		const { dual, variables } = model;
-		const { isConnectedLoop, degree } = model.constraints;
-		const used = (face: BoardFace<G>) =>
-			degree(dual.getVertex(face), variables).eq(2);
-		let smallestRoom: readonly BoardFace<G>[] = [];
-		for (const room of this.partition.rooms) {
-			const crossings = room.flatMap((face) =>
-				[...dual.getVertex(face).outgoingEdges()]
-					.filter(
-						(edge) => !this.partition.sameRoom(face, edge.to.primal)
-					)
-					.map((edge) => variables.forceGet(edge.toUndirected()))
-			);
-			solver.add(context.SumArray(crossings).eq(2));
-			const clue = this.roomClues.get(room);
-			if (clue) {
-				solver.add(context.Exactly(room.map(used), clue.value));
-			}
-
-			// We track the smallest room to use it as a minimal set for the connected loop constraint.
-			if (
-				room.length < smallestRoom.length ||
-				smallestRoom.length === 0
-			) {
-				smallestRoom = room;
-			}
+		const model = this.roomLoopModel(context, solver, this.partition);
+		const { rooms, used } = model;
+		for (const [room, clue] of this.roomClues) {
+			solver.add(context.Exactly(room.map(used), clue.value));
 		}
 
-		solver.add(
-			isConnectedLoop(
-				variables,
-				smallestRoom.flatMap((face) => [
-					...dual.getVertex(face).incidentEdges(),
-				])
-			)
-		);
-
 		// Two adjacent unused cells must be part of the same room.
-		for (const {
-			vertices: [u, v],
-		} of dual.edges()) {
-			if (!this.partition.sameRoom(v.primal, u.primal)) {
+		for (const { crossings } of rooms.edges()) {
+			for (const {
+				vertices: [u, v],
+			} of crossings) {
 				solver.add(used(v.primal).or(used(u.primal)));
 			}
 		}

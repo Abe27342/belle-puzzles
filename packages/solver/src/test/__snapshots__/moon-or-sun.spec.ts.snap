@@ -1,0 +1,77 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`MoonOrSunPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | A A
+< D ~ B
+ > C C
+
+ | M .
+< S ~ S
+ > . M
+"
+`;
+
+exports[`MoonOrSunPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+   M-----.
+  /       \\
+ /         \\
+S     ~     S
+ \\         /
+  \\       /
+   .-----M
+"
+`;
+
+exports[`MoonOrSunPuzzle solver > should solve for input: example (square) 1`] = `
+"
+AABB
+AABB
+CCDD
+CCDD
+
+MM.S
+..M.
+.MS.
+S..M
+"
+`;
+
+exports[`MoonOrSunPuzzle solver > should solve for input: example (square) 2`] = `
+"
+M-M-·-S
+|     |
+· · M ·
+|     |
+· M S ·
+|     |
+S-·-·-M
+"
+`;
+
+exports[`MoonOrSunPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - *
+A A B
+D C C
+
+* - *
+M . S
+S . M
+"
+`;
+
+exports[`MoonOrSunPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+  .
+ / \\
+M   S
+|   |
+|   |
+|   |
+S   M
+ \\ /
+  .
+"
+`;
