@@ -1,8 +1,11 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
-import { blackCellsConnected } from '../lib/grid/connected-shading.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { createShadingModel, Shade } from '../lib/grid/shading.js';
+import {
+	cellsConnected,
+	createShadingModel,
+	Shade,
+} from '../lib/grid/shading.js';
 import {
 	cornerClues,
 	materializeRoomBoard,
@@ -10,7 +13,6 @@ import {
 	roomCounts,
 	sightLines,
 	withRoomTextOutput,
-	type BoardFace,
 	type ContextExtended,
 	type RoomBoard,
 	type Solver,
@@ -60,10 +62,9 @@ FFFF
 		return renderCellGivens(this.board, this.cellGivens);
 	}
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = createShadingModel(context, solver, this, () => '.');
-		solver.add(blackCellsConnected(context, this.board, model));
-		const black = (face: BoardFace) =>
-			model.variables.forceGet(face).eq(Shade.Black);
+		const model = createShadingModel(context, solver, this);
+		solver.add(cellsConnected(context, this.board, model, Shade.Black));
+		const black = model.isBlack;
 		for (const [room, { value }] of this.roomClues) {
 			solver.add(context.Exactly(room.map(black), value));
 		}

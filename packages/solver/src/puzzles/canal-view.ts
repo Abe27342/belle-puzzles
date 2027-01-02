@@ -1,16 +1,17 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
-import {
-	blackCellsConnected,
-	noBlackSquares,
-	withShadingOutput,
-} from '../lib/grid/connected-shading.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { createShadingModel, Shade } from '../lib/grid/shading.js';
+import {
+	cellsConnected,
+	createShadingModel,
+	noUniformRings,
+	Shade,
+} from '../lib/grid/shading.js';
 import { numericGivens } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
 	renderCellGivens,
+	withBoardTextOutput,
 	sightLines,
 	visibleCountConstraint,
 	type GridFace,
@@ -53,26 +54,24 @@ export class CanalViewPuzzle {
 			context,
 			solver,
 			{ board, cellGivens: { givens } },
-			(face) => String(givens.get(face as GridFace) ?? '.')
+			{ whiteGlyph: (face) => String(givens.get(face) ?? '.') }
 		);
 		solver.add(
-			blackCellsConnected(context, board, model),
-			noBlackSquares(context, board, model)
+			cellsConnected(context, board, model, Shade.Black),
+			noUniformRings(context, board, model, Shade.Black)
 		);
 		const lines = sightLines(board);
-		const black = (face: GridFace) =>
-			model.variables.forceGet(face).eq(Shade.Black);
 		for (const [origin, count] of givens) {
 			solver.add(
-				model.variables.forceGet(origin).eq(Shade.White),
+				model.isWhite(origin),
 				visibleCountConstraint(
 					context,
 					count,
 					lines.rays(origin),
-					black
+					model.isBlack
 				)
 			);
 		}
-		return withShadingOutput(board, model);
+		return withBoardTextOutput(board, model);
 	}
 }

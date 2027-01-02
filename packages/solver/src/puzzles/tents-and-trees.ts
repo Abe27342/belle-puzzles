@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	createCellValueModel,
+	createBinaryCellModel,
 	outputFactories,
 	type CellGivens,
 	type ContextExtended,
@@ -65,14 +65,13 @@ export class TentsAndTreesPuzzle extends OutsideCountPuzzle {
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [0, 1],
+		const model = createBinaryCellModel(context, solver, this, {
 			glyphs: (face) => ({
 				0: this.#trees.has(face) ? 'T' : '.',
 				1: '△',
 			}),
 		});
-		const tent = (face: GridFace) => model.variables.forceGet(face).eq(1);
+		const tent = model.isSelected;
 		this.addCountLineConstraints(context, solver, tent);
 		addNonTouchingConstraints(solver, this.grid, tent);
 

@@ -489,6 +489,12 @@ integer to each primal face. Pass `this` from any puzzle with a `board`.
 The result always has face-keyed `variables`, mutable graph bindings, a
 solution decoder and uniqueness keys. An existing `output` seeds the bindings.
 
+`createBinaryCellModel` restricts these integers to 0 and 1 and exposes
+`isSelected(face)`. [createShadingModel](./src/lib/grid/shading.ts) interprets
+them as white and black. Both enforce only the domain and explicit fixed
+values. Add counts, connectivity, independence and forbidden rings separately;
+displaying a clue does not constrain its cell.
+
 Return the model directly from a Cartesian `buildModel`. In a standalone
 `build`, use `withBoardTextOutput(this.board, model)` for bordered square text
 or first-layer cell replacements in the original hexagonal or triangular

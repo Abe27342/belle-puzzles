@@ -5,7 +5,7 @@ import {
 	blackCellsIndependent,
 	createShadingModel,
 	Shade,
-	whiteCellsConnected,
+	cellsConnected,
 } from '../lib/grid/shading.js';
 import {
 	cornerClues,
@@ -14,7 +14,6 @@ import {
 	roomCounts,
 	sightLines,
 	withRoomTextOutput,
-	type BoardFace,
 	type ContextExtended,
 	type RoomBoard,
 	type Solver,
@@ -94,11 +93,10 @@ D C B B E
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = createShadingModel(context, solver, this, () => '.');
+		const model = createShadingModel(context, solver, this);
 		solver.add(blackCellsIndependent(context, this.board, model));
-		solver.add(whiteCellsConnected(context, this.board, model));
-		const black = (face: BoardFace) =>
-			model.variables.forceGet(face).eq(Shade.Black);
+		solver.add(cellsConnected(context, this.board, model, Shade.White));
+		const black = model.isBlack;
 		for (const [room, { value }] of this.roomClues) {
 			solver.add(context.Exactly(room.map(black), value));
 		}

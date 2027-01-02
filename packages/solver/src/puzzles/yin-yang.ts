@@ -1,16 +1,18 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { Shade } from '../lib/grid/shading.js';
+import {
+	cellsConnected,
+	createShadingModel,
+	noUniformRings,
+	Shade,
+} from '../lib/grid/shading.js';
 import { clueError } from '../lib/puzzle-numbers.js';
 import {
-	createCellValueModel,
 	materializeBoard,
-	outputFactories,
 	renderCellGivens,
 	withBoardTextOutput,
 	type BoardFace,
-	type BoardGraphTypes,
 	type ContextExtended,
 	type ParsedBoard,
 	type Solver,
@@ -93,42 +95,16 @@ W . W . W`,
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const { board, cellGivens } = this;
-		const output =
-			board.gridType === 'square'
-				? outputFactories.faceOnlyGrid(board.graph)
-				: undefined;
-		const colors = [Shade.Black, Shade.White];
-		const model = createCellValueModel(
-			context,
-			solver,
-			{ board, cellGivens, output },
-			{
-				values: colors,
-				fixedValues: this.givens,
-				scene: { tile: circle },
-			}
-		);
-		const graph = context.graphConstraints<BoardGraphTypes>(board.graph);
-		for (const color of colors) {
+		const { board } = this;
+		const model = createShadingModel(context, solver, this, {
+			fixedValues: this.givens,
+			tile: circle,
+		});
+		for (const color of [Shade.Black, Shade.White]) {
 			solver.add(
-				graph.isConnected(model.variables, (value) => value.eq(color))
+				cellsConnected(context, board, model, color),
+				noUniformRings(context, board, model, color)
 			);
-		}
-		// A full ring is a 2x2 block on squares. Skip boundaries and holes.
-		for (const vertex of board.graph.vertices()) {
-			if (vertex.isInterior()) {
-				const ring = [...vertex.incidentFaces()];
-				for (const color of colors) {
-					solver.add(
-						context.Or(
-							...ring.map((face) =>
-								model.variables.forceGet(face).eq(color)
-							)
-						)
-					);
-				}
-			}
 		}
 		return withBoardTextOutput(board, model);
 	}

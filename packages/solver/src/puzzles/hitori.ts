@@ -5,7 +5,7 @@ import {
 	blackCellsIndependent,
 	createShadingModel,
 	Shade,
-	whiteCellsConnected,
+	cellsConnected,
 } from '../lib/grid/shading.js';
 import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
@@ -92,11 +92,11 @@ export class HitoriPuzzle {
 	}
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = createShadingModel(context, solver, this, (face) =>
-			String(this.numbers.get(face))
-		);
+		const model = createShadingModel(context, solver, this, {
+			whiteGlyph: (face) => String(this.numbers.get(face)),
+		});
 		solver.add(blackCellsIndependent(context, this.board, model));
-		solver.add(whiteCellsConnected(context, this.board, model));
+		solver.add(cellsConnected(context, this.board, model, Shade.White));
 
 		for (const line of sightLines(this.board).lines()) {
 			const groups = new Map<number, BoardFace[]>();
@@ -107,9 +107,7 @@ export class HitoriPuzzle {
 			}
 			for (const group of groups.values()) {
 				if (group.length > 1) {
-					const white = group.map((face) =>
-						model.variables.forceGet(face).eq(Shade.White)
-					);
+					const white = group.map(model.isWhite);
 					solver.add(context.AtMost(ensureNonEmpty(white), 1));
 				}
 			}
