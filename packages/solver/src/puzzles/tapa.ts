@@ -99,22 +99,14 @@ export class TapaPuzzle {
 		);
 		for (const [face, clue] of this.clues) {
 			solver.add(model.variables.forceGet(face).eq(Shade.White));
-			const neighbors = [
-				face.up.left,
-				face.up,
-				face.up.right,
-				face.right,
-				face.down.right,
-				face.down,
-				face.down.left,
-				face.left,
-			];
 			// Missing neighbors are white separators, not gaps to close up.
-			const black = neighbors.map((cell) =>
-				cell.isInBounds()
-					? model.variables.forceGet(cell).eq(Shade.Black)
-					: context.off
-			);
+			const black = face
+				.getNeighborRing()
+				.map((cell) =>
+					cell.isInBounds()
+						? model.variables.forceGet(cell).eq(Shade.Black)
+						: context.off
+				);
 			const key = [...clue].sort().join('');
 			solver.add(
 				context.Some(
