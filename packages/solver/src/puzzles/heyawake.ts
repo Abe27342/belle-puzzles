@@ -100,11 +100,7 @@ D C B B E
 		const black = (face: BoardFace) =>
 			model.variables.forceGet(face).eq(Shade.Black);
 		for (const [room, { value }] of this.roomClues) {
-			solver.add(
-				value > room.length
-					? context.off
-					: context.Exactly(room.map(black), value)
-			);
+			solver.add(context.Exactly(room.map(black), value));
 		}
 
 		// A white run cannot cross two room borders. It suffices to break

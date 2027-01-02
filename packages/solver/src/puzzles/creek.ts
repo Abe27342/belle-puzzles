@@ -80,11 +80,7 @@ export class CreekPuzzle extends CellValuePuzzle<Shade> {
 			const shaded = Array.from(vertex.incidentFaces(), (face) =>
 				model.variables.forceGet(face).eq(Shade.Black)
 			);
-			solver.add(
-				count > shaded.length
-					? context.off
-					: context.Exactly(shaded, count)
-			);
+			solver.add(context.Exactly(shaded, count));
 		}
 		return model;
 	}

@@ -85,11 +85,7 @@ CCCHHHGG
 			...this.grid.faceColumns(),
 			...this.rooms.partition.rooms,
 		]) {
-			solver.add(
-				this.stars > group.length
-					? context.Bool.val(false)
-					: context.Exactly(group.map(star), this.stars)
-			);
+			solver.add(context.Exactly(group.map(star), this.stars));
 		}
 		addNonTouchingConstraints(solver, this.grid.faces(), star);
 		return model;

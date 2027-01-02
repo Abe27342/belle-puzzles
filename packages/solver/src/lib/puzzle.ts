@@ -56,6 +56,7 @@ export interface ContextExtended<Name extends string> extends Context<Name> {
 
 	/**
 	 * Shorthand for enforcing that exactly `k` of the boolean expressions in `args` are true.
+	 * Counts outside 0 through args.length are unsatisfiable.
 	 */
 	Exactly: (args: Bool<Name>[], k: number) => Bool<Name>;
 

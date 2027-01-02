@@ -65,11 +65,7 @@ FFFF
 		const black = (face: BoardFace) =>
 			model.variables.forceGet(face).eq(Shade.Black);
 		for (const [room, { value }] of this.roomClues) {
-			solver.add(
-				value > room.length
-					? context.off
-					: context.Exactly(room.map(black), value)
-			);
+			solver.add(context.Exactly(room.map(black), value));
 		}
 		for (const line of sightLines(this.board).axes.flat()) {
 			for (let i = 0; i + 4 <= line.length; i++) {
