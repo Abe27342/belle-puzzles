@@ -1,7 +1,6 @@
 import { renderCartesianGrid } from '../cartesian-grid-puzzle.js';
 import { graphModel, type BuiltPuzzle } from '../puzzle.js';
 import { CartesianGridGraph } from '../graph/cartesian-grid.js';
-import type { GraphDisplay } from '../graph-output.js';
 import { bindRoomBorders, type RoomBoard } from '../polyomino-rooms.js';
 import type { GridCell, GridType } from './ast.js';
 import type { BoardGraphTypes, ParsedBoard } from './board.js';
@@ -15,7 +14,7 @@ export function withRoomTextOutput<S>(
 	if (board.gridType === 'square') {
 		bindRoomBorders(board.graph, partition, model.output);
 	}
-	return withBoardTextOutput(board, model, undefined, 1);
+	return withBoardTextOutput(board, model, 1);
 }
 
 /**
@@ -26,10 +25,6 @@ export function withRoomTextOutput<S>(
 export function withBoardTextOutput<G extends GridType, S>(
 	board: ParsedBoard<G>,
 	model: BuiltPuzzle<BoardGraphTypes<G>, S>,
-	cellGlyph?: (
-		face: BoardGraphTypes<G>['face'],
-		display: GraphDisplay<BoardGraphTypes<G>>
-	) => string,
 	layer = 0
 ) {
 	return graphModel(model, (display) => {
@@ -38,7 +33,7 @@ export function withBoardTextOutput<G extends GridType, S>(
 		}
 		const replacements = new Map<GridCell, string>();
 		for (const [face, cells] of board.cells) {
-			const glyph = cellGlyph?.(face, display) ?? display.faces.get(face);
+			const glyph = display.faces.get(face);
 			if (glyph !== undefined) {
 				replacements.set(cells[layer], glyph);
 			}

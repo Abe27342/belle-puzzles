@@ -30,11 +30,11 @@ equal pairs through cell centers, using every cell. Country Road draws a
 single loop through cell centers. Enter room labels and visited-cell counts
 as two matching grids, repeating any row shifts, triangle headers and holes.
 
-In hexagonal and triangular text solutions, `[02]` means sides 0 and 2
-are on the loop (Slitherlink) or crossed by the path (Numberlink and
-Country Road). Count clockwise from zero, starting at the upper-right
-side of a hexagon or up triangle, or the top of a down triangle. Shared
-sides appear in both cells. A dot means no selected sides.
+Hexagonal and triangular text solutions draw paths with `-`, `|`, `/` and
+`\`. Slitherlink marks loop vertices with `+` and unused vertices with `.`.
+Numberlink and Country Road draw paths between cell centers, using `.` for
+unclued cells. Country Road uses `:` for room borders, with paths drawn over
+them at crossings. Numbers remain at cell centers and `~` marks holes.
 
 [Sight lines](./src/lib/grid/sight-lines.ts) follow the two lattice axes on
 squares and three axes (`a`, `b`, `b - a`) on hexagons and triangles. A line
@@ -329,6 +329,8 @@ Faces already expose `neighbors()` for ordinary connectivity. Reserve
 
 For binary paths on multiple geometries, use [PathPuzzle](./src/lib/grid/path-puzzle.ts)
 for paths along cell sides or `CenterPathPuzzle` for paths across them.
+Both use the same [path canvas](./src/lib/grid/path-output.ts) for all three
+geometries. Text and diagrams derive their paths from the decoded edge values.
 For square-only paths through cell centers, use `outputFactories.cellPathGrid` and
 [createCellPathModel](./src/lib/edge-value-model.ts). Its variables and
 solutions are keyed by dual edges, and `model.constraints` operates on
