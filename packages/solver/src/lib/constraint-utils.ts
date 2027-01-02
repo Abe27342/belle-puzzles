@@ -255,36 +255,42 @@ export function* sightLineSumConstraints(
 	function* ray(first: GridEdge) {
 		const direction = first.bearingFrom(v).scale(2);
 		for (let edge = first; ; edge = edge.translate(direction)) {
-			yield canCross(edge);
+			yield edge;
 		}
 	}
 	yield visibleCountConstraint(
 		context,
-		count,
-		Array.from(v.incidentEdges(), ray)
+		count - 1,
+		Array.from(v.incidentEdges(), ray),
+		canCross
 	);
 }
 
-/** Each ray supplies the condition for taking its next step, excluding the origin. */
-function visibleCountConstraint(
+/** Count distinct steps in the matching prefix of each ray, excluding the origin. */
+export function visibleCountConstraint<T>(
 	context: ContextExtended<string>,
 	count: number,
-	rays: Iterable<Iterable<Bool<string>>>
+	rays: Iterable<Iterable<T>>,
+	matches: (step: T) => Bool<string>
 ) {
-	const terms: Arith<string>[] = [context.Int.val(1)];
+	const visible = new Map<T, Bool<string>>();
 	for (const ray of rays) {
-		let visible = context.on;
+		let clear = context.on;
 		let steps = 0;
 		for (const step of ray) {
-			visible = visible.and(step);
-			terms.push(context.If(visible, 1, 0));
-			// With the origin already counted, seeing this far would exceed the clue.
-			if (++steps >= count) {
+			clear = clear.and(matches(step));
+			// Two rays can reach the same triangle. Either clear path suffices.
+			const other = visible.get(step);
+			visible.set(step, other ? other.or(clear) : clear);
+			// Keep one extra step to rule out exceeding the clue, even for zero.
+			if (++steps > count) {
 				break;
 			}
 		}
 	}
-	return context.SumArray(terms).eq(count);
+	return count < 0 || count > visible.size
+		? context.off
+		: context.Exactly([...visible.values()], count);
 }
 
 /**

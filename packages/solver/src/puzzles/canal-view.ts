@@ -12,8 +12,8 @@ import {
 	materializeBoard,
 	renderCellGivens,
 	sightLines,
+	visibleCountConstraint,
 	type GridFace,
-	type Bool,
 	type ContextExtended,
 	type ParsedBoard,
 	type Solver,
@@ -60,25 +60,17 @@ export class CanalViewPuzzle {
 			noBlackSquares(context, board, model)
 		);
 		const lines = sightLines(board);
+		const black = (face: GridFace) =>
+			model.variables.forceGet(face).eq(Shade.Black);
 		for (const [origin, count] of givens) {
-			solver.add(model.variables.forceGet(origin).eq(Shade.White));
-			const visible: Bool<string>[] = [];
-			for (const ray of lines.rays(origin)) {
-				let clear = context.on;
-				for (const face of ray) {
-					if (givens.has(face)) {
-						break;
-					}
-					clear = clear.and(
-						model.variables.forceGet(face).eq(Shade.Black)
-					);
-					visible.push(clear);
-				}
-			}
 			solver.add(
-				count > visible.length
-					? context.off
-					: context.Exactly(visible, count)
+				model.variables.forceGet(origin).eq(Shade.White),
+				visibleCountConstraint(
+					context,
+					count,
+					lines.rays(origin),
+					black
+				)
 			);
 		}
 		return withShadingOutput(board, model);
