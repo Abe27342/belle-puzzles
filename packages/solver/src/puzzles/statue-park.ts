@@ -11,10 +11,8 @@ import {
 	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
-import {
-	addPiecePlacementConstraints,
-	readInventory,
-} from '../lib/grid/piece-placement.js';
+import { addPiecePlacementConstraints } from '../lib/grid/piece-placement.js';
+import { readInventory, type InventoryItem } from '../lib/parsing/inventory.js';
 
 export class StatueParkPuzzle extends CellValuePuzzle<0 | 1> {
 	static readonly example = `
@@ -38,7 +36,7 @@ BB....
 	readonly cellGivens: CellGivens;
 	private constructor(
 		private readonly clues: ParsedFaceClues<'white' | 'black'>,
-		tokens: string[]
+		tokens: InventoryItem[]
 	) {
 		super(clues.board, outputFactories.faceOnlyGrid);
 		this.cellGivens = {
@@ -50,7 +48,7 @@ BB....
 			),
 		};
 		const shapes = new Map(Object.entries(squareTetrominoes(this.grid)));
-		this.pieces = tokens.map((token) => {
+		this.pieces = tokens.map(({ text: token, error }) => {
 			const named = shapes.get(token);
 			if (named) {
 				return named;
@@ -62,7 +60,7 @@ BB....
 						row.length !== rows[0].length || !/^[.#]+$/.test(row)
 				)
 			) {
-				throw new Error(`Invalid piece: ${token}`);
+				throw error(`Invalid piece: ${token}`);
 			}
 			const cells = rows.flatMap((row, y) =>
 				Array.from(row, (c, x) =>
@@ -84,7 +82,7 @@ BB....
 				}
 			}
 			if (!seen.size || seen.size !== shape.size) {
-				throw new Error(`Expected a connected piece: ${token}`);
+				throw error(`Expected a connected piece: ${token}`);
 			}
 			return shape;
 		});

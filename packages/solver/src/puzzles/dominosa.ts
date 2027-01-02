@@ -13,7 +13,7 @@ import {
 	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
-import { readInventory } from '../lib/grid/piece-placement.js';
+import { readInventory } from '../lib/parsing/inventory.js';
 import { createRegionSceneRenderer } from '../lib/scene/region-scene.js';
 
 function pair(a: number, b: number) {
@@ -48,7 +48,7 @@ export class DominosaPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 	}
 
 	static fromText(text: string) {
-		const { grid, pieces } = readInventory(text, 'dominoes', []);
+		const { grid, pieces: inventory } = readInventory(text, 'dominoes', []);
 		const clues = parseFaceClues(grid, ([value], coord) =>
 			parseNumber(value, coord)
 		);
@@ -56,12 +56,12 @@ export class DominosaPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 		if (clues.givens.size !== faceWidth * faceHeight) {
 			throw new Error('Expected a number in every cell.');
 		}
-		if (pieces.length) {
+		if (inventory.length) {
 			return new DominosaPuzzle(
 				clues,
-				pieces.map((token) => {
+				inventory.map(({ text: token, error }) => {
 					if (!/^\d+-\d+$/.test(token)) {
-						throw new Error(`Invalid domino: ${token}`);
+						throw error(`Invalid domino: ${token}`);
 					}
 					const [a, b] = token.split('-').map(Number);
 					return pair(a, b);
@@ -72,6 +72,7 @@ export class DominosaPuzzle extends DiagramPuzzle<EdgeIndicatorSolution> {
 		if ((max + 1) * (max + 2) !== clues.givens.size) {
 			throw new Error('Grid size does not match the double set.');
 		}
+		const pieces: string[] = [];
 		for (let b = 0; b <= max; b++) {
 			for (let a = 0; a <= b; a++) {
 				pieces.push(pair(a, b));

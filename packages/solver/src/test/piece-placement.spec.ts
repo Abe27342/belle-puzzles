@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { ParseError } from '../lib/parsing/parse-error.js';
 import { BattleshipsPuzzle } from '../puzzles/battleships.js';
 import { DominosaPuzzle } from '../puzzles/dominosa.js';
 import { StatueParkPuzzle } from '../puzzles/statue-park.js';
@@ -79,9 +80,43 @@ it.each(['BB.\n...\n...', 'B.\n.B'])(
 	}
 );
 
-it('rejects disconnected pieces', () => {
-	expect(() => StatueParkPuzzle.fromText('Pieces: #.#\n...')).toThrow(
-		/connected/
+it.each([
+	[StatueParkPuzzle, 'Pieces: L #.#', '...', '#.#', 'connected'],
+	[StatueParkPuzzle, 'Pieces: O ##/#', '...', '##/#', 'Invalid piece'],
+	[DominosaPuzzle, 'Dominoes: 0-1 1-x', '0111', '1-x', 'Invalid domino'],
+	[
+		BattleshipsPuzzle,
+		'Fleet: 1\t22',
+		'+--+\n|..|\n+--+',
+		'22',
+		'Invalid ship length',
+	],
+] as const)(
+	'locates invalid inventory entries in %s: %s',
+	(parser, header, grid, token, reason) => {
+		const source = `\r\n  ${header}\r\n${grid}`;
+		const start = source.indexOf(token);
+		const parse = () => parser.fromText(source);
+		expect(parse).toThrow(ParseError);
+		expect(parse).toThrow(
+			expect.objectContaining({
+				start,
+				end: start + token.length,
+				reason: expect.stringContaining(reason),
+			})
+		);
+	}
+);
+
+it('reports an empty inventory at the header, not at the next grid row', () => {
+	expect(() => StatueParkPuzzle.fromText('\n  Pieces:   \n...')).toThrow(
+		/Line 2, column 10: Empty pieces inventory/
+	);
+});
+
+it('retains original line numbers for grid errors after the inventory', () => {
+	expect(() => DominosaPuzzle.fromText('\r\n Dominoes: 0-1\r\n0~')).toThrow(
+		/Line 3, column 2:/
 	);
 });
 

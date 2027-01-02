@@ -12,10 +12,8 @@ import {
 	outsideCountInstructions,
 	parseOutsideCounts,
 } from '../lib/grid/outside-counts.js';
-import {
-	addPiecePlacementConstraints,
-	readInventory,
-} from '../lib/grid/piece-placement.js';
+import { addPiecePlacementConstraints } from '../lib/grid/piece-placement.js';
+import { readInventory } from '../lib/parsing/inventory.js';
 
 const fleet = ['4', '3', '3', '2', '2', '2', '1', '1', '1', '1'];
 const shipContinuation = {
@@ -74,12 +72,12 @@ Fleet: 3 2 2 1 1 1
 		const { faceWidth, faceHeight } = clues.board.graph;
 		return new BattleshipsPuzzle(
 			clues,
-			pieces.map((token) => {
+			pieces.map(({ text: token, error }) => {
 				if (
 					!/^[1-9]\d*$/.test(token) ||
 					Number(token) > Math.max(faceWidth, faceHeight)
 				) {
-					throw new Error(`Invalid ship length: ${token}`);
+					throw error(`Invalid ship length: ${token}`);
 				}
 				return Number(token);
 			})

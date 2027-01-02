@@ -8,19 +8,6 @@ import {
 	type Solver,
 } from '../index.js';
 
-export function readInventory(text: string, name: string, defaults: string[]) {
-	const [first, ...rows] = text.trim().split(/\r?\n/);
-	const prefix = `${name}:`;
-	if (!first.toLowerCase().startsWith(prefix)) {
-		return { grid: text, pieces: defaults };
-	}
-	const inventory = first.slice(prefix.length).trim();
-	if (!inventory) {
-		throw new Error(`Empty ${name} inventory.`);
-	}
-	return { grid: rows.join('\n').trim(), pieces: inventory.split(/\s+/) };
-}
-
 type Shape = ReturnType<CartesianGridGraph['polyomino']>;
 
 /** Only cell values are solution keys. Each distinct placement has one
