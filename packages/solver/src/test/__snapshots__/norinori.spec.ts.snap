@@ -1,0 +1,62 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`NorinoriPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | A A B B B
+"
+`;
+
+exports[`NorinoriPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+| # # . # #
+"
+`;
+
+exports[`NorinoriPuzzle solver > should solve for input: example (square) 1`] = `
+"
+AABB
+ACCB
+ACDB
+DDDD
+"
+`;
+
+exports[`NorinoriPuzzle solver > should solve for input: example (square) 2`] = `
+"
+·-·-·-·-·
+|# .|# .|
+· ·-·-· ·
+|#|. #|.|
+· · ·-· ·
+|.|#|.|#|
+·-·-· ·-·
+|. # . #|
+·-·-·-·-·
+"
+`;
+
+exports[`NorinoriPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - *
+A A A B B
+"
+`;
+
+exports[`NorinoriPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - *
+# # . # #
+"
+`;
+
+exports[`NorinoriPuzzle solver > should solve for input: touching dominoes 1`] = `
+"
+AABB
+"
+`;
+
+exports[`NorinoriPuzzle solver > should solve for input: touching dominoes 2`] = `
+"
+unsat
+"
+`;

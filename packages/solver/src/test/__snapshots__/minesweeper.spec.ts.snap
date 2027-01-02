@@ -1,0 +1,77 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`MinesweeperPuzzle solver > should solve for input: clues cannot be mines 1`] = `
+"
+11
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: clues cannot be mines 2`] = `
+"
+unsat
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | . 1 .
+< 1 1 0 0
+ > . 0 .
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+ | # 1 .
+< 1 1 0 0
+ > . 0 .
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: example (square) 1`] = `
+"
+.21.
+23.1
+.211
+11..
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: example (square) 2`] = `
+"
+#21.
+23#1
+#211
+11..
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - *
+. 1 1 0 .
+1 1 1 . .
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - *
+# 1 1 0 .
+1 1 1 . .
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: zero and diagonal mine 1`] = `
+"
+01.
+011
+"
+`;
+
+exports[`MinesweeperPuzzle solver > should solve for input: zero and diagonal mine 2`] = `
+"
+01#
+011
+"
+`;

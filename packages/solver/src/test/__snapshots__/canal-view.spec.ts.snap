@@ -1,0 +1,56 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CanalViewPuzzle solver > should solve for input: blocked view 1`] = `
+"
+1.1.
+"
+`;
+
+exports[`CanalViewPuzzle solver > should solve for input: blocked view 2`] = `
+"
+1#1.
+"
+`;
+
+exports[`CanalViewPuzzle solver > should solve for input: disconnected shading 1`] = `
+"
+.2.
+"
+`;
+
+exports[`CanalViewPuzzle solver > should solve for input: disconnected shading 2`] = `
+"
+unsat
+"
+`;
+
+exports[`CanalViewPuzzle solver > should solve for input: example (square) 1`] = `
+"
+....
+.32.
+..3.
+3103
+"
+`;
+
+exports[`CanalViewPuzzle solver > should solve for input: example (square) 2`] = `
+"
+####
+#32#
+##3#
+3103
+"
+`;
+
+exports[`CanalViewPuzzle solver > should solve for input: no square 1`] = `
+"
+2..
+2..
+"
+`;
+
+exports[`CanalViewPuzzle solver > should solve for input: no square 2`] = `
+"
+unsat
+"
+`;
