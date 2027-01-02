@@ -2092,7 +2092,7 @@ describe('Live website and settlement', () => {
 		const match = await screen.findByText('Hidden Cipher');
 		expect(screen.getByText('Root')).toBeInTheDocument();
 		fireEvent.contextMenu(match.closest('.hunt-tree-row'));
-		expect(screen.getByText('Ctrl+K / Cmd+K')).toBeVisible();
+		expect(screen.queryByText(/Ctrl K|\u2318 K/)).not.toBeInTheDocument();
 		expect(filter).not.toHaveAttribute('aria-keyshortcuts');
 		expect(fireEvent.keyDown(document, { key: 'k', ctrlKey: true })).toBe(
 			true

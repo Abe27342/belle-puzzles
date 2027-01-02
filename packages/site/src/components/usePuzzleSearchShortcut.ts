@@ -1,5 +1,11 @@
 import { useEffect } from 'react';
 
+export function puzzleSearchShortcutLabel() {
+	return /Mac|iPhone|iPad|iPod/i.test(navigator.platform)
+		? '\u2318 K'
+		: 'Ctrl K';
+}
+
 /** Listen in the host document; key events inside a cross-origin sheet stay there. */
 export function usePuzzleSearchShortcut(
 	enabled: boolean,

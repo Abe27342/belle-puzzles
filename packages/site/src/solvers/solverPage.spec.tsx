@@ -217,6 +217,7 @@ Line 3, column 6: Expected end of input; found "C".
 		vi.stubGlobal(
 			'navigator',
 			Object.create(navigator, {
+				platform: { value: navigator.platform },
 				clipboard: { value: { writeText } },
 			})
 		);
@@ -1367,6 +1368,76 @@ Line 3, column 6: Expected end of input; found "C".
 			target: { value: 'not-a-puzzle' },
 		});
 		expect(screen.getByText(/No matching puzzles/)).toBeInTheDocument();
+	});
+
+	it('opens collapsed search from the editor and navigates filtered puzzle links', () => {
+		render(
+			<MemoryRouter initialEntries={['/solvers/sudoku']}>
+				<Routes>
+					<Route
+						path="/solvers/:puzzleType"
+						element={<SolverRoute />}
+					/>
+				</Routes>
+			</MemoryRouter>
+		);
+		const editor = screen.getByLabelText('Puzzle text');
+		const input = screen.getByLabelText<HTMLInputElement>('Search puzzles');
+		fireEvent.change(input, { target: { value: 'old' } });
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Collapse puzzle menu' })
+		);
+		expect(
+			screen.getByRole('button', { name: 'Expand puzzle menu' })
+		).toHaveAttribute('title', 'Expand puzzle menu (Ctrl K)');
+		expect(fireEvent.keyDown(editor, { key: 'k', ctrlKey: true })).toBe(
+			false
+		);
+		expect(input).toHaveFocus();
+		expect([input.selectionStart, input.selectionEnd]).toEqual([0, 3]);
+		fireEvent.change(input, { target: { value: 'a' } });
+		const [first, second] = within(
+			screen.getByRole('navigation', { name: 'Puzzle solvers' })
+		).getAllByRole('link');
+		expect(input).toHaveAttribute('aria-activedescendant', first.id);
+		fireEvent.keyDown(input, { key: 'ArrowDown' });
+		expect(input).toHaveAttribute('aria-activedescendant', second.id);
+		fireEvent.keyDown(input, { key: 'ArrowUp' });
+		expect(input).toHaveAttribute('aria-activedescendant', first.id);
+		fireEvent.keyDown(input, { key: 'ArrowDown' });
+		expect(input).toHaveFocus();
+		fireEvent.keyDown(input, { key: 'Enter' });
+		expect(second).toHaveAttribute('aria-current', 'page');
+		fireEvent.change(input, { target: { value: 'no matches here' } });
+		expect(input).not.toHaveAttribute('aria-activedescendant');
+		expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+	});
+
+	it('opens mobile search with Cmd+K and dismisses it on Enter', () => {
+		vi.spyOn(window, 'matchMedia').mockReturnValue({
+			...window.matchMedia('(max-width: 640px)'),
+			matches: true,
+		});
+		render(
+			<MemoryRouter>
+				<SolverNavigation />
+			</MemoryRouter>
+		);
+		expect(fireEvent.keyDown(document, { key: 'k', metaKey: true })).toBe(
+			false
+		);
+		const input = screen.getByRole('searchbox');
+		expect(input).toHaveFocus();
+		fireEvent.change(input, { target: { value: 'Masyu' } });
+		fireEvent.keyDown(input, { key: 'Enter' });
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(
+			screen.getByRole('button', { name: 'Choose puzzle' })
+		).toHaveFocus();
+		expect(screen.getByText('Masyu')).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
 	});
 
 	it('uses a mobile popover with focus, Escape, outside-click, and selection dismissal', () => {

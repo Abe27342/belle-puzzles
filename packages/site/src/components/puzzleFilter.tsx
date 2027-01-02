@@ -1,5 +1,8 @@
 import * as React from 'react';
-import { usePuzzleSearchShortcut } from './usePuzzleSearchShortcut';
+import {
+	puzzleSearchShortcutLabel,
+	usePuzzleSearchShortcut,
+} from './usePuzzleSearchShortcut';
 import './puzzleFilter.css';
 
 interface PuzzleFilterProps {
@@ -55,22 +58,24 @@ export function PuzzleFilter({
 
 	return (
 		<div className="puzzle-filter">
-			<div className="puzzle-filter-heading">
-				<label htmlFor={id}>Search puzzles</label>
-				{showShortcutHint && <small>Ctrl+K / Cmd+K</small>}
+			<label htmlFor={id}>Search puzzles</label>
+			<div className="puzzle-filter-field">
+				<input
+					{...inputProps}
+					ref={ref}
+					id={id}
+					type="search"
+					value={value}
+					onChange={(event) => onChange(event.target.value)}
+					placeholder="Puzzle name"
+					aria-keyshortcuts={
+						shortcutEnabled ? 'Control+K Meta+K' : undefined
+					}
+				/>
+				{showShortcutHint && !value && (
+					<kbd aria-hidden="true">{puzzleSearchShortcutLabel()}</kbd>
+				)}
 			</div>
-			<input
-				{...inputProps}
-				ref={ref}
-				id={id}
-				type="search"
-				value={value}
-				onChange={(event) => onChange(event.target.value)}
-				placeholder="Puzzle name"
-				aria-keyshortcuts={
-					shortcutEnabled ? 'Control+K Meta+K' : undefined
-				}
-			/>
 		</div>
 	);
 }
