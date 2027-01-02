@@ -1,18 +1,16 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
+import { RoomNumberPuzzle } from '../lib/grid/room-models.js';
 import {
-	createCellValueModel,
 	materializeRoomBoard,
-	renderCellGivens,
 	sightLines,
 	withRoomTextOutput,
 	type ContextExtended,
-	type RoomBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export class RippleEffectPuzzle {
+export class RippleEffectPuzzle extends RoomNumberPuzzle {
 	static readonly registration = registerGridPuzzle({
 		name: 'Ripple Effect',
 		instructions:
@@ -65,8 +63,6 @@ D C B B E
 		},
 	});
 
-	constructor(readonly rooms: RoomBoard) {}
-
 	static fromGrid(document: GridDocument) {
 		return new RippleEffectPuzzle(materializeRoomBoard(document));
 	}
@@ -75,35 +71,11 @@ D C B B E
 		return this.fromGrid(parseGrid(text, 'square', 2));
 	}
 
-	get board() {
-		return this.rooms.board;
-	}
-
-	get cellGivens() {
-		return { givens: this.rooms.givens, rooms: this.rooms.partition };
-	}
-
-	preview() {
-		return renderCellGivens(this.board, this.cellGivens);
-	}
-
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const { partition, givens } = this.rooms;
-		const largest = Math.max(...partition.rooms.map((room) => room.length));
-		const model = createCellValueModel(context, solver, this, {
-			fixedValues: givens,
-			values: Array.from({ length: largest }, (_, i) => i + 1),
-		});
+		const { partition } = this.rooms;
+		const model = this.createModel(context, solver);
+		solver.add(this.roomPermutationConstraints(context, model));
 		const { variables } = model;
-
-		// Each room of size n contains each number from 1 through n once.
-		for (const room of partition.rooms) {
-			const values = room.map((face) => variables.forceGet(face));
-			solver.add(context.Distinct(...values));
-			for (const value of values) {
-				solver.add(value.le(room.length));
-			}
-		}
 
 		// Equal numbers n need at least n intervening cells on the line.
 		for (const line of sightLines(this.board).lines()) {

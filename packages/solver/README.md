@@ -438,6 +438,12 @@ Taking the dual twice therefore need not recover the original board.
 connected by shared edges. A repeated label can name several disconnected
 rooms. Rooms and their members follow board order, using the graph's own faces.
 
+[Room models](./src/lib/grid/room-models.ts) separate clue display from rules.
+`RoomShadingPuzzle.createModel` enforces only binary colors; explicitly assert
+`roomCountConstraints` to apply counts. `RoomNumberPuzzle.createModel` fixes
+givens and bounds numbers by the largest room. Assert `roomPermutationConstraints`
+to require 1 through each room's own size exactly once.
+
 ```ts
 const rooms = partitionRooms(board, (face) => board.cells.get(face)![0].value);
 ```

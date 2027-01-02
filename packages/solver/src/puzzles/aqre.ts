@@ -1,24 +1,17 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
+import { RoomShadingPuzzle } from '../lib/grid/room-models.js';
+import { cellsConnected, maxSameColorRun, Shade } from '../lib/grid/shading.js';
 import {
-	cellsConnected,
-	createShadingModel,
-	Shade,
-} from '../lib/grid/shading.js';
-import {
-	cornerClues,
 	materializeRoomBoard,
-	renderCellGivens,
-	roomCounts,
 	sightLines,
 	withRoomTextOutput,
 	type ContextExtended,
-	type RoomBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export class AqrePuzzle {
+export class AqrePuzzle extends RoomShadingPuzzle {
 	static readonly registration = registerGridPuzzle({
 		name: 'Aqre',
 		parser: AqrePuzzle,
@@ -39,40 +32,21 @@ FFFF
 			},
 		},
 	});
-	readonly roomClues: ReturnType<typeof roomCounts>;
-	constructor(readonly rooms: RoomBoard) {
-		this.roomClues = roomCounts(rooms);
-	}
+
 	static fromGrid(document: GridDocument<'square'>) {
 		return new AqrePuzzle(materializeRoomBoard(document));
 	}
 	static fromText(text: string) {
 		return this.fromGrid(parseGrid(text, 'square', 2));
 	}
-	get board() {
-		return this.rooms.board;
-	}
-	get cellGivens() {
-		return {
-			rooms: this.rooms.partition,
-			clues: cornerClues(this.roomClues.values()),
-		};
-	}
-	preview() {
-		return renderCellGivens(this.board, this.cellGivens);
-	}
+
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = createShadingModel(context, solver, this);
+		const model = this.createModel(context, solver);
 		solver.add(cellsConnected(context, this.board, model, Shade.Black));
-		const black = model.isBlack;
-		for (const [room, { value }] of this.roomClues) {
-			solver.add(context.Exactly(room.map(black), value));
-		}
+		solver.add(this.roomCountConstraints(context, model));
+
 		for (const line of sightLines(this.board).lines()) {
-			for (let i = 0; i + 4 <= line.length; i++) {
-				const cells = line.slice(i, i + 4).map(black);
-				solver.add(context.Some(cells), context.All(cells).not());
-			}
+			solver.add(maxSameColorRun(context, line, model.isBlack, 3));
 		}
 		return withRoomTextOutput(this.rooms, model);
 	}

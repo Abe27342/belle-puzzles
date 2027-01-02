@@ -1,25 +1,21 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
+import { RoomShadingPuzzle } from '../lib/grid/room-models.js';
 import {
 	blackCellsIndependent,
-	createShadingModel,
 	Shade,
 	cellsConnected,
 } from '../lib/grid/shading.js';
 import {
-	cornerClues,
 	materializeRoomBoard,
-	renderCellGivens,
-	roomCounts,
 	sightLines,
 	withRoomTextOutput,
 	type ContextExtended,
-	type RoomBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export class HeyawakePuzzle {
+export class HeyawakePuzzle extends RoomShadingPuzzle {
 	static readonly registration = registerGridPuzzle({
 		name: 'Heyawake',
 		instructions:
@@ -64,11 +60,6 @@ D C B B E
 		},
 	});
 
-	readonly roomClues: ReturnType<typeof roomCounts>;
-	constructor(readonly rooms: RoomBoard) {
-		this.roomClues = roomCounts(rooms);
-	}
-
 	static fromGrid(document: GridDocument) {
 		return new HeyawakePuzzle(materializeRoomBoard(document));
 	}
@@ -77,29 +68,11 @@ D C B B E
 		return this.fromGrid(parseGrid(text, 'square', 2));
 	}
 
-	get board() {
-		return this.rooms.board;
-	}
-
-	get cellGivens() {
-		return {
-			rooms: this.rooms.partition,
-			clues: cornerClues(this.roomClues.values()),
-		};
-	}
-
-	preview() {
-		return renderCellGivens(this.board, this.cellGivens);
-	}
-
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const model = createShadingModel(context, solver, this);
+		const model = this.createModel(context, solver);
 		solver.add(blackCellsIndependent(context, this.board, model));
 		solver.add(cellsConnected(context, this.board, model, Shade.White));
-		const black = model.isBlack;
-		for (const [room, { value }] of this.roomClues) {
-			solver.add(context.Exactly(room.map(black), value));
-		}
+		solver.add(this.roomCountConstraints(context, model));
 
 		// A white run cannot cross two room borders. It suffices to break
 		// the shortest span containing each consecutive pair of crossings.
@@ -111,7 +84,9 @@ D C B B E
 				}
 				if (previous !== undefined) {
 					solver.add(
-						context.Some(line.slice(previous - 1, i + 1).map(black))
+						context.Some(
+							line.slice(previous - 1, i + 1).map(model.isBlack)
+						)
 					);
 				}
 				previous = i;

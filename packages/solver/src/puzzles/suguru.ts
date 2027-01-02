@@ -1,17 +1,15 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
+import { RoomNumberPuzzle } from '../lib/grid/room-models.js';
 import {
-	createCellValueModel,
 	materializeRoomBoard,
-	renderCellGivens,
 	withRoomTextOutput,
 	type ContextExtended,
-	type RoomBoard,
 	type Solver,
 } from '../lib/index.js';
 
-export class SuguruPuzzle {
+export class SuguruPuzzle extends RoomNumberPuzzle {
 	static readonly registration = registerGridPuzzle({
 		name: 'Suguru',
 		aliases: ['Tectonic'],
@@ -48,8 +46,6 @@ A A A B B
 		},
 	});
 
-	constructor(readonly rooms: RoomBoard) {}
-
 	static fromGrid(document: GridDocument) {
 		return new SuguruPuzzle(materializeRoomBoard(document));
 	}
@@ -58,35 +54,11 @@ A A A B B
 		return this.fromGrid(parseGrid(text, 'square', 2));
 	}
 
-	get board() {
-		return this.rooms.board;
-	}
-
-	get cellGivens() {
-		return { givens: this.rooms.givens, rooms: this.rooms.partition };
-	}
-
-	preview() {
-		return renderCellGivens(this.board, this.cellGivens);
-	}
-
 	build(context: ContextExtended<string>, solver: Solver<string>) {
-		const { partition, givens } = this.rooms;
-		const largest = Math.max(...partition.rooms.map((room) => room.length));
-		const model = createCellValueModel(context, solver, this, {
-			fixedValues: givens,
-			values: Array.from({ length: largest }, (_, i) => i + 1),
-		});
-		for (const room of partition.rooms) {
-			solver.add(
-				context.Distinct(
-					...room.map((face) => model.variables.forceGet(face))
-				)
-			);
-			for (const face of room) {
-				solver.add(model.variables.forceGet(face).le(room.length));
-			}
-		}
+		const { partition } = this.rooms;
+		const model = this.createModel(context, solver);
+		solver.add(this.roomPermutationConstraints(context, model));
+
 		for (const [a, b] of this.board.graph.adjacentFacePairs('vertex')) {
 			if (!partition.sameRoom(a, b)) {
 				solver.add(

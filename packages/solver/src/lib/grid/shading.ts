@@ -1,4 +1,4 @@
-import type { Solver } from 'z3-solver';
+import type { Bool, Solver } from 'z3-solver';
 import { outputFactories } from '../cartesian-grid-puzzle.js';
 import type { ContextExtended } from '../puzzle.js';
 import type { ValueSceneOptions } from '../scene/value-scene.js';
@@ -95,6 +95,22 @@ export function cellsConnected<B extends Board>(
 			(value) => value.eq(color),
 			knownCell ? [knownCell] : undefined
 		);
+}
+
+/** Each window longer than the allowed run must contain both colors. */
+export function maxSameColorRun<F>(
+	context: ContextExtended<string>,
+	line: readonly F[],
+	isBlack: (face: F) => Bool<string>,
+	limit: number
+) {
+	const cells = line.map(isBlack);
+	const constraints = [];
+	for (let i = limit; i < cells.length; i++) {
+		const window = cells.slice(i - limit, i + 1);
+		constraints.push(context.Some(window), context.All(window).not());
+	}
+	return context.All(constraints);
 }
 
 /** A full interior ring is a 2x2 block on squares. Skip boundaries and holes. */
