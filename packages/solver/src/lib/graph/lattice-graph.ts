@@ -312,6 +312,16 @@ export class LatticeFace<
 		throw new Error('Expected a ray crossing the interior of a face edge.');
 	}
 
+	/** Follow a lattice direction past the patch boundary, excluding this face. */
+	*extendLine(direction: Vector, count: number): IterableIterator<T['face']> {
+		let face: LatticeFace<R, T> = this;
+		for (let i = 0; i < count; i++) {
+			const next: T['face'] = face.exitEdge(direction).leftFace;
+			yield next;
+			face = next;
+		}
+	}
+
 	*incidentVertices() {
 		for (const edge of this.boundary()) {
 			yield edge.from;

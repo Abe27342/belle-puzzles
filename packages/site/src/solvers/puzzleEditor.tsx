@@ -54,11 +54,11 @@ export function PuzzleEditor({
 			<h1 id="puzzle-title">{name}</h1>
 			<p id="input-help">
 				{editor.instructions}
-				{gridType && gridType !== 'square' ? (
+				{syntax === 'clue-lists' ||
+				syntax === 'plain-text' ? null : gridType &&
+				  gridType !== 'square' ? (
 					<GridHelp type={gridType} />
-				) : syntax === 'clue-lists' ||
-				  syntax === 'plain-text' ? null : syntax ===
-				  'double-resolution' ? (
+				) : syntax === 'double-resolution' ? (
 					' Enter the puzzle in a doubled-resolution grid. Use "#" for empty faces, "-" for empty horizontal edges, "|" for empty vertical edges, and "·" or "." for empty vertices. Whitespace other than line endings is ignored.'
 				) : (
 					' Use a dot (".") for an empty position and "#" for dark-square givens where supported. Whitespace other than line endings is ignored. Enclose multi-digit clues in [], (), or {} (for example, [10]). Rows must have equal numbers of cells.'

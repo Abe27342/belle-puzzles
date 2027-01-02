@@ -92,6 +92,20 @@ describe('solver page', () => {
 		expect(input).toHaveValue('12');
 	});
 
+	it('shows clue-list instructions rather than grid syntax for hexagonal Nonograms', () => {
+		render(<SolverPage puzzleType="Nonogram" />);
+		fireEvent.change(screen.getByRole('combobox', { name: 'Grid type' }), {
+			target: { value: 'hexagonal' },
+		});
+		expect(screen.getByText(/equal opposite sides/)).toBeInTheDocument();
+		expect(
+			screen.queryByText(/Start the first row/)
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', { name: 'Format grid' })
+		).not.toBeInTheDocument();
+	});
+
 	it('preserves the draft across grid changes and cancels stale solutions', async () => {
 		const draft = '|2.\n<.31\n>3.';
 		render(<SolverPage puzzleType="Fillomino" initialText={draft} />);

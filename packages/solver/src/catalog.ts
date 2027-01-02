@@ -69,6 +69,37 @@ export function puzzleInput<TPuzzle extends CatalogPuzzle>(
 
 type GridPuzzle = CatalogPuzzle & { preview(): PuzzleScene };
 
+/** Clue lists define the board themselves, without a grid document or formatter. */
+export function registerClueLists<T extends GridType>(
+	name: string,
+	aliases: string[],
+	grids: Record<
+		T,
+		{
+			example: string;
+			instructions: string;
+			fromText(text: string): GridPuzzle;
+		}
+	>
+) {
+	const inputs: GridInput<GridPuzzle>[] = [];
+	for (const geometry in grids) {
+		const { example, instructions, fromText } = grids[geometry];
+		inputs.push({
+			geometry,
+			instructions,
+			parser: {
+				example,
+				fromText,
+				preview: (text) => fromText(text).preview(),
+			},
+		});
+	}
+	const registration = { name, syntax: 'clue-lists' as const, inputs };
+	registerWithAliases(registration, aliases);
+	return registration;
+}
+
 /** Declare grid syntax once. The first geometry is the default. */
 export interface GridPuzzleRegistration<
 	T extends GridType,
