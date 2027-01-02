@@ -1,0 +1,77 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`StarBattlePuzzle solver > should solve for input: diagonal contact 1`] = `
+"
+AA
+BB
+"
+`;
+
+exports[`StarBattlePuzzle solver > should solve for input: diagonal contact 2`] = `
+"
+unsat
+"
+`;
+
+exports[`StarBattlePuzzle solver > should solve for input: example 1`] = `
+"
+2
+
+EFFFFBBB
+EFFFDBBB
+EEDDDBBB
+EEDDDDAB
+EEEEAAAA
+CCEHHAGG
+CCHHHGGG
+CCCHHHGG
+"
+`;
+
+exports[`StarBattlePuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·-·-·-·
+|.|. . . ★|. ★ .|
+· · · · ·-· · · ·
+|★|. ★ .|.|. . .|
+· ·-·-·-· · · · ·
+|. .|. . ★|. ★ .|
+· · · · · ·-·-· ·
+|★ .|★ . . .|.|.|
+· · ·-·-·-·-· ·-·
+|. . . .|. ★ . ★|
+·-·-· ·-·-· ·-·-·
+|. ★|.|★ .|.|. .|
+· · ·-· · ·-· · ·
+|. .|. . .|★ . ★|
+· · ·-· · ·-· · ·
+|. ★ .|★ . .|. .|
+·-·-·-·-·-·-·-·-·
+"
+`;
+
+exports[`StarBattlePuzzle solver > should solve for input: one star by default 1`] = `
+"
+CCCCC
+BECCC
+BEECC
+BAACA
+DDAAA
+"
+`;
+
+exports[`StarBattlePuzzle solver > should solve for input: one star by default 2`] = `
+"
+·-·-·-·-·-·
+|. . . ★ .|
+·-·-· · · ·
+|★|.|. . .|
+· · ·-· · ·
+|.|. ★|. .|
+· ·-·-· ·-·
+|.|. .|.|★|
+·-·-· ·-· ·
+|. ★|. . .|
+·-·-·-·-·-·
+"
+`;

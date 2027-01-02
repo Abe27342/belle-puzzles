@@ -1,0 +1,46 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`AquariumPuzzle solver > should solve for input: example 1`] = `
+"
+33222
+ +-----+
+2|AABBB|
+2|AACCB|
+3|DDCCB|
+5|DEEEE|
+ +-----+
+"
+`;
+
+exports[`AquariumPuzzle solver > should solve for input: example 2`] = `
+"
+·-·-·-·-·-·
+|# #|. . .|
+· · ·-·-· ·
+|# #|. .|.|
+·-·-· · · ·
+|. .|# #|#|
+· ·-·-·-·-·
+|#|# # # #|
+·-·-·-·-·-·
+"
+`;
+
+exports[`AquariumPuzzle solver > should solve for input: partially filled 1`] = `
+"
++--+
+0|AA|
+2|AA|
++--+
+"
+`;
+
+exports[`AquariumPuzzle solver > should solve for input: partially filled 2`] = `
+"
+·-·-·
+|. .|
+· · ·
+|# #|
+·-·-·
+"
+`;

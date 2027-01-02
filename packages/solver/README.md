@@ -190,6 +190,24 @@ Yin-Yang uses `B`, `W` and `.`. Both colors connect across edges and neither
 may fill the ring around an interior vertex. Norinori takes room labels only:
 shade two cells per room, forming isolated dominoes that may cross room borders.
 
+### Stars, tents and water
+
+Star Battle uses room labels. For multiple stars per row, column and room,
+put the count above the grid followed by a blank line. Tents and Trees (`T`
+for trees, `.` elsewhere) and Aquarium (room labels) take column totals above
+the board and row totals on the left. Like Kin-Kon-Kan, enclose the interior
+in a frame with one dash per column. Use dots for missing clues or leave off
+empty gutters. Only tent positions distinguish solutions, not tree pairings.
+
+```text
+  20201
+ +-----+
+2|.T...|
+0|T.T..|
+3|.T.T.|
+ +-----+
+```
+
 ### Nonograms
 
 Nonogram (also called Edel) uses blank-line-separated clue lists instead of a

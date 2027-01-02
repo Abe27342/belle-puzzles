@@ -149,7 +149,7 @@ it.each([
 	[input.replace('[A0]', '.'), 'two endpoints for A'],
 	[input.replace('LL|A', 'LL|[A1]'), 'Conflicting reflection counts for A'],
 	[input.replace('+--+', '+--.'), 'matching +---+ frame'],
-	[input.replace('B|LL', 'B-LL'), '|room labels|'],
+	[input.replace('B|LL', 'B-LL'), '|cells|'],
 	[input.replace('[A0].', '[A0]..'), 'Expected 2 gutter cells'],
 	[
 		input

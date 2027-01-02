@@ -77,3 +77,6 @@ export * from './puzzles/suguru.js';
 export * from './puzzles/yin-yang.js';
 export * from './puzzles/norinori.js';
 export * from './lib/grid/vertex-neighbors.js';
+export * from './puzzles/star-battle.js';
+export * from './puzzles/tents-and-trees.js';
+export * from './puzzles/aquarium.js';
