@@ -88,3 +88,6 @@ export * from './puzzles/tapa.js';
 export * from './puzzles/creek.js';
 export * from './puzzles/canal-view.js';
 export * from './puzzles/aqre.js';
+export * from './puzzles/dominosa.js';
+export * from './puzzles/battleships.js';
+export * from './puzzles/statue-park.js';
