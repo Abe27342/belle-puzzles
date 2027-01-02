@@ -18,7 +18,12 @@ import {
 } from '../lib/grid/piece-placement.js';
 
 const fleet = ['4', '3', '3', '2', '2', '2', '1', '1', '1', '1'];
-const ends = { '<': 'right', '>': 'left', '^': 'down', v: 'up' } as const;
+const shipContinuation = {
+	'<': 'right',
+	'>': 'left',
+	'^': 'down',
+	v: 'up',
+} as const;
 
 export class BattleshipsPuzzle extends OutsideCountPuzzle {
 	static readonly example = `
@@ -122,8 +127,10 @@ Fleet: 3 2 2 1 1 1
 					mark === 'O' ? 0 : mark === 'M' ? 2 : 1
 				)
 			);
-			if (mark in ends) {
-				solver.add(occupied(face[ends[mark as keyof typeof ends]]));
+			if (mark in shipContinuation) {
+				const direction =
+					shipContinuation[mark as keyof typeof shipContinuation];
+				solver.add(occupied(face[direction]));
 			}
 		}
 		return {
