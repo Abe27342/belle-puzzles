@@ -34,7 +34,7 @@ it('requires exactly the listed pairs', async () => {
 	).toBe('unsat');
 });
 
-it.each(['.11\n1X.\n1.X', '.11\n2XX'])(
+it.each(['11\n+--+\n1|X.|\n1|.X|\n+--+', '11\n+--+\n2|XX|\n+--+'])(
 	'forbids submarine contact: %s',
 	async (grid) => {
 		expect(
@@ -51,8 +51,13 @@ it.each([
 	['<O>', 'unsat'],
 ])('checks ship clues %s', async (row, status) => {
 	expect(
-		(await solve(BattleshipsPuzzle.fromText(`Fleet: 3\n.111\n3${row}`)))
-			.status
+		(
+			await solve(
+				BattleshipsPuzzle.fromText(
+					`Fleet: 3\n111\n+---+\n3|${row}|\n+---+`
+				)
+			)
+		).status
 	).toBe(status);
 });
 
@@ -91,8 +96,87 @@ it('reflects asymmetric statues and honors white circles', async () => {
 });
 
 it('counts fleet cells in both directions', async () => {
-	for (const grid of ['.101\n1...', '.110\n2...']) {
+	for (const grid of [
+		'101\n+---+\n1|...|\n+---+',
+		'110\n+---+\n2|...|\n+---+',
+	]) {
 		const puzzle = BattleshipsPuzzle.fromText(`Fleet: 1 1\n${grid}`);
 		expect((await solve(puzzle)).status).toBe('unsat');
 	}
+});
+
+it(
+	'solves the standard ten-ship fleet without permuting equal ships',
+	{ timeout: 30000 },
+	async () => {
+		const puzzle = BattleshipsPuzzle.fromText(`
+  1432113203
+ +----------+
+4|<.........|
+2|.........O|
+1|......M...|
+2|..........|
+2|.M........|
+3|...<......|
+1|.......^..|
+2|..........|
+1|..v.......|
+2|.....O....|
+ +----------+`);
+		const session = new SolverSession(puzzle);
+		const first = await session.nextSolution();
+		expect.assert(first.status === 'sat');
+		expect(first.output.trim()).toBe(`####......
+......#..#
+......#...
+.#....#...
+.#.......#
+.#.##.....
+.......#..
+..#....#..
+..#.......
+.....#...#`);
+		expect((await session.nextSolution()).status).toBe('unsat');
+	}
+);
+
+it.each(['## ##', '## #/#', '## .##'])(
+	'requires both equivalent pieces: %s',
+	async (pieces) => {
+		const input = `Pieces: ${pieces}\nBBW\nWWW\nWBB`;
+		const session = new SolverSession(StatueParkPuzzle.fromText(input));
+		expect((await session.nextSolution()).status).toBe('sat');
+		expect((await session.nextSolution()).status).toBe('unsat');
+		expect(
+			(
+				await solve(
+					StatueParkPuzzle.fromText(input.replace('WBB', 'WWW'))
+				)
+			).status
+		).toBe('unsat');
+	}
+);
+
+it('enumerates every domino orientation and translation exactly once', async () => {
+	const session = new SolverSession(
+		StatueParkPuzzle.fromText('Pieces: ##\n...\n...')
+	);
+	const layouts = new Set<string>();
+	for (let i = 0; i < 6; i++) {
+		const result = await session.nextSolution();
+		expect.assert(result.status === 'sat');
+		layouts.add(result.output.trim());
+	}
+	// The central vertical domino would disconnect the remaining white cells.
+	expect(layouts).toEqual(
+		new Set([
+			'##.\n...',
+			'.##\n...',
+			'...\n##.',
+			'...\n.##',
+			'#..\n#..',
+			'..#\n..#',
+		])
+	);
+	expect((await session.nextSolution()).status).toBe('unsat');
 });

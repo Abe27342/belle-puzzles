@@ -11,7 +11,10 @@ import {
 	type ParsedFaceClues,
 	type Solver,
 } from '../lib/index.js';
-import { placePieces, readInventory } from '../lib/grid/piece-placement.js';
+import {
+	addPiecePlacementConstraints,
+	readInventory,
+} from '../lib/grid/piece-placement.js';
 
 export class StatueParkPuzzle extends CellValuePuzzle<0 | 1> {
 	static readonly example = `
@@ -113,7 +116,14 @@ BB....
 			glyphs: ['.', '#'],
 			scene: { tile: (value) => ({ kind: value ? 'shade' : 'blank' }) },
 		});
-		placePieces(context, solver, this.grid, model, this.pieces, 'edges');
+		addPiecePlacementConstraints(
+			context,
+			solver,
+			this.grid,
+			model,
+			this.pieces,
+			'edges'
+		);
 		for (const [face, fill] of this.clues.givens) {
 			solver.add(
 				model.variables.forceGet(face).eq(fill === 'black' ? 1 : 0)

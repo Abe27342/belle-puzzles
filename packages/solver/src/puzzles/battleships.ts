@@ -9,9 +9,13 @@ import {
 } from '../lib/index.js';
 import {
 	OutsideCountPuzzle,
+	outsideCountInstructions,
 	parseOutsideCounts,
 } from '../lib/grid/outside-counts.js';
-import { placePieces, readInventory } from '../lib/grid/piece-placement.js';
+import {
+	addPiecePlacementConstraints,
+	readInventory,
+} from '../lib/grid/piece-placement.js';
 
 const fleet = ['4', '3', '3', '2', '2', '2', '1', '1', '1', '1'];
 const ends = { '<': 'right', '>': 'left', '^': 'down', v: 'up' } as const;
@@ -19,20 +23,21 @@ const ends = { '<': 'right', '>': 'left', '^': 'down', v: 'up' } as const;
 export class BattleshipsPuzzle extends OutsideCountPuzzle {
 	static readonly example = `
 Fleet: 3 2 2 1 1 1
-.311212
-4<.....
-1.....v
-1......
-2...<..
-1O.....
-1....W.
+  311212
+ +------+
+4|<.....|
+1|.....v|
+1|......|
+2|...<..|
+1|O.....|
+1|....W.|
+ +------+
 `.trim();
 
 	static {
 		registerPuzzle({
 			name: 'Battleships',
-			instructions:
-				'Optional Fleet: 4 3 3 2 2 2 1 1 1 1. Put totals above columns and left of rows, . for unknown. Use W for water, X ship, O submarine, M middle, < > ^ v ends.',
+			instructions: `Optional Fleet: 4 3 3 2 2 2 1 1 1 1. ${outsideCountInstructions} Use W for water, X ship, O submarine, M middle, < > ^ v ends.`,
 			parser: BattleshipsPuzzle,
 		});
 	}
@@ -44,7 +49,7 @@ Fleet: 3 2 2 1 1 1
 	) {
 		super(input, outputFactories.faceOnlyGrid);
 		const clues = new Map<GridFace, { kind: 'label'; value: string }[]>();
-		for (const [face, value] of input.cells) {
+		for (const [face, [{ value }]] of input.board.cells) {
 			if (value === '.') {
 				continue;
 			}
@@ -89,11 +94,18 @@ Fleet: 3 2 2 1 1 1
 				Array.from({ length }, (_, x): [number, number] => [x, 0])
 			)
 		);
-		placePieces(context, solver, this.grid, model, ships, 'vertices');
+		addPiecePlacementConstraints(
+			context,
+			solver,
+			this.grid,
+			model,
+			ships,
+			'vertices'
+		);
 		const occupied = (face: GridFace) =>
 			model.variables.get(face)?.eq(1) ?? context.off;
-		this.countLines(context, solver, occupied);
-		for (const [face, mark] of this.input.cells) {
+		this.addCountLineConstraints(context, solver, occupied);
+		for (const [face, [{ value: mark }]] of this.input.board.cells) {
 			if (mark === '.') {
 				continue;
 			}
@@ -116,7 +128,7 @@ Fleet: 3 2 2 1 1 1
 		}
 		return {
 			...model,
-			renderScene: this.renderWithCounts((value) => ({
+			renderScene: this.createCountSceneRenderer((value) => ({
 				kind: value ? 'shade' : 'blank',
 			})),
 		};

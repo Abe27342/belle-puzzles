@@ -25,7 +25,7 @@ type Shape = ReturnType<CartesianGridGraph['polyomino']>;
 
 /** Only cell values are solution keys. Each distinct placement has one
  * selector, even when the inventory calls for multiple copies. */
-export function placePieces(
+export function addPiecePlacementConstraints(
 	context: ContextExtended<string>,
 	solver: Solver<string>,
 	grid: CartesianGridGraph,
