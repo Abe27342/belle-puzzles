@@ -71,11 +71,7 @@ export class MinesweeperPuzzle {
 			const mines = Array.from(vertexNeighbors(face), (other) =>
 				model.variables.forceGet(other).eq(Shade.Black)
 			);
-			solver.add(
-				count > mines.length
-					? context.off
-					: context.Exactly(mines, count)
-			);
+			solver.add(context.Exactly(mines, count));
 		}
 		return withBoardTextOutput(board, model);
 	}

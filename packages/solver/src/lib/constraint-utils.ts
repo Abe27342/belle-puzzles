@@ -48,12 +48,16 @@ export function createConstraintExtensions<Name extends string>(
 		arr
 	) => Or(...Array.from(arr, (x) => a.eq(x)));
 
-	const Exactly: (args: Bool<Name>[], k: number) => Bool<Name> = (args, k) =>
-		args.length === 0
-			? context.Bool.val(k === 0)
-			: AtLeast(ensureNonEmpty(args), k).and(
-					AtMost(ensureNonEmpty(args), k)
-			  );
+	const Exactly = (args: Bool<Name>[], k: number) => {
+		if (k < 0 || k > args.length) {
+			return off;
+		}
+		if (!args.length) {
+			return on;
+		}
+		const terms = ensureNonEmpty(args);
+		return AtLeast(terms, k).and(AtMost(terms, k));
+	};
 
 	const None: (arr: Bool<Name>[]) => Bool<Name> = (arr) =>
 		And(...arr.map((x) => x.not()));
@@ -288,9 +292,7 @@ export function visibleCountConstraint<T>(
 			}
 		}
 	}
-	return count < 0 || count > visible.size
-		? context.off
-		: context.Exactly([...visible.values()], count);
+	return context.Exactly([...visible.values()], count);
 }
 
 /**
