@@ -77,11 +77,13 @@
 	overflow-y: auto;
 }
 
-.solver-menu .puzzle-filter {
-	position: sticky;
-	top: 0;
-	z-index: 1;
-	background: var(--site-panel);
+#solver-menu-content:not([hidden]) {
+	display: flex;
+	flex-direction: column;
+}
+
+#solver-results {
+	overflow-y: auto;
 }
 
 .solver-menu ul {
@@ -109,6 +111,7 @@
 	font-weight: 600;
 }
 
+.solver-menu a[data-highlighted],
 .solver-menu a:focus-visible {
 	outline: calc(var(--focus-stroke-width) * 1px) solid
 		var(--site-focus-stroke);

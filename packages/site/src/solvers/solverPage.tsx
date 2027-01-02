@@ -19,6 +19,8 @@ import { SolverOutputPane } from './solverOutputPane';
 import { preparePenpaRenderer } from './penpaRenderer';
 import { scheduleIdle } from './scheduleIdle';
 import { PuzzleFilter } from '../components/puzzleFilter';
+import { usePuzzleSearchNavigation } from '../components/usePuzzleSearchNavigation';
+import { usePuzzleSearchShortcut } from '../components/usePuzzleSearchShortcut';
 import { useAppSelector } from '../store/hooks';
 import { useMediaQuery } from '../useMediaQuery';
 import { useSolverSession } from './useSolverSession';
@@ -74,6 +76,23 @@ export function SolverNavigation() {
 		};
 	}, [mobile, mobileOpen]);
 	const open = mobile ? mobileOpen : expanded;
+	const focusOnOpen = React.useRef(false);
+	usePuzzleSearchShortcut(!open, (event) => {
+		event.preventDefault();
+		focusOnOpen.current = true;
+		if (mobile) {
+			setMobileOpen(true);
+		} else {
+			setExpanded(true);
+		}
+	});
+	React.useLayoutEffect(() => {
+		if (open && focusOnOpen.current) {
+			focusOnOpen.current = false;
+			searchInput.current?.focus();
+			searchInput.current?.select();
+		}
+	}, [open]);
 	const toggleLabel = mobile
 		? mobileOpen
 			? 'Close puzzle menu'
@@ -86,6 +105,14 @@ export function SolverNavigation() {
 			name.toLowerCase().includes(search.trim().toLowerCase())
 		)
 		.sort(([, left], [, right]) => left.name.localeCompare(right.name));
+	const linkId = (type: string) => `solver-link-${puzzleRouteName(type)}`;
+	const { activeId, activeLink, filter } = usePuzzleSearchNavigation({
+		query: search,
+		puzzles: matches.map(([type]) => type),
+		controls: 'solver-results',
+		linkId,
+		onChange: setSearch,
+	});
 	return (
 		<aside
 			ref={menu}
@@ -181,14 +208,23 @@ export function SolverNavigation() {
 			>
 				<PuzzleFilter
 					inputRef={searchInput}
-					value={search}
-					onChange={setSearch}
+					shortcutEnabled={open}
+					{...filter}
 				/>
-				<nav aria-label="Puzzle solvers">
+				<nav id="solver-results" aria-label="Puzzle solvers">
 					<ul>
 						{matches.map(([type, { name }]) => (
 							<li key={type}>
 								<NavLink
+									id={linkId(type)}
+									ref={
+										type === activeId
+											? activeLink
+											: undefined
+									}
+									data-highlighted={
+										type === activeId || undefined
+									}
 									to={`${menuPath}/${puzzleRouteName(type)}`}
 									onClick={() => {
 										if (mobile) {
