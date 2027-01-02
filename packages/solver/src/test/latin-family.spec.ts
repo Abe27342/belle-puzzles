@@ -26,22 +26,27 @@ it('rejects invalid sizes, numbers, inequalities and frame clues', () => {
 	expect(() =>
 		FutoshikiPuzzle.fromText(FutoshikiPuzzle.example.replace('<', 'v'))
 	).toThrow(/inequality/);
-	expect(() => SkyscrapersPuzzle.fromText('1..\n...\n...')).toThrow(/corner/);
+	expect(() => SkyscrapersPuzzle.fromText('2\n+-+\n|.|\n+-+')).toThrow(
+		/Invalid clue/
+	);
 	expect(() =>
-		EasyAsABCPuzzle.fromText('.D...\n.....\n.....\n.....\n.....')
+		EasyAsABCPuzzle.fromText('D..\n+---+\n|...|\n|...|\n|...|\n+---+')
 	).toThrow(/Invalid clue/);
+	expect(() =>
+		EasyAsABCPuzzle.fromText(`Alphabet: AAB\n${EasyAsABCPuzzle.example}`)
+	).toThrow(/distinct/);
 });
 
 it('rejects a blocked view from the bottom', async () => {
-	const puzzle = SkyscrapersPuzzle.fromText('....\n.1..\n....\n.2..');
+	const puzzle = SkyscrapersPuzzle.fromText('+--+\n|1.|\n|..|\n+--+\n2.');
 	expect((await solve(puzzle)).status).toBe('unsat');
 });
 
 it('allows a custom alphabet and checks the first letter from the right', async () => {
-	const input = '[XY]...\n.X.. \n....\n....';
+	const input = 'Alphabet: XY\n+--+\n|X.|\n|..|\n+--+';
 	expect((await solve(EasyAsABCPuzzle.fromText(input))).status).toBe('sat');
 	expect(
-		(await solve(EasyAsABCPuzzle.fromText(input.replace('.X..', '.X.X'))))
+		(await solve(EasyAsABCPuzzle.fromText(input.replace('|X.|', '|X.|X'))))
 			.status
 	).toBe('unsat');
 });

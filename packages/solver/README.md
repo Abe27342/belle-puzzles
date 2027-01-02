@@ -212,9 +212,9 @@ empty gutters. Only tent positions distinguish solutions, not tree pairings.
 
 Latin Square takes digits and dots. Futoshiki uses double resolution; each
 inequality points toward the smaller number. Skyscrapers and Easy as ABC
-frame the grid with clues on all four sides, using dots for omissions.
+use the same frame as Kin-Kon-Kan, with clues on any of the four sides.
 Read inward, counting new height records or taking the first nonblank letter.
-To change the ABC alphabet, put e.g. `[ABCD]` in the top-left corner.
+To change the ABC alphabet, add a first line such as `Alphabet: ABCD`.
 
 ### Nonograms
 
