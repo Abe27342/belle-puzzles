@@ -216,6 +216,14 @@ use the same frame as Kin-Kon-Kan, with clues on any of the four sides.
 Read inward, counting new height records or taking the first nonblank letter.
 To change the ABC alphabet, add a first line such as `Alphabet: ABCD`.
 
+### Connected shading
+
+Tapa clues give unordered runs around a cell (`[21]`, `[1,1]`, or `0`).
+Canal View counts consecutive shaded cells looking outward in four directions.
+Creek instead takes a grid of vertex counts, one row and column larger than
+the board. Aqre takes room labels, a blank line and a matching grid of counts
+with at most one clue per room. Use dots for missing clues.
+
 ### Nonograms
 
 Nonogram (also called Edel) uses blank-line-separated clue lists instead of a

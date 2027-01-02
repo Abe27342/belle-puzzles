@@ -14,6 +14,37 @@ import type {
 
 const origin = { x: 0, y: 0 };
 
+it('orders the complete ring clockwise without closing holes or clipping edges', () => {
+	const patch = new LatticePatch(squareTiling, [
+		origin,
+		{ x: 1, y: 1 },
+		{ x: 0, y: 1 },
+	]);
+	const ring = patch.getFace(origin).getNeighborRing();
+	expect(ring.map(({ address: { x, y } }) => [x, y])).toEqual([
+		[-1, -1],
+		[0, -1],
+		[1, -1],
+		[1, 0],
+		[1, 1],
+		[0, 1],
+		[-1, 1],
+		[-1, 0],
+	]);
+	expect(ring.filter((face) => face.isInBounds())).toEqual([
+		patch.getFace({ x: 1, y: 1 }),
+		patch.getFace({ x: 0, y: 1 }),
+	]);
+});
+
+it('deduplicates neighbors shared by multiple vertices on other lattices', () => {
+	const hex = new LatticePatch(hexagonalTiling, [origin]).getFace(origin);
+	const up = { ...origin, representative: { up: true } };
+	const triangle = new LatticePatch(triangularTiling, [up]).getFace(up);
+	expect(hex.getNeighborRing()).toHaveLength(6);
+	expect(triangle.getNeighborRing()).toHaveLength(12);
+});
+
 it('interns sets of patch faces including holes and out-of-bounds translations', () => {
 	const patch = new LatticePatch(hexagonalTiling, [origin, { x: 2, y: 0 }]);
 	const [left, right] = patch.faces();

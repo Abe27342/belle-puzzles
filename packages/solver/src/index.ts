@@ -84,3 +84,7 @@ export * from './puzzles/latin-square.js';
 export * from './puzzles/futoshiki.js';
 export * from './puzzles/skyscrapers.js';
 export * from './puzzles/easy-as-abc.js';
+export * from './puzzles/tapa.js';
+export * from './puzzles/creek.js';
+export * from './puzzles/canal-view.js';
+export * from './puzzles/aqre.js';

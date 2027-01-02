@@ -328,6 +328,23 @@ export class LatticeFace<
 		}
 	}
 
+	/** Clockwise vertex neighbors, retaining positions outside the patch and in holes. */
+	getNeighborRing(): T['face'][] {
+		const center = this.center;
+		const angles = new Map<T['face'], number>();
+		for (const vertex of this.incidentVertices()) {
+			for (const face of vertex.incidentFaces({ includeOutside: true })) {
+				if (face !== this && !angles.has(face)) {
+					const offset = face.center.subtract(center);
+					angles.set(face, Math.atan2(offset.dy, offset.dx));
+				}
+			}
+		}
+		return [...angles.keys()].sort(
+			(a, b) => angles.get(a)! - angles.get(b)!
+		);
+	}
+
 	*incidentEdges() {
 		for (const edge of this.boundary()) {
 			yield edge.toUndirected();
@@ -393,11 +410,13 @@ export class LatticeVertex<
 		}
 	}
 
-	*incidentFaces(): IterableIterator<T['face']> {
+	*incidentFaces({ includeOutside = false } = {}): IterableIterator<
+		T['face']
+	> {
 		// Each clockwise polygon contributes exactly one outgoing traversal.
 		for (const edge of this.allOutgoingEdges()) {
 			const face = edge.rightFace;
-			if (face.isInBounds()) {
+			if (includeOutside || face.isInBounds()) {
 				yield face;
 			}
 		}

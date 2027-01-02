@@ -12,9 +12,9 @@ import {
 	materializeBoard,
 	renderCellGivens,
 	sightLines,
+	visibleCountConstraint,
 	withBoardTextOutput,
 	type BoardFace,
-	type Bool,
 	type ContextExtended,
 	type ParsedBoard,
 	type Solver,
@@ -102,25 +102,14 @@ export class KuromasuPuzzle {
 		const lines = sightLines(board);
 		for (const [origin, count] of givens) {
 			// The clue cell must be white and counts itself toward the total.
-			solver.add(white(origin));
-			// Two rays can reach the same triangle. Count the union of visible faces.
-			const visible = new Map<BoardFace, Bool<string>>();
-			for (const ray of lines.rays(origin)) {
-				let clear = context.on;
-				let distance = 0;
-				for (const face of ray) {
-					clear = clear.and(white(face));
-					const other = visible.get(face);
-					visible.set(face, other ? other.or(clear) : clear);
-					if (++distance >= count) {
-						break;
-					}
-				}
-			}
 			solver.add(
-				count > visible.size + 1
-					? context.off
-					: context.Exactly([...visible.values()], count - 1)
+				white(origin),
+				visibleCountConstraint(
+					context,
+					count - 1,
+					lines.rays(origin),
+					white
+				)
 			);
 		}
 		return withBoardTextOutput(board, model);
