@@ -72,3 +72,8 @@ export * from './puzzles/nondango.js';
 export * from './puzzles/tatebo-yokobo.js';
 export * from './puzzles/verbal-arithmetic.js';
 export * from './puzzles/system-of-equations.js';
+export * from './puzzles/minesweeper.js';
+export * from './puzzles/suguru.js';
+export * from './puzzles/yin-yang.js';
+export * from './puzzles/norinori.js';
+export * from './lib/grid/vertex-neighbors.js';
