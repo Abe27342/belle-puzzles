@@ -1,6 +1,74 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`NonogramPuzzle solver > should solve for input: example 1`] = `
+exports[`NonogramPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+2
+3
+2 2 2
+2 1 2
+2
+3
+2
+
+0
+2 2
+3 2
+2 2 1
+1 1 2
+4
+1
+
+1
+4
+2 1 1
+1 2 2
+2 3
+2 2
+0
+
+r
+r
+r y r
+r y r
+g
+g
+g
+
+0
+g r
+g r
+g y r
+r y r
+r
+r
+
+r
+r
+r y r
+r y g
+r g
+r g
+0
+
+r = red
+y = orange
+g = green
+"
+`;
+
+exports[`NonogramPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+   . r r .
+  . r r r .
+ r r y y r r
+. r r y r r .
+ . . g g . .
+  . g g g .
+   . g g .
+"
+`;
+
+exports[`NonogramPuzzle solver > should solve for input: example (square) 1`] = `
 "
 4
 2 2 2
@@ -44,7 +112,7 @@ g = green
 "
 `;
 
-exports[`NonogramPuzzle solver > should solve for input: example 2`] = `
+exports[`NonogramPuzzle solver > should solve for input: example (square) 2`] = `
 "
 ..rrrr..
 .rryyrr.
@@ -54,5 +122,37 @@ exports[`NonogramPuzzle solver > should solve for input: example 2`] = `
 ...gg...
 gg.gg.gg
 .gggggg.
+"
+`;
+
+exports[`NonogramPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+1
+3
+2 2
+2 2
+9
+
+1
+3
+2 2
+2 2
+9
+
+9
+2 2
+2 2
+3
+1
+"
+`;
+
+exports[`NonogramPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+    #
+   ###
+  ##.##
+ ##...##
+#########
 "
 `;

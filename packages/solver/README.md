@@ -175,6 +175,32 @@ its longest spelling across all layers, including replacements. A wide clue
 such as `[10]` only widens its own column. Hexagonal grids use uniform spacing
 so that `<` and `>` always shift a row by exactly half a cell.
 
+### Nonograms
+
+Nonogram (also called Edel) uses blank-line-separated clue lists instead of a
+grid. Square puzzles take rows then columns. Hexagonal puzzles take three lists:
+
+1. Rightward runs, rows ordered top to bottom.
+2. Up-left runs, diagonals ordered left to right.
+3. Down-left runs, diagonals ordered left to right.
+
+The three line counts determine a hexagon with equal opposite sides. For
+example, counts of 3, 4, 4 give rows of 3, 4, 3 cells.
+
+Triangular grids use the same three directions. Each triangle counts as one
+cell, alternating between upward and downward orientations along a line.
+Three equally long lists give an upright equilateral triangle. For a hexagon
+of triangles, put `hexagon` on its own line before the first list. The list
+lengths must then sum to an even number and each must be less than the sum
+of the other two. For example, three lists of four clues give rows of 1, 3,
+5, 7 cells by default, or 5, 7, 7, 5 with `hexagon`.
+
+Enter one line of
+space-separated lengths per clue, or `0` for no runs. For colored puzzles,
+repeat the lists with one symbol per run (`0` for empty lines), then add a
+palette with one `symbol = color` per line. Different colors may touch;
+successive runs of the same color need a gap.
+
 ## Periodic tilings
 
 A [PeriodicTiling](./src/lib/graph/periodic-tiling.ts) describes an infinite
