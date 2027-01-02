@@ -1,0 +1,81 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`AqrePuzzle solver > should solve for input: diagonal only 1`] = `
+"
+AB
+CD
+
+10
+01
+"
+`;
+
+exports[`AqrePuzzle solver > should solve for input: diagonal only 2`] = `
+"
+unsat
+"
+`;
+
+exports[`AqrePuzzle solver > should solve for input: example (square) 1`] = `
+"
+AABB
+AACC
+DDEE
+FFFF
+
+3.2.
+..0.
+1.0.
+1...
+"
+`;
+
+exports[`AqrePuzzle solver > should solve for input: example (square) 2`] = `
+"
+·-·-·-·-·
+|. #|# #|
+· · ·-·-·
+|# #|. .|
+·-·-·-·-·
+|# .|. .|
+·-·-·-·-·
+|# . . .|
+·-·-·-·-·
+"
+`;
+
+exports[`AqrePuzzle solver > should solve for input: four black across borders 1`] = `
+"
+ABCD
+
+1111
+"
+`;
+
+exports[`AqrePuzzle solver > should solve for input: four black across borders 2`] = `
+"
+unsat
+"
+`;
+
+exports[`AqrePuzzle solver > should solve for input: four white vertically 1`] = `
+"
+A
+B
+C
+D
+E
+
+0
+0
+0
+0
+1
+"
+`;
+
+exports[`AqrePuzzle solver > should solve for input: four white vertically 2`] = `
+"
+unsat
+"
+`;

@@ -1,0 +1,23 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SkyscrapersPuzzle solver > should solve for input: example 1`] = `
+"
+4321
+ +----+
+4|....|1
+3|....|2
+2|....|2
+1|....|2
+ +----+
+  1222
+"
+`;
+
+exports[`SkyscrapersPuzzle solver > should solve for input: example 2`] = `
+"
+1234
+2341
+3412
+4123
+"
+`;

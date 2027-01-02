@@ -1,0 +1,24 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`StatueParkPuzzle solver > should solve for input: example 1`] = `
+"
+Pieces: L O I
+B..W.B
+....B.
+BB....
+..W...
+......
+.B..B.
+"
+`;
+
+exports[`StatueParkPuzzle solver > should solve for input: example 2`] = `
+"
+#...##
+#...##
+##....
+......
+......
+.####.
+"
+`;

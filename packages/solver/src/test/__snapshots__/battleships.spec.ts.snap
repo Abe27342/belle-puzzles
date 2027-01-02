@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`BattleshipsPuzzle solver > should solve for input: example 1`] = `
+"
+Fleet: 3 2 2 1 1 1
+  311212
+ +------+
+4|<.....|
+1|.....v|
+1|......|
+2|...<..|
+1|O.....|
+1|....W.|
+ +------+
+"
+`;
+
+exports[`BattleshipsPuzzle solver > should solve for input: example 2`] = `
+"
+###..#
+.....#
+#.....
+...##.
+#.....
+...#..
+"
+`;

@@ -1,0 +1,75 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`YinYangPuzzle solver > should solve for input: diagonal contact is not connectivity 1`] = `
+"
+BW
+WB
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: diagonal contact is not connectivity 2`] = `
+"
+unsat
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: example (hexagonal) 1`] = `
+"
+ | B . B
+< W . W
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: example (hexagonal) 2`] = `
+"
+ | ● ● ●
+< ○ ○ ○
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: example (square) 1`] = `
+"
+B..W
+WB..
+....
+....
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: example (square) 2`] = `
+"
+●●●○
+○●○○
+○●●○
+○○○○
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: example (triangular) 1`] = `
+"
+* - * - *
+B . B . B
+W . W . W
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: example (triangular) 2`] = `
+"
+* - * - *
+● ● ● ● ●
+○ ○ ○ ○ ○
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: monochrome block 1`] = `
+"
+BBW
+BBW
+"
+`;
+
+exports[`YinYangPuzzle solver > should solve for input: monochrome block 2`] = `
+"
+unsat
+"
+`;

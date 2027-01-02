@@ -1,0 +1,25 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`EasyAsABCPuzzle solver > should solve for input: example 1`] = `
+"
+ABCAA
+ +-----+
+A|.....|C
+B|.....|A
+C|.....|B
+A|.....|C
+A|.....|C
+ +-----+
+  CABCC
+"
+`;
+
+exports[`EasyAsABCPuzzle solver > should solve for input: example 2`] = `
+"
+ABC□□
+BC□□A
+C□□AB
+□□ABC
+□ABC□
+"
+`;
