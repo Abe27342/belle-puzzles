@@ -3,6 +3,9 @@ import {
 	createCellValueModel,
 	outputFactories,
 	type Board,
+	type CartesianGridGraph,
+	type CellValueModel,
+	type Context,
 	type ContextExtended,
 	type CreateOutput,
 	type GridFace,
@@ -10,6 +13,34 @@ import {
 	type ValueSceneOptions,
 } from '../index.js';
 
+/** Adds all-different within each supplied group only. No domains, givens or cross-group constraints. */
+export function addDistinctGroups(
+	context: Context<string>,
+	solver: Solver<string>,
+	variables: CellValueModel<number>['variables'],
+	groups: Iterable<readonly GridFace[]>
+) {
+	for (const group of groups) {
+		solver.add(
+			context.Distinct(...group.map((face) => variables.forceGet(face)))
+		);
+	}
+}
+
+/** Adds all-different to each row and column only. No domain, blank exceptions, blocks or diagonals. */
+export function addLatinConstraints(
+	context: Context<string>,
+	solver: Solver<string>,
+	grid: CartesianGridGraph,
+	variables: CellValueModel<number>['variables']
+) {
+	addDistinctGroups(context, solver, variables, grid.faceLines());
+}
+
+/**
+ * Square grid with fixed givens and symbols 1..symbolCount once per row and
+ * column. A short alphabet allows repeated zeros. No region or clue rules.
+ */
 export abstract class LatinPuzzle extends CellValuePuzzle<number> {
 	protected constructor(
 		board: Board<'square'>,
@@ -38,6 +69,11 @@ export abstract class LatinPuzzle extends CellValuePuzzle<number> {
 		return { givens: this.givens };
 	}
 
+	/**
+	 * Restricts cells to the symbols, fixes givens and makes rows and columns
+	 * distinct. With fewer symbols than cells per line, also admits zero and
+	 * requires each nonzero symbol exactly once instead. No edge or frame rules.
+	 */
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -52,20 +88,19 @@ export abstract class LatinPuzzle extends CellValuePuzzle<number> {
 			fixedValues: this.givens,
 			scene: this.cellGivens,
 		});
+		if (!blanks) {
+			addLatinConstraints(context, solver, this.grid, model.variables);
+			return model;
+		}
 		for (const line of this.grid.faceLines()) {
 			const cells = line.map((face) => model.variables.forceGet(face));
-			if (blanks) {
-				// Only zero (a blank) may repeat.
-				for (const symbol of symbols) {
-					solver.add(
-						context.Exactly(
-							cells.map((cell) => cell.eq(symbol)),
-							1
-						)
-					);
-				}
-			} else {
-				solver.add(context.Distinct(...cells));
+			for (const symbol of symbols) {
+				solver.add(
+					context.Exactly(
+						cells.map((cell) => cell.eq(symbol)),
+						1
+					)
+				);
 			}
 		}
 		return model;

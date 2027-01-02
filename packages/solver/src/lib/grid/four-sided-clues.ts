@@ -13,6 +13,7 @@ import {
 import { renderFramedScene, parseFramedGrid } from './framed-grid.js';
 import { LatinPuzzle } from './latin-model.js';
 
+/** Latin givens and line rules (including short-alphabet blanks), plus subclass-defined frame clues only. */
 export abstract class FourSidedPuzzle extends LatinPuzzle {
 	private readonly clues: { line: readonly GridFace[]; value: number }[] = [];
 	private readonly frameGivens: ValueSceneOptions<'square'>;
@@ -81,6 +82,11 @@ export abstract class FourSidedPuzzle extends LatinPuzzle {
 		value: number
 	): void;
 
+	/**
+	 * Adds Latin domains, fixed interior givens and one of each symbol per
+	 * row and column, then applies the sight-line rule only to clued sides.
+	 * The frame itself imposes no visibility or first-symbol rule.
+	 */
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>

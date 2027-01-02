@@ -1,5 +1,9 @@
 import { registerPuzzle } from '../catalog.js';
 import {
+	addDistinctGroups,
+	addLatinConstraints,
+} from '../lib/grid/latin-model.js';
+import {
 	CellValuePuzzle,
 	constant,
 	createCellValueModel,
@@ -92,6 +96,7 @@ export class SudokuPuzzle extends CellValuePuzzle<SudokuDigit> {
 		return { givens: this.#givens, rooms: this.#blocks };
 	}
 
+	/** Fixes givens and requires 1..9 once per row, column and 3×3 block. No diagonal constraints. */
 	public override buildModel(
 		context: Context<string>,
 		solver: Solver<string>
@@ -101,15 +106,8 @@ export class SudokuPuzzle extends CellValuePuzzle<SudokuDigit> {
 			fixedValues: this.#givens,
 		});
 
-		const variables = model.variables;
-
-		const { Distinct } = context;
-
-		for (const group of [...this.grid.faceLines(), ...this.#blocks.rooms]) {
-			solver.add(
-				Distinct(...group.map((face) => variables.forceGet(face)))
-			);
-		}
+		addLatinConstraints(context, solver, this.grid, model.variables);
+		addDistinctGroups(context, solver, model.variables, this.#blocks.rooms);
 
 		return model;
 	}

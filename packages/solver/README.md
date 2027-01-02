@@ -501,6 +501,12 @@ them as white and black. Both enforce only the domain and explicit fixed
 values. Add counts, connectivity, independence and forbidden rings separately;
 displaying a clue does not constrain its cell.
 
+[LatinPuzzle](./src/lib/grid/latin-model.ts) fixes givens and requires each
+symbol once per row and column. Only a short alphabet permits repeated blanks.
+For puzzles with their own domains, `addLatinConstraints` adds row and column
+distinctness only. Use `addDistinctGroups` for extra groups such as Sudoku
+blocks. Edge inequalities and frame clues are separate rules.
+
 Return the model directly from a Cartesian `buildModel`. In a standalone
 `build`, use `withBoardTextOutput(this.board, model)` for bordered square text
 or first-layer cell replacements in the original hexagonal or triangular

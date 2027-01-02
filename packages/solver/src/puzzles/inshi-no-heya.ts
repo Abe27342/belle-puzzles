@@ -1,4 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
+import { addLatinConstraints } from '../lib/grid/latin-model.js';
 import {
 	cornerClues,
 	CellValuePuzzle,
@@ -82,6 +83,10 @@ EGGF
 		};
 	}
 
+	/**
+	 * Requires 1..N once per row and column and the indicated product in
+	 * each room. Products neither fix clue cells nor require distinct room values.
+	 */
 	public override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
@@ -96,13 +101,7 @@ EGGF
 
 		const { variables } = model;
 
-		for (const line of this.grid.faceLines()) {
-			solver.add(
-				context.Distinct(
-					...line.map((face) => variables.forceGet(face))
-				)
-			);
-		}
+		addLatinConstraints(context, solver, this.grid, variables);
 
 		for (const [room, { value: product }] of this.#products.entries()) {
 			solver.add(
