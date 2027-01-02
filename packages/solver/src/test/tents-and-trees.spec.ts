@@ -24,6 +24,9 @@ it.each([
 		'1010101\n+-------+\n4|.T...T.|\n0|....T.T|\n+-------+',
 	],
 	['a tree with no neighbors', '+-+\n|T|\n+-+'],
+	['adjacent trees pairing with each other', '+--+\n|TT|\n+--+'],
+	['a tent without a tree', '+--+\n1|..|\n+--+'],
+	['two trees sharing one tent', '+---+\n|T.T|\n+---+'],
 ])('rejects %s', async (_, input) => {
 	expect((await solve(TentsAndTreesPuzzle.fromText(input))).status).toBe(
 		'unsat'

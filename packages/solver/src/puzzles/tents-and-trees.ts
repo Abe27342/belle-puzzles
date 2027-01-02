@@ -2,7 +2,6 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	createCellValueModel,
 	outputFactories,
-	type Bool,
 	type CellGivens,
 	type ContextExtended,
 	type GridFace,
@@ -78,28 +77,20 @@ export class TentsAndTreesPuzzle extends OutsideCountPuzzle {
 		addNonTouchingConstraints(solver, this.grid.faces(), tent);
 
 		// Pairings are witnesses only: the cell model's keyAssignments stay unchanged.
-		const incoming = new Map<GridFace, Bool<string>[]>();
-		for (const tree of this.#trees) {
-			const choices = [];
-			for (const face of tree.neighbors()) {
-				if (this.#trees.has(face)) {
-					continue;
-				}
-				const match = context.Bool.const(`match_${tree}_${face}`);
-				choices.push(match);
-				const matches = incoming.get(face) ?? [];
-				matches.push(match);
-				incoming.set(face, matches);
-			}
-			solver.add(context.Exactly(choices, 1));
-		}
+		const candidates = [...this.grid.edges()].filter((edge) => {
+			const [a, b] = edge.incidentFaces();
+			return a && b && this.#trees.has(a) !== this.#trees.has(b);
+		});
+		const matches = context.bools(candidates, { name: 'match' });
 		for (const face of this.grid.faces()) {
-			solver.add(
-				context.Exactly(
-					[tent(face).not(), ...(incoming.get(face) ?? [])],
-					1
-				)
-			);
+			const incident = Array.from(face.incidentEdges(), (edge) =>
+				matches.get(edge)
+			).filter((match) => match !== undefined);
+			if (this.#trees.has(face)) {
+				solver.add(tent(face).not(), context.Exactly(incident, 1));
+			} else {
+				solver.add(context.Exactly([tent(face).not(), ...incident], 1));
+			}
 		}
 		return {
 			...model,
