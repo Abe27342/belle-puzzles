@@ -207,6 +207,23 @@ export abstract class LatticePatchBase<R, T extends PatchTypes<R, T>>
 		}
 	}
 
+	/** Each unordered pair of included faces once. Vertex sharing includes shared edges. */
+	*adjacentFacePairs(
+		sharing: 'edge' | 'vertex'
+	): IterableIterator<[T['face'], T['face']]> {
+		const seen = new Set<T['face']>();
+		for (const face of this.faces()) {
+			const neighbors =
+				sharing === 'edge' ? face.neighbors() : face.vertexNeighbors();
+			for (const other of neighbors) {
+				if (!seen.has(other)) {
+					yield [face, other];
+				}
+			}
+			seen.add(face);
+		}
+	}
+
 	private *distinct<U>(incident: (face: T['face']) => Iterable<U>) {
 		const seen = new Set<U>();
 		for (const face of this.faces()) {
@@ -328,17 +345,26 @@ export class LatticeFace<
 		}
 	}
 
+	/** Unordered neighbors sharing at least one vertex, including edge neighbors. */
+	vertexNeighbors({ includeOutside = false } = {}) {
+		const neighbors = new Set<T['face']>();
+		for (const vertex of this.incidentVertices()) {
+			for (const face of vertex.incidentFaces({ includeOutside })) {
+				if (face !== this) {
+					neighbors.add(face);
+				}
+			}
+		}
+		return neighbors;
+	}
+
 	/** Clockwise vertex neighbors, retaining positions outside the patch and in holes. */
 	getNeighborRing(): T['face'][] {
 		const center = this.center;
 		const angles = new Map<T['face'], number>();
-		for (const vertex of this.incidentVertices()) {
-			for (const face of vertex.incidentFaces({ includeOutside: true })) {
-				if (face !== this && !angles.has(face)) {
-					const offset = face.center.subtract(center);
-					angles.set(face, Math.atan2(offset.dy, offset.dx));
-				}
-			}
+		for (const face of this.vertexNeighbors({ includeOutside: true })) {
+			const offset = face.center.subtract(center);
+			angles.set(face, Math.atan2(offset.dy, offset.dx));
 		}
 		return [...angles.keys()].sort(
 			(a, b) => angles.get(a)! - angles.get(b)!

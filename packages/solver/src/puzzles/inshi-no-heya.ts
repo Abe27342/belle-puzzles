@@ -96,10 +96,7 @@ EGGF
 
 		const { variables } = model;
 
-		for (const line of [
-			...this.grid.faceRows(),
-			...this.grid.faceColumns(),
-		]) {
+		for (const line of this.grid.faceLines()) {
 			solver.add(
 				context.Distinct(
 					...line.map((face) => variables.forceGet(face))

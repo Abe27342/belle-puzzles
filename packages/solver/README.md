@@ -50,6 +50,12 @@ even when two rays reach it. Light Up walls block light and count bulbs only
 across shared edges. Hitori compares numbers along a whole line, including
 across shaded cells.
 
+Use `sightLines(board).lines()` for all maximal lines, or `faceLines()` on
+a Cartesian grid for rows followed by columns. `adjacentFacePairs('edge')`
+and `adjacentFacePairs('vertex')` visit each unordered pair once. For a single
+face, `vertexNeighbors()` skips holes; `getNeighborRing()` keeps missing
+positions so that cyclic runs cannot jump across gaps.
+
 Ripple Effect and Heyawake use two aligned grids: room labels, then
 numeric clues. Repeat any shifts, triangle headers and holes on both layers.
 In Ripple Effect a room of size `n` contains 1 through `n` once each.

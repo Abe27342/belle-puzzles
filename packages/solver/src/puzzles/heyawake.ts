@@ -105,7 +105,7 @@ D C B B E
 
 		// A white run cannot cross two room borders. It suffices to break
 		// the shortest span containing each consecutive pair of crossings.
-		for (const line of sightLines(this.board).axes.flat()) {
+		for (const line of sightLines(this.board).lines()) {
 			let previous: number | undefined;
 			for (let i = 1; i < line.length; i++) {
 				if (this.rooms.partition.sameRoom(line[i - 1], line[i])) {

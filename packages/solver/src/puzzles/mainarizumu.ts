@@ -145,10 +145,7 @@ export class MainarizumuPuzzle extends CellValuePuzzle<number> {
 			}
 		}
 
-		for (const line of [
-			...this.grid.faceRows(),
-			...this.grid.faceColumns(),
-		]) {
+		for (const line of this.grid.faceLines()) {
 			solver.add(
 				Distinct(...line.map((face) => model.variables.forceGet(face)))
 			);

@@ -106,7 +106,7 @@ D C B B E
 		}
 
 		// Equal numbers n need at least n intervening cells on the line.
-		for (const line of sightLines(this.board).axes.flat()) {
+		for (const line of sightLines(this.board).lines()) {
 			for (const [i, face] of line.entries()) {
 				const value = variables.forceGet(face);
 				const limit = Math.min(

@@ -98,7 +98,7 @@ export class HitoriPuzzle {
 		solver.add(blackCellsIndependent(context, this.board, model));
 		solver.add(whiteCellsConnected(context, this.board, model));
 
-		for (const line of sightLines(this.board).axes.flat()) {
+		for (const line of sightLines(this.board).lines()) {
 			const groups = new Map<number, BoardFace[]>();
 			for (const face of line) {
 				getOrCreate(groups, this.numbers.get(face)!, () => []).push(

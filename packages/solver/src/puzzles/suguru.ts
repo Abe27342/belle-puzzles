@@ -1,13 +1,11 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { vertexNeighbors } from '../lib/grid/vertex-neighbors.js';
 import {
 	createCellValueModel,
 	materializeRoomBoard,
 	renderCellGivens,
 	withRoomTextOutput,
-	type BoardFace,
 	type ContextExtended,
 	type RoomBoard,
 	type Solver,
@@ -79,7 +77,6 @@ A A A B B
 			fixedValues: givens,
 			values: Array.from({ length: largest }, (_, i) => i + 1),
 		});
-		const seen = new Set<BoardFace>();
 		for (const room of partition.rooms) {
 			solver.add(
 				context.Distinct(
@@ -87,16 +84,14 @@ A A A B B
 				)
 			);
 			for (const face of room) {
-				const value = model.variables.forceGet(face);
-				solver.add(value.le(room.length));
-				for (const other of vertexNeighbors(face)) {
-					if (seen.has(other)) {
-						solver.add(value.neq(model.variables.forceGet(other)));
-					}
-				}
+				solver.add(model.variables.forceGet(face).le(room.length));
 			}
-			for (const face of room) {
-				seen.add(face);
+		}
+		for (const [a, b] of this.board.graph.adjacentFacePairs('vertex')) {
+			if (!partition.sameRoom(a, b)) {
+				solver.add(
+					model.variables.forceGet(a).neq(model.variables.forceGet(b))
+				);
 			}
 		}
 		return withRoomTextOutput(this.rooms, model);

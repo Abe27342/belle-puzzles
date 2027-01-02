@@ -52,10 +52,7 @@ export abstract class LatinPuzzle extends CellValuePuzzle<number> {
 			fixedValues: this.givens,
 			scene: this.cellGivens,
 		});
-		for (const line of [
-			...this.grid.faceRows(),
-			...this.grid.faceColumns(),
-		]) {
+		for (const line of this.grid.faceLines()) {
 			const cells = line.map((face) => model.variables.forceGet(face));
 			if (blanks) {
 				// Only zero (a blank) may repeat.

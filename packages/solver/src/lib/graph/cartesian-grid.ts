@@ -196,6 +196,12 @@ export class CartesianGridGraph extends LatticePatchBase<
 		return this.geometry.directedEdge(representative, offset);
 	}
 
+	/** All rows followed by all columns, skipping holes without splitting lines. */
+	public *faceLines(): Iterable<readonly GridFace[]> {
+		yield* this.faceRows();
+		yield* this.faceColumns();
+	}
+
 	/** Rows from top to bottom, each containing its faces from left to right. */
 	public *faceRows(): Iterable<readonly GridFace[]> {
 		const { minX, minY, maxX, maxY } = this.bounds;

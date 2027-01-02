@@ -105,11 +105,7 @@ export class SudokuPuzzle extends CellValuePuzzle<SudokuDigit> {
 
 		const { Distinct } = context;
 
-		for (const group of [
-			...this.grid.faceRows(),
-			...this.grid.faceColumns(),
-			...this.#blocks.rooms,
-		]) {
+		for (const group of [...this.grid.faceLines(), ...this.#blocks.rooms]) {
 			solver.add(
 				Distinct(...group.map((face) => variables.forceGet(face)))
 			);

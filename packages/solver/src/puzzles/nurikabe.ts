@@ -194,11 +194,7 @@ export class NurikabePuzzle
 			}
 		}
 
-		for (const edge of grid.edges()) {
-			const [first, second] = edge.incidentFaces();
-			if (!second) {
-				continue;
-			}
+		for (const [first, second] of grid.adjacentFacePairs('edge')) {
 			const a = islandAssignments.forceGet(first);
 			const b = islandAssignments.forceGet(second);
 			solver.add(Or(a.eq(b), isSea(a), isSea(b)));
