@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	CellValuePuzzle,
-	createCellValueModel,
+	createBinaryCellModel,
 	outputFactories,
 	parseFaceClues,
 	parsePearlColor,
@@ -109,8 +109,7 @@ BB....
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [0, 1],
+		const model = createBinaryCellModel(context, solver, this, {
 			glyphs: ['.', '#'],
 			scene: { tile: (value) => ({ kind: value ? 'shade' : 'blank' }) },
 		});
@@ -123,9 +122,8 @@ BB....
 			'edges'
 		);
 		for (const [face, fill] of this.clues.givens) {
-			solver.add(
-				model.variables.forceGet(face).eq(fill === 'black' ? 1 : 0)
-			);
+			const occupied = model.isSelected(face);
+			solver.add(fill === 'black' ? occupied : occupied.not());
 		}
 		solver.add(
 			context

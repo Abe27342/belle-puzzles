@@ -69,19 +69,23 @@ export interface CellValueOptions<G extends GridType, V extends number> {
 	separateRegions?: boolean;
 }
 
-/** Build face variables and graph bindings without choosing a text layout. */
+export interface CellModelSource<B extends Board> {
+	board: B;
+	output?: GraphOutput<BoardGraphTypes<B['gridType']>>;
+	cellGivens?: CellGivens<B['gridType']>;
+}
+
+/**
+ * Create one integer per `faces` entry (default: every present face), constrained
+ * only to membership in `values` and equality to each supplied `fixedValues`
+ * entry. Conflicting or out-of-domain fixes are unsatisfiable. Unmodeled faces
+ * have no variable. Diagram givens, glyphs and borders impose no constraints;
+ * there are no automatic relationships between cells or uniqueness rules.
+ */
 export function createCellValueModel<B extends Board, const V extends number>(
 	context: Context<string>,
 	solver: Solver<string>,
-	{
-		board,
-		output,
-		cellGivens,
-	}: {
-		board: B;
-		output?: GraphOutput<BoardGraphTypes<B['gridType']>>;
-		cellGivens?: CellGivens<B['gridType']>;
-	},
+	{ board, output, cellGivens }: CellModelSource<B>,
 	options: CellValueOptions<B['gridType'], V>
 ): CellValueModel<V, B['gridType']> {
 	type G = B['gridType'];
@@ -137,6 +141,27 @@ export function createCellValueModel<B extends Board, const V extends number>(
 			: scene?.border,
 	});
 	return { ...model, renderScene };
+}
+
+/**
+ * Create one integer per modeled face (`faces`, default: all present faces).
+ * Only the domain {0, 1} and explicit `fixedValues` equalities are enforced.
+ * `isSelected(face)` tests for 1 without asserting it. Display givens do not
+ * fix cells; no counts, adjacency, placement or connectivity rules are added.
+ */
+export function createBinaryCellModel<B extends Board>(
+	context: Context<string>,
+	solver: Solver<string>,
+	source: CellModelSource<B>,
+	options: Omit<CellValueOptions<B['gridType'], 0 | 1>, 'values'> = {}
+) {
+	const model = createCellValueModel(context, solver, source, {
+		...options,
+		values: [0, 1],
+	});
+	const isSelected = (face: BoardFace<B['gridType']>) =>
+		model.variables.forceGet(face).eq(1);
+	return { ...model, isSelected };
 }
 
 function regionBorder<F>(a: F, b: F, solution?: ReadonlyMap<F, number>) {

@@ -1,6 +1,6 @@
 import { registerPuzzle } from '../catalog.js';
 import {
-	createCellValueModel,
+	createBinaryCellModel,
 	outputFactories,
 	type CellGivens,
 	type ContextExtended,
@@ -88,8 +88,7 @@ Fleet: 3 2 2 1 1 1
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [0, 1],
+		const model = createBinaryCellModel(context, solver, this, {
 			glyphs: ['.', '#'],
 		});
 		const ships = this.lengths.map((length) =>
@@ -106,13 +105,13 @@ Fleet: 3 2 2 1 1 1
 			'vertices'
 		);
 		const occupied = (face: GridFace) =>
-			model.variables.get(face)?.eq(1) ?? context.off;
-		this.addCountLineConstraints(context, solver, occupied);
+			face.isInBounds() ? model.isSelected(face) : context.off;
+		this.addCountLineConstraints(context, solver, model.isSelected);
 		for (const [face, [{ value: mark }]] of this.input.board.cells) {
 			if (mark === '.') {
 				continue;
 			}
-			solver.add(model.variables.forceGet(face).eq(mark === 'W' ? 0 : 1));
+			solver.add(mark === 'W' ? occupied(face).not() : occupied(face));
 			if (mark === 'W' || mark === 'X') {
 				continue;
 			}

@@ -2,12 +2,11 @@ import { registerPuzzle } from '../catalog.js';
 import {
 	CellValuePuzzle,
 	bindRoomBorders,
-	createCellValueModel,
+	createBinaryCellModel,
 	materializeRooms,
 	parseRectangle,
 	type CellGivens,
 	type ContextExtended,
-	type GridFace,
 	type Solver,
 } from '../lib/index.js';
 import { addNonTouchingConstraints } from '../lib/grid/non-touching.js';
@@ -71,15 +70,14 @@ CCCHHHGG
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [0, 1],
+		const model = createBinaryCellModel(context, solver, this, {
 			glyphs: { 0: '.', 1: '★' },
 			scene: {
 				tile: (value) =>
 					value ? { kind: 'label', value: '★' } : { kind: 'blank' },
 			},
 		});
-		const star = (face: GridFace) => model.variables.forceGet(face).eq(1);
+		const star = model.isSelected;
 		for (const group of [
 			...this.grid.faceLines(),
 			...this.rooms.partition.rooms,

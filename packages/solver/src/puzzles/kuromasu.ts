@@ -5,7 +5,7 @@ import {
 	blackCellsIndependent,
 	createShadingModel,
 	Shade,
-	whiteCellsConnected,
+	cellsConnected,
 } from '../lib/grid/shading.js';
 import { clueError, numericGivens } from '../lib/puzzle-numbers.js';
 import {
@@ -86,29 +86,28 @@ export class KuromasuPuzzle {
 			context,
 			solver,
 			{ board, cellGivens: { givens } },
-			(face) => String(givens.get(face) ?? '.')
+			{ whiteGlyph: (face) => String(givens.get(face) ?? '.') }
 		);
 		solver.add(blackCellsIndependent(context, board, model));
 		solver.add(
-			whiteCellsConnected(
+			cellsConnected(
 				context,
 				board,
 				model,
+				Shade.White,
 				givens.keys().next().value
 			)
 		);
-		const white = (face: BoardFace) =>
-			model.variables.forceGet(face).eq(Shade.White);
 		const lines = sightLines(board);
 		for (const [origin, count] of givens) {
 			// The clue cell must be white and counts itself toward the total.
 			solver.add(
-				white(origin),
+				model.isWhite(origin),
 				visibleCountConstraint(
 					context,
 					count - 1,
 					lines.rays(origin),
-					white
+					model.isWhite
 				)
 			);
 		}

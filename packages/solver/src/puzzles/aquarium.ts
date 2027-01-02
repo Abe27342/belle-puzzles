@@ -1,7 +1,7 @@
 import { registerPuzzle } from '../catalog.js';
 import {
 	bindRoomBorders,
-	createCellValueModel,
+	createBinaryCellModel,
 	partitionRooms,
 	type CellGivens,
 	type ContextExtended,
@@ -54,14 +54,11 @@ export class AquariumPuzzle extends OutsideCountPuzzle {
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
-		const model = createCellValueModel(context, solver, this, {
-			values: [0, 1],
+		const model = createBinaryCellModel(context, solver, this, {
 			glyphs: { 0: '.', 1: '#' },
 		});
 		const water = (face: GridFace) => model.variables.forceGet(face);
-		this.addCountLineConstraints(context, solver, (face) =>
-			water(face).eq(1)
-		);
+		this.addCountLineConstraints(context, solver, model.isSelected);
 		for (const room of this.#rooms.rooms) {
 			// Separate arms at the same depth share a water level.
 			const byDepth = [...room].sort((a, b) => a.address.y - b.address.y);

@@ -1,7 +1,7 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { createShadingModel, Shade } from '../lib/grid/shading.js';
+import { createShadingModel } from '../lib/grid/shading.js';
 import { formatDigit, numericGivens } from '../lib/puzzle-numbers.js';
 import {
 	materializeBoard,
@@ -63,13 +63,14 @@ export class MinesweeperPuzzle {
 			context,
 			solver,
 			{ board, cellGivens: { givens } },
-			(face) => (givens.has(face) ? formatDigit(givens.get(face)!) : '.')
+			{
+				whiteGlyph: (face) =>
+					givens.has(face) ? formatDigit(givens.get(face)!) : '.',
+			}
 		);
 		for (const [face, count] of givens) {
-			solver.add(model.variables.forceGet(face).eq(Shade.White));
-			const mines = [...face.vertexNeighbors()].map((other) =>
-				model.variables.forceGet(other).eq(Shade.Black)
-			);
+			solver.add(model.isWhite(face));
+			const mines = [...face.vertexNeighbors()].map(model.isBlack);
 			solver.add(context.Exactly(mines, count));
 		}
 		return withBoardTextOutput(board, model);

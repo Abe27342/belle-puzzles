@@ -1,7 +1,7 @@
 import { registerGridPuzzle } from '../catalog.js';
 import type { GridDocument } from '../lib/grid/ast.js';
 import { parseGrid } from '../lib/grid/parser.js';
-import { createShadingModel, Shade } from '../lib/grid/shading.js';
+import { createShadingModel } from '../lib/grid/shading.js';
 import {
 	bindRoomBorders,
 	materializeRooms,
@@ -61,9 +61,8 @@ A A A B B`,
 
 	build(context: ContextExtended<string>, solver: Solver<string>) {
 		const { board, partition } = this;
-		const model = createShadingModel(context, solver, this, () => '.');
-		const shaded = (face: BoardFace) =>
-			model.variables.forceGet(face).eq(Shade.Black);
+		const model = createShadingModel(context, solver, this);
+		const shaded = model.isBlack;
 		for (const room of partition.rooms) {
 			solver.add(context.Exactly(room.map(shaded), 2));
 		}
