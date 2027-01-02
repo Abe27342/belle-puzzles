@@ -83,13 +83,14 @@
 }
 
 #solver-results {
+	margin-top: 1rem;
 	overflow-y: auto;
 }
 
 .solver-menu ul {
 	list-style: none;
 	padding: 0;
-	margin: 1rem 0 0;
+	margin: 0;
 }
 
 .solver-menu a {
@@ -604,6 +605,9 @@
 @media (width > 640px) {
 	#solver-menu-content {
 		margin-right: -1rem;
+	}
+
+	#solver-menu-content > * {
 		padding-right: 1rem;
 	}
 }
