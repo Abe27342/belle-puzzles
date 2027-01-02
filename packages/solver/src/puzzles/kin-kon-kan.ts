@@ -1,5 +1,5 @@
 import { registerPuzzle } from '../catalog.js';
-import { framedScene, parseFramedGrid } from '../lib/grid/framed-grid.js';
+import { renderFramedScene, parseFramedGrid } from '../lib/grid/framed-grid.js';
 import {
 	PreviewPuzzle,
 	cellRoomBorders,
@@ -290,6 +290,6 @@ export class KinKonKanPuzzle extends PreviewPuzzle<CellValueSolution<Mirror>> {
 				direction: slash ? 'down-left' : 'down-right',
 			});
 		}
-		return framedScene(this.grid, marks);
+		return renderFramedScene(this.grid, marks);
 	}
 }

@@ -10,7 +10,7 @@ import {
 	type GridFace,
 	type Solver,
 } from '../lib/index.js';
-import { forbidTouching } from '../lib/grid/non-touching.js';
+import { addNonTouchingConstraints } from '../lib/grid/non-touching.js';
 import { parseDecimalInteger } from '../lib/puzzle-numbers.js';
 
 export class StarBattlePuzzle extends CellValuePuzzle<0 | 1> {
@@ -91,7 +91,7 @@ CCCHHHGG
 					: context.Exactly(group.map(star), this.stars)
 			);
 		}
-		forbidTouching(solver, this.grid.faces(), star);
+		addNonTouchingConstraints(solver, this.grid.faces(), star);
 		return model;
 	}
 }

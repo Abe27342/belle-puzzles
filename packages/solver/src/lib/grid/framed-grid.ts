@@ -59,14 +59,14 @@ export function parseFramedGrid(text: string) {
 	}
 	const columns = [...board.graph.faceColumns()];
 	const linesByRow = [...board.graph.faceRows()];
-	function inwardLine({ x, y }: Point) {
+	function getInwardLine({ x, y }: Point) {
 		const line = x === -1 || x === width ? linesByRow[y] : columns[x];
 		return x === width || y === rows.length ? [...line].reverse() : line;
 	}
-	return { board, gutters, inwardLine };
+	return { board, gutters, getInwardLine };
 }
 
-export function framedScene(
+export function renderFramedScene(
 	{
 		faceWidth: width,
 		faceHeight: height,

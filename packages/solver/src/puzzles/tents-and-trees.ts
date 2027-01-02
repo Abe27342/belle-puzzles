@@ -8,7 +8,7 @@ import {
 	type GridFace,
 	type Solver,
 } from '../lib/index.js';
-import { forbidTouching } from '../lib/grid/non-touching.js';
+import { addNonTouchingConstraints } from '../lib/grid/non-touching.js';
 import {
 	OutsideCountPuzzle,
 	outsideCountInstructions,
@@ -74,8 +74,8 @@ export class TentsAndTreesPuzzle extends OutsideCountPuzzle {
 			}),
 		});
 		const tent = (face: GridFace) => model.variables.forceGet(face).eq(1);
-		this.countLines(context, solver, tent);
-		forbidTouching(solver, this.grid.faces(), tent);
+		this.addCountLineConstraints(context, solver, tent);
+		addNonTouchingConstraints(solver, this.grid.faces(), tent);
 
 		// Pairings are witnesses only: the cell model's keyAssignments stay unchanged.
 		const incoming = new Map<GridFace, Bool<string>[]>();
@@ -103,7 +103,7 @@ export class TentsAndTreesPuzzle extends OutsideCountPuzzle {
 		}
 		return {
 			...model,
-			renderScene: this.renderWithCounts((value) =>
+			renderScene: this.createCountSceneRenderer((value) =>
 				value ? { kind: 'label', value: '△' } : { kind: 'blank' }
 			),
 		};

@@ -9,7 +9,7 @@ import type { FaceTile, SceneMark } from '../scene/scene.js';
 import { createValueSceneRenderer } from '../scene/value-scene.js';
 import type { CellValueSolution } from './cell-value-model.js';
 import {
-	framedScene,
+	renderFramedScene,
 	frameInstructions,
 	parseFramedGrid,
 } from './framed-grid.js';
@@ -18,12 +18,12 @@ import type { Bool, Solver } from 'z3-solver';
 export const outsideCountInstructions = `${frameInstructions} Put totals above columns and left of rows. Use [10] for a multi-digit count.`;
 
 export function parseOutsideCounts(text: string) {
-	const { board, gutters, inwardLine } = parseFramedGrid(text);
+	const { board, gutters, getInwardLine } = parseFramedGrid(text);
 	const counts = [];
 	const marks: SceneMark[] = [];
 	for (const [point, token] of gutters) {
 		const { x, y } = point;
-		const line = inwardLine(point);
+		const line = getInwardLine(point);
 		const count = parseDecimalInteger(token);
 		if (
 			(x !== -1 && y !== -1) ||
@@ -53,14 +53,14 @@ export abstract class OutsideCountPuzzle extends CellValuePuzzle<0 | 1> {
 	}
 
 	override preview() {
-		return framedScene(
+		return renderFramedScene(
 			this.grid,
 			[...this.input.marks, ...super.preview().marks],
 			'top-left'
 		);
 	}
 
-	protected countLines(
+	protected addCountLineConstraints(
 		context: ContextExtended<string>,
 		solver: Solver<string>,
 		selected: (face: GridFace) => Bool<string>
@@ -70,13 +70,13 @@ export abstract class OutsideCountPuzzle extends CellValuePuzzle<0 | 1> {
 		}
 	}
 
-	protected renderWithCounts(tile: (value: 0 | 1) => FaceTile) {
+	protected createCountSceneRenderer(tile: (value: 0 | 1) => FaceTile) {
 		const render = createValueSceneRenderer<'square', 0 | 1>(this.board, {
 			...this.cellGivens,
 			tile,
 		});
 		return (solution: CellValueSolution<0 | 1>) =>
-			framedScene(
+			renderFramedScene(
 				this.grid,
 				[...this.input.marks, ...render(solution).marks],
 				'top-left'

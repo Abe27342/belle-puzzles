@@ -59,7 +59,9 @@ export class AquariumPuzzle extends OutsideCountPuzzle {
 			glyphs: { 0: '.', 1: '#' },
 		});
 		const water = (face: GridFace) => model.variables.forceGet(face);
-		this.countLines(context, solver, (face) => water(face).eq(1));
+		this.addCountLineConstraints(context, solver, (face) =>
+			water(face).eq(1)
+		);
 		for (const room of this.#rooms.rooms) {
 			// Separate arms at the same depth share a water level.
 			const byDepth = [...room].sort((a, b) => a.address.y - b.address.y);
@@ -75,7 +77,7 @@ export class AquariumPuzzle extends OutsideCountPuzzle {
 		}
 		return {
 			...model,
-			renderScene: this.renderWithCounts((value) =>
+			renderScene: this.createCountSceneRenderer((value) =>
 				value ? { kind: 'shade' } : { kind: 'blank' }
 			),
 		};

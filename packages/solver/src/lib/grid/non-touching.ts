@@ -1,7 +1,7 @@
 import { Direction, type GridFace } from '../graph/index.js';
 import type { Bool, Solver } from 'z3-solver';
 
-export function forbidTouching(
+export function addNonTouchingConstraints(
 	solver: Solver<string>,
 	faces: Iterable<GridFace>,
 	selected: (face: GridFace) => Bool<string>
