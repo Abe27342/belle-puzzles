@@ -1,14 +1,21 @@
 import { registerPuzzle } from '../catalog.js';
 import { LatinPuzzle } from '../lib/grid/latin-model.js';
 import {
-	constant,
-	givenAt,
+	adjacentValues,
+	bindInequalityEdges,
+	inequality,
+	inequalityMarks,
+	parseInequalityGrid,
+	type Inequality,
+} from '../lib/grid/latin-inequalities.js';
+import {
 	outputFactories,
-	parseDoubledResolutionGrid,
 	parseNumber,
 	rectangularBoard,
+	type Board,
 	type ContextExtended,
 	type GridEdge,
+	type GridFace,
 	type Point,
 	type Solver,
 } from '../lib/index.js';
@@ -34,19 +41,33 @@ export class FutoshikiPuzzle extends LatinPuzzle {
 		});
 	}
 
-	readonly inequalities = new Map<GridEdge, string>();
+	readonly inequalities: Map<GridEdge, Inequality>;
+
+	private constructor(
+		board: Board<'square'>,
+		givens: Map<GridFace, number>,
+		tokens: Map<Point, string>
+	) {
+		super(board, givens, board.graph.faceWidth, outputFactories.linedGrid);
+		const invalid = (coord: Point) =>
+			new Error(
+				`Expected an inequality between adjacent cells at ${coord}`
+			);
+		this.inequalities = bindInequalityEdges<never>(this, tokens, {
+			invalidEdge: invalid,
+			invalidSign: invalid,
+		});
+	}
 
 	static fromText(text: string) {
 		const numbers = new Map<Point, number>();
-		const signs = new Map<Point, string>();
-		const { width, height } = parseDoubledResolutionGrid(text, {
-			faces: ([token], coord) =>
-				numbers.set(coord, parseNumber(token, coord)),
-			edges: ([token], coord) => signs.set(coord, token),
-			vertices: (_, coord) => {
+		const { width, height, tokens } = parseInequalityGrid(
+			text,
+			([token], coord) => numbers.set(coord, parseNumber(token, coord)),
+			(_, coord) => {
 				throw new Error(`Unexpected vertex clue at ${coord}`);
-			},
-		});
+			}
+		);
 		const board = rectangularBoard({
 			faceWidth: width,
 			faceHeight: height,
@@ -61,48 +82,28 @@ export class FutoshikiPuzzle extends LatinPuzzle {
 					] as const
 			)
 		);
-		const puzzle = new FutoshikiPuzzle(
-			board,
-			givens,
-			width,
-			outputFactories.linedGrid
-		);
-		for (const [coord, sign] of signs) {
-			const edge = puzzle.grid.getFromCenter(coord);
-			if (
-				edge.type !== 'edge' ||
-				edge.isOnBoundary() ||
-				!(edge.isHorizontal ? /^[\^v]$/ : /^[<>]$/).test(sign)
-			) {
-				throw new Error(
-					`Expected an inequality between adjacent cells at ${coord}`
-				);
-			}
-			puzzle.inequalities.set(edge, sign);
-			puzzle.output.edges.set(edge, constant(sign));
-		}
-		return puzzle;
+		return new FutoshikiPuzzle(board, givens, tokens);
 	}
 
 	override get cellGivens() {
 		return {
 			givens: this.givens,
-			marks: Array.from(this.inequalities, ([edge, value]) =>
-				givenAt(edge.center, { kind: 'label', value })
-			),
+			marks: inequalityMarks(this.inequalities),
 		};
 	}
 
+	/**
+	 * Fixes cell givens, requires 1..N once per row and column and applies
+	 * strict inequalities on marked edges only. No difference constraints.
+	 */
 	override buildModel(
 		context: ContextExtended<string>,
 		solver: Solver<string>
 	) {
 		const model = super.buildModel(context, solver);
 		for (const [edge, sign] of this.inequalities) {
-			const [a, b] = [...edge.incidentFaces()]
-				.sort((a, b) => a.center.compare(b.center))
-				.map((face) => model.variables.forceGet(face));
-			solver.add(sign === '<' || sign === '^' ? a.lt(b) : a.gt(b));
+			const [a, b] = adjacentValues(edge, model.variables);
+			solver.add(inequality(sign, a, b));
 		}
 		return model;
 	}
