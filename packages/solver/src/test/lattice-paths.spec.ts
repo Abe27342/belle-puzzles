@@ -21,11 +21,33 @@ it.each([
 			Array.from({ length: count }, (_, i) => i)
 		);
 		expect(result.output).toContain('~');
+		expect(result.output.match(/\+/g)).toHaveLength(count);
+		expect(result.output).toContain(String(count));
 		expect(() =>
 			parser.fromText(input.replace(String(count), String(count + 1)))
 		).toThrow(`must be 0-${count}`);
 	}
 );
+
+it.each([
+	['square', '[123456] [123456]'],
+	['hexagonal', '| [123456] [123456]'],
+] as const)(
+	'leaves a visible link between wide %s Numberlink clues',
+	async (geometry, input) => {
+		const { parser } = puzzleInput(puzzleTypes.Numberlink, geometry);
+		const result = await solve(parser.fromText(input));
+		expect.assert(result.status === 'sat');
+		expect(result.output.trim()).toMatch(/^123456-+123456$/);
+	}
+);
+
+it('draws a triangular path through the alternating cell centers', async () => {
+	const { parser } = puzzleInput(puzzleTypes.Numberlink, 'triangular');
+	const result = await solve(parser.fromText('* - *\n1 . 1'));
+	expect.assert(result.status === 'sat');
+	expect(result.output).toBe('  .\n / \\\n1   1');
+});
 
 it.each([
 	['Slitherlink', 'hexagonal', '| 6 ~ 6'],
@@ -51,6 +73,8 @@ it.each(['hexagonal', 'triangular'] as const)(
 			result.status === 'sat' && result.scene?.type === geometry
 		);
 		const { marks, cells } = result.scene;
+		expect(result.output).toContain(':');
+		expect(result.output).not.toMatch(/[ \t]$/m);
 		expect(marks.filter((mark) => mark.kind === 'cell-path')).toHaveLength(
 			cells.length
 		);

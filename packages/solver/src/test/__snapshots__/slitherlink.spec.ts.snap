@@ -10,9 +10,27 @@ exports[`SlitherlinkPuzzle solver > should solve for input: example (hexagonal) 
 
 exports[`SlitherlinkPuzzle solver > should solve for input: example (hexagonal) 2`] = `
 "
-   | [045] [015]
-< [345]   .   [012]
-   > [234] [123]
+    +   +
+   / \\ / \\
+  +   +   +
+  |       |
+  | 3   3 |
+  |       |
+  +   .   +
+ /         \\
++   .   .   +
+|           |
+| 3   0   3 |
+|           |
++   .   .   +
+ \\         /
+  +   .   +
+  |       |
+  | 3   3 |
+  |       |
+  +   +   +
+   \\ / \\ /
+    +   +
 "
 `;
 
@@ -55,8 +73,12 @@ exports[`SlitherlinkPuzzle solver > should solve for input: example (triangular)
 
 exports[`SlitherlinkPuzzle solver > should solve for input: example (triangular) 2`] = `
 "
- *   -   *
-[2] [0] [0]
-[2] [1] [1]
+   +-----+
+  /   1   \\
+ / 1     1 \\
++     .     +
+ \\ 1     1 /
+  \\   1   /
+   +-----+
 "
 `;

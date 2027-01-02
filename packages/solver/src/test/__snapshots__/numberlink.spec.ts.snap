@@ -10,9 +10,13 @@ exports[`NumberlinkPuzzle solver > should solve for input: example (hexagonal) 1
 
 exports[`NumberlinkPuzzle solver > should solve for input: example (hexagonal) 2`] = `
 "
-   |  [1]   [14]  [24]
-<  [12]  [4]   [13]  [45]
-   >  [5]   [01]  [4]
+   1-----.-----.
+                \\
+                 \\
+.-----2     .-----.
+ \\         /
+  \\       /
+   2     .-----1
 "
 `;
 
@@ -56,8 +60,14 @@ exports[`NumberlinkPuzzle solver > should solve for input: example (triangular) 
 
 exports[`NumberlinkPuzzle solver > should solve for input: example (triangular) 2`] = `
 "
- *   -    *    -    *
-[0] [12] [02] [12] [12]
-[1] [02] [12] [2]  [0]
+  .   .
+ / \\ / \\
+1   .   .
+        |
+        |
+        |
+2   .   1
+ \\ / \\
+  .   2
 "
 `;
